@@ -7709,7 +7709,8 @@ class MainWindow(QMainWindow):
         panel.finish_requested.connect(lambda tid, e=engine: e.cancel(tid, finish=True))
         panel.steer_requested.connect(ui._steer_task)
         panel.task_selected.connect(lambda tid, e=engine: ui._show_task_report(e, tid))
-        timer.start()
+        if self.isVisible():
+            timer.start()
         self._update_task_panel_ui(engine.list(limit=100))
 
     def __init__(self, face_path: str):
