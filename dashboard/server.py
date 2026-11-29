@@ -20,6 +20,7 @@ import urllib.parse
 import threading
 import time
 from pathlib import Path
+from core.runtime_paths import PATHS
 
 _DEPS_OK = False
 try:
@@ -76,7 +77,7 @@ UPLOADS_DIR = _make_uploads_dir()
 def _get_gemini_key() -> str | None:
     try:
         import json as _json
-        with open(BASE_DIR / "config" / "api_keys.json", "r", encoding="utf-8") as f:
+        with open(PATHS.api_config_file, "r", encoding="utf-8") as f:
             return _json.load(f).get("gemini_api_key")
     except Exception:
         return None
@@ -590,7 +591,7 @@ def _ensure_certs() -> bool:
     Returns True when a usable pair exists afterwards; False leaves the caller on
     plain HTTP, which still works — the QR code simply encodes http:// instead.
     """
-    certs = BASE_DIR / "config" / "certs"
+    certs = PATHS.config_dir / "certs"
     key_p = certs / "jarvis.key"
     crt_p = certs / "jarvis.crt"
     if key_p.exists() and crt_p.exists():
@@ -784,13 +785,13 @@ class DashboardServer:
         """
         try:
             import json as _json
-            with open(BASE_DIR / "config" / "api_keys.json", "r",
+            with open(PATHS.api_config_file, "r",
                       encoding="utf-8") as f:
                 if not _json.load(f).get("dashboard_https"):
                     return False
         except Exception:
             return False
-        certs = BASE_DIR / "config" / "certs"
+        certs = PATHS.config_dir / "certs"
         return (certs / "jarvis.key").exists() and (certs / "jarvis.crt").exists()
 
     def get_url(self) -> str:
@@ -1279,7 +1280,7 @@ class DashboardServer:
         # one nobody uses just leaves a private key on disk.
         try:
             import json as _json
-            with open(BASE_DIR / "config" / "api_keys.json", "r",
+            with open(PATHS.api_config_file, "r",
                       encoding="utf-8") as f:
                 if _json.load(f).get("dashboard_https"):
                     _ensure_certs()
@@ -1287,8 +1288,8 @@ class DashboardServer:
             pass
 
         use_ssl  = self._ssl_enabled()
-        ssl_key  = BASE_DIR / "config" / "certs" / "jarvis.key"
-        ssl_cert = BASE_DIR / "config" / "certs" / "jarvis.crt"
+        ssl_key  = PATHS.config_dir / "certs" / "jarvis.key"
+        ssl_cert = PATHS.config_dir / "certs" / "jarvis.crt"
 
         # TLS IS WANTED, BUT NOT AT THE COST OF NOT STARTING.
         #
