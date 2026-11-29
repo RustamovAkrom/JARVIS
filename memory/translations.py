@@ -8,6 +8,8 @@ LANGUAGES = {
 
 _TRANSLATIONS = {
     "ru": {
+        "Language & region": "Язык и регион",
+        "Choose your interface language and preferred country or region in one place.": "Выберите язык интерфейса и предпочитаемую страну или регион в одном разделе.",
         "Country & region": "Страна и регион",
         "Country or region": "Страна или регион",
         "Save your preferred country or region. This does not change your interface language.": "Сохраните предпочитаемую страну или регион. Это не меняет язык интерфейса.",
@@ -370,6 +372,8 @@ _TRANSLATIONS = {
         "Close setup": "Закрыть настройку",
     },
     "uz": {
+        "Language & region": "Til va hudud",
+        "Choose your interface language and preferred country or region in one place.": "Interfeys tili va afzal mamlakat yoki hududni bitta bo‘limda tanlang.",
         "Country & region": "Mamlakat va hudud",
         "Country or region": "Mamlakat yoki hudud",
         "Choose the country used for regional defaults. This does not change your interface language.": "Hududiy sozlamalar uchun mamlakatni tanlang. Bu interfeys tilini o‘zgartirmaydi.",
