@@ -28,19 +28,39 @@ class TaskPanel(QWidget):
         self.setObjectName("TaskPanel")
         self.setStyleSheet(self._panel_stylesheet())
         self._tasks = {}
-        root = QVBoxLayout(self)
-        root.setContentsMargins(7, 7, 7, 7)
-        root.setSpacing(5)
-        root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetDefaultConstraint)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(2, 2, 2, 2)
+        outer.setSpacing(0)
         self.setMinimumHeight(0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self._scroll_area = QScrollArea(self)
+        self._scroll_area.setObjectName("TaskPanelScrollArea")
+        self._scroll_area.setWidgetResizable(True)
+        self._scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._scroll_area.setStyleSheet(
+            f"QScrollArea#TaskPanelScrollArea {{ background:transparent; border:0; }}"
+            f"QScrollBar:vertical {{ background:{C.PANEL}; width:8px; margin:2px; }}"
+            f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:28px; }}"
+            f"QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}"
+        )
+        content = QWidget()
+        content.setObjectName("TaskPanelContent")
+        content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        root = QVBoxLayout(content)
+        root.setContentsMargins(7, 7, 7, 10)
+        root.setSpacing(7)
+        root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
+        outer.addWidget(self._scroll_area)
         section_label = QLabel("TASKS")
         section_label.setObjectName("task_section_label")
         root.addWidget(section_label)
         self.active_summary = QLabel("No active background tasks")
         self.active_summary.setObjectName("task_active_summary")
         self.active_summary.setWordWrap(True)
-        self.active_summary.setMaximumHeight(38)
+        self.active_summary.setMaximumHeight(68)
         self.active_summary.setStyleSheet(
             f"color: {C.PRI}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
             "border-radius: 6px; padding: 7px;"
@@ -78,9 +98,11 @@ class TaskPanel(QWidget):
         action_row = QHBoxLayout()
         action_row.setSpacing(4)
         self.new_button = QPushButton("+ New")
+        self.new_button.setObjectName("task_new_button")
         self.new_button.setMinimumHeight(25)
         self.new_button.setMaximumHeight(29)
         self.refresh_button = QPushButton("↻")
+        self.refresh_button.setObjectName("task_refresh_button")
         self.refresh_button.setToolTip("Refresh tasks")
         self.refresh_button.setMinimumHeight(25)
         self.refresh_button.setMaximumHeight(29)
@@ -173,7 +195,7 @@ class TaskPanel(QWidget):
         self.stats_label = QLabel("0 tasks")
         self.stats_label.setObjectName("task_stats")
         self.stats_label.setWordWrap(True)
-        self.stats_label.setMaximumHeight(22)
+        self.stats_label.setMaximumHeight(44)
         root.addWidget(self.stats_label, 0)
         self.empty_label = QLabel("No tasks yet. Create your first task.")
         self.empty_label.setObjectName("task_empty")
@@ -221,6 +243,7 @@ class TaskPanel(QWidget):
         self.finish_button.clicked.connect(self._finish_selected)
         self.steer_button.clicked.connect(self._steer_selected)
         self.render()
+        self._scroll_area.setWidget(content)
 
     def set_agent_profiles(self, profiles):
         self._profiles = dict(profiles or {})
@@ -277,6 +300,8 @@ class TaskPanel(QWidget):
             border-radius: 6px; padding: 3px 5px; min-height: 22px; max-height: 30px;
         }}
         QWidget#TaskPanel QPushButton:hover {{ background: {selected_bg}; border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton:pressed {{ background: {selected_bg}; border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton:focus {{ border-color: {accent}; }}
         QWidget#TaskPanel QPushButton:disabled {{ color: {muted}; border-color: {border}; }}
         QWidget#TaskPanel QListWidget {{ background: {bg}; border: 1px solid {border}; border-radius: 7px; padding: 4px; outline: none; }}
         QWidget#TaskPanel QListWidget::item {{ color: {text}; background: {surface}; border: 1px solid {border}; border-radius: 5px; padding: 7px 6px; margin: 2px 0; }}
