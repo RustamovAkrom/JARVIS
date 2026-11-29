@@ -151,16 +151,18 @@ def search_results(
     selected_region = str(region or "").strip() or "wt-wt"
     try:
         with DDGS() as ddgs:
+            supports_region = True
             try:
                 rows = ddgs.text(query, region=selected_region, max_results=limit)
             except TypeError:
+                supports_region = False
                 rows = ddgs.text(query, max_results=limit)
             except Exception:
                 # Some localities are not represented by a DuckDuckGo region
                 # code (for example, the app's "uz-en" market). Fall back to
                 # worldwide search rather than returning no offers at all.
                 rows = ddgs.text(query, region="wt-wt", max_results=limit)
-            if not rows and selected_region != "wt-wt":
+            if supports_region and not rows and selected_region != "wt-wt":
                 rows = ddgs.text(query, region="wt-wt", max_results=limit)
             return [
                 {
