@@ -2,8 +2,8 @@
 
 The primary process owns a per-user local socket for its entire lifetime.
 Secondary launches request that the primary window be restored and then exit.
-No PID files or stale-lock cleanup are needed: the OS releases the socket when
-the owning process terminates.
+A failed listen is not proof of a stale socket: probe the endpoint before
+removing it, otherwise a secondary launch can unlink the live primary endpoint.
 """
 from __future__ import annotations
 
@@ -22,15 +22,34 @@ class SingleInstance(QObject):
         super().__init__()
         identity = f"{app_id}:{Path(sys.executable).resolve()}:{Path.cwd().resolve()}"
         digest = hashlib.sha256(identity.casefold().encode("utf-8")).hexdigest()[:24]
-        # Keep socket identifiers short and avoid user-controlled path chars.
         self.server_name = f"jarvis-{digest}"
         self.server = QLocalServer(self)
         self.server.newConnection.connect(self._accept_connections)
+
         self.is_primary = self.server.listen(self.server_name)
-        if not self.is_primary:
-            # A stale endpoint can remain after an abnormal termination.
-            QLocalServer.removeServer(self.server_name)
-            self.is_primary = self.server.listen(self.server_name)
+        if self.is_primary:
+            return
+
+        # Another process may already own this endpoint. Never remove it until
+        # a client probe confirms that no server is listening there.
+        if self._primary_is_reachable(timeout_ms=500):
+            return
+
+        # The endpoint is stale (for example, after a forced process kill).
+        QLocalServer.removeServer(self.server_name)
+        self.is_primary = self.server.listen(self.server_name)
+
+        # Close the race where another process claims the endpoint between
+        # the probe/removal and our second listen attempt.
+        if not self.is_primary and self._primary_is_reachable(timeout_ms=500):
+            return
+
+    def _primary_is_reachable(self, timeout_ms: int) -> bool:
+        probe = QLocalSocket()
+        probe.connectToServer(self.server_name)
+        connected = probe.waitForConnected(timeout_ms)
+        probe.abort()
+        return connected
 
     def notify_primary(self, timeout_ms: int = 1200) -> bool:
         socket = QLocalSocket()
@@ -38,7 +57,7 @@ class SingleInstance(QObject):
         if not socket.waitForConnected(timeout_ms):
             socket.abort()
             return False
-        socket.write(b"SHOW\n")
+        socket.write(b"SHOW\\n")
         if not socket.waitForBytesWritten(timeout_ms):
             socket.abort()
             return False
