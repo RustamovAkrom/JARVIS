@@ -83,6 +83,12 @@ class SettingsComponentTests(unittest.TestCase):
             "Masofadan boshqarish xavfsizligi",
         )
 
+    def test_country_and_gemini_key_settings_are_searchable(self):
+        country = search_entries("country region")
+        self.assertTrue(any(entry.id == "country_code" for entry in country))
+        gemini = search_entries("reset Gemini API key")
+        self.assertTrue(any(entry.id == "gemini_api_key" for entry in gemini))
+
     def test_background_mode_is_searchable_in_general_settings(self):
         matches = search_entries("background mode")
         self.assertTrue(any(entry.id == "background_mode" for entry in matches))
