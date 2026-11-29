@@ -290,7 +290,7 @@ class ContextPanel(QWidget):
 
     @staticmethod
     def _toggle_detail(button: QPushButton, label: QLabel, show_text: str, hide_text: str) -> None:
-        visible = not label.isVisible()
+        visible = label.isHidden()
         label.setVisible(visible)
         button.setText(hide_text if visible else show_text)
 
