@@ -51,7 +51,10 @@ class GeneralSettingsPage(QWidget):
             basics, "Fullscreen", "Use the full screen for the JARVIS workspace. Shortcut: F11.", "fullscreen", "fullscreen"
         )
 
-        language = SettingsSection("Language", "The interface language applies across JARVIS panels after restart.")
+        language = SettingsSection(
+            self._tr("Language & region"),
+            self._tr("Choose your interface language and preferred country or region in one place."),
+        )
         self.language_combo = QComboBox()
         self.language_combo.setObjectName("app_language")
         self.language_combo.setAccessibleName("Interface language")
@@ -68,12 +71,6 @@ class GeneralSettingsPage(QWidget):
         )
         self._current_language = current_language
         self._current_country = current_country or (lambda: "")
-        layout.addWidget(language)
-
-        region = SettingsSection(
-            self._tr("Country & region"),
-            self._tr("Save your preferred country or region. This does not change your interface language."),
-        )
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
         self.country_combo.setAccessibleName(self._tr("Country or region"))
@@ -85,14 +82,14 @@ class GeneralSettingsPage(QWidget):
         self.country_combo.setCurrentIndex(country_index if country_index >= 0 else 0)
         if country_changed is not None:
             self.country_combo.currentIndexChanged.connect(country_changed)
-        region.add_row(
+        language.add_row(
             SettingRow(
                 self._tr("Country or region"),
                 self._tr("Your country or region is saved separately from your interface language. You can change it at any time."),
                 self.country_combo,
             )
         )
-        layout.addWidget(region)
+        layout.addWidget(language)
 
         shortcuts = SettingsSection("Keyboard shortcuts", "Available throughout the main JARVIS window.")
         for name, shortcut in (("Mute microphone", "F4"), ("Fullscreen", "F11"), ("Interrupt response", "Esc"), ("Command palette", "Ctrl+K")):
