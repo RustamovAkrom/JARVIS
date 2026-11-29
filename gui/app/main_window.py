@@ -18335,7 +18335,25 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             return False
         try:
             d = json.loads(API_FILE.read_text(encoding="utf-8"))
-            return bool(d.get("gemini_api_key")) and bool(d.get("os_system"))
+            if not isinstance(d, dict) or not d.get("os_system"):
+                return False
+            if d.get("gemini_api_key"):
+                return True
+
+            # Gemini is not mandatory when the user has already configured
+            # another model pipeline. This lets users remove a Gemini key and
+            # continue with an Offline or alternative Online provider.
+            from memory.config_manager import (
+                get_pipeline,
+                get_provider_environment,
+                get_provider_mode,
+            )
+
+            environment = get_provider_environment()
+            return (
+                get_provider_mode() == "pipeline"
+                and bool(get_pipeline(environment).get("llm"))
+            )
         except Exception:
             return False
 
