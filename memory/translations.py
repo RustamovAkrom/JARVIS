@@ -10,8 +10,8 @@ _TRANSLATIONS = {
     "ru": {
         "Country & region": "Страна и регион",
         "Country or region": "Страна или регион",
-        "Choose the country used for regional defaults. This does not change your interface language.": "Выберите страну для региональных настроек. Это не меняет язык интерфейса.",
-        "Used for regional defaults and location-aware features. You can change it at any time.": "Используется для региональных настроек и функций, учитывающих местоположение. Вы можете изменить выбор в любое время.",
+        "Save your preferred country or region. This does not change your interface language.": "Сохраните предпочитаемую страну или регион. Это не меняет язык интерфейса.",
+        "Your country or region is saved separately from your interface language. You can change it at any time.": "Страна или регион сохраняются отдельно от языка интерфейса. Вы можете изменить выбор в любое время.",
         "Select your country or region": "Выберите страну или регион",
         "Choose the country or region used for regional defaults.": "Выберите страну или регион для региональных настроек.",
         "Gemini API key": "API-ключ Gemini",
