@@ -1800,7 +1800,7 @@ class LanguagePickerOverlay(QWidget):
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
         self.country_combo.setMinimumHeight(34)
-        self.country_combo.addItem("Select your country or region", "")
+        self.country_combo.addItem(_translate("Select your country or region", language), "")
         for code, name in country_options():
             self.country_combo.addItem(name, code)
         selected_country = get_country_code() or detect_country_code()
@@ -1811,7 +1811,7 @@ class LanguagePickerOverlay(QWidget):
             max(0, self._language_combo.findData(language))
         )
         layout.addWidget(self._language_combo)
-        country_label = QLabel("Country / region")
+        country_label = QLabel(_translate("Country or region", language))
         country_label.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         layout.addWidget(country_label)
         layout.addWidget(self.country_combo)
