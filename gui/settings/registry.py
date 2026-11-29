@@ -51,7 +51,7 @@ ENTRIES = (
     SettingEntry("typed_language_detection", "general", "Typed language detection", "Detect typed requests offline and reply in the detected language.", ("automatic language", "response language", "multilingual"), "controls"),
     SettingEntry("autostart", "general", "Start with Windows", "Launch JARVIS automatically when you sign in.", ("startup", "login"), "setup"),
     SettingEntry("fullscreen", "general", "Fullscreen", "Toggle the main window fullscreen mode.", ("display", "window"), "controls"),
-    SettingEntry("background_mode", "general", "Background mode", "Keep JARVIS running in the system tray and pause display-only polling while the workspace is hidden.", ("tray", "low resource", "hide window", "minimize"), "setup"),
+    SettingEntry("background_mode", "general", "Low-resource mode", "Reduce HUD animation to 2 FPS and allow JARVIS to continue from the system tray.", ("tray", "background", "visual effects", "performance", "minimize"), "setup"),
     SettingEntry("morning_brief", "general", "Morning brief", "Enable or disable the daily brief.", ("daily", "brief"), "controls"),
     SettingEntry("remote_control", "general", "Phone control link", "Open a temporary control link for your phone.", ("remote", "mobile"), "setup"),
     SettingEntry("desktop_shortcut", "general", "Desktop shortcut", "Create a shortcut for launching JARVIS.", ("launch", "desktop"), "setup"),
