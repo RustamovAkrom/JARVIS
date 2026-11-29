@@ -688,6 +688,9 @@ class SettingsComponentTests(unittest.TestCase):
             self.assertIsNotNone(panel)
             self.assertTrue(panel._embedded)
             self.assertTrue(panel._close_button.isHidden())
+            self.assertIsNotNone(panel.findChild(QLineEdit, "gemini_api_key"))
+            self.assertIsNotNone(panel.findChild(QPushButton, "gemini_key_save"))
+            self.assertIsNotNone(panel.findChild(QPushButton, "gemini_key_remove"))
 
             page.show()
             panel.show()
@@ -755,6 +758,27 @@ class SettingsComponentTests(unittest.TestCase):
             ("category", "audio"),
         )
         center.close()
+
+    def test_general_settings_expose_country_region_selector(self):
+        page = GeneralSettingsPage(
+            state={
+                "autostart": lambda: False,
+                "morning_brief": lambda: False,
+                "fullscreen": lambda: False,
+            },
+            actions={},
+            languages={"en": "English"},
+            current_language=lambda: "en",
+            language_changed=lambda *_: None,
+            current_country=lambda: "UZ",
+        )
+        try:
+            country = page.findChild(QComboBox, "country_code")
+            self.assertIsNotNone(country)
+            self.assertEqual(country.currentData(), "UZ")
+            self.assertGreater(country.count(), 1)
+        finally:
+            page.close()
 
     def test_general_toggles_reflect_owner_state_after_handler(self):
         values = {"autostart": False, "morning_brief": True, "fullscreen": False}
