@@ -33,6 +33,8 @@ from PyQt6.QtWidgets import (
 
 from memory.translations import LANGUAGES, translate
 from gui.themes.tokens import C
+from gui.components.country_options import country_options, detect_country_code
+from memory.config_manager import get_country_code
 
 
 AGREEMENT_VERSION = "1.0"
@@ -167,6 +169,7 @@ class OnboardingDialog(QDialog):
             Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
         )
         self._language = language if language in LANGUAGES else "en"
+        self._country_code = get_country_code() or detect_country_code()
         self._reconfigure = bool(reconfigure)
         self._step = 3 if self._reconfigure else 0
         self._worker: _GeminiKeyCheck | None = None
@@ -363,8 +366,22 @@ class OnboardingDialog(QDialog):
         for code, name in LANGUAGES.items():
             self._language_combo.addItem(name, code)
         self._language_combo.setCurrentIndex(max(0, self._language_combo.findData(self._language)))
+        self._language_combo.setAccessibleName(self._t("Interface language"))
         layout.addSpacing(12)
         layout.addWidget(self._language_combo)
+
+        country_label = QLabel()
+        self._labels["Country or region"] = country_label
+        layout.addWidget(country_label)
+        self._country_combo = QComboBox()
+        self._country_combo.setObjectName("country_code")
+        self._country_combo.setAccessibleName(self._t("Country or region"))
+        self._country_combo.addItem(self._t("Select your country or region"), "")
+        for code, name in country_options():
+            self._country_combo.addItem(name, code)
+        selected = self._country_combo.findData(self._country_code)
+        self._country_combo.setCurrentIndex(selected if selected >= 0 else 0)
+        layout.addWidget(self._country_combo)
         layout.addStretch(1)
 
     def _build_agreement_page(self) -> None:
@@ -501,6 +518,7 @@ class OnboardingDialog(QDialog):
                 "Create an API key in Google AI Studio. JARVIS stores it in your local profile configuration; requests are sent directly to Google."
             )
         )
+        self._country_combo.setAccessibleDescription(self._t("Choose the country or region used for regional defaults."))
         self._show_key.setText(self._t("Show API key"))
         self._buttons["open_ai_studio"].setText(self._t("Open Google AI Studio"))
         if self._api_status.text() == "":
@@ -594,6 +612,7 @@ class OnboardingDialog(QDialog):
         payload = {
             "gemini_api_key": self._api_input.text().strip(),
             "ui_language": self._language,
+            "country_code": str(self._country_combo.currentData() or ""),
             "computer_permissions": permissions,
             "terms_accepted": self._agreement_check.isChecked(),
             "cloud_voice_consent": self._cloud_voice_check.isChecked(),
