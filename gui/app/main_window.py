@@ -7732,6 +7732,8 @@ class MainWindow(QMainWindow):
         self._language_missing = not (
             isinstance(configured_language, str) and configured_language in LANGUAGES
         )
+        configured_country = str(_cfg.get("country_code") or "").strip().upper()
+        self._country_missing = not (len(configured_country) == 2 and configured_country.isalpha())
         self._ui_language = (
             get_ui_language()
             if not self._language_missing
@@ -8341,7 +8343,7 @@ class MainWindow(QMainWindow):
             # Run onboarding after the main window has been shown. QDialog.exec()
             # then owns a normal Qt event loop instead of covering an unshown parent.
             QTimer.singleShot(0, self._show_setup)
-        elif self._language_missing:
+        elif self._language_missing or self._country_missing:
             QTimer.singleShot(0, self._show_initial_language_picker)
 
         sc_mute = QShortcut(QKeySequence("F4"), self)
@@ -8385,7 +8387,7 @@ class MainWindow(QMainWindow):
         overlay = LanguagePickerOverlay(
             self.centralWidget(), language=self._ui_language
         )
-        width, height = 380, 230
+        width, height = 420, 310
         overlay.setGeometry(
             (self.centralWidget().width() - width) // 2,
             (self.centralWidget().height() - height) // 2,
@@ -8400,6 +8402,14 @@ class MainWindow(QMainWindow):
     def _save_initial_language(self, language: str):
         try:
             self._save_ui_language(language)
+            country = str(
+                getattr(self, "_language_picker", None).country_combo.currentData()
+                if getattr(self, "_language_picker", None) is not None else ""
+            )
+            from memory.config_manager import save_country_code
+            if country:
+                save_country_code(country)
+            self._country_missing = not bool(country)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Language", str(exc))
             return
@@ -8421,6 +8431,20 @@ class MainWindow(QMainWindow):
         save_ui_language(language)
         self._ui_language = language
         self._language_missing = False
+
+    def _change_country(self, *_):
+        combo = self.sender()
+        if not isinstance(combo, QComboBox):
+            combo = self.findChild(QComboBox, "country_code")
+        if not isinstance(combo, QComboBox):
+            return
+        country = str(combo.currentData() or "")
+        try:
+            from memory.config_manager import save_country_code
+            save_country_code(country)
+            self._country_missing = not bool(country)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, self._tr("Country or region"), str(exc))
 
     def _change_interface_language(self, *_):
         combo = self.sender()
@@ -11985,6 +12009,8 @@ class MainWindow(QMainWindow):
             languages=LANGUAGES,
             current_language=lambda: self._ui_language,
             language_changed=self._change_interface_language,
+            current_country=lambda: __import__("memory.config_manager", fromlist=["get_country_code"]).get_country_code(),
+            country_changed=self._change_country,
         )
         shortcuts = SettingsSection(
             "Quick access",
@@ -18178,6 +18204,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 {
                     "os_system": detected_os,
                     "ui_language": language,
+                    "country_code": str(payload.get("country_code") or "").strip().upper(),
                     "computer_permissions": allowed_permissions,
                     "terms_accepted": bool(payload.get("terms_accepted")),
                     "cloud_voice_consent": bool(payload.get("cloud_voice_consent")),
@@ -18201,6 +18228,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._ready = False
             QTimer.singleShot(0, self._show_setup)
             return
+
+        try:
+            from core import gemini
+            gemini.api_key(refresh=True)
+        except Exception:
+            pass
 
         if not reconfigure:
             previous_language = self._ui_language
@@ -18313,6 +18346,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     )
                     language_combo.blockSignals(blocked)
         self._ready = True
+        self._country_missing = False
         self._apply_state("LISTENING")
         self._assistant_name = (
             _read_full_config().get("assistant_name", "JARVIS") or "JARVIS"
