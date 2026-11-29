@@ -47,6 +47,8 @@ def application_rule_decision(
 
 COMPUTER_CONTROL_ALIASES = {
     "quit_app": "close_app",
+    "center_screen": "center",
+    "screen_center": "center",
     "close_application": "close_app",
 }
 
@@ -55,6 +57,7 @@ COMPUTER_CONTROL_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "screen_find": ("find_elements",),
     "focus_window": ("find_elements",),
     "move": ("move_mouse",),
+    "center": ("move_mouse",),
     "scroll": ("move_mouse",),
     "drag": ("move_mouse", "click"),
     "click": ("click",),
