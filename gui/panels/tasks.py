@@ -914,7 +914,7 @@ class TaskPanel(QWidget):
             item.setSizeHint(card.sizeHint())
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
-            if task_id == selected:
+            if str(task.get("id") or "") == selected:
                 self.list_widget.setCurrentItem(item)
         has_rows = self.list_widget.count() > 0
         self.empty_label.setVisible(not has_rows)
