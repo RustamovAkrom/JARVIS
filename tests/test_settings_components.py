@@ -8,6 +8,8 @@ from PyQt6.QtCore import QProcess, Qt
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
+    QLineEdit,
     QLabel,
     QMainWindow,
     QPushButton,
