@@ -519,6 +519,7 @@ class OnboardingDialog(QDialog):
             )
         )
         self._country_combo.setAccessibleDescription(self._t("Choose the country or region used for regional defaults."))
+        self._country_combo.setItemText(0, self._t("Select your country or region"))
         self._show_key.setText(self._t("Show API key"))
         self._buttons["open_ai_studio"].setText(self._t("Open Google AI Studio"))
         if self._api_status.text() == "":
