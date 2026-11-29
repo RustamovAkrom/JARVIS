@@ -229,10 +229,54 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
+def _prepare_pointer_coordinates(x: int, y: int) -> tuple[int, int]:
+    """Use the same per-monitor DPI coordinate space as screen capture.
+
+    Legacy computer_control used PyAutoGUI directly, which could inherit a
+    system-DPI coordinate space from the packaged Qt process. On a wide or
+    scaled display that made otherwise valid model coordinates land elsewhere.
+    """
+    from core import screenview
+
+    screenview.ensure_per_monitor_dpi()
+    x, y = int(x), int(y)
+    rect = screenview.virtual_rect()
+    left, top = int(rect["left"]), int(rect["top"])
+    width, height = int(rect["width"]), int(rect["height"])
+    if width <= 0 or height <= 0:
+        width, height = map(int, pyautogui.size())
+        left = top = 0
+    if width <= 0 or height <= 0:
+        raise RuntimeError("The desktop dimensions could not be determined.")
+    if not (left <= x < left + width and top <= y < top + height):
+        raise ValueError(
+            f"Coordinates ({x}, {y}) are outside the virtual desktop "
+            f"({left}, {top}, {width}, {height})."
+        )
+    return x, y
+
+
+def _verify_pointer_position(x: int, y: int) -> None:
+    """Refuse to report success when Windows moved the pointer elsewhere."""
+    try:
+        actual_x, actual_y = pyautogui.position()
+    except Exception:
+        return
+    tolerance = 3
+    if abs(int(actual_x) - x) > tolerance or abs(int(actual_y) - y) > tolerance:
+        raise RuntimeError(
+            f"Pointer position mismatch: requested ({x}, {y}), "
+            f"actual ({actual_x}, {actual_y}). No click was sent."
+        )
+
+
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
     _require_pyautogui()
     if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
+        x, y = _prepare_pointer_coordinates(x, y)
+        pyautogui.moveTo(x, y, duration=0)
+        _verify_pointer_position(x, y)
+        pyautogui.click(button=button, clicks=clicks)
         return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
     pyautogui.click(button=button, clicks=clicks)
     return f"Clicked at current position [{button}]"
