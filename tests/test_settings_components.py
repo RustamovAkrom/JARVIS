@@ -898,6 +898,20 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIn("qprocess-terminal-ok", terminal.read())
         terminal.dispose()
 
+    def test_onboarding_requires_country_selection(self):
+        dialog = OnboardingDialog(language="en")
+        try:
+            dialog._step = 0
+            dialog._country_combo.setCurrentIndex(0)
+            dialog._next()
+            self.assertFalse(dialog._country_error.isHidden())
+            selected = dialog._country_combo.findData("UZ")
+            self.assertGreaterEqual(selected, 0)
+            dialog._country_combo.setCurrentIndex(selected)
+            self.assertTrue(dialog._country_error.isHidden())
+        finally:
+            dialog.reject()
+
     def test_onboarding_requires_terms_and_cloud_voice_consent(self):
         dialog = OnboardingDialog(language="en")
         self.assertEqual(dialog._stack.count(), 4)
