@@ -57,6 +57,18 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIn(f"color:{C.TEXT}", _row_style())
         self.assertNotIn(f"color:{C.WHITE}", _row_style())
 
+    def test_hud_low_resource_mode_reduces_animation_timer_to_two_fps(self):
+        from gui.app.main_window import HudCanvas
+
+        canvas = HudCanvas("", "JARVIS")
+        try:
+            canvas.set_low_resource_visuals(True)
+            self.assertEqual(canvas._tmr.interval(), 500)
+            canvas.set_low_resource_visuals(False)
+            self.assertIn(canvas._tmr.interval(), (16, 250))
+        finally:
+            canvas.close()
+
     def test_background_mode_is_searchable_in_general_settings(self):
         matches = search_entries("background mode")
         self.assertTrue(any(entry.id == "background_mode" for entry in matches))
