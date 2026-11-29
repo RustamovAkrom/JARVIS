@@ -73,6 +73,9 @@ def _center_style(glass_opacity: int = 100) -> str:
         QListWidget::item:selected {{ background:{C.PRI_GHO}; color:{C.PRI}; }}
         QPushButton {{ background:{glass_rgba(C.PANEL2, glass_opacity)}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; text-align:left; }}
         QPushButton:hover {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.PRI_DIM}; }}
+        QPushButton:pressed {{ background:{C.PRI_GHO}; color:{C.PRI}; border-color:{C.PRI}; }}
+        QPushButton:focus {{ border-color:{C.PRI}; }}
+        QPushButton:disabled {{ background:{C.PANEL}; color:{C.TEXT_DIM}; border-color:{C.BORDER}; }}
         QScrollBar:vertical {{ background:transparent; width:9px; margin:2px; }}
         QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:26px; }}
         QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}
