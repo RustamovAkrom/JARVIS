@@ -71,7 +71,7 @@ class GeneralSettingsPage(QWidget):
 
         region = SettingsSection(
             self._tr("Country & region"),
-            self._tr("Choose the country used for regional defaults. This does not change your interface language."),
+            self._tr("Save your preferred country or region. This does not change your interface language."),
         )
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
@@ -87,7 +87,7 @@ class GeneralSettingsPage(QWidget):
         region.add_row(
             SettingRow(
                 self._tr("Country or region"),
-                self._tr("Used for regional defaults and location-aware features. You can change it at any time."),
+                self._tr("Your country or region is saved separately from your interface language. You can change it at any time."),
                 self.country_combo,
             )
         )
