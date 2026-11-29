@@ -755,7 +755,7 @@ def computer_control(
                 title="SCREEN ACTION",
                 line="Microphone input is paused while JARVIS controls the screen.",
                 fallback=False,
-                tone="active",
+                tone="busy",
             )
             if not microphone_locked:
                 return "Screen action paused: microphone protection could not be acquired."
