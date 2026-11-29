@@ -946,6 +946,10 @@ class SettingsComponentTests(unittest.TestCase):
             "I consent to sending voice audio to Google Gemini.",
             "AI providers",
             "Runtime mode",
+            "Language & region",
+            "Country or region",
+            "Gemini API key",
+            "Show connection details",
         )
         for key in keys:
             with self.subTest(key=key):
