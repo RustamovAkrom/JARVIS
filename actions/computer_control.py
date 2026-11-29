@@ -229,10 +229,54 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
+def _prepare_pointer_coordinates(x: int, y: int) -> tuple[int, int]:
+    """Use the same per-monitor DPI coordinate space as screen capture.
+
+    Legacy computer_control used PyAutoGUI directly, which could inherit a
+    system-DPI coordinate space from the packaged Qt process. On a wide or
+    scaled display that made otherwise valid model coordinates land elsewhere.
+    """
+    from core import screenview
+
+    screenview.ensure_per_monitor_dpi()
+    x, y = int(x), int(y)
+    rect = screenview.virtual_rect()
+    left, top = int(rect["left"]), int(rect["top"])
+    width, height = int(rect["width"]), int(rect["height"])
+    if width <= 0 or height <= 0:
+        width, height = map(int, pyautogui.size())
+        left = top = 0
+    if width <= 0 or height <= 0:
+        raise RuntimeError("The desktop dimensions could not be determined.")
+    if not (left <= x < left + width and top <= y < top + height):
+        raise ValueError(
+            f"Coordinates ({x}, {y}) are outside the virtual desktop "
+            f"({left}, {top}, {width}, {height})."
+        )
+    return x, y
+
+
+def _verify_pointer_position(x: int, y: int) -> None:
+    """Refuse to report success when Windows moved the pointer elsewhere."""
+    try:
+        actual_x, actual_y = pyautogui.position()
+    except Exception:
+        return
+    tolerance = 3
+    if abs(int(actual_x) - x) > tolerance or abs(int(actual_y) - y) > tolerance:
+        raise RuntimeError(
+            f"Pointer position mismatch: requested ({x}, {y}), "
+            f"actual ({actual_x}, {actual_y}). No click was sent."
+        )
+
+
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
     _require_pyautogui()
     if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
+        x, y = _prepare_pointer_coordinates(x, y)
+        pyautogui.moveTo(x, y, duration=0)
+        _verify_pointer_position(x, y)
+        pyautogui.click(button=button, clicks=clicks)
         return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
     pyautogui.click(button=button, clicks=clicks)
     return f"Clicked at current position [{button}]"
@@ -260,15 +304,25 @@ def _scroll(direction: str = "down", amount: int = 3) -> str:
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
     _require_pyautogui()
+    x, y = _prepare_pointer_coordinates(x, y)
+    from core import screenview
+    screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    _verify_pointer_position(x, y)
+    return f"Mouse → ({x}, {y}) (position verified)"
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     _require_pyautogui()
+    x1, y1 = _prepare_pointer_coordinates(x1, y1)
+    x2, y2 = _prepare_pointer_coordinates(x2, y2)
+    from core import screenview
+    screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x1, y1, duration=0.2)
+    _verify_pointer_position(x1, y1)
     pyautogui.dragTo(x2, y2, duration=duration, button="left")
-    return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+    _verify_pointer_position(x2, y2)
+    return f"Dragged ({x1},{y1}) → ({x2},{y2}) (position verified)"
 
 
 def _clipboard_get() -> str:
@@ -515,14 +569,26 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         from google.genai import types as gtypes
 
         _require_pyautogui()
-        w, h = pyautogui.size()
+        from core import screenview
+        screenview.ensure_per_monitor_dpi()
+        rect = screenview.virtual_rect()
+        left, top = int(rect["left"]), int(rect["top"])
+        w, h = int(rect["width"]), int(rect["height"])
+        if w <= 0 or h <= 0:
+            w, h = map(int, pyautogui.size())
+            left = top = 0
+        if w <= 0 or h <= 0:
+            return None
         img = pyautogui.screenshot()
+        image_w, image_h = img.size
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         image_bytes = buf.getvalue()
 
         prompt = (
-            f"This is a screenshot of a {w}×{h} pixel screen. "
+            f"This screenshot shows a virtual desktop of {w}×{h} mouse-coordinate units "
+            f"(origin {left},{top}); the supplied image is {image_w}×{image_h} pixels. "
+            f"Return coordinates relative to the image's top-left pixel. "
             f"Locate the UI element described as: '{description}'. "
             f"Reply with ONLY the center coordinates as: x,y "
             f"If the element is not visible, reply: NOT_FOUND"
@@ -542,9 +608,16 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         if "NOT_FOUND" in text.upper():
             return None
 
-        match = re.search(r"(\d+)\s*,\s*(\d+)", text)
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", text)
         if match:
-            return int(match.group(1)), int(match.group(2))
+            x, y = int(round(float(match.group(1)))), int(round(float(match.group(2))))
+            # Translate screenshot pixels to desktop mouse units and include
+            # the virtual desktop origin (negative on monitors left/above primary).
+            if image_w > 0 and image_h > 0:
+                x = left + int(round(x * w / image_w))
+                y = top + int(round(y * h / image_h))
+            if left <= x < left + w and top <= y < top + h:
+                return x, y
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
