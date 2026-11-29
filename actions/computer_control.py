@@ -571,7 +571,14 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         _require_pyautogui()
         from core import screenview
         screenview.ensure_per_monitor_dpi()
-        w, h = map(int, pyautogui.size())
+        rect = screenview.virtual_rect()
+        left, top = int(rect["left"]), int(rect["top"])
+        w, h = int(rect["width"]), int(rect["height"])
+        if w <= 0 or h <= 0:
+            w, h = map(int, pyautogui.size())
+            left = top = 0
+        if w <= 0 or h <= 0:
+            return None
         img = pyautogui.screenshot()
         image_w, image_h = img.size
         buf = io.BytesIO()
@@ -579,7 +586,9 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         image_bytes = buf.getvalue()
 
         prompt = (
-            f"This is a screenshot of a {image_w}×{image_h} pixel image. "
+            f"This screenshot shows a virtual desktop of {w}×{h} mouse-coordinate units "
+            f"(origin {left},{top}); the supplied image is {image_w}×{image_h} pixels. "
+            f"Return coordinates relative to the image's top-left pixel. "
             f"Locate the UI element described as: '{description}'. "
             f"Reply with ONLY the center coordinates as: x,y "
             f"If the element is not visible, reply: NOT_FOUND"
@@ -602,13 +611,12 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", text)
         if match:
             x, y = int(round(float(match.group(1)))), int(round(float(match.group(2))))
-            # The model sees the screenshot's pixel dimensions. Convert to the
-            # mouse coordinate space when the screenshot and input APIs differ
-            # (notably Retina displays); ordinary Windows displays remain 1:1.
-            if image_w > 0 and image_h > 0 and (image_w, image_h) != (w, h):
-                x = int(round(x * w / image_w))
-                y = int(round(y * h / image_h))
-            if 0 <= x < w and 0 <= y < h:
+            # Translate screenshot pixels to desktop mouse units and include
+            # the virtual desktop origin (negative on monitors left/above primary).
+            if image_w > 0 and image_h > 0:
+                x = left + int(round(x * w / image_w))
+                y = top + int(round(y * h / image_h))
+            if left <= x < left + w and top <= y < top + h:
                 return x, y
 
     except Exception as e:
