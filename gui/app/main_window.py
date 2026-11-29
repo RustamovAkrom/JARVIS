@@ -590,8 +590,11 @@ class HudCanvas(QWidget):
         # or minimized.
         visible = self._on_screen()
         if not visible:
-            if self._low_resource_visuals and self._tmr.isActive():
-                self._tmr.stop()
+            if self._low_resource_visuals:
+                if self._tmr.isActive():
+                    self._tmr.stop()
+            elif self._tmr.interval() != 250:
+                self._tmr.setInterval(250)
             return
         if not self._low_resource_visuals:
             target_interval = 16
