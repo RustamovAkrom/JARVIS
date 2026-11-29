@@ -43,6 +43,7 @@ dependencies = [
     "pyperclip>=1.11.0",
     "py3langid>=0.3.0",
     "pyqt6>=6.6,<7",
+    "pyqt6-qt6>=6.6,<7",
     "pywinpty>=3.1.2,<4 ; sys_platform == 'win32'",
     "pyqt6-webengine>=6.6,<7",
     "python-docx>=1.2.0",
