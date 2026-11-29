@@ -402,9 +402,17 @@ class HudCanvas(QWidget):
         self._base_scale = 1.0  # slow "breathing" target; amp is added per-frame
         self._base_halo = 55.0
 
+        self._low_resource_visuals = False
         self._tmr = QTimer(self)
         self._tmr.timeout.connect(self._step)
         self._tmr.start(16)
+
+    def set_low_resource_visuals(self, enabled: bool) -> None:
+        """Reduce the live HUD animation rate while preserving voice interaction."""
+        self._low_resource_visuals = bool(enabled)
+        target = 500 if self._low_resource_visuals else (16 if self._on_screen() else 250)
+        if self._tmr.interval() != target:
+            self._tmr.setInterval(target)
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""
@@ -517,7 +525,7 @@ class HudCanvas(QWidget):
         # avatar/orbit/matrix calculations at 60 Hz while the window is hidden
         # or minimized.
         visible = self._on_screen()
-        target_interval = 16 if visible else 250
+        target_interval = 500 if self._low_resource_visuals else (16 if visible else 250)
         if self._tmr.interval() != target_interval:
             self._tmr.setInterval(target_interval)
         pointer_animating = (
@@ -7866,6 +7874,7 @@ class MainWindow(QMainWindow):
 
         # Center column: HUD + resizable content panel via QSplitter
         self.hud = HudCanvas(face_path, _display)
+        self.hud.set_low_resource_visuals(self._background_mode)
         self.hud.muteToggleRequested.connect(self._toggle_mute)
         self.hud.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -9651,6 +9660,9 @@ class MainWindow(QMainWindow):
         if enabled and not self._init_system_tray():
             return False
         self._background_mode = enabled
+        hud = getattr(self, "hud", None)
+        if hud is not None:
+            hud.set_low_resource_visuals(enabled)
         _save_config_value("background_mode", enabled)
         if self._tray_icon is not None:
             self._tray_icon.setVisible(enabled)
@@ -12021,14 +12033,14 @@ class MainWindow(QMainWindow):
         page.layout().insertWidget(max(0, page.layout().count() - 1), language_routing)
 
         background_section = SettingsSection(
-            self._tr("Background & performance"),
+            self._tr("Performance & background"),
             self._tr(
                 "Keep voice, reminders and background tasks running without keeping the full workspace visible."
             ),
         )
         background_toggle = QCheckBox()
         background_toggle.setObjectName("background_mode")
-        background_toggle.setAccessibleName(self._tr("Enable background mode"))
+        background_toggle.setAccessibleName(self._tr("Enable low-resource mode"))
         background_toggle.setAccessibleDescription(
             self._tr(
                 "JARVIS starts hidden in the system tray on the next launch. Closing the window also hides it; display-only polling pauses while voice and background work continue."
@@ -12052,7 +12064,7 @@ class MainWindow(QMainWindow):
         hide_button.clicked.connect(self._hide_to_tray)
         background_section.add_row(
             SettingRow(
-                self._tr("Enable background mode"),
+                self._tr("Low-resource mode"),
                 self._tr(
                     "Start JARVIS hidden in the system tray next time. Closing the window also keeps audio and scheduled work active."
                 ),
