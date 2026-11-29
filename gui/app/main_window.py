@@ -12813,6 +12813,23 @@ class MainWindow(QMainWindow):
         ))
         layout.addWidget(safeguards)
 
+        remote_security = SettingsSection(
+            "Remote control security",
+            "Protect commands sent from your phone over the local network.",
+        )
+        dashboard_https = QCheckBox(self._tr("Use HTTPS for phone remote control"))
+        dashboard_https.setObjectName("dashboard_https")
+        dashboard_https.setChecked(bool(_read_full_config().get("dashboard_https", False)))
+        dashboard_https.toggled.connect(self._save_dashboard_https_setting)
+        remote_security.add_row(
+            SettingRow(
+                "Encrypt phone control traffic (HTTPS)",
+                "Uses a locally generated self-signed certificate. Your phone may ask you to trust it once. Restart JARVIS to apply this setting.",
+                dashboard_https,
+            )
+        )
+        layout.addWidget(remote_security)
+
         authentication = SettingsSection(
             "Authentication integration",
             "JARVIS receives its lock verifier from the host application or an installed integration.",
@@ -12834,6 +12851,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(authentication)
         layout.addStretch(1)
         return page
+
+    def _save_dashboard_https_setting(self, enabled: bool) -> None:
+        _save_config_value("dashboard_https", bool(enabled))
+        self._log_sig.emit(
+            "[Security] HTTPS preference saved. Restart JARVIS to apply it to the phone dashboard."
+        )
 
     def _save_computer_access_controls(self, *_):
         from memory.config_manager import (
