@@ -155,6 +155,13 @@ def search_results(
                 rows = ddgs.text(query, region=selected_region, max_results=limit)
             except TypeError:
                 rows = ddgs.text(query, max_results=limit)
+            except Exception:
+                # Some localities are not represented by a DuckDuckGo region
+                # code (for example, the app's "uz-en" market). Fall back to
+                # worldwide search rather than returning no offers at all.
+                rows = ddgs.text(query, region="wt-wt", max_results=limit)
+            if not rows and selected_region != "wt-wt":
+                rows = ddgs.text(query, region="wt-wt", max_results=limit)
             return [
                 {
                     "title": str(row.get("title") or ""),
