@@ -70,17 +70,31 @@ TONES = ("idle", "busy", "ok", "bad")
 
 # ── holding ──────────────────────────────────────────────────────────────────
 
-def hold(owner: str, title: str = "", line: str = "", fallback: bool = True) -> None:
-    """Take the lock for `owner` (again: only updates its texts)."""
+def hold(
+    owner: str,
+    title: str = "",
+    line: str = "",
+    fallback: bool = True,
+    tone: str = "idle",
+) -> bool:
+    """Take or refresh the lock for `owner`; return True when held."""
     owner = str(owner or "").strip()
     if not owner:
         raise ValueError("a hold needs an owner")
+    tone = tone if tone in TONES else "idle"
     with _lock:
-        _holds[owner] = {"title": str(title or ""), "line": str(line or ""), "values": {},
-                         "tone": "idle", "fallback": bool(fallback), "n": _order[0]}
+        _holds[owner] = {
+            "title": str(title or ""),
+            "line": str(line or ""),
+            "values": {},
+            "tone": tone,
+            "fallback": bool(fallback),
+            "n": _order[0],
+        }
         _order[0] += 1
     print(f"[Lock] held by {owner}", flush=True)
     _paint()
+    return True
 
 
 def release(owner: str) -> bool:
