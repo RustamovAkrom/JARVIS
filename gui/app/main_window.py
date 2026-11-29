@@ -4236,6 +4236,19 @@ class ProvidersOverlay(_HudOverlay):
         self._gemini_key_input.setClearButtonEnabled(True)
         layout.addWidget(self._gemini_key_input)
 
+        open_studio = QPushButton(self._tr("Open Google AI Studio"))
+        open_studio.setObjectName("gemini_open_ai_studio")
+        open_studio.setStyleSheet(
+            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
+        )
+        open_studio.clicked.connect(
+            lambda: QDesktopServices.openUrl(
+                QUrl("https://aistudio.google.com/apikey")
+            )
+        )
+        layout.addWidget(open_studio)
+
         show = QCheckBox(self._tr("Show API key"))
         show.toggled.connect(
             lambda visible: self._gemini_key_input.setEchoMode(
