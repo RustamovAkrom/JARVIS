@@ -11,6 +11,8 @@ Visuals rely on MainWindow's camera signals (_cam_stream_sig /
 _cam_frame_sig, present since Mark LI). If they're ever missing the
 plugin still works — just without the camera view.
 """
+from __future__ import annotations
+
 
 import json
 import threading
@@ -18,8 +20,12 @@ import time
 from pathlib import Path
 from core.runtime_paths import PATHS
 
-import cv2
-import numpy as np
+from core.lazyimport import LazyModule, installed
+
+cv2 = LazyModule("cv2")
+np = LazyModule("numpy")
+_CV2_AVAILABLE = installed("cv2")
+_NUMPY_AVAILABLE = installed("numpy")
 
 BASE_DIR = PATHS.resource_root
 
@@ -186,7 +192,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     frame_sig = getattr(win, "_cam_frame_sig", None)
     stream_sig = getattr(win, "_cam_stream_sig", None)
 
-    cap = _open_camera()
+    if not _CV2_AVAILABLE or not _NUMPY_AVAILABLE:
+        return "Calorie Counter requires OpenCV and NumPy. Install the optional vision dependencies first."
+
+    try:
+        cap = _open_camera()
+    except ImportError:
+        return "Calorie Counter requires OpenCV (opencv-python). Install it, then retry."
     if cap is None:
         return (
             "I couldn't access the camera — it may be in use by another "
