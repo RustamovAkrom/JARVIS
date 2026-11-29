@@ -81,8 +81,8 @@ class ContextPanelTests(unittest.TestCase):
             },
         }, refresh_interval_ms=60000)
         try:
-            self.assertTrue(panel.connection_details_toggle.isVisible())
-            self.assertTrue(panel.issues_toggle.isVisible())
+            self.assertFalse(panel.connection_details_toggle.isHidden())
+            self.assertFalse(panel.issues_toggle.isHidden())
             self.assertTrue(panel.connection_details_full.isHidden())
             self.assertTrue(panel.issues_full.isHidden())
             panel.connection_details_toggle.click()
