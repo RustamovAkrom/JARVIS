@@ -22,7 +22,7 @@ def _row_style() -> str:
     return (
         "QFrame#SettingRow { background:transparent; border:0;"
         f" border-bottom:1px solid {C.BORDER}; }}"
-        f"QLabel#SettingTitle {{ color:{C.WHITE}; background:transparent; border:0; }}"
+        f"QLabel#SettingTitle {{ color:{C.TEXT}; background:transparent; border:0; }}"
         f"QLabel#SettingDescription {{ color:{C.TEXT_MED}; background:transparent; border:0; }}"
     )
 
