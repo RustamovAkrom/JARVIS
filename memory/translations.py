@@ -8,6 +8,10 @@ LANGUAGES = {
 
 _TRANSLATIONS = {
     "ru": {
+        "Show connection details": "Показать сведения о подключении",
+        "Hide connection details": "Скрыть сведения о подключении",
+        "Show issue details": "Показать подробности ошибок",
+        "Hide issue details": "Скрыть подробности ошибок",
         "Language & region": "Язык и регион",
         "Choose your interface language and preferred country or region in one place.": "Выберите язык интерфейса и предпочитаемую страну или регион в одном разделе.",
         "Country & region": "Страна и регион",
@@ -372,6 +376,10 @@ _TRANSLATIONS = {
         "Close setup": "Закрыть настройку",
     },
     "uz": {
+        "Show connection details": "Ulanish tafsilotlarini ko‘rsatish",
+        "Hide connection details": "Ulanish tafsilotlarini yashirish",
+        "Show issue details": "Xatolar tafsilotlarini ko‘rsatish",
+        "Hide issue details": "Xatolar tafsilotlarini yashirish",
         "Language & region": "Til va hudud",
         "Choose your interface language and preferred country or region in one place.": "Interfeys tili va afzal mamlakat yoki hududni bitta bo‘limda tanlang.",
         "Country & region": "Mamlakat va hudud",
