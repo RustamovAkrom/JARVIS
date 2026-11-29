@@ -382,6 +382,14 @@ class OnboardingDialog(QDialog):
         selected = self._country_combo.findData(self._country_code)
         self._country_combo.setCurrentIndex(selected if selected >= 0 else 0)
         layout.addWidget(self._country_combo)
+        self._country_error = QLabel()
+        self._country_error.setWordWrap(True)
+        self._country_error.setStyleSheet(f"color:{C.RED}; background:transparent;")
+        self._country_error.hide()
+        layout.addWidget(self._country_error)
+        self._country_combo.currentIndexChanged.connect(
+            lambda _index: self._country_error.hide()
+        )
         layout.addStretch(1)
 
     def _build_agreement_page(self) -> None:
@@ -560,6 +568,13 @@ class OnboardingDialog(QDialog):
             self._show_step()
 
     def _next(self) -> None:
+        if self._step == 0 and not str(self._country_combo.currentData() or "").strip():
+            self._country_error.setText(
+                self._t("Select your country or region before continuing.")
+            )
+            self._country_error.show()
+            self._country_combo.setFocus()
+            return
         if self._step == 1 and not (
             self._agreement_check.isChecked()
             and self._cloud_voice_check.isChecked()
