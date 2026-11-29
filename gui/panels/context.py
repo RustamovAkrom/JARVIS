@@ -220,7 +220,7 @@ class ContextPanel(QWidget):
         self.connection_details_full.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         self.connection_details_full.hide()
         layout.addWidget(self.connection_details_full)
-        self.connection_details_toggle = QPushButton("Show connection details")
+        self.connection_details_toggle = QPushButton(self._tr("Show connection details"))
         self.connection_details_toggle.setMinimumHeight(25)
         self.connection_details_toggle.setStyleSheet(
             f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
@@ -229,7 +229,7 @@ class ContextPanel(QWidget):
         self.connection_details_toggle.clicked.connect(
             lambda: self._toggle_detail(
                 self.connection_details_toggle, self.connection_details_full,
-                "Show connection details", "Hide connection details"
+                self._tr("Show connection details"), self._tr("Hide connection details")
             )
         )
         layout.addWidget(self.connection_details_toggle)
@@ -244,7 +244,7 @@ class ContextPanel(QWidget):
         self.issues_full.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
         self.issues_full.hide()
         layout.addWidget(self.issues_full)
-        self.issues_toggle = QPushButton("Show issue details")
+        self.issues_toggle = QPushButton(self._tr("Show issue details"))
         self.issues_toggle.setMinimumHeight(25)
         self.issues_toggle.setStyleSheet(
             f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
@@ -253,7 +253,7 @@ class ContextPanel(QWidget):
         self.issues_toggle.clicked.connect(
             lambda: self._toggle_detail(
                 self.issues_toggle, self.issues_full,
-                "Show issue details", "Hide issue details"
+                self._tr("Show issue details"), self._tr("Hide issue details")
             )
         )
         layout.addWidget(self.issues_toggle)
@@ -280,6 +280,11 @@ class ContextPanel(QWidget):
             self._status_label.setText(f"Opened {action.replace('_', ' ')}")
         except Exception as exc:
             self._status_label.setText(f"Could not open {action}: {type(exc).__name__}")
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        from memory.config_manager import get_ui_language
+        return translate(text, get_ui_language())
 
     @staticmethod
     def _preview(value: str, limit: int = 150) -> str:
@@ -370,7 +375,7 @@ class ContextPanel(QWidget):
         self.connection_details_toggle.setVisible(has_connection_details)
         if not has_connection_details:
             self.connection_details_full.hide()
-            self.connection_details_toggle.setText("Show connection details")
+            self.connection_details_toggle.setText(self._tr("Show connection details"))
         details = connection_text.casefold()
         self.connection_details.setStyleSheet(
             f"color:{C.RED if 'error' in details or 'failed' in details else C.TEXT}; background:transparent;"
@@ -402,7 +407,7 @@ class ContextPanel(QWidget):
         self.issues_toggle.setVisible(has_issue_details)
         if not has_issue_details:
             self.issues_full.hide()
-            self.issues_toggle.setText("Show issue details")
+            self.issues_toggle.setText(self._tr("Show issue details"))
         self.issues_label.setStyleSheet(
             f"color:{C.RED if issues != 'No issues' else C.TEXT}; background:transparent;"
         )
