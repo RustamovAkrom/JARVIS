@@ -286,8 +286,11 @@ class ContextPanel(QWidget):
 
     @staticmethod
     def _tr(text: str) -> str:
-        from memory.config_manager import get_ui_language
-        return translate(text, get_ui_language())
+        # Use the shared localization API: it owns language fallback and keeps
+        # missing translations from breaking widget construction.
+        from core.i18n import t
+
+        return t(text)
 
     @staticmethod
     def _preview(value: str, limit: int = 150) -> str:
