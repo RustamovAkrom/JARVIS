@@ -3,7 +3,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QPushButton
 from PyQt6.QtCore import Qt
 from gui.panels.tasks import TaskPanel
 
@@ -85,6 +85,17 @@ class TaskPanelTests(unittest.TestCase):
             self.assertIn("1 running", panel.stats_label.text())
             self.assertIn("1 done", panel.stats_label.text())
             self.assertIn("1 failed", panel.stats_label.text())
+        finally:
+            panel.close()
+
+    def test_task_cards_keep_actions_in_the_selected_task_toolbar(self):
+        panel = TaskPanel()
+        try:
+            panel.set_tasks([{"id": "active", "title": "Running task", "status": "running"}])
+            item = panel.list_widget.item(0)
+            card = panel.list_widget.itemWidget(item)
+            self.assertEqual(card.findChildren(QPushButton), [])
+            self.assertFalse(panel.task_actions_widget.isHidden())
         finally:
             panel.close()
 
