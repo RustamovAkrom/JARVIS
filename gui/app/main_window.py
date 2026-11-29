@@ -404,15 +404,62 @@ class HudCanvas(QWidget):
 
         self._low_resource_visuals = False
         self._tmr = QTimer(self)
+        self._tmr.setTimerType(Qt.TimerType.PreciseTimer)
         self._tmr.timeout.connect(self._step)
         self._tmr.start(16)
 
+    def _has_live_visual_activity(self) -> bool:
+        """Whether the HUD has something meaningful to animate continuously."""
+        return bool(
+            self.speaking
+            or self.state in ("THINKING", "PROCESSING")
+            or self._live_amp > 0.02
+            or self._amp_disp > 0.02
+            or self._visemes is not None
+        )
+
+    def _start_animation(self) -> None:
+        """Start the visual clock on demand; must be called on the GUI thread."""
+        if not self._on_screen():
+            return
+        interval = 33 if self._low_resource_visuals else 16
+        if self._tmr.interval() != interval:
+            self._tmr.setInterval(interval)
+        if not self._tmr.isActive():
+            self._step_t = time.time()
+            self._tmr.start()
+
+    def set_activity_state(self, state: str) -> None:
+        """Update activity and wake the HUD clock only for visible activity."""
+        self.state = str(state or "IDLE").upper()
+        self.speaking = self.state == "SPEAKING"
+        if self._has_live_visual_activity():
+            self._start_animation()
+        elif self._low_resource_visuals and self._tmr.isActive():
+            self._tmr.stop()
+            if self._on_screen():
+                self.update()
+
     def set_low_resource_visuals(self, enabled: bool) -> None:
-        """Reduce the live HUD animation rate while preserving voice interaction."""
+        """Use an event-driven HUD in low-resource mode.
+
+        Idle visuals are rendered once and the animation timer is stopped.
+        Speech/thinking and direct pointer interactions temporarily wake it.
+        """
         self._low_resource_visuals = bool(enabled)
-        target = 500 if self._low_resource_visuals else (16 if self._on_screen() else 250)
-        if self._tmr.interval() != target:
-            self._tmr.setInterval(target)
+        if self._low_resource_visuals:
+            if self._has_live_visual_activity():
+                self._start_animation()
+            else:
+                self._tmr.stop()
+                if self._on_screen():
+                    self.update()
+        else:
+            interval = 16 if self._on_screen() else 250
+            self._tmr.setInterval(interval)
+            if not self._tmr.isActive():
+                self._step_t = time.time()
+                self._tmr.start()
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""
@@ -502,12 +549,16 @@ class HudCanvas(QWidget):
         ny = max(-1.0, min(1.0, (pos.y() / max(1, self.height()) - 0.5) * 2))
         self._pointer_target_x = nx * 0.28
         self._pointer_target_y = ny * 0.16
+        if self._low_resource_visuals:
+            self._start_animation()
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
         self._pointer_target_x = 0.0
         self._pointer_target_y = 0.0
         self._orb_target_strength = 0.0
+        if self._low_resource_visuals:
+            self._start_animation()
         super().leaveEvent(event)
 
     def mouseDoubleClickEvent(self, event):
@@ -525,18 +576,24 @@ class HudCanvas(QWidget):
         # avatar/orbit/matrix calculations at 60 Hz while the window is hidden
         # or minimized.
         visible = self._on_screen()
-        target_interval = 500 if self._low_resource_visuals else (16 if visible else 250)
-        if self._tmr.interval() != target_interval:
-            self._tmr.setInterval(target_interval)
+        if not visible:
+            if self._low_resource_visuals and self._tmr.isActive():
+                self._tmr.stop()
+            return
+        if not self._low_resource_visuals:
+            target_interval = 16
+            if self._tmr.interval() != target_interval:
+                self._tmr.setInterval(target_interval)
+
         pointer_animating = (
-            abs(self._pointer_target_x) > 0.001
-            or abs(self._pointer_target_y) > 0.001
-            or abs(self._pointer_tilt_x) > 0.001
-            or abs(self._pointer_tilt_y) > 0.001
-            or self._orb_target_strength > 0.001
-            or self._orb_interaction > 0.001
+            abs(self._pointer_target_x - self._pointer_tilt_x) > 0.001
+            or abs(self._pointer_target_y - self._pointer_tilt_y) > 0.001
+            or abs(self._orb_target_strength - self._orb_interaction) > 0.001
         )
-        if not visible and not pointer_animating:
+        live_activity = self._has_live_visual_activity()
+        if self._low_resource_visuals and not pointer_animating and not live_activity:
+            self._tmr.stop()
+            self.update()
             return
 
         self._tick += 1
@@ -581,7 +638,8 @@ class HudCanvas(QWidget):
         # uses — one audio source, so the mouth can never drift out of sync.
         dt = now - self._step_t
         self._step_t = now
-        self._advance_matrix(dt)
+        if not self._low_resource_visuals:
+            self._advance_matrix(dt)
         interaction_lerp = 1.0 - math.exp(-min(0.1, max(0.0, dt)) * 8.0)
         self._orb_interaction += (
             self._orb_target_strength - self._orb_interaction
@@ -670,9 +728,15 @@ class HudCanvas(QWidget):
             or self._orb_target_strength > 0.0
             or self.state in ("THINKING", "PROCESSING")
         )
-        if _blinked or (
-            self._paint_tick % 2 == 0 if active else self._paint_tick % 3 == 0
-        ):
+        if self._low_resource_visuals:
+            # In low-resource mode repaint only while a live animation or
+            # pointer transition is in progress; idle gets one final frame.
+            should_paint = active or pointer_animating or _blinked
+        else:
+            should_paint = _blinked or (
+                self._paint_tick % 2 == 0 if active else self._paint_tick % 3 == 0
+            )
+        if should_paint:
             # Nothing is on screen when the window is hidden or minimised, so
             # rendering the avatar into it is pure waste — and this app is meant
             # to sit running all day. The animation state above keeps stepping,
@@ -1081,7 +1145,8 @@ class HudCanvas(QWidget):
         p.fillRect(self.rect(), qcol(C.PANEL))
 
         W, H = self.width(), self.height()
-        self._paint_matrix(p, W, H)
+        if not self._low_resource_visuals:
+            self._paint_matrix(p, W, H)
         cx, cy = W / 2, H / 2
         fw = min(W, H)
 
@@ -18327,8 +18392,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self.activateWindow()
 
     def _apply_state(self, state: str):
-        self.hud.state = state
-        self.hud.speaking = state == "SPEAKING"
+        self.hud.set_activity_state(state)
 
     def _check_config(self) -> bool:
         if not API_FILE.exists():
