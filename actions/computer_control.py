@@ -569,14 +569,17 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         from google.genai import types as gtypes
 
         _require_pyautogui()
-        w, h = pyautogui.size()
+        from core import screenview
+        screenview.ensure_per_monitor_dpi()
+        w, h = map(int, pyautogui.size())
         img = pyautogui.screenshot()
+        image_w, image_h = img.size
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         image_bytes = buf.getvalue()
 
         prompt = (
-            f"This is a screenshot of a {w}×{h} pixel screen. "
+            f"This is a screenshot of a {image_w}×{image_h} pixel image. "
             f"Locate the UI element described as: '{description}'. "
             f"Reply with ONLY the center coordinates as: x,y "
             f"If the element is not visible, reply: NOT_FOUND"
@@ -596,9 +599,17 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         if "NOT_FOUND" in text.upper():
             return None
 
-        match = re.search(r"(\d+)\s*,\s*(\d+)", text)
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", text)
         if match:
-            return int(match.group(1)), int(match.group(2))
+            x, y = int(round(float(match.group(1)))), int(round(float(match.group(2))))
+            # The model sees the screenshot's pixel dimensions. Convert to the
+            # mouse coordinate space when the screenshot and input APIs differ
+            # (notably Retina displays); ordinary Windows displays remain 1:1.
+            if image_w > 0 and image_h > 0 and (image_w, image_h) != (w, h):
+                x = int(round(x * w / image_w))
+                y = int(round(y * h / image_h))
+            if 0 <= x < w and 0 <= y < h:
+                return x, y
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
