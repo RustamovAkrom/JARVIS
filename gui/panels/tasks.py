@@ -59,6 +59,7 @@ class TaskPanel(QWidget):
         root.addWidget(section_label)
         self.active_summary = QLabel("No active background tasks")
         self.active_summary.setObjectName("task_active_summary")
+        self.active_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.active_summary.setWordWrap(True)
         self.active_summary.setMaximumHeight(68)
         self.active_summary.setStyleSheet(
@@ -120,6 +121,7 @@ class TaskPanel(QWidget):
 
         self.details_title = QLabel("Select a task")
         self.details_title.setObjectName("task_details_title")
+        self.details_title.setTextFormat(Qt.TextFormat.PlainText)
         self.details_title.setWordWrap(True)
         self.details_title.setMaximumHeight(24)
         self.details_title.setMinimumHeight(0)
@@ -898,6 +900,7 @@ class TaskPanel(QWidget):
             card_layout.setContentsMargins(4, 3, 4, 3)
             card_layout.setSpacing(2)
             title_label = QLabel(title[:52])
+            title_label.setTextFormat(Qt.TextFormat.PlainText)
             title_label.setToolTip(title)
             title_label.setWordWrap(True)
             title_label.setStyleSheet("font-weight: 600;")
