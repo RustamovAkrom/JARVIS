@@ -141,6 +141,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QSlider,
     QToolTip,
+    QSystemTrayIcon,
 )
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -7700,12 +7701,16 @@ class MainWindow(QMainWindow):
         panel.finish_requested.connect(lambda tid, e=engine: e.cancel(tid, finish=True))
         panel.steer_requested.connect(ui._steer_task)
         panel.task_selected.connect(lambda tid, e=engine: ui._show_task_report(e, tid))
-        timer.start()
+        if not self._background_mode or self.isVisible():
+            timer.start()
         self._update_task_panel_ui(engine.list(limit=100))
 
     def __init__(self, face_path: str):
         super().__init__()
         self._assistant_shutdown_active = False
+        self._background_mode = bool(_read_full_config().get("background_mode", False))
+        self._tray_icon = None
+        self._tray_menu = None
         self._face_path = face_path
         self._custom_chrome_enabled = platform.system() == "Windows"
         if self._custom_chrome_enabled:
@@ -8350,6 +8355,7 @@ class MainWindow(QMainWindow):
             self._set_cursor_shortcut()
             self._set_region_shortcut()
         self._apply_design_system()
+        self._init_system_tray()
         if self._custom_chrome_enabled:
             QApplication.instance().installEventFilter(self)
         QTimer.singleShot(0, self._refresh_cursor_assistant)
@@ -9594,6 +9600,103 @@ class MainWindow(QMainWindow):
             fullscreen.setChecked(self.isFullScreen())
             icon_name = "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
             fullscreen.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
+
+    def _init_system_tray(self) -> bool:
+        """Create the tray controller used by the optional low-resource mode."""
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            if self._background_mode:
+                self._background_mode = False
+                _save_config_value("background_mode", False)
+                self._log_sig.emit(
+                    "[Background] System tray is unavailable; background mode was disabled."
+                )
+            return False
+        if self._tray_icon is None:
+            icon_path = BASE_DIR / "config" / "jarvis.ico"
+            icon = QIcon(str(icon_path)) if icon_path.is_file() else self.windowIcon()
+            self._tray_icon = QSystemTrayIcon(icon, self)
+            self._tray_icon.setToolTip("JARVIS")
+            self._tray_menu = QMenu(self)
+            show_action = QAction(self._tr("Open JARVIS"), self)
+            show_action.triggered.connect(self._restore_from_tray)
+            exit_action = QAction(self._tr("Exit JARVIS"), self)
+            exit_action.triggered.connect(self._close_for_assistant_shutdown)
+            self._tray_menu.addAction(show_action)
+            self._tray_menu.addSeparator()
+            self._tray_menu.addAction(exit_action)
+            self._tray_icon.setContextMenu(self._tray_menu)
+            self._tray_icon.activated.connect(self._on_tray_activated)
+        if self._background_mode:
+            self._tray_icon.show()
+        return True
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._restore_from_tray()
+
+    def _set_background_mode(self, enabled: bool) -> bool:
+        """Enable close-to-tray behavior and pause display-only polling while hidden."""
+        enabled = bool(enabled)
+        if enabled and not self._init_system_tray():
+            return False
+        self._background_mode = enabled
+        _save_config_value("background_mode", enabled)
+        if self._tray_icon is not None:
+            self._tray_icon.setVisible(enabled)
+        if not enabled and not self.isVisible():
+            self._restore_from_tray()
+        return True
+
+    def _pause_background_ui(self) -> None:
+        """Stop UI-only polling; audio, reminders and assistant workers keep running."""
+        for name in (
+            "_clock_tmr",
+            "_metric_tmr",
+            "_cursor_hotkey_timer",
+            "_reminders_refresh_timer",
+            "_task_refresh_timer",
+        ):
+            timer = getattr(self, name, None)
+            if timer is not None:
+                timer.stop()
+
+    def _resume_background_ui(self) -> None:
+        """Restart display polling after the user restores the main window."""
+        for name in (
+            "_clock_tmr",
+            "_metric_tmr",
+            "_cursor_hotkey_timer",
+            "_reminders_refresh_timer",
+            "_task_refresh_timer",
+        ):
+            timer = getattr(self, name, None)
+            if timer is not None and not timer.isActive():
+                timer.start()
+        self._tick_clock()
+        self._update_metrics()
+
+    def _hide_to_tray(self) -> None:
+        if not self._background_mode or self._tray_icon is None:
+            return
+        self.hide()
+        self._pause_background_ui()
+        self._tray_icon.show()
+        self._tray_icon.showMessage(
+            "JARVIS",
+            self._tr("JARVIS is still running in the background. Open it from the system tray."),
+            QSystemTrayIcon.MessageIcon.Information,
+            2500,
+        )
+
+    def _restore_from_tray(self) -> None:
+        self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._resume_background_ui()
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -18154,6 +18257,17 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
         )
+        if not assistant_shutdown and self._background_mode:
+            if getattr(self, "_auth_lock_dialog", None) is not None:
+                event.ignore()
+                return
+            for editor in tuple(getattr(self, "_project_editors", {}).values()):
+                if not editor.confirm_close():
+                    event.ignore()
+                    return
+            event.ignore()
+            self._hide_to_tray()
+            return
         if not assistant_shutdown:
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
