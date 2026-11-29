@@ -51,6 +51,56 @@ class SettingsComponentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_settings_titles_use_theme_text_token(self):
+        from gui.components.settings import _row_style
+
+        self.assertIn(f"color:{C.TEXT}", _row_style())
+        self.assertNotIn(f"color:{C.WHITE}", _row_style())
+
+    def test_background_mode_is_searchable_in_general_settings(self):
+        matches = search_entries("background mode")
+        self.assertTrue(any(entry.id == "background_mode" for entry in matches))
+
+    def test_background_mode_pauses_and_resumes_display_polling(self):
+        class FakeTimer:
+            def __init__(self):
+                self.stopped = 0
+                self.started = 0
+                self.active = True
+
+            def stop(self):
+                self.stopped += 1
+                self.active = False
+
+            def start(self):
+                self.started += 1
+                self.active = True
+
+            def isActive(self):
+                return self.active
+
+        timers = {
+            name: FakeTimer()
+            for name in (
+                "_clock_tmr",
+                "_metric_tmr",
+                "_cursor_hotkey_timer",
+                "_reminders_refresh_timer",
+                "_task_refresh_timer",
+            )
+        }
+        owner = type("Owner", (), {})()
+        for name, timer in timers.items():
+            setattr(owner, name, timer)
+        owner._tick_clock = lambda: None
+        owner._update_metrics = lambda: None
+
+        MainWindow._pause_background_ui(owner)
+        self.assertTrue(all(timer.stopped == 1 for timer in timers.values()))
+
+        MainWindow._resume_background_ui(owner)
+        self.assertTrue(all(timer.started == 1 for timer in timers.values()))
+
     def test_event_filter_is_safe_before_window_chrome_initialization(self):
         # Some Qt test paths and teardown callbacks can reach eventFilter before
         # MainWindow.__init__ has populated every UI-only attribute.
