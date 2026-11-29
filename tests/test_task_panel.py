@@ -94,6 +94,7 @@ class TaskPanelTests(unittest.TestCase):
             panel.set_tasks([{"id": "active", "title": "Running task", "status": "running"}])
             item = panel.list_widget.item(0)
             card = panel.list_widget.itemWidget(item)
+            panel.list_widget.setCurrentRow(0)
             self.assertEqual(card.findChildren(QPushButton), [])
             self.assertFalse(panel.task_actions_widget.isHidden())
         finally:
