@@ -210,17 +210,20 @@ class TaskPanel(QWidget):
             f"padding: 12px; color: {C.TEXT_DIM};"
         )
         root.addWidget(self.empty_label, 1)
-        actions = QGridLayout()
-        actions.setHorizontalSpacing(5)
-        actions.setVerticalSpacing(2)
+        actions = QHBoxLayout()
+        actions.setSpacing(5)
         self.retry_button = QPushButton("Retry")
         self.cancel_button = QPushButton("Cancel")
         self.finish_button = QPushButton("Finish")
         self.steer_button = QPushButton("Steer")
-        for index, button in enumerate((self.retry_button, self.cancel_button, self.finish_button, self.steer_button)):
-            actions.addWidget(button, index // 2, index % 2)
-        actions.setColumnStretch(0, 1)
-        actions.setColumnStretch(1, 1)
+        for button in (
+            self.retry_button, self.cancel_button,
+            self.finish_button, self.steer_button,
+        ):
+            button.setMinimumWidth(0)
+            button.setMaximumHeight(32)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            actions.addWidget(button, 1)
         self.task_actions_widget = QWidget()
         self.task_actions_widget.setLayout(actions)
         root.addWidget(self.task_actions_widget, 0)
