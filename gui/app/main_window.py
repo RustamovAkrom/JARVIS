@@ -8593,9 +8593,14 @@ class MainWindow(QMainWindow):
                 if getattr(self, "_language_picker", None) is not None else ""
             )
             from memory.config_manager import save_country_code
-            if country:
-                save_country_code(country)
-            self._country_missing = not bool(country)
+            if not country:
+                QMessageBox.warning(
+                    self, "Country or region",
+                    _translate("Select your country or region before continuing.", self._ui_language),
+                )
+                return
+            save_country_code(country)
+            self._country_missing = False
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Language", str(exc))
             return
@@ -18355,6 +18360,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             return
 
         reconfigure = bool(payload.get("reconfigure"))
+        country_code = str(payload.get("country_code") or "").strip().upper()
+        if not reconfigure and (len(country_code) != 2 or not country_code.isalpha()):
+            QMessageBox.warning(
+                self,
+                self._tr("Setup"),
+                self._tr("Select your country or region before continuing."),
+            )
+            return
+
         if not reconfigure and not (
             bool(payload.get("terms_accepted"))
             and bool(payload.get("cloud_voice_consent"))
