@@ -67,6 +67,27 @@ def test_pointer_verification_fails_closed_when_position_cannot_be_read():
             raise AssertionError("Pointer verification must fail closed")
 
 
+def test_web_search_falls_back_when_market_region_is_unsupported():
+    class FakeDDGS:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def text(self, query, *, region, max_results):
+            if region == "uz-en":
+                raise ValueError("unsupported region")
+            assert region == "wt-wt"
+            return [{"title": "Global result", "body": "fallback", "href": "https://example.test"}]
+
+    with patch("actions.web_search._get_ddgs", return_value=FakeDDGS):
+        rows = __import__("actions.web_search", fromlist=["search_results"]).search_results(
+            "desk", max_results=2, region="uz-en"
+        )
+    assert rows[0]["url"] == "https://example.test"
+
+
 def test_shop_assistant_uses_structured_web_search_api():
     rows = [{"url": "https://shop.example/item", "title": "Example item"}]
     with patch("actions.web_search.search_results", return_value=rows) as search:
