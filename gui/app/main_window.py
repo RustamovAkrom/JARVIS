@@ -573,6 +573,8 @@ class HudCanvas(QWidget):
             self._tmr.start()
 
     def mouseDoubleClickEvent(self, event):
+        if self._low_resource_visuals:
+            self._start_animation()
         pos = event.position()
         if self._orb_hit_center is not None:
             hx, hy = self._orb_hit_center
