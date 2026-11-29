@@ -39,8 +39,9 @@ class SingleInstance(QObject):
             socket.abort()
             return False
         socket.write(b"SHOW\n")
-        socket.flush()
-        socket.waitForBytesWritten(timeout_ms)
+        if not socket.waitForBytesWritten(timeout_ms):
+            socket.abort()
+            return False
         socket.disconnectFromServer()
         return True
 
