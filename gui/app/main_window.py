@@ -12814,8 +12814,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(safeguards)
 
         remote_security = SettingsSection(
-            "Remote control security",
-            "Protect commands sent from your phone over the local network.",
+            self._tr("Remote control security"),
+            self._tr("Protect commands sent from your phone over the local network."),
         )
         dashboard_https = QCheckBox(self._tr("Use HTTPS for phone remote control"))
         dashboard_https.setObjectName("dashboard_https")
@@ -12823,8 +12823,10 @@ class MainWindow(QMainWindow):
         dashboard_https.toggled.connect(self._save_dashboard_https_setting)
         remote_security.add_row(
             SettingRow(
-                "Encrypt phone control traffic (HTTPS)",
-                "Uses a locally generated self-signed certificate. Your phone may ask you to trust it once. Restart JARVIS to apply this setting.",
+                self._tr("Encrypt phone control traffic (HTTPS)"),
+                self._tr(
+                    "Uses a locally generated self-signed certificate. Your phone may ask you to trust it once. Restart JARVIS to apply this setting."
+                ),
                 dashboard_https,
             )
         )
