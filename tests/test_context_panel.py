@@ -68,6 +68,32 @@ class ContextPanelTests(unittest.TestCase):
         finally:
             panel.close()
 
+    def test_long_connection_and_issue_details_are_collapsed(self):
+        long_error = "GitHub: Error — RemoteDisconnected: " + ("remote endpoint closed without response " * 8)
+        panel = ContextPanel(lambda: {
+            "CONNECTED APPS": {
+                "Connection summary": "0 connected / 1 enabled",
+                "Connections": [long_error],
+            },
+            "AI ACTIONS": {
+                "Recent actions": [],
+                "Recent warnings and errors": [long_error],
+            },
+        }, refresh_interval_ms=60000)
+        try:
+            self.assertTrue(panel.connection_details_toggle.isVisible())
+            self.assertTrue(panel.issues_toggle.isVisible())
+            self.assertTrue(panel.connection_details_full.isHidden())
+            self.assertTrue(panel.issues_full.isHidden())
+            panel.connection_details_toggle.click()
+            panel.issues_toggle.click()
+            self.assertFalse(panel.connection_details_full.isHidden())
+            self.assertFalse(panel.issues_full.isHidden())
+            self.assertIn("RemoteDisconnected", panel.connection_details_full.text())
+            self.assertIn("RemoteDisconnected", panel.issues_full.text())
+        finally:
+            panel.close()
+
     def test_usage_bars_are_safe_when_usage_is_empty(self):
         panel = ContextPanel(lambda: {}, refresh_interval_ms=60000)
         try:
