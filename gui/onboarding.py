@@ -537,6 +537,8 @@ class OnboardingDialog(QDialog):
         language = self._language_combo.currentData()
         if language in LANGUAGES:
             self._language = language
+            self._country_error.clear()
+            self._country_error.hide()
             self._retranslate()
             self._show_step()
 
