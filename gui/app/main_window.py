@@ -12031,7 +12031,7 @@ class MainWindow(QMainWindow):
         background_toggle.setAccessibleName(self._tr("Enable background mode"))
         background_toggle.setAccessibleDescription(
             self._tr(
-                "Closing JARVIS will hide it in the system tray. While hidden, display-only polling pauses; voice and background work continue."
+                "JARVIS starts hidden in the system tray on the next launch. Closing the window also hides it; display-only polling pauses while voice and background work continue."
             )
         )
         background_toggle.setStyleSheet(
@@ -12054,7 +12054,7 @@ class MainWindow(QMainWindow):
             SettingRow(
                 self._tr("Enable background mode"),
                 self._tr(
-                    "Close the window to keep JARVIS active in the system tray. Audio and scheduled work remain active."
+                    "Start JARVIS hidden in the system tray next time. Closing the window also keeps audio and scheduled work active."
                 ),
                 background_toggle,
             )
@@ -18313,7 +18313,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
         )
-        if not assistant_shutdown and self._background_mode:
+        if not assistant_shutdown and getattr(self, "_background_mode", False):
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
                 return
@@ -18664,6 +18664,16 @@ class JarvisUI:
         self._stderr_mirror = _ConsoleMirror(sys.stderr, self._win, "stderr")
         sys.stdout, sys.stderr = self._stdout_mirror, self._stderr_mirror
         self._win._console_restore_callback = self._restore_console
+        # A configured, ready installation may start headless-to-tray. First-run
+        # setup and language selection must remain visible so users are not stranded.
+        if (
+            self._win._background_mode
+            and self._win._ready
+            and not self._win._language_missing
+        ):
+            self._win._hide_to_tray()
+        else:
+            self._win.show()
         # Resource shutdown can wait for camera and tracking workers. Keep the
         # completion state here so the voice path can clean up before Qt quits,
         # while the aboutToQuit fallback never blocks the GUI event loop.
