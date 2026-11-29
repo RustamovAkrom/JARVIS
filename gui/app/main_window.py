@@ -12043,7 +12043,7 @@ class MainWindow(QMainWindow):
         background_toggle.setAccessibleName(self._tr("Enable low-resource mode"))
         background_toggle.setAccessibleDescription(
             self._tr(
-                "JARVIS starts hidden in the system tray on the next launch. Closing the window also hides it; display-only polling pauses while voice and background work continue."
+                "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue."
             )
         )
         background_toggle.setStyleSheet(
@@ -12066,7 +12066,7 @@ class MainWindow(QMainWindow):
             SettingRow(
                 self._tr("Low-resource mode"),
                 self._tr(
-                    "Start JARVIS hidden in the system tray next time. Closing the window also keeps audio and scheduled work active."
+                    "Reduce HUD animation to 2 FPS while keeping voice active. The window can be hidden to the system tray at any time."
                 ),
                 background_toggle,
             )
