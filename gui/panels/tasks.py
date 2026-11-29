@@ -289,7 +289,7 @@ class TaskPanel(QWidget):
         QWidget#TaskPanel QLabel#task_stats {{ color: {muted}; font-size: 10px; padding: 2px 4px; }}
         QWidget#TaskPanel QLineEdit, QWidget#TaskPanel QComboBox {{
             background: {surface}; color: {text}; border: 1px solid {border};
-            border-radius: 7px; padding: 5px 8px; min-height: 24px; max-height: 32px;
+            border-radius: 7px; padding: 5px 8px; min-height: 22px; max-height: 32px;
         }}
         QWidget#TaskPanel QComboBox QAbstractItemView {{
             background: {surface}; color: {text}; selection-background-color: {selected_bg};
