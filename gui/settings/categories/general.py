@@ -9,6 +9,7 @@ from gui.components.settings import SettingRow, SettingsSection
 from gui.themes.tokens import C, Space
 from gui.themes.typography import TypeScale, ui_font
 from gui.components.country_options import country_options
+from memory.translations import translate
 
 
 class GeneralSettingsPage(QWidget):
@@ -69,13 +70,13 @@ class GeneralSettingsPage(QWidget):
         layout.addWidget(language)
 
         region = SettingsSection(
-            "Country & region",
-            "Choose the country used for regional defaults. This does not change your interface language.",
+            self._tr("Country & region"),
+            self._tr("Choose the country used for regional defaults. This does not change your interface language."),
         )
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
-        self.country_combo.setAccessibleName("Country or region")
-        self.country_combo.addItem("Select your country or region", "")
+        self.country_combo.setAccessibleName(self._tr("Country or region"))
+        self.country_combo.addItem(self._tr("Select your country or region"), "")
         for code, name in (countries or country_options()):
             self.country_combo.addItem(name, code)
         selected_country = (current_country() if current_country else "") or ""
@@ -85,8 +86,8 @@ class GeneralSettingsPage(QWidget):
             self.country_combo.currentIndexChanged.connect(country_changed)
         region.add_row(
             SettingRow(
-                "Country or region",
-                "Used for regional defaults and location-aware features. You can change it at any time.",
+                self._tr("Country or region"),
+                self._tr("Used for regional defaults and location-aware features. You can change it at any time."),
                 self.country_combo,
             )
         )
@@ -101,6 +102,11 @@ class GeneralSettingsPage(QWidget):
         layout.addWidget(shortcuts)
         layout.addStretch(1)
         self.refresh_state()
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        from memory.config_manager import get_ui_language
+        return translate(text, get_ui_language())
 
     def _add_toggle(self, section, title, description, setting_id, state_id):
         control = QCheckBox()
