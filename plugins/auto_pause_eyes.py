@@ -13,11 +13,10 @@ import threading
 import time
 from typing import Any, Optional
 
-try:
-    import cv2
-    _CV2_AVAILABLE = True
-except ImportError:
-    _CV2_AVAILABLE = False
+from core.lazyimport import LazyModule, installed
+
+cv2 = LazyModule("cv2")
+_CV2_AVAILABLE = installed("cv2")
 
 VK_MEDIA_PLAY_PAUSE = 0xB3
 KEYEVENTF_EXTENDEDKEY = 0x0001
