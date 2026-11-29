@@ -302,6 +302,16 @@ class TaskPanel(QWidget):
         QWidget#TaskPanel QPushButton:hover {{ background: {selected_bg}; border-color: {accent}; }}
         QWidget#TaskPanel QPushButton:pressed {{ background: {selected_bg}; border-color: {accent}; }}
         QWidget#TaskPanel QPushButton:focus {{ border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton#task_new_button {{
+            color: {accent}; background: {selected_bg}; border-color: {C.PRI_DIM};
+            font-weight: 600;
+        }}
+        QWidget#TaskPanel QPushButton#task_new_button:hover {{
+            background: {selected_bg}; border-color: {accent};
+        }}
+        QWidget#TaskPanel QPushButton#task_refresh_button {{
+            max-width: 38px; color: {accent};
+        }}
         QWidget#TaskPanel QPushButton:disabled {{ color: {muted}; border-color: {border}; }}
         QWidget#TaskPanel QListWidget {{ background: {bg}; border: 1px solid {border}; border-radius: 7px; padding: 4px; outline: none; }}
         QWidget#TaskPanel QListWidget::item {{ color: {text}; background: {surface}; border: 1px solid {border}; border-radius: 5px; padding: 7px 6px; margin: 2px 0; }}
