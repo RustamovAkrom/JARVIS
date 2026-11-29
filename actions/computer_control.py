@@ -767,7 +767,7 @@ def computer_control(
     input_lock = None
     microphone_gated_actions = {
         "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "scroll", "drag", "click", "left_click", "double_click",
+        "move", "center", "scroll", "drag", "click", "left_click", "double_click",
         "right_click", "type", "smart_type", "hotkey", "press", "clear_field",
     }
     if safety["microphone_during_screen_actions"] and action in microphone_gated_actions:
