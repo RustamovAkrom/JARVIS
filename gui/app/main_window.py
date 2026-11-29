@@ -18983,11 +18983,12 @@ class JarvisUI:
         self._win._console_restore_callback = self._restore_console
         # A configured, ready installation may start hidden-to-tray. First-run
         # setup and language selection must remain visible so users are not stranded.
-        if (
+        start_hidden = bool(
             self._win._background_mode
             and self._win._ready
             and not self._win._language_missing
-        ):
+        )
+        if start_hidden:
             self._win._hide_to_tray()
         else:
             self._win.show()
@@ -19000,7 +19001,10 @@ class JarvisUI:
         self._app.aboutToQuit.connect(self._shutdown_camera_services)
         self._app.aboutToQuit.connect(self._restore_console)
         self.root = _RootShim(self._app)
-        self._win.show()
+        # Do not unconditionally show after _hide_to_tray(): that would undo
+        # the user's background-mode preference on every application startup.
+        if not start_hidden:
+            self._win.show()
 
     def _claim_shutdown_services(self) -> bool:
         """Claim the one-shot cleanup so voice and Qt shutdown cannot race."""
