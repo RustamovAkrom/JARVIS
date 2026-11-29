@@ -14,6 +14,8 @@ def country_options() -> list[tuple[str, str]]:
         try:
             name = str(QLocale.territoryToString(territory)).strip()
             locale_name = QLocale(QLocale.Language.English, territory).name()
+            if "_" not in locale_name:
+                continue
             code = locale_name.rsplit("_", 1)[-1].upper()
         except (TypeError, ValueError, RuntimeError):
             continue
@@ -37,7 +39,10 @@ def country_options() -> list[tuple[str, str]]:
 def detect_country_code() -> str:
     """Use the operating-system locale as a suggestion, never as a hard fact."""
     try:
-        code = QLocale.system().name().rsplit("_", 1)[-1].upper()
+        locale_name = QLocale.system().name()
+        if "_" not in locale_name:
+            return ""
+        code = locale_name.rsplit("_", 1)[-1].upper()
     except Exception:
         return ""
     return code if len(code) == 2 and code.isalpha() else ""
