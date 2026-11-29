@@ -13,6 +13,17 @@ class TaskPanelTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_task_panel_uses_one_outer_scroll_area_for_narrow_windows(self):
+        from PyQt6.QtWidgets import QScrollArea
+
+        panel = TaskPanel()
+        try:
+            self.assertIsInstance(panel._scroll_area, QScrollArea)
+            self.assertIs(panel._scroll_area.widget().objectName(), "TaskPanelContent")
+            self.assertFalse(panel._scroll_area.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        finally:
+            panel.close()
+
     def test_snapshot_filters_and_preserves_selection(self):
         panel = TaskPanel()
         try:
