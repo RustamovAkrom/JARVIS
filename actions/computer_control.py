@@ -256,12 +256,33 @@ def _prepare_pointer_coordinates(x: int, y: int) -> tuple[int, int]:
     return x, y
 
 
+def _primary_monitor_center() -> tuple[int, int]:
+    """Return the real centre of the primary monitor in mouse coordinates."""
+    from core import screenview
+
+    screenview.ensure_per_monitor_dpi()
+    monitors = screenview.monitors()
+    # mss index 0 is the virtual desktop; index 1 is the primary monitor.
+    primary = monitors[1] if len(monitors) > 1 else (monitors[0] if monitors else {})
+    left = int(primary.get("left", 0) or 0)
+    top = int(primary.get("top", 0) or 0)
+    width = int(primary.get("width", 0) or 0)
+    height = int(primary.get("height", 0) or 0)
+    if width <= 0 or height <= 0:
+        _require_pyautogui()
+        width, height = map(int, pyautogui.size())
+        left = top = 0
+    if width <= 0 or height <= 0:
+        raise RuntimeError("Primary monitor dimensions could not be determined.")
+    return left + width // 2, top + height // 2
+
+
 def _verify_pointer_position(x: int, y: int) -> None:
     """Refuse to report success when Windows moved the pointer elsewhere."""
     try:
         actual_x, actual_y = pyautogui.position()
-    except Exception:
-        return
+    except Exception as exc:
+        raise RuntimeError("Could not verify the actual pointer position.") from exc
     tolerance = 3
     if abs(int(actual_x) - x) > tolerance or abs(int(actual_y) - y) > tolerance:
         raise RuntimeError(
@@ -658,7 +679,8 @@ def computer_control(
       click         — left click
       double_click  — double left click
       right_click   — right click
-      move          — move mouse
+      move          — move mouse to explicit coordinates
+      center        — move to the actual primary-monitor centre
       drag          — click-drag between two points
       hotkey        — key combination
       press         — single key
@@ -689,6 +711,7 @@ def computer_control(
         "screen_find": ("find_elements",),
         "focus_window": ("find_elements",),
         "move": ("move_mouse",),
+        "center": ("move_mouse",),
         "scroll": ("move_mouse",),
         "drag": ("move_mouse", "click"),
         "click": ("click",),
@@ -723,7 +746,7 @@ def computer_control(
     safety = get_computer_safety_settings()
     application_actions = {
         "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "scroll", "drag", "click", "left_click", "double_click",
+        "move", "center", "scroll", "drag", "click", "left_click", "double_click",
         "right_click", "type", "smart_type", "hotkey", "press",
         "clear_field", "close_app",
     }
@@ -789,6 +812,10 @@ def computer_control(
 
         if action == "right_click":
             return _click(params.get("x"), params.get("y"), "right", 1)
+
+        if action == "center":
+            center_x, center_y = _primary_monitor_center()
+            return _move(center_x, center_y)
 
         if action == "move":
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
@@ -886,7 +913,7 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control: type, click, hotkeys, scroll, move mouse, "
+        "Direct computer control: type, click, hotkeys, scroll, move mouse, and move to the actual primary-monitor centre with action='center' (never guess centre coordinates), "
         "screenshots, find elements on screen, and CLOSE an application. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome'. "
@@ -908,7 +935,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data",
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | center | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data",
             },
             "app_name": {
                 "type": "STRING",
