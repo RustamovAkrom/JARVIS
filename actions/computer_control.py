@@ -304,8 +304,12 @@ def _scroll(direction: str = "down", amount: int = 3) -> str:
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
     _require_pyautogui()
+    x, y = _prepare_pointer_coordinates(x, y)
+    from core import screenview
+    screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    _verify_pointer_position(x, y)
+    return f"Mouse → ({x}, {y}) (position verified)"
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
