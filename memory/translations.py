@@ -9,6 +9,12 @@ LANGUAGES = {
 _TRANSLATIONS = {
     "ru": {
         "Performance & background": "Производительность и фоновый режим",
+        "Remote control security": "Безопасность удалённого управления",
+        "Protect commands sent from your phone over the local network.": "Защитите команды, отправляемые с телефона по локальной сети.",
+        "Use HTTPS for phone remote control": "Использовать HTTPS для управления с телефона",
+        "Encrypt phone control traffic (HTTPS)": "Шифровать трафик управления с телефона (HTTPS)",
+        "Uses a locally generated self-signed certificate. Your phone may ask you to trust it once. Restart JARVIS to apply this setting.": "Используется локальный самоподписанный сертификат. Телефон может один раз попросить подтвердить доверие к нему. Перезапустите JARVIS, чтобы применить настройку.",
+
         "Keep voice, reminders and background tasks running without keeping the full workspace visible.": "Голосовое управление, напоминания и фоновые задачи продолжают работать без открытого рабочего пространства.",
         "Enable low-resource mode": "Включить режим низкой нагрузки",
         "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue.": "Анимация HUD снижается до 2 кадров/с. При следующем запуске JARVIS откроется в системном трее; голос и запланированные задачи продолжат работать.",
@@ -343,6 +349,12 @@ _TRANSLATIONS = {
     },
     "uz": {
         "Performance & background": "Unumdorlik va fon rejimi",
+        "Remote control security": "Masofadan boshqarish xavfsizligi",
+        "Protect commands sent from your phone over the local network.": "Mahalliy tarmoq orqali telefoningizdan yuboriladigan buyruqlarni himoyalang.",
+        "Use HTTPS for phone remote control": "Telefon orqali boshqarishda HTTPS'dan foydalanish",
+        "Encrypt phone control traffic (HTTPS)": "Telefon boshqaruv trafigini shifrlash (HTTPS)",
+        "Uses a locally generated self-signed certificate. Your phone may ask you to trust it once. Restart JARVIS to apply this setting.": "Mahalliy o‘z-o‘zini imzolagan sertifikat ishlatiladi. Telefon uni bir marta tasdiqlashni so‘rashi mumkin. Sozlamani qo‘llash uchun JARVIS'ni qayta ishga tushiring.",
+
         "Keep voice, reminders and background tasks running without keeping the full workspace visible.": "Asosiy oynani ochiq qoldirmasdan ovoz, eslatmalar va fon vazifalarini ishlatishda davom eting.",
         "Enable low-resource mode": "Kam resursli rejimni yoqish",
         "HUD animation drops to 2 FPS. JARVIS starts hidden in the system tray on the next launch; voice and scheduled work continue.": "HUD animatsiyasi 2 FPS gacha kamayadi. Keyingi ishga tushishda JARVIS tizim trayida yashirin ochiladi; ovoz va rejalashtirilgan vazifalar ishlashda davom etadi.",
