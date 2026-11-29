@@ -77,6 +77,34 @@ def get_ui_language() -> str:
     return value if isinstance(value, str) and value in LANGUAGES else "en"
 
 
+def get_country_code() -> str:
+    """Return the configured ISO 3166-1 alpha-2 country code, if any."""
+    value = load_api_keys().get("country_code", "")
+    value = str(value or "").strip().upper()
+    return value if len(value) == 2 and value.isalpha() else ""
+
+
+def save_country_code(country_code: str) -> None:
+    """Persist a validated two-letter country/territory code."""
+    value = str(country_code or "").strip().upper()
+    if value and (len(value) != 2 or not value.isalpha()):
+        raise ValueError("Country code must be a two-letter ISO code.")
+    _save_flag("country_code", value)
+
+
+def save_gemini_key(api_key: str) -> None:
+    """Replace the user's Gemini API key without disturbing other settings."""
+    value = str(api_key or "").strip()
+    if not value:
+        raise ValueError("Gemini API key cannot be empty.")
+    _patch_config(gemini_api_key=value)
+
+
+def clear_gemini_key() -> None:
+    """Remove the stored Gemini key while preserving every other setting."""
+    _update_config(lambda data: data.pop("gemini_api_key", None))
+
+
 def save_ui_language(language: str) -> None:
     """Save a supported language without disturbing other settings."""
     from memory.translations import LANGUAGES
