@@ -4247,9 +4247,17 @@ class ProvidersOverlay(_HudOverlay):
         buttons = QHBoxLayout()
         save = QPushButton(self._tr("Verify and save key"))
         save.setObjectName("gemini_key_save")
+        save.setStyleSheet(
+            f"QPushButton {{ color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.PRI_DIM}; border-radius:6px; padding:7px 10px; font-weight:600; }}"
+            f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.PRI}; }}"
+        )
         save.clicked.connect(self._verify_gemini_key)
         remove = QPushButton(self._tr("Remove key"))
         remove.setObjectName("gemini_key_remove")
+        remove.setStyleSheet(
+            f"QPushButton {{ color:{C.RED}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:6px; padding:7px 10px; }}"
+            f"QPushButton:hover {{ background:{C.PRI_GHO}; border-color:{C.RED}; }}"
+        )
         remove.setEnabled(bool(get_gemini_key()))
         remove.clicked.connect(self._remove_gemini_key)
         self._gemini_key_remove = remove
