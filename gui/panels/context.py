@@ -213,10 +213,50 @@ class ContextPanel(QWidget):
         _, layout = self._card("CONNECTED SERVICES")
         self.connection_status = self._value_row(layout, "Status", strong=True)
         self.connection_details = self._value_row(layout, "Services")
+        self.connection_details.setMaximumHeight(54)
+        self.connection_details_full = QLabel()
+        self.connection_details_full.setWordWrap(True)
+        self.connection_details_full.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.connection_details_full.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+        self.connection_details_full.hide()
+        layout.addWidget(self.connection_details_full)
+        self.connection_details_toggle = QPushButton("Show connection details")
+        self.connection_details_toggle.setMinimumHeight(25)
+        self.connection_details_toggle.setStyleSheet(
+            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
+        )
+        self.connection_details_toggle.clicked.connect(
+            lambda: self._toggle_detail(
+                self.connection_details_toggle, self.connection_details_full,
+                "Show connection details", "Hide connection details"
+            )
+        )
+        layout.addWidget(self.connection_details_toggle)
 
         _, layout = self._card("AI ACTIVITY")
         self._value_row(layout, "Recent actions")
-        self._value_row(layout, "Issues")
+        self.issues_label = self._value_row(layout, "Issues")
+        self.issues_label.setMaximumHeight(58)
+        self.issues_full = QLabel()
+        self.issues_full.setWordWrap(True)
+        self.issues_full.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.issues_full.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+        self.issues_full.hide()
+        layout.addWidget(self.issues_full)
+        self.issues_toggle = QPushButton("Show issue details")
+        self.issues_toggle.setMinimumHeight(25)
+        self.issues_toggle.setStyleSheet(
+            f"QPushButton {{ color:{C.PRI}; background:transparent; border:0; text-align:left; padding:2px; }}"
+            f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
+        )
+        self.issues_toggle.clicked.connect(
+            lambda: self._toggle_detail(
+                self.issues_toggle, self.issues_full,
+                "Show issue details", "Hide issue details"
+            )
+        )
+        layout.addWidget(self.issues_toggle)
         self._body.addStretch(1)
 
     @staticmethod
@@ -240,6 +280,19 @@ class ContextPanel(QWidget):
             self._status_label.setText(f"Opened {action.replace('_', ' ')}")
         except Exception as exc:
             self._status_label.setText(f"Could not open {action}: {type(exc).__name__}")
+
+    @staticmethod
+    def _preview(value: str, limit: int = 150) -> str:
+        text = " ".join(str(value or "").split())
+        if len(text) <= limit:
+            return text
+        return text[:limit - 1].rstrip() + "…"
+
+    @staticmethod
+    def _toggle_detail(button: QPushButton, label: QLabel, show_text: str, hide_text: str) -> None:
+        visible = not label.isVisible()
+        label.setVisible(visible)
+        button.setText(hide_text if visible else show_text)
 
     @staticmethod
     def _text(value: Any, fallback: str = "—") -> str:
@@ -309,8 +362,16 @@ class ContextPanel(QWidget):
 
         apps = section("CONNECTED APPS")
         self.connection_status.setText(self._text(apps.get("Connection summary"), "No connected services"))
-        self.connection_details.setText(self._text(apps.get("Connections"), "No service details"))
-        details = self.connection_details.text().casefold()
+        connection_text = self._text(apps.get("Connections"), "No service details")
+        self.connection_details.setText(self._preview(connection_text))
+        self.connection_details.setToolTip(connection_text)
+        self.connection_details_full.setText(connection_text)
+        has_connection_details = len(connection_text) > 150
+        self.connection_details_toggle.setVisible(has_connection_details)
+        if not has_connection_details:
+            self.connection_details_full.hide()
+            self.connection_details_toggle.setText("Show connection details")
+        details = connection_text.casefold()
         self.connection_details.setStyleSheet(
             f"color:{C.RED if 'error' in details or 'failed' in details else C.TEXT}; background:transparent;"
         )
@@ -334,9 +395,19 @@ class ContextPanel(QWidget):
                 issue_lines.append(line)
         issues = "\n".join(issue_lines) if issue_lines else "No issues"
         self._labels["Recent actions"].setText(recent)
-        self._labels["Issues"].setText(issues)
-        self._labels["Issues"].setStyleSheet(
+        self.issues_label.setText(self._preview(issues, 170))
+        self.issues_label.setToolTip(issues)
+        self.issues_full.setText(issues)
+        has_issue_details = len(issues) > 170
+        self.issues_toggle.setVisible(has_issue_details)
+        if not has_issue_details:
+            self.issues_full.hide()
+            self.issues_toggle.setText("Show issue details")
+        self.issues_label.setStyleSheet(
             f"color:{C.RED if issues != 'No issues' else C.TEXT}; background:transparent;"
+        )
+        self.issues_full.setStyleSheet(
+            f"color:{C.RED if issues != 'No issues' else C.TEXT_MED}; background:transparent;"
         )
         self.updated_label.setText(datetime.now().astimezone().strftime("Updated %H:%M:%S"))
 
