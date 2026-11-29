@@ -7701,8 +7701,7 @@ class MainWindow(QMainWindow):
         panel.finish_requested.connect(lambda tid, e=engine: e.cancel(tid, finish=True))
         panel.steer_requested.connect(ui._steer_task)
         panel.task_selected.connect(lambda tid, e=engine: ui._show_task_report(e, tid))
-        if not self._background_mode or self.isVisible():
-            timer.start()
+        timer.start()
         self._update_task_panel_ui(engine.list(limit=100))
 
     def __init__(self, face_path: str):
@@ -9600,6 +9599,15 @@ class MainWindow(QMainWindow):
             fullscreen.setChecked(self.isFullScreen())
             icon_name = "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
             fullscreen.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
+
+    def _on_background_setting_changed(self, enabled, toggle, hide_button) -> None:
+        if not self._set_background_mode(enabled):
+            toggle.blockSignals(True)
+            toggle.setChecked(False)
+            toggle.blockSignals(False)
+            hide_button.setEnabled(False)
+            return
+        hide_button.setEnabled(bool(enabled))
 
     def _init_system_tray(self) -> bool:
         """Create the tray controller used by the optional low-resource mode."""
@@ -12011,6 +12019,54 @@ class MainWindow(QMainWindow):
             )
         )
         page.layout().insertWidget(max(0, page.layout().count() - 1), language_routing)
+
+        background_section = SettingsSection(
+            self._tr("Background & performance"),
+            self._tr(
+                "Keep voice, reminders and background tasks running without keeping the full workspace visible."
+            ),
+        )
+        background_toggle = QCheckBox()
+        background_toggle.setObjectName("background_mode")
+        background_toggle.setAccessibleName(self._tr("Enable background mode"))
+        background_toggle.setAccessibleDescription(
+            self._tr(
+                "Closing JARVIS will hide it in the system tray. While hidden, display-only polling pauses; voice and background work continue."
+            )
+        )
+        background_toggle.setStyleSheet(
+            f"QCheckBox {{ spacing:6px; color:{C.TEXT}; }}"
+            f"QCheckBox::indicator {{ width:18px; height:18px; border:1px solid {C.BORDER_B}; border-radius:5px; background:{C.PANEL2}; }}"
+            f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
+            f"QCheckBox:focus {{ color:{C.PRI}; }}"
+        )
+        background_toggle.setChecked(self._background_mode)
+        hide_button = QPushButton(self._tr("Hide JARVIS to system tray"))
+        hide_button.setObjectName("background_hide_now")
+        hide_button.setEnabled(self._background_mode)
+        background_toggle.toggled.connect(
+            lambda enabled: self._on_background_setting_changed(
+                enabled, background_toggle, hide_button
+            )
+        )
+        hide_button.clicked.connect(self._hide_to_tray)
+        background_section.add_row(
+            SettingRow(
+                self._tr("Enable background mode"),
+                self._tr(
+                    "Close the window to keep JARVIS active in the system tray. Audio and scheduled work remain active."
+                ),
+                background_toggle,
+            )
+        )
+        background_section.add_row(
+            SettingRow(
+                self._tr("Hide the workspace now"),
+                self._tr("Restore JARVIS from its tray icon whenever you need the full interface."),
+                hide_button,
+            )
+        )
+        page.layout().insertWidget(max(0, page.layout().count() - 1), background_section)
         return page
 
     def _build_assistant_identity_page(self):
