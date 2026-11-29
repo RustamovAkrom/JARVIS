@@ -3550,6 +3550,7 @@ class ProvidersOverlay(_HudOverlay):
                     pass
         self._edits: dict[str, dict] = {}  # provider id -> {key: (widget, Field)}
         self._gemini_key_worker = None
+        self._pending_gemini_key = ""
         self._gemini_key_input = None
         self._gemini_key_status = None
         self._gemini_key_remove = None
@@ -4268,6 +4269,7 @@ class ProvidersOverlay(_HudOverlay):
         from gui.onboarding import _GeminiKeyCheck
 
         self._set_gemini_key_status("Checking Gemini API key…", C.TEXT_MED)
+        self._pending_gemini_key = key
         self._gemini_key_worker = _GeminiKeyCheck(key, self)
         self._gemini_key_worker.finished.connect(self._on_gemini_key_checked)
         self._gemini_key_worker.start()
@@ -4280,6 +4282,7 @@ class ProvidersOverlay(_HudOverlay):
         ok, message = worker.ok, worker.message
         worker.deleteLater()
         if not ok:
+            self._pending_gemini_key = ""
             self._set_gemini_key_status(
                 f"Key was not saved: {message}", C.RED
             )
@@ -4288,7 +4291,7 @@ class ProvidersOverlay(_HudOverlay):
             from memory.config_manager import save_gemini_key
             from core import gemini
 
-            save_gemini_key(self._gemini_key_input.text())
+            save_gemini_key(self._pending_gemini_key)
             gemini.api_key(refresh=True)
             self._registry.reset()
         except Exception as exc:
@@ -4296,10 +4299,17 @@ class ProvidersOverlay(_HudOverlay):
                 f"Could not save Gemini API key: {type(exc).__name__}", C.RED
             )
             return
+        self._pending_gemini_key = ""
         if self._gemini_key_input is not None:
-            self._gemini_key_input.clear()
+            try:
+                self._gemini_key_input.clear()
+            except RuntimeError:
+                self._gemini_key_input = None
         if self._gemini_key_remove is not None:
-            self._gemini_key_remove.setEnabled(True)
+            try:
+                self._gemini_key_remove.setEnabled(True)
+            except RuntimeError:
+                self._gemini_key_remove = None
         self._set_gemini_key_status("Gemini API key verified and saved.", C.GREEN)
         self.changed.emit()
 
@@ -4332,9 +4342,15 @@ class ProvidersOverlay(_HudOverlay):
             )
             return
         if self._gemini_key_input is not None:
-            self._gemini_key_input.clear()
+            try:
+                self._gemini_key_input.clear()
+            except RuntimeError:
+                self._gemini_key_input = None
         if self._gemini_key_remove is not None:
-            self._gemini_key_remove.setEnabled(False)
+            try:
+                self._gemini_key_remove.setEnabled(False)
+            except RuntimeError:
+                self._gemini_key_remove = None
         self._set_gemini_key_status(
             "Gemini API key removed. Select another provider or add a new key.",
             C.ACC,
