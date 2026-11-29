@@ -4294,6 +4294,7 @@ class ProvidersOverlay(_HudOverlay):
             gemini.api_key(refresh=True)
             self._registry.reset()
         except Exception as exc:
+            self._pending_gemini_key = ""
             self._set_gemini_key_status(
                 f"Could not save Gemini API key: {type(exc).__name__}", C.RED
             )
