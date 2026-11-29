@@ -72,6 +72,14 @@ class SettingsComponentTests(unittest.TestCase):
     def test_low_resource_settings_are_translated(self):
         self.assertEqual(translate("Low-resource mode", "ru"), "Режим низкой нагрузки")
         self.assertEqual(translate("Low-resource mode", "uz"), "Kam resursli rejim")
+        self.assertEqual(
+            translate("Remote control security", "ru"),
+            "Безопасность удалённого управления",
+        )
+        self.assertEqual(
+            translate("Remote control security", "uz"),
+            "Masofadan boshqarish xavfsizligi",
+        )
 
     def test_background_mode_is_searchable_in_general_settings(self):
         matches = search_entries("background mode")
