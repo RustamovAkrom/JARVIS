@@ -19,7 +19,7 @@ class TaskPanelTests(unittest.TestCase):
         panel = TaskPanel()
         try:
             self.assertIsInstance(panel._scroll_area, QScrollArea)
-            self.assertIs(panel._scroll_area.widget().objectName(), "TaskPanelContent")
+            self.assertEqual(panel._scroll_area.widget().objectName(), "TaskPanelContent")
             self.assertFalse(panel._scroll_area.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         finally:
             panel.close()
