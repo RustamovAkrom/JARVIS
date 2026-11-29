@@ -23,12 +23,12 @@ def test_hold_accepts_screen_action_tone_and_stores_it():
         title="SCREEN ACTION",
         line="Microphone input is paused while JARVIS controls the screen.",
         fallback=False,
-        tone="active",
+        tone="busy",
     ) is True
 
     state = inputlock._state()
     assert state is not None
-    assert state["tone"] == "idle"  # unsupported tones safely fall back
+    assert state["tone"] == "busy"
 
 
 def test_hold_accepts_supported_tone():
