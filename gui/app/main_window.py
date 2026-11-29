@@ -4231,8 +4231,12 @@ class ProvidersOverlay(_HudOverlay):
         layout.addWidget(self._gemini_key_status)
         self._gemini_key_input = QLineEdit()
         self._gemini_key_input.setObjectName("gemini_api_key")
+        self._gemini_key_input.setAccessibleName(self._tr("Gemini API key"))
+        self._gemini_key_input.setAccessibleDescription(
+            self._tr("Enter a new key to replace the saved Gemini API key.")
+        )
         self._gemini_key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self._gemini_key_input.setPlaceholderText("Paste a new Gemini API key")
+        self._gemini_key_input.setPlaceholderText(self._tr("Paste a new Gemini API key"))
         self._gemini_key_input.setClearButtonEnabled(True)
         layout.addWidget(self._gemini_key_input)
 
