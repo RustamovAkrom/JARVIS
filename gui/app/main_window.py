@@ -3549,6 +3549,10 @@ class ProvidersOverlay(_HudOverlay):
                 except Exception:
                     pass
         self._edits: dict[str, dict] = {}  # provider id -> {key: (widget, Field)}
+        self._gemini_key_worker = None
+        self._gemini_key_input = None
+        self._gemini_key_status = None
+        self._gemini_key_remove = None
         self._status: dict[str, QLabel] = {}  # provider id -> status line
         self._more: dict[str, bool] = {}  # provider id -> advanced shown
         # Fields deliberately not drawn — the catalog already answered them, or
@@ -4200,11 +4204,153 @@ class ProvidersOverlay(_HudOverlay):
                 )
             )
             self._body_lay.addWidget(w)
+            if self._environment == "online" and self._mode == "gemini":
+                self._body_lay.addWidget(self._gemini_key_box())
 
         if self._environment == "online":
             self._body_lay.addWidget(self._sidecar_box_widget())
         self._body_lay.addStretch(1)
         self._update_footer()
+
+    def _gemini_key_box(self) -> QWidget:
+        from memory.config_manager import get_gemini_key
+
+        key_box, layout = self._box([
+            self._label("Gemini API key", 9, C.PRI, bold=True),
+            self._label(
+                "Manage the key used by Gemini Live. The saved value is never shown; enter a new key to replace it.",
+                7,
+                C.TEXT_DIM,
+            ),
+        ])
+        self._gemini_key_status = self._label(
+            "API key configured" if get_gemini_key() else "No Gemini API key saved",
+            8,
+            C.GREEN if get_gemini_key() else C.ACC,
+        )
+        layout.addWidget(self._gemini_key_status)
+        self._gemini_key_input = QLineEdit()
+        self._gemini_key_input.setObjectName("gemini_api_key")
+        self._gemini_key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self._gemini_key_input.setPlaceholderText("Paste a new Gemini API key")
+        self._gemini_key_input.setClearButtonEnabled(True)
+        layout.addWidget(self._gemini_key_input)
+
+        show = QCheckBox(self._tr("Show API key"))
+        show.toggled.connect(
+            lambda visible: self._gemini_key_input.setEchoMode(
+                QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
+            )
+        )
+        layout.addWidget(show)
+
+        buttons = QHBoxLayout()
+        save = QPushButton(self._tr("Verify and save key"))
+        save.setObjectName("gemini_key_save")
+        save.clicked.connect(self._verify_gemini_key)
+        remove = QPushButton(self._tr("Remove key"))
+        remove.setObjectName("gemini_key_remove")
+        remove.setEnabled(bool(get_gemini_key()))
+        remove.clicked.connect(self._remove_gemini_key)
+        self._gemini_key_remove = remove
+        buttons.addWidget(save)
+        buttons.addWidget(remove)
+        layout.addLayout(buttons)
+        return key_box
+
+    def _verify_gemini_key(self) -> None:
+        key = self._gemini_key_input.text().strip() if self._gemini_key_input else ""
+        if not key:
+            self._set_gemini_key_status("Enter a new Gemini API key first.", C.RED)
+            return
+        if self._gemini_key_worker is not None:
+            return
+        from gui.onboarding import _GeminiKeyCheck
+
+        self._set_gemini_key_status("Checking Gemini API key…", C.TEXT_MED)
+        self._gemini_key_worker = _GeminiKeyCheck(key, self)
+        self._gemini_key_worker.finished.connect(self._on_gemini_key_checked)
+        self._gemini_key_worker.start()
+
+    def _on_gemini_key_checked(self) -> None:
+        worker = self._gemini_key_worker
+        self._gemini_key_worker = None
+        if worker is None:
+            return
+        ok, message = worker.ok, worker.message
+        worker.deleteLater()
+        if not ok:
+            self._set_gemini_key_status(
+                f"Key was not saved: {message}", C.RED
+            )
+            return
+        try:
+            from memory.config_manager import save_gemini_key
+            from core import gemini
+
+            save_gemini_key(self._gemini_key_input.text())
+            gemini.api_key(refresh=True)
+            self._registry.reset()
+        except Exception as exc:
+            self._set_gemini_key_status(
+                f"Could not save Gemini API key: {type(exc).__name__}", C.RED
+            )
+            return
+        if self._gemini_key_input is not None:
+            self._gemini_key_input.clear()
+        if self._gemini_key_remove is not None:
+            self._gemini_key_remove.setEnabled(True)
+        self._set_gemini_key_status("Gemini API key verified and saved.", C.GREEN)
+        self.changed.emit()
+
+    def _remove_gemini_key(self) -> None:
+        from memory.config_manager import get_gemini_key, clear_gemini_key
+
+        if not get_gemini_key():
+            self._set_gemini_key_status("No Gemini API key is saved.", C.TEXT_DIM)
+            return
+        answer = QMessageBox.question(
+            self,
+            self._tr("Remove Gemini API key"),
+            self._tr(
+                "Remove the saved Gemini API key? Gemini Live will stop working until you add another key or select a different AI provider."
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            from core import gemini
+
+            clear_gemini_key()
+            gemini.api_key(refresh=True)
+            self._registry.reset()
+        except Exception as exc:
+            self._set_gemini_key_status(
+                f"Could not remove Gemini API key: {type(exc).__name__}", C.RED
+            )
+            return
+        if self._gemini_key_input is not None:
+            self._gemini_key_input.clear()
+        if self._gemini_key_remove is not None:
+            self._gemini_key_remove.setEnabled(False)
+        self._set_gemini_key_status(
+            "Gemini API key removed. Select another provider or add a new key.",
+            C.ACC,
+        )
+        self.changed.emit()
+
+    def _set_gemini_key_status(self, message: str, colour: str) -> None:
+        label = self._gemini_key_status
+        if label is not None:
+            try:
+                label.setText(self._tr(message))
+                label.setStyleSheet(
+                    f"color:{colour}; background:transparent; border:none;"
+                )
+            except RuntimeError:
+                self._gemini_key_status = None
 
     def _slot_box(self, slot: str, num: str, name: str, what: str) -> QWidget:
         head = self._label(f"{num}  {self._tr(name)}", 9, C.PRI, bold=True)
@@ -4580,9 +4726,17 @@ class ProvidersOverlay(_HudOverlay):
             apply_button.setEnabled(ready)
 
         if self._environment == "online" and self._mode == "gemini":
+            from memory.config_manager import get_gemini_key
+            has_key = bool(get_gemini_key())
             self._footer.setText(
-                self._tr("Gemini Live is ready. No separate speech or model setup is required.")
+                self._tr(
+                    "Gemini Live is ready. No separate speech or model setup is required."
+                    if has_key
+                    else "Gemini API key is missing. Add or verify a key above, or choose another provider."
+                )
             )
+            if apply_button is not None:
+                apply_button.setEnabled(has_key)
             return
 
         if not self._pipe.get("llm"):
