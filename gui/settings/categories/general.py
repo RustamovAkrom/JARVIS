@@ -67,6 +67,7 @@ class GeneralSettingsPage(QWidget):
             )
         )
         self._current_language = current_language
+        self._current_country = current_country or (lambda: "")
         layout.addWidget(language)
 
         region = SettingsSection(
@@ -156,8 +157,7 @@ class GeneralSettingsPage(QWidget):
                 widget.blockSignals(False)
         # Keep the region selector synchronized with the persisted profile.
         if hasattr(self, "country_combo"):
-            from memory.config_manager import get_country_code
-            country_index = self.country_combo.findData(get_country_code())
+            country_index = self.country_combo.findData(self._current_country())
             if country_index >= 0 and country_index != self.country_combo.currentIndex():
                 self.country_combo.blockSignals(True)
                 self.country_combo.setCurrentIndex(country_index)
