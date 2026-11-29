@@ -18676,7 +18676,7 @@ class JarvisUI:
         self._stderr_mirror = _ConsoleMirror(sys.stderr, self._win, "stderr")
         sys.stdout, sys.stderr = self._stdout_mirror, self._stderr_mirror
         self._win._console_restore_callback = self._restore_console
-        # A configured, ready installation may start headless-to-tray. First-run
+        # A configured, ready installation may start hidden-to-tray. First-run
         # setup and language selection must remain visible so users are not stranded.
         if (
             self._win._background_mode
