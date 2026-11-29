@@ -4311,6 +4311,7 @@ class ProvidersOverlay(_HudOverlay):
             except RuntimeError:
                 self._gemini_key_remove = None
         self._set_gemini_key_status("Gemini API key verified and saved.", C.GREEN)
+        self._update_footer()
         self.changed.emit()
 
     def _remove_gemini_key(self) -> None:
@@ -4355,6 +4356,7 @@ class ProvidersOverlay(_HudOverlay):
             "Gemini API key removed. Select another provider or add a new key.",
             C.ACC,
         )
+        self._update_footer()
         self.changed.emit()
 
     def _set_gemini_key_status(self, message: str, colour: str) -> None:
