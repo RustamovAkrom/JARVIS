@@ -1805,7 +1805,6 @@ class LanguagePickerOverlay(QWidget):
             self.country_combo.addItem(name, code)
         selected_country = get_country_code() or detect_country_code()
         self.country_combo.setCurrentIndex(max(0, self.country_combo.findData(selected_country)))
-        layout.addWidget(self.country_combo)
         for code, name in LANGUAGES.items():
             self._language_combo.addItem(name, code)
         self._language_combo.setCurrentIndex(
@@ -12186,7 +12185,7 @@ class MainWindow(QMainWindow):
     def _build_general_settings_page(self):
         from gui.settings.categories.general import GeneralSettingsPage
         from gui.components.settings import SettingRow, SettingsSection
-        from memory.config_manager import get_brief_enabled
+        from memory.config_manager import get_brief_enabled, get_country_code
 
         page = GeneralSettingsPage(
             state={
@@ -12202,7 +12201,7 @@ class MainWindow(QMainWindow):
             languages=LANGUAGES,
             current_language=lambda: self._ui_language,
             language_changed=self._change_interface_language,
-            current_country=lambda: __import__("memory.config_manager", fromlist=["get_country_code"]).get_country_code(),
+            current_country=get_country_code,
             country_changed=self._change_country,
         )
         shortcuts = SettingsSection(
