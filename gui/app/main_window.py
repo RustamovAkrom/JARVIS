@@ -9655,7 +9655,7 @@ class MainWindow(QMainWindow):
             self._restore_from_tray()
 
     def _set_background_mode(self, enabled: bool) -> bool:
-        """Enable close-to-tray behavior and pause display-only polling while hidden."""
+        """Enable reduced HUD animation, close-to-tray behavior and paused display polling."""
         enabled = bool(enabled)
         if enabled and not self._init_system_tray():
             return False
@@ -9671,7 +9671,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _pause_background_ui(self) -> None:
-        """Stop UI-only polling; audio, reminders and assistant workers keep running."""
+        """Stop display-only polling; audio, reminders and assistant workers keep running."""
         for name in (
             "_clock_tmr",
             "_metric_tmr",
