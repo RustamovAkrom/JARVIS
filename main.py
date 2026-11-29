@@ -4581,20 +4581,38 @@ def main():
             raise SystemExit("Packaged resources missing: " + ", ".join(missing))
         print(f"JARVIS smoke test passed ({PATHS.mode}, {PATHS.user_data_root}).")
         return
-    ui = JarvisUI("face.png")
 
-    def runner():
-        ui.wait_for_api_key()
-        jarvis = JarvisLive(ui)
-        try:
-            asyncio.run(jarvis.run())
-        except KeyboardInterrupt:
-            print("\n🔴 Shutting down...")
-        finally:
-            jarvis.shutdown_tasks()
+    # Claim the per-user IPC endpoint before constructing any UI or workers.
+    # Secondary launches ask the existing GUI to restore itself and exit cleanly.
+    from core.single_instance import SingleInstance
 
-    threading.Thread(target=runner, daemon=True).start()
-    ui.root.mainloop()
+    instance = SingleInstance()
+    if not instance.is_primary:
+        if instance.notify_primary():
+            return
+        raise SystemExit(
+            "A JARVIS instance is already starting but did not respond. "
+            "Wait a moment and launch again."
+        )
+
+    try:
+        ui = JarvisUI("face.png")
+        instance.show_requested.connect(ui._win._restore_from_tray)
+
+        def runner():
+            ui.wait_for_api_key()
+            jarvis = JarvisLive(ui)
+            try:
+                asyncio.run(jarvis.run())
+            except KeyboardInterrupt:
+                print("\\n🔴 Shutting down...")
+            finally:
+                jarvis.shutdown_tasks()
+
+        threading.Thread(target=runner, daemon=True, name="jarvis-live").start()
+        ui.root.mainloop()
+    finally:
+        instance.close()
 
 
 if __name__ == "__main__":
