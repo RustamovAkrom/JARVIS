@@ -69,6 +69,10 @@ class SettingsComponentTests(unittest.TestCase):
         finally:
             canvas.close()
 
+    def test_low_resource_settings_are_translated(self):
+        self.assertEqual(translate("Low-resource mode", "ru"), "Режим низкой нагрузки")
+        self.assertEqual(translate("Low-resource mode", "uz"), "Kam resursli rejim")
+
     def test_background_mode_is_searchable_in_general_settings(self):
         matches = search_entries("background mode")
         self.assertTrue(any(entry.id == "background_mode" for entry in matches))
