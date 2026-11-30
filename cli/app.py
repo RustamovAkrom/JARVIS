@@ -143,6 +143,11 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return None
 
     _attach_parent_console()
+    # Velopack owns its lifecycle arguments. Leave those invocations to the
+    # packaged bootstrap below; all user-supplied arguments go through argparse.
+    if arguments[0].startswith("--veloapp-"):
+        return None
+
     parser = build_parser()
     args = parser.parse_args(arguments)
 
