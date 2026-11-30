@@ -91,6 +91,59 @@ def learn_level(levels) -> Optional[float]:
     return float(np.median(vals))
 
 
+class StreamingResampler:
+    """Small stateful linear resampler for microphone devices without 16 kHz input.
+
+    PortAudio devices commonly expose 44.1 or 48 kHz as their native rate.
+    Keeping this conversion local avoids relying on a host API to provide 16 kHz
+    and preserves the detector's fixed 16 kHz time base across callback chunks.
+    """
+
+    def __init__(self, source_rate: int, target_rate: int = RATE) -> None:
+        if source_rate <= 0 or target_rate <= 0:
+            raise ValueError("sample rates must be positive")
+        self.source_rate = int(source_rate)
+        self.target_rate = int(target_rate)
+        self._step = self.source_rate / self.target_rate
+        self._next_position = 0.0
+        self._buffer = np.empty(0, dtype=np.float32)
+
+    def reset(self) -> None:
+        self._next_position = 0.0
+        self._buffer = np.empty(0, dtype=np.float32)
+
+    def process(self, samples) -> np.ndarray:
+        values = np.asarray(samples, dtype=np.float32).reshape(-1)
+        if values.size == 0:
+            return np.empty(0, dtype=np.float32)
+        if self.source_rate == self.target_rate:
+            return values
+
+        self._buffer = np.concatenate((self._buffer, values))
+        stop = self._buffer.size - 1
+        if self._next_position >= stop:
+            return np.empty(0, dtype=np.float32)
+
+        positions = np.arange(
+            self._next_position, stop, self._step, dtype=np.float64
+        )
+        if positions.size == 0:
+            return np.empty(0, dtype=np.float32)
+
+        left = positions.astype(np.intp)
+        fraction = (positions - left).astype(np.float32)
+        output = (
+            self._buffer[left] * (1.0 - fraction)
+            + self._buffer[left + 1] * fraction
+        ).astype(np.float32, copy=False)
+
+        next_position = float(positions[-1] + self._step)
+        consumed = int(next_position)
+        self._buffer = self._buffer[consumed:].copy()
+        self._next_position = next_position - consumed
+        return output
+
+
 class ClapDetector:
     """Feed it microphone blocks; `feed()` returns True when the pattern is
     complete. Not thread-safe — one audio callback feeds one detector.
