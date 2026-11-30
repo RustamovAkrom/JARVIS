@@ -18725,14 +18725,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
         )
-        if not assistant_shutdown:
-            if getattr(self, "_auth_lock_dialog", None) is not None:
-                event.ignore()
-                return
-            for editor in tuple(getattr(self, "_project_editors", {}).values()):
-                if not editor.confirm_close():
-                    event.ignore()
-                    return
             if getattr(self, "_background_mode", False):
                 if not self._confirm_background_exit():
                     event.ignore()
@@ -19083,8 +19075,6 @@ class JarvisUI:
         # Background mode enables low-resource rendering and tray support,
         # but must never hide the UI implicitly at startup. Hiding is an
         # explicit user action through the Settings button.
-        start_hidden = False
-        self._win.show()
         # Resource shutdown can wait for camera and tracking workers. Keep the
         # completion state here so the voice path can clean up before Qt quits,
         # while the aboutToQuit fallback never blocks the GUI event loop.
