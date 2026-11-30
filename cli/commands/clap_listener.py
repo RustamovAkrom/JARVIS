@@ -243,7 +243,7 @@ class Autostart:
                 "Type=Application\n"
                 "Name=JARVIS Double-clap Listener\n"
                 f"Exec={executable}\n"
-                f"Path={_desktop_entry_quote(ROOT)}\n"
+                f"Path={ROOT}\n"
                 "X-GNOME-Autostart-enabled=true\n"
                 "Terminal=false\n",
                 encoding="utf-8",
