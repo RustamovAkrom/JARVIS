@@ -9,7 +9,7 @@ from actions import computer_control as module
 class PointerCoordinateTests(unittest.TestCase):
     def test_prepare_pointer_coordinates_enables_per_monitor_dpi(self):
         with (
-            patch("core.screenview.ensure_per_monitor_dpi") as dpi,
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True) as dpi,
             patch(
                 "core.screenview.virtual_rect",
                 return_value={
@@ -31,7 +31,10 @@ class PointerCoordinateTests(unittest.TestCase):
             patch(
                 "core.screenview.primary_monitor_rect",
                 return_value={
-                    "left": 0, "top": 0, "width": 3440, "height": 1440
+                    "left": 0,
+                    "top": 0,
+                    "width": 3440,
+                    "height": 1440,
                 },
             ),
         ):
@@ -51,12 +54,13 @@ class PointerCoordinateTests(unittest.TestCase):
             patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
             patch(
                 "core.screenview.virtual_rect",
-            return_value={
-                "left": 0,
-                "top": 0,
-                "width": 3440,
-                "height": 1440,
-            },
+                return_value={
+                    "left": 0,
+                    "top": 0,
+                    "width": 3440,
+                    "height": 1440,
+                },
+            ),
         ):
             with self.assertRaisesRegex(ValueError, "outside the virtual desktop"):
                 module._prepare_pointer_coordinates(960, 1500)
@@ -66,12 +70,13 @@ class PointerCoordinateTests(unittest.TestCase):
             patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
             patch(
                 "core.screenview.virtual_rect",
-            return_value={
-                "left": -1920,
-                "top": 0,
-                "width": 5360,
-                "height": 1440,
-            },
+                return_value={
+                    "left": -1920,
+                    "top": 0,
+                    "width": 5360,
+                    "height": 1440,
+                },
+            ),
         ):
             self.assertEqual(
                 module._prepare_pointer_coordinates(-960, 720), (-960, 720)
@@ -144,7 +149,7 @@ class PointerCoordinateTests(unittest.TestCase):
         fake_part = Mock()
         with (
             patch.object(module, "_require_pyautogui"),
-            patch.object(module, "pyautogui") as mouse,
+            patch.object(module, "pyautogui"),
             patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
             patch(
                 "core.screenview.virtual_rect",
@@ -155,9 +160,14 @@ class PointerCoordinateTests(unittest.TestCase):
                     "height": 1440,
                 },
             ),
-            patch("core.screenview.capture", return_value=(image, {
-                "left": 0, "top": 0, "width": 3440, "height": 1440
-            }, 1.0)),
+            patch(
+                "core.screenview.capture",
+                return_value=(
+                    image,
+                    {"left": 0, "top": 0, "width": 3440, "height": 1440},
+                    1.0,
+                ),
+            ),
             patch("google.genai.types.Part.from_bytes", return_value=fake_part),
             patch("core.gemini.call", return_value=fake_response),
         ):

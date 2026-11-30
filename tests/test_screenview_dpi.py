@@ -21,7 +21,7 @@ class PerMonitorDpiTests(unittest.TestCase):
         with patch.object(screenview, "_OS", "linux"):
             self.assertTrue(screenview.ensure_per_monitor_dpi())
 
-    def test_thread_per_monitor_context_success_is_cached(self):
+    def test_thread_per_monitor_v1_fallback_is_supported_and_cached(self):
         user32 = Mock()
         user32.SetThreadDpiAwarenessContext.side_effect = [None, 123]
         with (
@@ -40,7 +40,10 @@ class PerMonitorDpiTests(unittest.TestCase):
                 screenview,
                 "virtual_rect",
                 return_value={
-                    "left": -1920, "top": -120, "width": 5360, "height": 1560
+                    "left": -1920,
+                    "top": -120,
+                    "width": 5360,
+                    "height": 1560,
                 },
             ),
         ):
@@ -65,14 +68,17 @@ class PerMonitorDpiTests(unittest.TestCase):
         user32.SetThreadDpiAwarenessContext.return_value = None
         shcore = Mock()
         shcore.GetProcessDpiAwareness.return_value = 0
+
         def load_library(name, **_kwargs):
             return user32 if name == "user32" else shcore
+
         with (
             patch.object(screenview, "_OS", "windows"),
             patch("ctypes.WinDLL", side_effect=load_library, create=True),
         ):
             self.assertFalse(screenview.ensure_per_monitor_dpi())
             self.assertFalse(screenview.ensure_per_monitor_dpi())
+
         self.assertEqual(user32.SetThreadDpiAwarenessContext.call_count, 2)
 
 
