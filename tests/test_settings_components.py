@@ -35,6 +35,7 @@ from gui.app.main_window import (
     MainWindow,
     MemoryOverlay,
     ProvidersOverlay,
+    UpdatePanel,
 )
 from gui.themes.styles import glass_rgba, menu_qss
 from gui.themes.tokens import (
@@ -1079,6 +1080,30 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertEqual(center._category_rows["integrations"].text(), "AI-провайдеры")
         self.assertEqual(center.search.placeholderText(), "Поиск настроек")
         center.close()
+
+
+    def test_update_settings_panel_exposes_only_primary_update_controls(self):
+        settings = {
+            "auto_update": False,
+            "auto_check": False,
+            "auto_download": False,
+            "auto_install": False,
+        }
+        with (
+            patch("core.update_service.UpdateService") as service_class,
+            patch("memory.config_manager.get_update_settings", return_value=settings),
+        ):
+            service_class.return_value.install_supported = True
+            panel = UpdatePanel()
+        try:
+            self.assertIsNotNone(panel.findChild(QCheckBox, "auto_updates"))
+            self.assertIsNotNone(panel.findChild(QPushButton, "check_for_updates"))
+            self.assertEqual(len(panel.findChildren(QCheckBox)), 1)
+            self.assertTrue(panel.findChild(QPushButton, "download_update").isHidden())
+            self.assertTrue(panel.findChild(QPushButton, "restart_and_update").isHidden())
+            self.assertTrue(panel.findChild(QTextBrowser, "update_release_notes").isHidden())
+        finally:
+            panel.close()
 
 
 if __name__ == "__main__":

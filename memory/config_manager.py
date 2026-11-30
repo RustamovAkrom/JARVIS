@@ -1431,6 +1431,7 @@ def get_update_settings() -> dict:
     raw = raw if isinstance(raw, dict) else {}
     if "auto_update" in raw:
         automatic = bool(raw.get("auto_update"))
+        auto_check = auto_download = auto_install = automatic
     else:
         # Migrate the previous three-checkbox model without enabling unattended
         # downloads for users who only opted into background release checks.
@@ -1439,11 +1440,14 @@ def get_update_settings() -> dict:
             and raw.get("auto_download", False)
             and raw.get("auto_install", False)
         )
+        auto_check = bool(raw.get("auto_check", True))
+        auto_download = bool(raw.get("auto_download", False))
+        auto_install = bool(raw.get("auto_install", False))
     return {
         "auto_update": automatic,
-        "auto_check": bool(raw.get("auto_check", True)),
-        "auto_download": bool(raw.get("auto_download", False)),
-        "auto_install": bool(raw.get("auto_install", False)),
+        "auto_check": auto_check,
+        "auto_download": auto_download,
+        "auto_install": auto_install,
     }
 
 

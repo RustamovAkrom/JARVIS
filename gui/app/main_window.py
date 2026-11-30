@@ -7901,6 +7901,7 @@ class UpdatePanel(QWidget):
             self._installable and self._settings.get("auto_download")
         )
         self._check_button.setEnabled(False)
+        self._auto_update.setEnabled(False)
         self._download_button.setEnabled(False)
         self._install_button.setEnabled(False)
         self._progress.hide()
@@ -7932,6 +7933,7 @@ class UpdatePanel(QWidget):
         self._busy = auto_downloading
         self._operation = "download" if auto_downloading else ""
         self._check_button.setEnabled(not auto_downloading)
+        self._auto_update.setEnabled(not auto_downloading)
         self._update_info = result.update_info
         self._downloaded = False
         self._release_url = result.release.url
@@ -7988,6 +7990,7 @@ class UpdatePanel(QWidget):
         self._busy = False
         self._operation = ""
         self._check_button.setEnabled(True)
+        self._auto_update.setEnabled(True)
         self._progress.hide()
         self._status.setText(self._tr("Update operation failed. Try again."))
         self._status.setToolTip(str(message))
@@ -8000,6 +8003,8 @@ class UpdatePanel(QWidget):
             return
         self._busy = True
         self._operation = "download"
+        self._check_button.setEnabled(False)
+        self._auto_update.setEnabled(False)
         self._download_button.setEnabled(False)
         self._progress.setValue(0)
         self._progress.show()
@@ -8021,6 +8026,8 @@ class UpdatePanel(QWidget):
         self._busy = False
         self._operation = ""
         self._downloaded = True
+        self._check_button.setEnabled(True)
+        self._auto_update.setEnabled(True)
         self._progress.setValue(100)
         self._progress.show()
         self._set_status(
@@ -13195,12 +13202,7 @@ class MainWindow(QMainWindow):
 
     def _build_updates_settings_page(self):
         return self._embed_settings_panels(
-            (
-                "Update settings",
-                "Manage automatic updates or check for a new version manually.",
-                self._update_panel,
-                True,
-            )
+            ("Update settings", "", self._update_panel, True)
         )
 
     def _build_controls_settings_page(self):
