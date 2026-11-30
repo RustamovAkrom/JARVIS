@@ -38,17 +38,27 @@ datas.extend([
     (str(root / "config" / "jarvis.ico"), "config"),
 ])
 
-hiddenimports = ["PyQt6.QtNetwork"]
-for package in ("actions", "plugins", "providers", "cli", "google.genai", "sounddevice"):
-    try:
-        excluded = {
-            "plugins": {"plugins._template"},
-            "providers": {"providers._tests"},
-        }.get(package, set())
-        hiddenimports += collect_submodules(
-            package, filter=lambda name, excluded=excluded: name not in excluded
+def runtime_submodules(package):
+    """Collect runtime-discovered modules without shipping test suites."""
+    excluded_parts = {"tests", "testing"}
+    modules = collect_submodules(package)
+    return [
+        name
+        for name in modules
+        if not any(
+            part in excluded_parts or part.startswith(("test_", "_tests"))
+            for part in name.split(".")
         )
+    ]
+
+
+hiddenimports = ["PyQt6.QtNetwork"]
+for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
+    try:
+        hiddenimports += runtime_submodules(package)
     except (ImportError, ModuleNotFoundError):
+        # Optional integrations are guarded at runtime; a missing optional
+        # package must not prevent a build for the current target platform.
         pass
 
 a = Analysis(
@@ -60,7 +70,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tests", "tkinter"],
+    excludes=["tests", "tkinter", "google.genai.tests"],
     noarchive=False,
     optimize=1,
 )
