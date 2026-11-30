@@ -19,13 +19,14 @@ Open a **new terminal** after the first installation so the updated PATH is load
 # Open the desktop application.
 jarvis
 
-# List available commands and check the installed version.
+# List commands and show the installed version.
 jarvis --help
-# Reinstall or repair the per-user command launcher.
+jarvis --version
+
+# Repair or reinstall the per-user command launcher.
 jarvis cli install
 
 # Check dependencies, microphone access, CLI registration and platform limits.
-jarvis doctor, microphone access, CLI registration and platform limits.
 jarvis doctor
 jarvis doctor --json
 ```
@@ -85,6 +86,7 @@ jarvis clap config reset
 
 ```sh
 jarvis --help
+jarvis cli --help
 jarvis doctor --help
 jarvis clap --help
 jarvis clap config --help
