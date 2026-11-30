@@ -138,7 +138,10 @@ class StreamingResampler:
         ).astype(np.float32, copy=False)
 
         next_position = float(positions[-1] + self._step)
-        consumed = int(next_position)
+        # The next target sample can lie just beyond this callback's final
+        # source sample. Consume only what exists and carry the remaining
+        # fractional position into the next callback.
+        consumed = min(int(next_position), self._buffer.size)
         self._buffer = self._buffer[consumed:].copy()
         self._next_position = next_position - consumed
         return output
