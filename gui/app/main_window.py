@@ -18710,7 +18710,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
         )
-        if not assistant_shutdown and getattr(self, "_background_mode", False):
+        if not assistant_shutdown:
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
                 return
@@ -18718,9 +18718,24 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 if not editor.confirm_close():
                     event.ignore()
                     return
-            event.ignore()
-            self._hide_to_tray()
-            return
+            if getattr(self, "_background_mode", False):
+                answer = QMessageBox.question(
+                    self,
+                    self._tr("Exit JARVIS?"),
+                    self._tr(
+                        "JARVIS is configured for system-tray mode. Do you want to "
+                        "exit completely? Choosing No keeps JARVIS open; it will not "
+                        "be hidden in the background."
+                    ),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    event.ignore()
+                    return
+                # The user explicitly chose a full shutdown. Do not route this
+                # close through tray hiding, even though background mode is enabled.
+                self._assistant_shutdown_active = True
         if not assistant_shutdown:
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
@@ -19061,17 +19076,11 @@ class JarvisUI:
         self._stderr_mirror = _ConsoleMirror(sys.stderr, self._win, "stderr")
         sys.stdout, sys.stderr = self._stdout_mirror, self._stderr_mirror
         self._win._console_restore_callback = self._restore_console
-        # A configured, ready installation may start hidden-to-tray. First-run
-        # setup and language selection must remain visible so users are not stranded.
-        start_hidden = bool(
-            self._win._background_mode
-            and self._win._ready
-            and not self._win._language_missing
-        )
-        if start_hidden:
-            self._win._hide_to_tray()
-        else:
-            self._win.show()
+        # Background mode enables low-resource rendering and tray support,
+        # but must never hide the UI implicitly at startup. Hiding is an
+        # explicit user action through the Settings button.
+        start_hidden = False
+        self._win.show()
         # Resource shutdown can wait for camera and tracking workers. Keep the
         # completion state here so the voice path can clean up before Qt quits,
         # while the aboutToQuit fallback never blocks the GUI event loop.
@@ -19081,10 +19090,9 @@ class JarvisUI:
         self._app.aboutToQuit.connect(self._shutdown_camera_services)
         self._app.aboutToQuit.connect(self._restore_console)
         self.root = _RootShim(self._app)
-        # Do not unconditionally show after _hide_to_tray(): that would undo
-        # the user's background-mode preference on every application startup.
-        if not start_hidden:
-            self._win.show()
+        # The main window always starts visible. The tray is entered only
+        # through the explicit "Hide JARVIS to system tray" action.
+        self._win.show()
 
     def _claim_shutdown_services(self) -> bool:
         """Claim the one-shot cleanup so voice and Qt shutdown cannot race."""
