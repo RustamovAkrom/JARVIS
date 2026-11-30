@@ -987,14 +987,18 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer: type, click, hotkeys, scroll, screenshots, and close_app to close a named application (put its name in 'app_name'). Use open_app to open one."
+        "Controls the computer. Use action='center' for screen-centre requests; "
+        "never guess coordinates with action='move'. Use open_app to open applications."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | center | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data",
+                "description": (
+                    "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | center | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. "
+                    "Use center for any request to move to the screen centre; use move only with coordinates observed from the current screen."
+                ),
             },
             "app_name": {
                 "type": "STRING",

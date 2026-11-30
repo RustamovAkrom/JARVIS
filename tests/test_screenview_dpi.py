@@ -32,6 +32,34 @@ class PerMonitorDpiTests(unittest.TestCase):
             self.assertTrue(screenview.ensure_per_monitor_dpi())
         user32.SetThreadDpiAwarenessContext.assert_called_once()
 
+    def test_windows_logical_screen_uses_virtual_desktop_bounds(self):
+        with (
+            patch.object(screenview, "_OS", "windows"),
+            patch.object(screenview, "_HAS_MSS", True),
+            patch.object(
+                screenview,
+                "virtual_rect",
+                return_value={
+                    "left": -1920, "top": -120, "width": 5360, "height": 1560
+                },
+            ),
+        ):
+            self.assertEqual(
+                screenview._logical_screen(), (-1920, -120, 5360, 1560)
+            )
+
+    def test_screen_agent_refuses_pointer_move_without_dpi_context(self):
+        from core import screenact
+
+        mouse = Mock()
+        with (
+            patch.object(screenview, "ensure_per_monitor_dpi", return_value=False),
+            patch.object(screenact, "pyautogui", mouse),
+            self.assertRaisesRegex(RuntimeError, "DPI awareness"),
+        ):
+            screenact._place(1720, 720)
+        mouse.moveTo.assert_not_called()
+
     def test_failed_thread_context_does_not_report_success(self):
         user32 = Mock()
         user32.SetThreadDpiAwarenessContext.return_value = None
