@@ -301,7 +301,7 @@ def run_listener() -> int:
 
     import sounddevice as sd
 
-    from core.clap import RATE, SENSITIVITY, ClapDetector, learn_level
+    from core.clap import RATE, SENSITIVITY, ClapDetector, StreamingResampler, learn_level
     from memory.config_manager import (get_clap_listener, get_input_device,
                                        save_clap_listener)
 
@@ -313,9 +313,9 @@ def run_listener() -> int:
         running = pyqtSignal(bool)       # from the process check's thread
     bridge = Bridge()
 
-    state = {"stream": None, "paused": False, "child": None, "launched_at": 0.0,
-             "running": False,
-             "closed_at": 0.0, "learning": None}
+    state = {"stream": None, "audio_resampler": None, "last_audio_status": "",
+             "paused": False, "child": None, "launched_at": 0.0,
+             "running": False, "closed_at": 0.0, "learning": None}
 
     def pattern() -> str:
         n = settings["claps"]
@@ -380,12 +380,27 @@ def run_listener() -> int:
 
     def callback(indata, frames, time_info, status):
         try:
+            if status:
+                message = str(status)
+                if message != state["last_audio_status"]:
+                    log(f"microphone stream warning: {message}")
+                state["last_audio_status"] = message
+            else:
+                state["last_audio_status"] = ""
+
+            samples = indata[:, 0]
+            converter = state["audio_resampler"]
+            if converter is not None:
+                samples = converter.process(samples)
+            if samples.size == 0:
+                return
+
             d = detector["d"]
-            fired = d.feed(indata[:, 0])
+            fired = d.feed(samples)
             reason = d.last_reason
             if reason and reason != shown["reason"]:
-                # Every decision goes to the log, so a missed or unwanted
-                # start can be explained instead of guessed at.
+                # Every detector decision is logged so missed or rejected
+                # patterns can be diagnosed without recording microphone data.
                 shown["reason"] = reason
                 log(f"heard: {reason}")
                 bridge.heard.emit(reason)
@@ -397,38 +412,90 @@ def run_listener() -> int:
             log(f"detector error: {e!r}")
 
     def find_input_device():
-        name = ""
+        configured = ""
         try:
-            name = get_input_device()
-            if name:
-                devices = list(sd.query_devices())
-                for test in (lambda d: d["name"] == name,
-                             lambda d: d["name"].startswith(name[:24]) or name.startswith(d["name"][:24])):
-                    for i, d in enumerate(devices):
-                        if d["max_input_channels"] > 0 and test(d):
-                            return i, name
+            configured = get_input_device() or ""
+            if configured:
+                for index, info in enumerate(sd.query_devices()):
+                    device_name = str(info.get("name") or "")
+                    if info.get("max_input_channels", 0) <= 0:
+                        continue
+                    if device_name == configured or (
+                        device_name.startswith(configured[:24])
+                        or configured.startswith(device_name[:24])
+                    ):
+                        return index, device_name
+        except Exception as exc:
+            log(f"configured microphone lookup failed: {exc!r}")
+
+        try:
+            default_device = sd.default.device[0]
+            if default_device is not None and int(default_device) >= 0:
+                info = sd.query_devices(int(default_device), "input")
+                return int(default_device), str(info.get("name") or "system default")
         except Exception:
             pass
-        return None, name
+        return None, "system default"
 
     def open_mic() -> None:
         if state["stream"] is not None or state["paused"] or state["running"]:
             refresh()
             return
+
         device, name = find_input_device()
         try:
-            s = sd.InputStream(samplerate=RATE, channels=1, dtype="float32",
-                               blocksize=512, device=device, callback=callback)
-            s.start()
-            state["stream"] = s
-            detector["d"].reset()
-            log(f"listening for {pattern()} ({'configured microphone' if device is not None else 'system default'})")
-        except Exception as e:
-            log(f"could not open the microphone: {e!r}")
+            info = sd.query_devices(device, "input")
+            native_rate = int(round(float(info.get("default_samplerate") or RATE)))
+        except Exception:
+            native_rate = RATE
+
+        # Try the detector's native rate first. If the host/device does not
+        # expose 16 kHz, fall back to the microphone's native rate and resample
+        # callback blocks in memory before feeding the detector.
+        candidate_rates = [RATE]
+        if native_rate > 0 and native_rate not in candidate_rates:
+            candidate_rates.append(native_rate)
+
+        errors = []
+        for sample_rate in candidate_rates:
+            try:
+                sd.check_input_settings(
+                    device=device, channels=1, dtype="float32",
+                    samplerate=sample_rate,
+                )
+                converter = StreamingResampler(sample_rate, RATE)
+                stream = sd.InputStream(
+                    samplerate=sample_rate, channels=1, dtype="float32",
+                    blocksize=512, device=device, callback=callback,
+                )
+                state["audio_resampler"] = converter
+                stream.start()
+                state["stream"] = stream
+                state["last_audio_status"] = ""
+                detector["d"].reset()
+                log(
+                    f"microphone ready: {name!r}, {sample_rate} Hz input "
+                    f"({RATE} Hz detector), pattern={pattern()}"
+                )
+                break
+            except Exception as exc:
+                errors.append(f"{sample_rate} Hz: {exc}")
+                state["audio_resampler"] = None
+        else:
+            log(
+                f"could not open microphone {name!r}; attempted "
+                + "; ".join(errors)
+            )
+            notify(
+                "Microphone unavailable. Check OS microphone permission and "
+                "the selected input device; see the JARVIS listener log.",
+                6000, critical=True,
+            )
         refresh()
 
     def close_mic(reason: str) -> None:
         s, state["stream"] = state["stream"], None
+        state["audio_resampler"] = None
         if s is not None:
             try:
                 s.stop()
