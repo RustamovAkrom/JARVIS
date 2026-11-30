@@ -1,5 +1,5 @@
-"""QtMultimediaWidgets from whichever binding core/qt chose. See core/qt/__init__.py.
-"""
+"""QtMultimediaWidgets from whichever binding core/qt chose. See core/qt/__init__.py."""
+
 from core.qt import BINDING as _BINDING
 from core.platform_support import choose_qt_audio_backend
 

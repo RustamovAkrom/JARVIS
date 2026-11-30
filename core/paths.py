@@ -14,6 +14,7 @@ here works out the same folder by itself, and a plugin writing somewhere else
 than the settings it reads would be two installs in one. To test against a
 clean install, test in a copy of the folder.
 """
+
 from __future__ import annotations
 
 import sys
@@ -43,7 +44,11 @@ def data_dir() -> Path:
 
 def resource(*parts: str) -> Path:
     """A file that ships with the program, e.g. resource("models", "face", "x.onnx")."""
-    base = Path(getattr(sys, "_MEIPASS", "")) if getattr(sys, "_MEIPASS", None) else _SOURCE_ROOT
+    base = (
+        Path(getattr(sys, "_MEIPASS", ""))
+        if getattr(sys, "_MEIPASS", None)
+        else _SOURCE_ROOT
+    )
     return base.joinpath(*parts)
 
 
@@ -85,6 +90,7 @@ def user_python() -> str | None:
     if not is_compiled():
         return sys.executable
     import shutil
+
     for name in ("python", "python3", "py"):
         found = shutil.which(name)
         if found and "WindowsApps" not in found:

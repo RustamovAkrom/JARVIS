@@ -7,6 +7,7 @@ same answers here; core/cloud.py re-exports these names.
 Jarvis's own cloud-body weather (core/cloud.weather_today, Open-Meteo) is not
 replaced: the cloud body keeps what it had.
 """
+
 from __future__ import annotations
 
 import json
@@ -29,6 +30,7 @@ _PROJECT_PAGE = "https://github.com/FatihMakes"
 def user_tz() -> timezone:
     """The user's time zone, as the cloud body keeps it (core/cloud)."""
     from core.cloud import user_tz as _tz
+
     return _tz()
 
 
@@ -62,15 +64,24 @@ def geocoder_base() -> str:
     only the relay's setting changes. Same API (/search, /reverse) expected."""
     try:
         from core import credits
-        url = str(((credits.cached_status() or {}).get("geocoder")) or "").strip().rstrip("/")
+
+        url = (
+            str(((credits.cached_status() or {}).get("geocoder")) or "")
+            .strip()
+            .rstrip("/")
+        )
     except Exception:
         url = ""
     if url.startswith("https://") and "?" not in url:
         return url
     return GEOCODER.rsplit("/", 1)[0]
+
+
 WEATHER_CACHE = STATE_DIR / "weather_cache.json"
-WEATHER_CREDIT = "Data from MET Norway (CC BY 4.0); place from OpenStreetMap contributors (ODbL)"
-_GEO_GAP = 1.1                      # seconds between two place searches (policy: 1/s)
+WEATHER_CREDIT = (
+    "Data from MET Norway (CC BY 4.0); place from OpenStreetMap contributors (ODbL)"
+)
+_GEO_GAP = 1.1  # seconds between two place searches (policy: 1/s)
 _weather_lock = threading.Lock()
 _geo_last = [0.0]
 
@@ -81,6 +92,7 @@ def _contact() -> str:
     (core/edition), else nothing."""
     try:
         from memory.config_manager import load_api_keys
+
         c = str(load_api_keys().get("operator_contact") or "").strip()
         if c:
             return c[:120]
@@ -89,6 +101,7 @@ def _contact() -> str:
     try:
         import urllib.parse
         from core import edition
+
         u = urllib.parse.urlparse(edition.link("terms") or edition.link("privacy"))
         if u.scheme == "https" and u.netloc:
             return f"https://{u.netloc}"
@@ -106,11 +119,18 @@ def _weather_fetch(url: str, headers: dict) -> tuple[int, dict, bytes]:
     """(status, headers, body) — 304 is an answer, not an error. Replaced in tests."""
     import urllib.error
     import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": weather_ua(),
-                                               "Accept": "application/json", **headers})
+
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": weather_ua(), "Accept": "application/json", **headers},
+    )
     try:
         with urllib.request.urlopen(req, timeout=12) as resp:
-            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+            return (
+                resp.status,
+                {k.lower(): v for k, v in resp.headers.items()},
+                resp.read(),
+            )
     except urllib.error.HTTPError as e:
         if e.code == 304:
             return 304, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
@@ -137,6 +157,7 @@ def _weather_save(doc: dict) -> None:
 
 def _expires(headers: dict, default_s: float = 1800.0) -> float:
     from email.utils import parsedate_to_datetime
+
     try:
         return parsedate_to_datetime(headers["expires"]).timestamp()
     except Exception:
@@ -146,6 +167,7 @@ def _expires(headers: dict, default_s: float = 1800.0) -> float:
 def place_of(city: str) -> dict:
     """{name, lat, lon} for a place name — from the cache, else one search."""
     import urllib.parse
+
     key = " ".join(str(city or "").split()).casefold()
     if not key:
         raise RuntimeError("no place was given")
@@ -159,19 +181,30 @@ def place_of(city: str) -> dict:
             time.sleep(wait)
         _geo_last[0] = time.monotonic()
         status, _h, body = _weather_fetch(
-            geocoder_base() + "/search?" + urllib.parse.urlencode({"q": city.strip()[:120], "format": "jsonv2",
-                                                     "limit": 1}), {})
+            geocoder_base()
+            + "/search?"
+            + urllib.parse.urlencode(
+                {"q": city.strip()[:120], "format": "jsonv2", "limit": 1}
+            ),
+            {},
+        )
         rows = json.loads(body.decode("utf-8") or "[]") if status == 200 else []
         if not rows:
             raise RuntimeError(f"no place called '{city}' was found")
         r = rows[0]
         name = str(r.get("display_name") or r.get("name") or city).split(",")
-        place = {"name": ", ".join(p.strip() for p in (name[0], name[-1]) if p.strip())
-                 if len(name) > 1 else name[0].strip(),
-                 "lat": round(float(r["lat"]), 4), "lon": round(float(r["lon"]), 4)}
+        place = {
+            "name": (
+                ", ".join(p.strip() for p in (name[0], name[-1]) if p.strip())
+                if len(name) > 1
+                else name[0].strip()
+            ),
+            "lat": round(float(r["lat"]), 4),
+            "lon": round(float(r["lon"]), 4),
+        }
         places = cache.setdefault("places", {})
         places[key] = place
-        for old in list(places)[:-50]:          # the few places this body is asked about
+        for old in list(places)[:-50]:  # the few places this body is asked about
             places.pop(old, None)
         _weather_save(cache)
         return place
@@ -180,6 +213,7 @@ def place_of(city: str) -> dict:
 def _forecast(lat: float, lon: float) -> dict:
     """MET's forecast for a point, cached until it Expires, revalidated after."""
     import urllib.parse
+
     lat, lon = round(float(lat), 4), round(float(lon), 4)
     key = f"{lat:.4f},{lon:.4f}"
     with _weather_lock:
@@ -187,22 +221,33 @@ def _forecast(lat: float, lon: float) -> dict:
         entry = (cache.get("forecasts") or {}).get(key) or {}
         if entry.get("data") and time.time() < float(entry.get("expires") or 0):
             return entry["data"]
-        extra = {"If-Modified-Since": entry["last_modified"]} \
-            if entry.get("data") and entry.get("last_modified") else {}
+        extra = (
+            {"If-Modified-Since": entry["last_modified"]}
+            if entry.get("data") and entry.get("last_modified")
+            else {}
+        )
         status, headers, body = _weather_fetch(
-            MET_FORECAST + "?" + urllib.parse.urlencode({"lat": f"{lat:.4f}", "lon": f"{lon:.4f}"}),
-            extra)
+            MET_FORECAST
+            + "?"
+            + urllib.parse.urlencode({"lat": f"{lat:.4f}", "lon": f"{lon:.4f}"}),
+            extra,
+        )
         if status == 304 and entry.get("data"):
             entry["expires"] = _expires(headers)
         elif status == 200:
-            entry = {"data": json.loads(body.decode("utf-8")), "expires": _expires(headers),
-                     "last_modified": headers.get("last-modified", "")}
+            entry = {
+                "data": json.loads(body.decode("utf-8")),
+                "expires": _expires(headers),
+                "last_modified": headers.get("last-modified", ""),
+            }
         else:
             raise RuntimeError(f"the weather service answered {status}")
         forecasts = cache.setdefault("forecasts", {})
         forecasts[key] = entry
         # Only the places this body actually asks about: a handful.
-        for old in sorted(forecasts, key=lambda k: forecasts[k].get("expires", 0))[:-20]:
+        for old in sorted(forecasts, key=lambda k: forecasts[k].get("expires", 0))[
+            :-20
+        ]:
             forecasts.pop(old, None)
         _weather_save(cache)
         return entry["data"]
@@ -220,14 +265,18 @@ def _symbol(block: dict | None) -> str:
 def weather_today(city: str) -> dict:
     """Today's weather where the user is, as numbers and codes (no prose)."""
     place = place_of(city)
-    series = (_forecast(place["lat"], place["lon"]).get("properties") or {}).get("timeseries") or []
+    series = (_forecast(place["lat"], place["lon"]).get("properties") or {}).get(
+        "timeseries"
+    ) or []
     if not series:
         raise RuntimeError("the forecast came back empty")
     tz = user_tz()
     today = user_now().date()
 
     def local(row):
-        return datetime.fromisoformat(str(row["time"]).replace("Z", "+00:00")).astimezone(tz)
+        return datetime.fromisoformat(
+            str(row["time"]).replace("Z", "+00:00")
+        ).astimezone(tz)
 
     rows = [r for r in series if local(r).date() == today] or series[:24]
     first = rows[0]["data"]
@@ -240,17 +289,24 @@ def weather_today(city: str) -> dict:
         if inst.get("wind_speed") is not None:
             winds.append(float(inst["wind_speed"]))
         for span in ("next_1_hours", "next_6_hours"):
-            p = ((d.get(span) or {}).get("details") or {}).get("probability_of_precipitation")
+            p = ((d.get(span) or {}).get("details") or {}).get(
+                "probability_of_precipitation"
+            )
             if p is not None:
                 rain.append(float(p))
-    return {"place": place["name"],
-            "now_c": ((first.get("instant") or {}).get("details") or {}).get("air_temperature"),
-            "now": _symbol(first.get("next_1_hours") or first.get("next_6_hours")),
-            "min_c": min(temps) if temps else None, "max_c": max(temps) if temps else None,
-            "rain_chance_pct": round(max(rain)) if rain else None,
-            "wind_max_kmh": round(max(winds) * 3.6) if winds else None,
-            "today": _symbol(first.get("next_12_hours") or first.get("next_6_hours")),
-            "source": WEATHER_CREDIT}
+    return {
+        "place": place["name"],
+        "now_c": ((first.get("instant") or {}).get("details") or {}).get(
+            "air_temperature"
+        ),
+        "now": _symbol(first.get("next_1_hours") or first.get("next_6_hours")),
+        "min_c": min(temps) if temps else None,
+        "max_c": max(temps) if temps else None,
+        "rain_chance_pct": round(max(rain)) if rain else None,
+        "wind_max_kmh": round(max(winds) * 3.6) if winds else None,
+        "today": _symbol(first.get("next_12_hours") or first.get("next_6_hours")),
+        "source": WEATHER_CREDIT,
+    }
 
 
 def place_zone(lat: float, lon: float):
@@ -266,11 +322,14 @@ def place_zone(lat: float, lon: float):
     try:
         import tzfpy
         from zoneinfo import ZoneInfo
+
         name = tzfpy.get_tz(float(lon), float(lat))
         return ZoneInfo(name) if name else None
     except Exception as exc:
-        print(f"[weather] the place's time zone is unknown here ({type(exc).__name__}) - "
-              f"estimated from its longitude")
+        print(
+            f"[weather] the place's time zone is unknown here ({type(exc).__name__}) - "
+            f"estimated from its longitude"
+        )
         return None
 
 
@@ -291,16 +350,29 @@ def _sun_times(lat: float, lon: float, day, offset_s: int) -> tuple[str, str]:
     """Sunrise and sunset ("HH:MM", local) by the NOAA formula - no network.
     ("", "") in polar day or night."""
     import math
+
     n = day.timetuple().tm_yday
     gamma = 2 * math.pi / 365 * (n - 1)
-    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(gamma) - 0.032077 * math.sin(gamma)
-                       - 0.014615 * math.cos(2 * gamma) - 0.040849 * math.sin(2 * gamma))
-    decl = (0.006918 - 0.399912 * math.cos(gamma) + 0.070257 * math.sin(gamma)
-            - 0.006758 * math.cos(2 * gamma) + 0.000907 * math.sin(2 * gamma)
-            - 0.002697 * math.cos(3 * gamma) + 0.00148 * math.sin(3 * gamma))
+    eqtime = 229.18 * (
+        0.000075
+        + 0.001868 * math.cos(gamma)
+        - 0.032077 * math.sin(gamma)
+        - 0.014615 * math.cos(2 * gamma)
+        - 0.040849 * math.sin(2 * gamma)
+    )
+    decl = (
+        0.006918
+        - 0.399912 * math.cos(gamma)
+        + 0.070257 * math.sin(gamma)
+        - 0.006758 * math.cos(2 * gamma)
+        + 0.000907 * math.sin(2 * gamma)
+        - 0.002697 * math.cos(3 * gamma)
+        + 0.00148 * math.sin(3 * gamma)
+    )
     phi = math.radians(lat)
-    cos_ha = (math.cos(math.radians(90.833)) / (math.cos(phi) * math.cos(decl))
-              - math.tan(phi) * math.tan(decl))
+    cos_ha = math.cos(math.radians(90.833)) / (
+        math.cos(phi) * math.cos(decl)
+    ) - math.tan(phi) * math.tan(decl)
     if not -1.0 <= cos_ha <= 1.0:
         return "", ""
     ha = math.degrees(math.acos(cos_ha))
@@ -308,6 +380,7 @@ def _sun_times(lat: float, lon: float, day, offset_s: int) -> tuple[str, str]:
     def clock(minutes_utc: float) -> str:
         m = (minutes_utc + offset_s / 60.0) % 1440
         return f"{int(m // 60):02d}:{int(m % 60):02d}"
+
     return clock(720 - 4 * (lon + ha) - eqtime), clock(720 - 4 * (lon - ha) - eqtime)
 
 
@@ -336,30 +409,47 @@ def forecast_days(city: str, days: int = 7) -> dict:
 
     rows = []
     for r in series:
-        when = datetime.fromisoformat(str(r["time"]).replace("Z", "+00:00")).astimezone(zone)
+        when = datetime.fromisoformat(str(r["time"]).replace("Z", "+00:00")).astimezone(
+            zone
+        )
         d = r.get("data") or {}
         inst = (d.get("instant") or {}).get("details") or {}
         one, six = d.get("next_1_hours") or {}, d.get("next_6_hours") or {}
         block = one or six
         span = 1 if one else 6
-        amount = ((block.get("details") or {}).get("precipitation_amount"))
-        pct = ((block.get("details") or {}).get("probability_of_precipitation"))
-        rows.append({"at": when, "inst": inst, "symbol": _symbol(block), "span": span,
-                     "rain_mm": None if amount is None else float(amount) / span,
-                     "rain_pct": pct, "raw_symbol": str(((block.get("summary") or {})
-                                                          .get("symbol_code")) or "")})
+        amount = (block.get("details") or {}).get("precipitation_amount")
+        pct = (block.get("details") or {}).get("probability_of_precipitation")
+        rows.append(
+            {
+                "at": when,
+                "inst": inst,
+                "symbol": _symbol(block),
+                "span": span,
+                "rain_mm": None if amount is None else float(amount) / span,
+                "rain_pct": pct,
+                "raw_symbol": str(
+                    ((block.get("summary") or {}).get("symbol_code")) or ""
+                ),
+            }
+        )
     first = rows[0]
     fi = first["inst"]
-    now = {"time": first["at"].strftime("%Y-%m-%dT%H:%M"),
-           "temp_c": fi.get("air_temperature"),
-           "feels_c": fi.get("apparent_air_temperature", fi.get("air_temperature")),
-           "humidity": fi.get("relative_humidity"),
-           "wind_kmh": None if fi.get("wind_speed") is None else round(float(fi["wind_speed"]) * 3.6),
-           "wind_from": fi.get("wind_from_direction"),
-           "pressure_hpa": fi.get("air_pressure_at_sea_level"),
-           "symbol": first["symbol"],
-           "is_day": not first["raw_symbol"].endswith(("_night", "_polartwilight")),
-           "rain_mm_next_hour": first["rain_mm"]}
+    now = {
+        "time": first["at"].strftime("%Y-%m-%dT%H:%M"),
+        "temp_c": fi.get("air_temperature"),
+        "feels_c": fi.get("apparent_air_temperature", fi.get("air_temperature")),
+        "humidity": fi.get("relative_humidity"),
+        "wind_kmh": (
+            None
+            if fi.get("wind_speed") is None
+            else round(float(fi["wind_speed"]) * 3.6)
+        ),
+        "wind_from": fi.get("wind_from_direction"),
+        "pressure_hpa": fi.get("air_pressure_at_sea_level"),
+        "symbol": first["symbol"],
+        "is_day": not first["raw_symbol"].endswith(("_night", "_polartwilight")),
+        "rain_mm_next_hour": first["rain_mm"],
+    }
 
     # Every hour from local midnight today: temperature between MET's points
     # (hourly for ~2 days, then every 6 hours), rain spread over its block.
@@ -367,53 +457,105 @@ def forecast_days(city: str, days: int = 7) -> dict:
     hourly = []
     for h in range(days * 24):
         at = midnight + timedelta(hours=h)
-        before = [r for r in rows if r["at"] <= at and r["inst"].get("air_temperature") is not None]
-        after = [r for r in rows if r["at"] >= at and r["inst"].get("air_temperature") is not None]
+        before = [
+            r
+            for r in rows
+            if r["at"] <= at and r["inst"].get("air_temperature") is not None
+        ]
+        after = [
+            r
+            for r in rows
+            if r["at"] >= at and r["inst"].get("air_temperature") is not None
+        ]
         if before and after:
             a, b = before[-1], after[0]
-            ta, tb = float(a["inst"]["air_temperature"]), float(b["inst"]["air_temperature"])
+            ta, tb = float(a["inst"]["air_temperature"]), float(
+                b["inst"]["air_temperature"]
+            )
             gap = (b["at"] - a["at"]).total_seconds()
-            temp = ta if gap <= 0 else ta + (tb - ta) * (at - a["at"]).total_seconds() / gap
+            temp = (
+                ta
+                if gap <= 0
+                else ta + (tb - ta) * (at - a["at"]).total_seconds() / gap
+            )
         elif after:
             temp = float(after[0]["inst"]["air_temperature"])
         elif before:
             temp = float(before[-1]["inst"]["air_temperature"])
         else:
             temp = None
-        cover = [r for r in rows if r["at"] <= at < r["at"] + timedelta(hours=r["span"])]
+        cover = [
+            r for r in rows if r["at"] <= at < r["at"] + timedelta(hours=r["span"])
+        ]
         src = cover[-1] if cover else None
-        hourly.append({"time": at.strftime("%Y-%m-%dT%H:%M"),
-                       "temp_c": None if temp is None else round(temp, 1),
-                       "rain_mm": None if src is None or src["rain_mm"] is None else round(src["rain_mm"], 2),
-                       "rain_pct": None if src is None else src["rain_pct"]})
+        hourly.append(
+            {
+                "time": at.strftime("%Y-%m-%dT%H:%M"),
+                "temp_c": None if temp is None else round(temp, 1),
+                "rain_mm": (
+                    None
+                    if src is None or src["rain_mm"] is None
+                    else round(src["rain_mm"], 2)
+                ),
+                "rain_pct": None if src is None else src["rain_pct"],
+            }
+        )
 
     daily = []
     for k in range(days):
         day = (midnight + timedelta(days=k)).date()
         on_day = [r for r in rows if r["at"].date() == day]
-        temps = [float(r["inst"]["air_temperature"]) for r in on_day
-                 if r["inst"].get("air_temperature") is not None]
+        temps = [
+            float(r["inst"]["air_temperature"])
+            for r in on_day
+            if r["inst"].get("air_temperature") is not None
+        ]
         if not temps:
             continue
-        rain = sum(h["rain_mm"] or 0.0 for h in hourly if h["time"].startswith(day.isoformat()))
+        rain = sum(
+            h["rain_mm"] or 0.0 for h in hourly if h["time"].startswith(day.isoformat())
+        )
         pcts = [r["rain_pct"] for r in on_day if r["rain_pct"] is not None]
-        uvs = [float(r["inst"]["ultraviolet_index_clear_sky"]) for r in on_day
-               if r["inst"].get("ultraviolet_index_clear_sky") is not None]
+        uvs = [
+            float(r["inst"]["ultraviolet_index_clear_sky"])
+            for r in on_day
+            if r["inst"].get("ultraviolet_index_clear_sky") is not None
+        ]
         # The day's weather: the symbol around midday, else the commonest.
         noon = min(on_day, key=lambda r: abs(r["at"].hour - 13))
         # That day's own offset: a forecast can run across a change of clocks.
-        day_offset = int(datetime.combine(day, datetime.min.time().replace(hour=12), zone)
-                         .utcoffset().total_seconds())
+        day_offset = int(
+            datetime.combine(day, datetime.min.time().replace(hour=12), zone)
+            .utcoffset()
+            .total_seconds()
+        )
         rise, sett = _sun_times(lat, lon, day, day_offset)
-        daily.append({"date": day.isoformat(), "symbol": noon["symbol"],
-                      "min_c": round(min(temps), 1), "max_c": round(max(temps), 1),
-                      "rain_mm": round(rain, 1), "rain_pct": round(max(pcts)) if pcts else None,
-                      "sunrise": rise, "sunset": sett, "uv": round(max(uvs), 1) if uvs else None})
+        daily.append(
+            {
+                "date": day.isoformat(),
+                "symbol": noon["symbol"],
+                "min_c": round(min(temps), 1),
+                "max_c": round(max(temps), 1),
+                "rain_mm": round(rain, 1),
+                "rain_pct": round(max(pcts)) if pcts else None,
+                "sunrise": rise,
+                "sunset": sett,
+                "uv": round(max(uvs), 1) if uvs else None,
+            }
+        )
     if daily and daily[0]["sunrise"] and daily[0]["sunset"]:
         # A rain symbol has no day or night form: the sun decides.
         clock = now["time"][11:16]
         now["is_day"] = daily[0]["sunrise"] <= clock < daily[0]["sunset"]
     offset = int(datetime.now(zone).utcoffset().total_seconds())
-    return {"place": place["name"], "lat": lat, "lon": lon, "utc_offset_s": offset,
-            "zone": getattr(zone, "key", "") or "",
-            "source": WEATHER_CREDIT, "now": now, "hourly": hourly, "daily": daily}
+    return {
+        "place": place["name"],
+        "lat": lat,
+        "lon": lon,
+        "utc_offset_s": offset,
+        "zone": getattr(zone, "key", "") or "",
+        "source": WEATHER_CREDIT,
+        "now": now,
+        "hourly": hourly,
+        "daily": daily,
+    }

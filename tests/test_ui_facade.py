@@ -4,7 +4,14 @@ from unittest.mock import patch
 import gui.app.main_window as implementation
 import ui
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QCheckBox, QLineEdit, QScrollArea, QWidget, QComboBox
+from PyQt6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QLineEdit,
+    QScrollArea,
+    QWidget,
+    QComboBox,
+)
 from gui.components.inputs import ChatInput
 from gui.panels.debug.log_widget import LogWidget
 from gui.panels.system_monitor.metrics import _SysMetrics
@@ -61,8 +68,7 @@ class UiFacadeTests(unittest.TestCase):
             self.assertTrue(window._work_tabs.usesScrollButtons())
             self.assertTrue(panel.testAttribute(Qt.WidgetAttribute.WA_StyledBackground))
             self.assertRegex(
-                panel.styleSheet(),
-                rf"background\s*:\s*{re.escape(ui.C.PANEL)}"
+                panel.styleSheet(), rf"background\s*:\s*{re.escape(ui.C.PANEL)}"
             )
             self.assertIn("transparent", scroll.viewport().styleSheet())
             self.assertIn("transparent", scroll.widget().styleSheet())

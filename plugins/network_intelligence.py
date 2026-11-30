@@ -1,4 +1,5 @@
 """Autonomous network traffic analysis for JARVIS."""
+
 from __future__ import annotations
 
 import json
@@ -18,12 +19,30 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "description": "'analyze_file', 'ask', 'dashboard', 'start_capture', 'stop_capture', 'start_monitor', 'stop_monitor', 'launch_wireshark', 'open_in_wireshark', 'status'"},
-            "path": {"type": "STRING", "description": "Absolute or user-selected path to a PCAP/PCAPNG file."},
-            "question": {"type": "STRING", "description": "Natural-language analyst question about the currently loaded traffic."},
-            "interface": {"type": "STRING", "description": "Explicit network interface name for authorised live capture or Wireshark GUI."},
-            "bpf_filter": {"type": "STRING", "description": "Optional BPF capture filter, e.g. 'tcp or udp'."},
-            "max_packets": {"type": "INTEGER", "description": "Maximum packets to inspect from a file, capped at 50000."},
+            "action": {
+                "type": "STRING",
+                "description": "'analyze_file', 'ask', 'dashboard', 'start_capture', 'stop_capture', 'start_monitor', 'stop_monitor', 'launch_wireshark', 'open_in_wireshark', 'status'",
+            },
+            "path": {
+                "type": "STRING",
+                "description": "Absolute or user-selected path to a PCAP/PCAPNG file.",
+            },
+            "question": {
+                "type": "STRING",
+                "description": "Natural-language analyst question about the currently loaded traffic.",
+            },
+            "interface": {
+                "type": "STRING",
+                "description": "Explicit network interface name for authorised live capture or Wireshark GUI.",
+            },
+            "bpf_filter": {
+                "type": "STRING",
+                "description": "Optional BPF capture filter, e.g. 'tcp or udp'.",
+            },
+            "max_packets": {
+                "type": "INTEGER",
+                "description": "Maximum packets to inspect from a file, capped at 50000.",
+            },
         },
         "required": ["action"],
     },
@@ -37,12 +56,42 @@ PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "NETWORK INTELLIGENCE",
     "fields": [
-        {"key": "max_packets", "label": "Maximum packets per file", "type": "number", "default": 50000},
-        {"key": "allow_live_capture", "label": "Allow live capture (requires OS capture permissions)", "type": "boolean", "default": False},
-        {"key": "background_monitoring", "label": "Start authorised background monitoring when JARVIS launches", "type": "boolean", "default": False},
-        {"key": "interface", "label": "Capture interface (blank = system default)", "type": "text", "default": ""},
-        {"key": "tshark_path", "label": "Custom TShark executable path", "type": "text", "default": ""},
-        {"key": "wireshark_path", "label": "Custom Wireshark executable path", "type": "text", "default": ""},
+        {
+            "key": "max_packets",
+            "label": "Maximum packets per file",
+            "type": "number",
+            "default": 50000,
+        },
+        {
+            "key": "allow_live_capture",
+            "label": "Allow live capture (requires OS capture permissions)",
+            "type": "boolean",
+            "default": False,
+        },
+        {
+            "key": "background_monitoring",
+            "label": "Start authorised background monitoring when JARVIS launches",
+            "type": "boolean",
+            "default": False,
+        },
+        {
+            "key": "interface",
+            "label": "Capture interface (blank = system default)",
+            "type": "text",
+            "default": "",
+        },
+        {
+            "key": "tshark_path",
+            "label": "Custom TShark executable path",
+            "type": "text",
+            "default": "",
+        },
+        {
+            "key": "wireshark_path",
+            "label": "Custom Wireshark executable path",
+            "type": "text",
+            "default": "",
+        },
     ],
 }
 
@@ -55,16 +104,16 @@ def _core():
     return core
 
 
-
-
 def _engine():
     from plugins._wireshark_engine import engine
+
     return engine()
 
 
 def _setting(key: str, default=""):
     try:
         from memory.config_manager import get_plugin_setting
+
         return get_plugin_setting(_NS, key, default)
     except Exception:
         return default
@@ -93,7 +142,11 @@ def on_app_start(player=None) -> None:
         )
         _show(player, message)
     except Exception as exc:
-        _show(player, f"Background monitoring could not start: {type(exc).__name__}: {exc}")
+        _show(
+            player,
+            f"Background monitoring could not start: {type(exc).__name__}: {exc}",
+        )
+
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = dict(parameters or {})
@@ -104,7 +157,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             path = str(p.get("path") or "").strip()
             if not path:
                 return "Please provide the PCAP/PCAPNG file path."
-            max_packets = max(1, min(int(p.get("max_packets") or _setting("max_packets", 50000)), 50000))
+            max_packets = max(
+                1,
+                min(int(p.get("max_packets") or _setting("max_packets", 50000)), 50000),
+            )
             if _engine().status()["running"]:
                 return "Stop background monitoring before importing a capture file. This prevents live and file-analysis data from being mixed."
             count = core.analyzer().load_pcap(path, max_packets=max_packets)
@@ -115,12 +171,17 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action in {"start_capture", "capture_start"}:
             try:
                 from memory.config_manager import get_plugin_setting
+
                 allowed = bool(get_plugin_setting(_NS, "allow_live_capture", False))
             except Exception:
                 allowed = False
             if not allowed:
                 return "Live capture is disabled. Enable 'Allow live capture' in JARVIS plugin settings first. Only monitor interfaces and networks you are authorised to inspect."
-            message = _engine().start_background(str(p.get("interface") or _setting("interface", "")), str(p.get("bpf_filter") or ""), on_finding=lambda finding: _notify(player, finding))
+            message = _engine().start_background(
+                str(p.get("interface") or _setting("interface", "")),
+                str(p.get("bpf_filter") or ""),
+                on_finding=lambda finding: _notify(player, finding),
+            )
             _show(player, message)
             core.show_dashboard(player)
             return message
@@ -144,7 +205,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             # It must work even when live monitoring is disabled.
             gui_message = _engine().launch_gui()
             _show(player, gui_message)
-            return gui_message + " Live monitoring remains stopped; start it separately when explicitly requested."
+            return (
+                gui_message
+                + " Live monitoring remains stopped; start it separately when explicitly requested."
+            )
         if action in {"open_in_wireshark", "open_capture"}:
             path = str(p.get("path") or "").strip()
             if not path:
@@ -153,7 +217,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action in {"dashboard", "show_dashboard", "open"}:
             question = str(p.get("question") or "")
             shown = core.show_dashboard(player, question)
-            return "Network Intelligence dashboard opened." if shown else "Could not open the HUD dashboard. Ensure the JARVIS HUD and Live Panels plugin are available."
+            return (
+                "Network Intelligence dashboard opened."
+                if shown
+                else "Could not open the HUD dashboard. Ensure the JARVIS HUD and Live Panels plugin are available."
+            )
         if action == "status":
             state = _engine().status()
             return (
@@ -173,6 +241,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             # originate in the deterministic analysis engine.
             try:
                 from core import gemini
+
                 prompt = (
                     "You are a cautious network-forensics assistant. Explain the following "
                     "measured traffic analysis in the user's language. Do not invent facts, "

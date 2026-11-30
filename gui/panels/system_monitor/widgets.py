@@ -32,7 +32,16 @@ class MetricGauge(QWidget):
             if theme_token in semantic_tokens
             else next(
                 (
-                    key for key in ("PRI", "GREEN", "GREEN_D", "ACC", "ACC2", "RED", "MUTED_C")
+                    key
+                    for key in (
+                        "PRI",
+                        "GREEN",
+                        "GREEN_D",
+                        "ACC",
+                        "ACC2",
+                        "RED",
+                        "MUTED_C",
+                    )
                     if getattr(C, key) == color
                 ),
                 None,
@@ -95,7 +104,9 @@ class MetricGauge(QWidget):
         # The remainder track must stay visually separate from the
         # semantic progress arc, including in the pure white/black presets.
         p.setPen(
-            QPen(qcol(C.BORDER_B, 72), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+            QPen(
+                qcol(C.BORDER_B, 72), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+            )
         )
         p.drawArc(ring, 90 * 16, -360 * 16)
 

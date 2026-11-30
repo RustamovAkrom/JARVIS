@@ -4,6 +4,7 @@ The existing phrase catalog in :mod:`memory.translations` remains the source
 of truth. This module provides a stable key/phrase API for GUI components and
 new code, with safe formatting and English fallback.
 """
+
 from __future__ import annotations
 
 from string import Formatter
@@ -46,7 +47,7 @@ def t(text: str, /, **values: Any) -> str:
         return translated
     try:
         return Formatter().vformat(translated, (), _SafeFormat(values))
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         return translated
 
 
@@ -58,5 +59,5 @@ def in_language(text: str, language: str, **values: Any) -> str:
         return translated
     try:
         return Formatter().vformat(translated, (), _SafeFormat(values))
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         return translated

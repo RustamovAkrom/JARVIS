@@ -4,6 +4,7 @@ Dark and Light control the pure black/white canvas. The selected custom hue
 is applied consistently to secondary surfaces, outlines, controls and HUD
 accents without changing the canvas mode.
 """
+
 from __future__ import annotations
 
 import colorsys
@@ -150,8 +151,8 @@ def _valid_hex(value: str) -> bool:
 
 
 def _shift_hue(base_hex: str, accent_hex: str) -> str:
-    base_rgb = tuple(int(base_hex[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    accent_rgb = tuple(int(accent_hex[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    base_rgb = tuple(int(base_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    accent_rgb = tuple(int(accent_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
     base_h, sat, val = colorsys.rgb_to_hsv(*base_rgb)
     accent_h, accent_s, _ = colorsys.rgb_to_hsv(*accent_rgb)
     if accent_s < 0.08:
@@ -164,9 +165,7 @@ def _shift_hue(base_hex: str, accent_hex: str) -> str:
         # token's saturation/value for hierarchy, but remove competing hues.
         h = accent_h
     r, g, b = colorsys.hsv_to_rgb(h, sat, val)
-    return "#{:02x}{:02x}{:02x}".format(
-        round(r * 255), round(g * 255), round(b * 255)
-    )
+    return "#{:02x}{:02x}{:02x}".format(round(r * 255), round(g * 255), round(b * 255))
 
 
 def _init_aliases() -> None:
@@ -178,14 +177,17 @@ def _init_aliases() -> None:
 
 def _tint_surface(base_hex: str, accent_hex: str, mode: str) -> str:
     """Apply the selected hue to a surface while preserving its luminance level."""
-    base_rgb = tuple(int(base_hex[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    accent_rgb = tuple(int(accent_hex[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    base_rgb = tuple(int(base_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    accent_rgb = tuple(int(accent_hex[i : i + 2], 16) / 255 for i in (1, 3, 5))
     _, _, value = colorsys.rgb_to_hsv(*base_rgb)
     hue, accent_saturation, _ = colorsys.rgb_to_hsv(*accent_rgb)
     if accent_saturation < 0.08:
         return base_hex
     # Keep the dark/light luminance ladder intact; only tint its hue.
-    saturation = min(0.78 if mode == "dark" else 0.20, accent_saturation * (0.78 if mode == "dark" else 0.55))
+    saturation = min(
+        0.78 if mode == "dark" else 0.20,
+        accent_saturation * (0.78 if mode == "dark" else 0.55),
+    )
     red, green, blue = colorsys.hsv_to_rgb(hue, saturation, value)
     return "#{:02x}{:02x}{:02x}".format(
         round(red * 255), round(green * 255), round(blue * 255)
@@ -196,9 +198,10 @@ def _apply_palette() -> None:
     surfaces = _DARK_SURFACES if THEME_MODE == "dark" else _LIGHT_SURFACES
     accent_base = _DARK_ACCENT_BASE if THEME_MODE == "dark" else _LIGHT_ACCENT_BASE
     neutral_accent = (
-        colorsys.rgb_to_hsv(*(
-            int(_ACTIVE_ACCENT[i:i + 2], 16) / 255 for i in (1, 3, 5)
-        ))[1] < 0.08
+        colorsys.rgb_to_hsv(
+            *(int(_ACTIVE_ACCENT[i : i + 2], 16) / 255 for i in (1, 3, 5))
+        )[1]
+        < 0.08
     )
 
     default_accent = _ACTIVE_ACCENT == DEFAULT_UI_COLOR
@@ -208,15 +211,21 @@ def _apply_palette() -> None:
         # custom palette with a black/white canvas.
         surfaces = (
             {
-                "BG": "#000000", "PANEL": "#000000",
-                "PANEL2": "#000000", "PANEL3": "#000000",
-                "DARK": "#000000", "BAR_BG": "#000000",
+                "BG": "#000000",
+                "PANEL": "#000000",
+                "PANEL2": "#000000",
+                "PANEL3": "#000000",
+                "DARK": "#000000",
+                "BAR_BG": "#000000",
             }
             if THEME_MODE == "dark"
             else {
-                "BG": "#ffffff", "PANEL": "#ffffff",
-                "PANEL2": "#ffffff", "PANEL3": "#ffffff",
-                "DARK": "#ffffff", "BAR_BG": "#ffffff",
+                "BG": "#ffffff",
+                "PANEL": "#ffffff",
+                "PANEL2": "#ffffff",
+                "PANEL3": "#ffffff",
+                "DARK": "#ffffff",
+                "BAR_BG": "#ffffff",
             }
         )
 
@@ -234,20 +243,30 @@ def _apply_palette() -> None:
         if neutral_accent:
             if THEME_MODE == "dark":
                 neutral = {
-                    "BORDER": "#ffffff", "BORDER_B": "#ffffff",
-                    "BORDER_A": "#ffffff", "BORDER_H": "#ffffff",
-                    "PRI": "#ffffff", "PRI_DIM": "#ffffff",
-                    "PRI_GHO": "#000000", "TEXT": "#ffffff",
-                    "TEXT_DIM": "#ffffff", "TEXT_MED": "#ffffff",
+                    "BORDER": "#ffffff",
+                    "BORDER_B": "#ffffff",
+                    "BORDER_A": "#ffffff",
+                    "BORDER_H": "#ffffff",
+                    "PRI": "#ffffff",
+                    "PRI_DIM": "#ffffff",
+                    "PRI_GHO": "#000000",
+                    "TEXT": "#ffffff",
+                    "TEXT_DIM": "#ffffff",
+                    "TEXT_MED": "#ffffff",
                     "WHITE": "#ffffff",
                 }
             else:
                 neutral = {
-                    "BORDER": "#000000", "BORDER_B": "#000000",
-                    "BORDER_A": "#000000", "BORDER_H": "#000000",
-                    "PRI": "#000000", "PRI_DIM": "#000000",
-                    "PRI_GHO": "#ffffff", "TEXT": "#000000",
-                    "TEXT_DIM": "#000000", "TEXT_MED": "#000000",
+                    "BORDER": "#000000",
+                    "BORDER_B": "#000000",
+                    "BORDER_A": "#000000",
+                    "BORDER_H": "#000000",
+                    "PRI": "#000000",
+                    "PRI_DIM": "#000000",
+                    "PRI_GHO": "#ffffff",
+                    "TEXT": "#000000",
+                    "TEXT_DIM": "#000000",
+                    "TEXT_MED": "#000000",
                     "WHITE": "#000000",
                 }
             value = neutral[key]
@@ -317,10 +336,7 @@ def current_theme_mode() -> str:
 
 def current_palette() -> dict[str, str]:
     """Snapshot all dynamic palette tokens for safe live stylesheet replacement."""
-    return {
-        key: getattr(C, key)
-        for key in (*_HUE_LINKED, *_STATUS_COLORS)
-    }
+    return {key: getattr(C, key) for key in (*_HUE_LINKED, *_STATUS_COLORS)}
 
 
 def rgba(hex_color: str, alpha: int) -> str:

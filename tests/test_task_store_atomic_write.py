@@ -16,8 +16,14 @@ class AtomicTaskStoreWriteTests(unittest.TestCase):
             def writer(index):
                 try:
                     for sequence in range(30):
-                        write_json(target, {"writer": index, "sequence": sequence,
-                                            "payload": "x" * 4096})
+                        write_json(
+                            target,
+                            {
+                                "writer": index,
+                                "sequence": sequence,
+                                "payload": "x" * 4096,
+                            },
+                        )
                 except Exception as exc:
                     errors.append(exc)
 

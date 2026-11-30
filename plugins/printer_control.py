@@ -14,6 +14,7 @@ user's own language (project rule).
 Requires:  pip install paho-mqtt   (only needed to actually reach a Bambu; the
 plugin still loads and explains this if the package is missing).
 """
+
 from __future__ import annotations
 
 import datetime as _dt
@@ -30,7 +31,6 @@ from plugins._printer_core import (
     PrinterConnectionError,
     PrinterDependencyError,
 )
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Tool declaration
@@ -58,9 +58,7 @@ PLUGIN = {
     ),
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
-    "brief": (
-        "Controls the 3D printer: status, live camera, pause/stop, heat, light."
-    ),
+    "brief": ("Controls the 3D printer: status, live camera, pause/stop, heat, light."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -77,12 +75,25 @@ PLUGIN = {
                     "display), 'camera_off'. Proactive updates: 'monitor_on', "
                     "'monitor_off'."
                 ),
-                "enum": ["status", "pause", "resume", "stop",
-                         "set_nozzle_temp", "set_bed_temp", "cooldown",
-                         "set_speed", "fan_on", "fan_off",
-                         "light_on", "light_off", "home",
-                         "camera_on", "camera_off",
-                         "monitor_on", "monitor_off"],
+                "enum": [
+                    "status",
+                    "pause",
+                    "resume",
+                    "stop",
+                    "set_nozzle_temp",
+                    "set_bed_temp",
+                    "cooldown",
+                    "set_speed",
+                    "fan_on",
+                    "fan_off",
+                    "light_on",
+                    "light_off",
+                    "home",
+                    "camera_on",
+                    "camera_off",
+                    "monitor_on",
+                    "monitor_off",
+                ],
             },
             "value": {
                 "type": "NUMBER",
@@ -130,24 +141,47 @@ def _test_connection(values: dict):
             pass
     if ok:
         return True, f"Connected ✓  —  {line}"
-    return False, ("Reached the printer but no status arrived. "
-                   "Double-check the access code and that the printer is on.")
+    return False, (
+        "Reached the printer but no status arrived. "
+        "Double-check the access code and that the printer is on."
+    )
 
 
 PLUGIN_SETTINGS = {
     "namespace": "printer",
     "title": "🖨  3D PRINTER",
     "fields": [
-        {"key": "brand", "label": "Brand", "type": "choice",
-         "options": ["bambu", "creality"], "default": "bambu"},
-        {"key": "model", "label": "Model", "type": "text",
-         "placeholder": "e.g. P1S / X1C / K1  (optional)"},
-        {"key": "ip", "label": "IP Address", "type": "text",
-         "placeholder": "e.g. 192.168.1.50  (printer screen → network)"},
-        {"key": "access_code", "label": "Access Code  (Bambu)", "type": "password",
-         "placeholder": "8-digit code from the printer's LAN screen"},
-        {"key": "serial", "label": "Serial Number  (Bambu)", "type": "text",
-         "placeholder": "printer → Settings → Device, or the sticker"},
+        {
+            "key": "brand",
+            "label": "Brand",
+            "type": "choice",
+            "options": ["bambu", "creality"],
+            "default": "bambu",
+        },
+        {
+            "key": "model",
+            "label": "Model",
+            "type": "text",
+            "placeholder": "e.g. P1S / X1C / K1  (optional)",
+        },
+        {
+            "key": "ip",
+            "label": "IP Address",
+            "type": "text",
+            "placeholder": "e.g. 192.168.1.50  (printer screen → network)",
+        },
+        {
+            "key": "access_code",
+            "label": "Access Code  (Bambu)",
+            "type": "password",
+            "placeholder": "8-digit code from the printer's LAN screen",
+        },
+        {
+            "key": "serial",
+            "label": "Serial Number  (Bambu)",
+            "type": "text",
+            "placeholder": "printer → Settings → Device, or the sticker",
+        },
     ],
     "action": {"label": "CONNECT & TEST", "run": _test_connection},
 }
@@ -159,7 +193,7 @@ PLUGIN_SETTINGS = {
 # ─────────────────────────────────────────────────────────────────────────────
 _monitor_thread: threading.Thread | None = None
 _monitor_stop = threading.Event()
-_announced: set = set()          # milestone keys already spoken this print
+_announced: set = set()  # milestone keys already spoken this print
 _POLL_SECONDS = 30
 
 
@@ -167,7 +201,7 @@ def _eta_clock(remaining_min) -> str | None:
     """Turn 'minutes left' into a wall-clock finish time like '15:40'."""
     try:
         m = int(remaining_min)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if m <= 0:
         return None
@@ -209,23 +243,34 @@ def _monitor_loop(player, stop_event: threading.Event):
                 _say(player, "Tell the user their 3D print has finished successfully.")
                 break
             if state == "failed":
-                _say(player, "Warn the user that their 3D print has failed or was stopped.")
+                _say(
+                    player,
+                    "Warn the user that their 3D print has failed or was stopped.",
+                )
                 break
 
             if state == "printing":
                 prog = st.progress or 0
-                rem  = st.remaining_min
+                rem = st.remaining_min
                 if prog >= 50 and "half" not in _announced:
                     _announced.add("half")
                     eta = _eta_clock(rem)
                     tail = f" It should be done around {eta}." if eta else ""
-                    _say(player, "Tell the user their 3D print is halfway done, at about "
-                                 f"{int(prog)} percent.{tail}")
-                if ((rem is not None and rem <= 10) or prog >= 90) and "almost" not in _announced:
+                    _say(
+                        player,
+                        "Tell the user their 3D print is halfway done, at about "
+                        f"{int(prog)} percent.{tail}",
+                    )
+                if (
+                    (rem is not None and rem <= 10) or prog >= 90
+                ) and "almost" not in _announced:
                     _announced.add("almost")
                     if rem is not None and rem > 0:
-                        _say(player, "Tell the user their 3D print is almost finished — "
-                                     f"about {int(rem)} minutes left.")
+                        _say(
+                            player,
+                            "Tell the user their 3D print is almost finished — "
+                            f"about {int(rem)} minutes left.",
+                        )
                     else:
                         _say(player, "Tell the user their 3D print is almost finished.")
         except PrinterError:
@@ -247,7 +292,9 @@ def _autostart_monitor_unlocked(player) -> None:
     _monitor_stop = threading.Event()
     stop_event = _monitor_stop
     _announced.clear()
-    _monitor_thread = threading.Thread(target=_monitor_loop, args=(player, stop_event), daemon=True)
+    _monitor_thread = threading.Thread(
+        target=_monitor_loop, args=(player, stop_event), daemon=True
+    )
     try:
         _monitor_thread.start()
     except Exception as e:
@@ -258,10 +305,14 @@ def _autostart_monitor_unlocked(player) -> None:
 
 def _start_monitor(player) -> str:
     if _monitor_thread is not None and _monitor_thread.is_alive():
-        return "I'm already keeping an eye on the print and will tell you how it's going."
+        return (
+            "I'm already keeping an eye on the print and will tell you how it's going."
+        )
     _autostart_monitor(player)
-    return ("Alright — I'll keep you posted: I'll tell you when it's halfway, "
-            "when it's nearly done, and the moment it finishes or if anything goes wrong.")
+    return (
+        "Alright — I'll keep you posted: I'll tell you when it's halfway, "
+        "when it's nearly done, and the moment it finishes or if anything goes wrong."
+    )
 
 
 def _stop_monitor_unlocked() -> str:
@@ -271,7 +322,9 @@ def _stop_monitor_unlocked() -> str:
     if thread is not None and thread.is_alive():
         thread.join(2.0)
     if thread is not None and thread.is_alive():
-        return "Asked the print monitor to stop; it is still finishing its current check."
+        return (
+            "Asked the print monitor to stop; it is still finishing its current check."
+        )
     _monitor_thread = None
     return "Stopped watching the print."
 
@@ -298,8 +351,8 @@ def _stop_monitor() -> str:
 _cam_thread: threading.Thread | None = None
 _cam_stop = threading.Event()
 _CAM_FPS = 20
-_CAM_PAGE = 1              # the live-camera page in the HUD's centre stack
-_STATUS_EVERY = 2.0        # seconds between readout refreshes on the picture
+_CAM_PAGE = 1  # the live-camera page in the HUD's centre stack
+_STATUS_EVERY = 2.0  # seconds between readout refreshes on the picture
 
 
 def _hud(player):
@@ -319,12 +372,13 @@ def _readout(jpeg: bytes, st) -> bytes:
     try:
         import io
         from PIL import Image, ImageDraw, ImageFont
+
         img = Image.open(io.BytesIO(jpeg)).convert("RGB")
         w, h = img.size
         size = max(14, h // 30)
         try:
             font = ImageFont.load_default(size=size)
-        except TypeError:                       # Pillow < 10.1: fixed bitmap font
+        except TypeError:  # Pillow < 10.1: fixed bitmap font
             font = ImageFont.load_default()
         bits = []
         if st.state in ("printing", "paused") and st.progress is not None:
@@ -342,13 +396,26 @@ def _readout(jpeg: bytes, st) -> bytes:
         img.paste(shade, (0, h - strip), shade)
         d = ImageDraw.Draw(img)
         if st.state in ("printing", "paused") and st.progress is not None:
-            d.rectangle((0, h - strip, int(w * st.progress / 100), h - strip + 3),
-                        fill=(0, 200, 255) if st.state == "printing" else (255, 170, 0))
-        d.text((size, h - strip + (strip - size) // 2), "   ·   ".join(bits),
-               font=font, fill=(235, 245, 255))
+            d.rectangle(
+                (0, h - strip, int(w * st.progress / 100), h - strip + 3),
+                fill=(0, 200, 255) if st.state == "printing" else (255, 170, 0),
+            )
+        d.text(
+            (size, h - strip + (strip - size) // 2),
+            "   ·   ".join(bits),
+            font=font,
+            fill=(235, 245, 255),
+        )
         if st.error_code:
-            d.ellipse((w - size * 2, h - strip + size // 2,
-                       w - size, h - strip + size * 3 // 2), fill=(255, 60, 60))
+            d.ellipse(
+                (
+                    w - size * 2,
+                    h - strip + size // 2,
+                    w - size,
+                    h - strip + size * 3 // 2,
+                ),
+                fill=(255, 60, 60),
+            )
         out = io.BytesIO()
         img.save(out, "JPEG", quality=82)
         return out.getvalue()
@@ -356,9 +423,10 @@ def _readout(jpeg: bytes, st) -> bytes:
         return jpeg
 
 
-def _camera_loop(player, win, feed, backend, lit_by_us: bool,
-                 stop_event: threading.Event) -> None:
-    shown = False          # has our page actually reached the screen yet?
+def _camera_loop(
+    player, win, feed, backend, lit_by_us: bool, stop_event: threading.Event
+) -> None:
+    shown = False  # has our page actually reached the screen yet?
     status, status_at = None, 0.0
     try:
         for n, jpeg in enumerate(feed.frames(_CAM_FPS)):
@@ -373,7 +441,7 @@ def _camera_loop(player, win, feed, backend, lit_by_us: bool,
             if page == _CAM_PAGE:
                 shown = True
             elif shown:
-                break      # a video or the webcam took the centre over
+                break  # a video or the webcam took the centre over
             if backend is not None and time.time() - status_at > _STATUS_EVERY:
                 try:
                     status = backend.get_status()
@@ -396,7 +464,7 @@ def _camera_loop(player, win, feed, backend, lit_by_us: bool,
             win._cam_stream_sig.emit(False)
         if lit_by_us and backend is not None:
             try:
-                backend.set_light(False)   # put it back the way we found it
+                backend.set_light(False)  # put it back the way we found it
             except Exception:
                 pass
 
@@ -420,15 +488,21 @@ def _start_camera_unlocked(player) -> str:
     global _cam_thread, _cam_stop
     win = _hud(player)
     if win is None:
-        return ("The live printer camera can only be shown on the desktop "
-                "display, and there isn't one here.")
+        return (
+            "The live printer camera can only be shown on the desktop "
+            "display, and there isn't one here."
+        )
     if _cam_thread is not None and _cam_thread.is_alive() and not _stop_camera():
-        return "The previous printer camera stream is still stopping; try again shortly."
+        return (
+            "The previous printer camera stream is still stopping; try again shortly."
+        )
     try:
         feed, backend = open_camera(player=player)
     except PrinterConfigError:
-        return ("No printer is set up yet. Open the plugin settings and add your "
-                "printer's brand, IP address and access code first.")
+        return (
+            "No printer is set up yet. Open the plugin settings and add your "
+            "printer's brand, IP address and access code first."
+        )
     except PrinterDependencyError as e:
         return f"I can't open the printer camera until a component is installed: {e}."
     except PrinterError as e:
@@ -456,9 +530,12 @@ def _start_camera_unlocked(player) -> str:
 
     _cam_stop = threading.Event()
     stop_event = _cam_stop
-    _cam_thread = threading.Thread(target=_camera_loop, name="printer-camera",
-                                   args=(player, win, feed, backend, lit_by_us, stop_event),
-                                   daemon=True)
+    _cam_thread = threading.Thread(
+        target=_camera_loop,
+        name="printer-camera",
+        args=(player, win, feed, backend, lit_by_us, stop_event),
+        daemon=True,
+    )
     try:
         _cam_thread.start()
     except Exception as e:
@@ -498,10 +575,14 @@ def _start_camera(player) -> str:
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
 _CRITICAL_PROMPTS = {
-    "stop": ("Stopping will cancel the current print and it can't be resumed. "
-             "Are you sure you want to stop it?"),
-    "home": ("This moves the print head back to its home position — best done "
-             "when nothing is printing. Do you want me to home it?"),
+    "stop": (
+        "Stopping will cancel the current print and it can't be resumed. "
+        "Are you sure you want to stop it?"
+    ),
+    "home": (
+        "This moves the print head back to its home position — best done "
+        "when nothing is printing. Do you want me to home it?"
+    ),
 }
 _SPEED_NAMES = {1: "silent", 2: "standard", 3: "sport", 4: "ludicrous"}
 
@@ -510,7 +591,7 @@ def _num(value, default=None):
     """Coerce Gemini's numeric argument to an int, or return `default`."""
     try:
         return int(round(float(value)))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -533,7 +614,11 @@ def _critical_action(action: str, player=None) -> str:
             if st.state == "printing":
                 return "Refused: homing is not allowed while a print is running."
             ok = backend.home()
-            result = "Homing the print head." if ok else "The printer refused the home command."
+            result = (
+                "Homing the print head."
+                if ok
+                else "The printer refused the home command."
+            )
         else:
             ok = backend.stop()
             result = "Print stopped." if ok else "The printer refused the stop command."
@@ -548,32 +633,42 @@ def _critical_action(action: str, player=None) -> str:
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
-    action  = (parameters.get("action") or "").strip().lower()
-    value   = parameters.get("value")
+    action = (parameters.get("action") or "").strip().lower()
+    value = parameters.get("value")
     confirm = bool(parameters.get("confirm"))
 
     if not action:
-        return ("What would you like me to do with the printer — status, pause, "
-                "resume, stop, temperature, speed, fan, or the light?")
+        return (
+            "What would you like me to do with the printer — status, pause, "
+            "resume, stop, temperature, speed, fan, or the light?"
+        )
 
     # Monitoring toggles don't need a live connection up front.
     if action == "monitor_on":
-        msg = _start_monitor(player); _log(player, msg); return msg
+        msg = _start_monitor(player)
+        _log(player, msg)
+        return msg
     if action == "monitor_off":
-        msg = _stop_monitor(); _log(player, msg); return msg
+        msg = _stop_monitor()
+        _log(player, msg)
+        return msg
 
     # The camera opens its own connection (Klipper cameras need no control
     # link at all), so it is handled before the backend below.
     if action == "camera_on":
         return _start_camera(player)
     if action == "camera_off":
-        return ("Closed the printer camera." if _stop_camera()
-                else "The printer camera isn't open.")
+        return (
+            "Closed the printer camera."
+            if _stop_camera()
+            else "The printer camera isn't open."
+        )
 
     # Irreversible printer actions are confirmed by the UI, not by a
     # model-controlled boolean argument.
     if action in _CRITICAL_PROMPTS:
         from core import confirm
+
         return confirm.request(
             key=f"printer_control.{action}",
             title="3D PRINTER — CONFIRM",
@@ -587,13 +682,17 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         backend = get_active_backend(player=player)
     except PrinterConfigError:
-        return ("No printer is set up yet. Open the plugin settings and add your "
-                "printer's brand, IP address and access code first.")
+        return (
+            "No printer is set up yet. Open the plugin settings and add your "
+            "printer's brand, IP address and access code first."
+        )
     except PrinterDependencyError as e:
         return f"I can't reach the printer until a component is installed: {e}."
     except PrinterConnectionError as e:
-        return (f"I couldn't connect to the printer: {e}. "
-                "Check that it's powered on and on the same network.")
+        return (
+            f"I couldn't connect to the printer: {e}. "
+            "Check that it's powered on and on the same network."
+        )
     except PrinterError as e:
         return f"Printer error: {e}."
 
@@ -613,63 +712,98 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return f"Here's the printer status: {line}.{extra}"
 
         if action == "pause":
-            return ("Print paused." if backend.pause()
-                    else "I couldn't send the pause command — please try again.")
+            return (
+                "Print paused."
+                if backend.pause()
+                else "I couldn't send the pause command — please try again."
+            )
 
         if action == "resume":
-            return ("Print resumed." if backend.resume()
-                    else "I couldn't send the resume command — please try again.")
+            return (
+                "Print resumed."
+                if backend.resume()
+                else "I couldn't send the resume command — please try again."
+            )
 
         if action == "stop":
-            return ("Print stopped." if backend.stop()
-                    else "I couldn't send the stop command — please try again.")
+            return (
+                "Print stopped."
+                if backend.stop()
+                else "I couldn't send the stop command — please try again."
+            )
 
         if action == "set_nozzle_temp":
             t = _num(value)
             if t is None or not (0 <= t <= 320):
                 return "Tell me a nozzle temperature between 0 and 320 degrees."
-            return (f"Setting the nozzle to {t}°C." if backend.set_temperature("nozzle", t)
-                    else "I couldn't set the nozzle temperature — please try again.")
+            return (
+                f"Setting the nozzle to {t}°C."
+                if backend.set_temperature("nozzle", t)
+                else "I couldn't set the nozzle temperature — please try again."
+            )
 
         if action == "set_bed_temp":
             t = _num(value)
             if t is None or not (0 <= t <= 120):
                 return "Tell me a bed temperature between 0 and 120 degrees."
-            return (f"Setting the bed to {t}°C." if backend.set_temperature("bed", t)
-                    else "I couldn't set the bed temperature — please try again.")
+            return (
+                f"Setting the bed to {t}°C."
+                if backend.set_temperature("bed", t)
+                else "I couldn't set the bed temperature — please try again."
+            )
 
         if action == "cooldown":
-            ok = backend.set_temperature("nozzle", 0) and backend.set_temperature("bed", 0)
-            return ("Cooling down — nozzle and bed heaters are off." if ok
-                    else "I couldn't turn the heaters off — please try again.")
+            ok = backend.set_temperature("nozzle", 0) and backend.set_temperature(
+                "bed", 0
+            )
+            return (
+                "Cooling down — nozzle and bed heaters are off."
+                if ok
+                else "I couldn't turn the heaters off — please try again."
+            )
 
         if action == "set_speed":
             lvl = _num(value)
             if lvl not in (1, 2, 3, 4):
                 return "Which speed profile — silent, standard, sport, or ludicrous?"
-            return (f"Print speed set to {_SPEED_NAMES[lvl]}." if backend.set_speed(lvl)
-                    else "I couldn't change the print speed — please try again.")
+            return (
+                f"Print speed set to {_SPEED_NAMES[lvl]}."
+                if backend.set_speed(lvl)
+                else "I couldn't change the print speed — please try again."
+            )
 
         if action == "fan_on":
             pct = max(0, min(100, _num(value, 100)))
-            return (f"Part-cooling fan set to {pct}%." if backend.set_fan(True, pct)
-                    else "I couldn't change the fan — this model may not support it.")
+            return (
+                f"Part-cooling fan set to {pct}%."
+                if backend.set_fan(True, pct)
+                else "I couldn't change the fan — this model may not support it."
+            )
 
         if action == "fan_off":
-            return ("Part-cooling fan turned off." if backend.set_fan(False)
-                    else "I couldn't change the fan — this model may not support it.")
+            return (
+                "Part-cooling fan turned off."
+                if backend.set_fan(False)
+                else "I couldn't change the fan — this model may not support it."
+            )
 
         if action in ("light_on", "light_off"):
             on = action == "light_on"
-            return (f"Chamber light turned {'on' if on else 'off'}." if backend.set_light(on)
-                    else "I couldn't change the light — this model may not support it.")
+            return (
+                f"Chamber light turned {'on' if on else 'off'}."
+                if backend.set_light(on)
+                else "I couldn't change the light — this model may not support it."
+            )
 
         if action == "home":
             st = backend.get_status()
             if st.state == "printing":
                 return "I won't home the head while a print is running — that would ruin it."
-            return ("Homing the print head." if backend.home()
-                    else "I couldn't send the home command — please try again.")
+            return (
+                "Homing the print head."
+                if backend.home()
+                else "I couldn't send the home command — please try again."
+            )
 
         return f"I don't know the printer action '{action}'."
     except Exception as e:

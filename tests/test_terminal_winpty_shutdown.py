@@ -37,11 +37,14 @@ class _FakeWinPtyProcess:
 
 def _owner_for(pty):
     session = SimpleNamespace(pty=pty, closing=True)
-    return SimpleNamespace(
-        _terminal_sessions={"terminal-1": session},
-        _append_activity=Mock(),
-        _remove_terminal_session=Mock(),
-    ), session
+    return (
+        SimpleNamespace(
+            _terminal_sessions={"terminal-1": session},
+            _append_activity=Mock(),
+            _remove_terminal_session=Mock(),
+        ),
+        session,
+    )
 
 
 def test_winpty_adapter_exposes_the_underlying_child_pid():
@@ -78,9 +81,10 @@ def test_force_close_winpty_falls_back_to_adapter_kill_without_pid():
     terminal = _WinPTYTerminal(process)
     owner, session = _owner_for(terminal)
 
-    with patch("gui.app.main_window.os.name", "nt"), patch(
-        "gui.app.main_window.subprocess.run"
-    ) as run:
+    with (
+        patch("gui.app.main_window.os.name", "nt"),
+        patch("gui.app.main_window.subprocess.run") as run,
+    ):
         MainWindow._force_close_terminal_session(owner, "terminal-1")
 
     run.assert_not_called()

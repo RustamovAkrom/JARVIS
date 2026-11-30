@@ -9,28 +9,42 @@ def _load_overlay_methods():
     source = Path("gui/app/main_window.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     overlay = next(
-        node for node in tree.body
+        node
+        for node in tree.body
         if isinstance(node, ast.ClassDef) and node.name == "PluginSettingsOverlay"
     )
     wanted = {"_style_toggle", "_gather"}
     methods = [
-        node for node in overlay.body
+        node
+        for node in overlay.body
         if isinstance(node, ast.FunctionDef) and node.name in wanted
     ]
     isolated = ast.Module(
-        body=[ast.ClassDef(name="Overlay", bases=[], keywords=[], body=methods, decorator_list=[])],
+        body=[
+            ast.ClassDef(
+                name="Overlay", bases=[], keywords=[], body=methods, decorator_list=[]
+            )
+        ],
         type_ignores=[],
     )
     namespace = {
         "QPushButton": object,
         "C": SimpleNamespace(
-            PRI_GHO="primary-glow", PRI="primary", PRI_DIM="primary-dim",
-            BORDER="border", TEXT_MED="text-medium",
+            PRI_GHO="primary-glow",
+            PRI="primary",
+            PRI_DIM="primary-dim",
+            BORDER="border",
+            TEXT_MED="text-medium",
         ),
         "secrets": secrets,
         "hashlib": hashlib,
     }
-    exec(compile(ast.fix_missing_locations(isolated), "<plugin-settings-methods>", "exec"), namespace)
+    exec(
+        compile(
+            ast.fix_missing_locations(isolated), "<plugin-settings-methods>", "exec"
+        ),
+        namespace,
+    )
     return namespace["Overlay"]
 
 
@@ -123,7 +137,19 @@ def test_qt_compat_wrappers_export_core_modules():
     from core.qt.QtMultimedia import QMediaPlayer
 
     assert BINDING in {"PyQt6", "PySide6"}
-    assert all(value is not None for value in (QObject, Signal, Slot, QColor, QApplication, QWidget, QNetworkAccessManager, QMediaPlayer))
+    assert all(
+        value is not None
+        for value in (
+            QObject,
+            Signal,
+            Slot,
+            QColor,
+            QApplication,
+            QWidget,
+            QNetworkAccessManager,
+            QMediaPlayer,
+        )
+    )
 
 
 def test_pyside6_binding_can_be_selected_when_installed():
@@ -134,6 +160,7 @@ def test_pyside6_binding_can_be_selected_when_installed():
 
     if importlib.util.find_spec("PySide6") is None:
         import pytest
+
         pytest.skip("PySide6 is not installed")
 
     script = (
@@ -146,5 +173,7 @@ def test_pyside6_binding_can_be_selected_when_installed():
     )
     env = os.environ.copy()
     env["QT_API"] = "pyside6"
-    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, "-c", script], env=env, capture_output=True, text=True
+    )
     assert result.returncode == 0, result.stderr

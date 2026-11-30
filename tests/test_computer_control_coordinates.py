@@ -1,4 +1,5 @@
 """Regression tests for legacy computer_control pointer coordinates."""
+
 import unittest
 from unittest.mock import Mock, patch
 
@@ -9,25 +10,47 @@ class PointerCoordinateTests(unittest.TestCase):
     def test_prepare_pointer_coordinates_enables_per_monitor_dpi(self):
         with (
             patch("core.screenview.ensure_per_monitor_dpi") as dpi,
-            patch("core.screenview.virtual_rect", return_value={
-                "left": 0, "top": 0, "width": 3440, "height": 1440,
-            }),
+            patch(
+                "core.screenview.virtual_rect",
+                return_value={
+                    "left": 0,
+                    "top": 0,
+                    "width": 3440,
+                    "height": 1440,
+                },
+            ),
         ):
-            self.assertEqual(module._prepare_pointer_coordinates(1720, 720), (1720, 720))
+            self.assertEqual(
+                module._prepare_pointer_coordinates(1720, 720), (1720, 720)
+            )
         dpi.assert_called_once()
 
     def test_prepare_pointer_coordinates_rejects_out_of_desktop_coordinates(self):
-        with patch("core.screenview.virtual_rect", return_value={
-            "left": 0, "top": 0, "width": 3440, "height": 1440,
-        }):
+        with patch(
+            "core.screenview.virtual_rect",
+            return_value={
+                "left": 0,
+                "top": 0,
+                "width": 3440,
+                "height": 1440,
+            },
+        ):
             with self.assertRaisesRegex(ValueError, "outside the virtual desktop"):
                 module._prepare_pointer_coordinates(960, 1500)
 
     def test_prepare_pointer_coordinates_respects_negative_virtual_origin(self):
-        with patch("core.screenview.virtual_rect", return_value={
-            "left": -1920, "top": 0, "width": 5360, "height": 1440,
-        }):
-            self.assertEqual(module._prepare_pointer_coordinates(-960, 720), (-960, 720))
+        with patch(
+            "core.screenview.virtual_rect",
+            return_value={
+                "left": -1920,
+                "top": 0,
+                "width": 5360,
+                "height": 1440,
+            },
+        ):
+            self.assertEqual(
+                module._prepare_pointer_coordinates(-960, 720), (-960, 720)
+            )
 
     def test_move_verifies_requested_landing(self):
         fake_mouse = Mock()
@@ -35,7 +58,9 @@ class PointerCoordinateTests(unittest.TestCase):
         with (
             patch.object(module, "pyautogui", fake_mouse),
             patch.object(module, "_require_pyautogui"),
-            patch.object(module, "_prepare_pointer_coordinates", return_value=(1720, 720)),
+            patch.object(
+                module, "_prepare_pointer_coordinates", return_value=(1720, 720)
+            ),
             patch("core.screenview.ensure_per_monitor_dpi"),
         ):
             result = module._move(1720, 720)
@@ -48,7 +73,9 @@ class PointerCoordinateTests(unittest.TestCase):
         with (
             patch.object(module, "pyautogui", fake_mouse),
             patch.object(module, "_require_pyautogui"),
-            patch.object(module, "_prepare_pointer_coordinates", return_value=(1720, 720)),
+            patch.object(
+                module, "_prepare_pointer_coordinates", return_value=(1720, 720)
+            ),
             patch("core.screenview.ensure_per_monitor_dpi"),
         ):
             with self.assertRaisesRegex(RuntimeError, "Pointer position mismatch"):
@@ -60,7 +87,9 @@ class PointerCoordinateTests(unittest.TestCase):
         with (
             patch.object(module, "pyautogui", fake_mouse),
             patch.object(module, "_require_pyautogui"),
-            patch.object(module, "_prepare_pointer_coordinates", return_value=(1720, 720)),
+            patch.object(
+                module, "_prepare_pointer_coordinates", return_value=(1720, 720)
+            ),
         ):
             with self.assertRaisesRegex(RuntimeError, "Pointer position mismatch"):
                 module._click(1720, 720)
@@ -72,7 +101,9 @@ class PointerCoordinateTests(unittest.TestCase):
         with (
             patch.object(module, "pyautogui", fake_mouse),
             patch.object(module, "_require_pyautogui"),
-            patch.object(module, "_prepare_pointer_coordinates", return_value=(1720, 720)),
+            patch.object(
+                module, "_prepare_pointer_coordinates", return_value=(1720, 720)
+            ),
         ):
             result = module._click(1720, 720)
         self.assertIn("Clicked", result)
@@ -90,9 +121,15 @@ class PointerCoordinateTests(unittest.TestCase):
             patch.object(module, "_require_pyautogui"),
             patch.object(module, "pyautogui") as mouse,
             patch("core.screenview.ensure_per_monitor_dpi"),
-            patch("core.screenview.virtual_rect", return_value={
-                "left": 0, "top": 0, "width": 3440, "height": 1440,
-            }),
+            patch(
+                "core.screenview.virtual_rect",
+                return_value={
+                    "left": 0,
+                    "top": 0,
+                    "width": 3440,
+                    "height": 1440,
+                },
+            ),
             patch("google.genai.types.Part.from_bytes", return_value=fake_part),
             patch("core.gemini.call", return_value=fake_response),
         ):

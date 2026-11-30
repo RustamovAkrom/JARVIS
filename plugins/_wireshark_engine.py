@@ -3,6 +3,7 @@
 TShark performs dissection. JARVIS consumes one tab-separated metadata row at a
 time; it never stores packet payloads or a complete TShark output buffer.
 """
+
 from __future__ import annotations
 
 import os
@@ -20,9 +21,19 @@ MAX_CAPTURE_FILE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FILE_PACKETS = 50_000
 FINDING_CHECK_INTERVAL = 15.0
 _FIELDS = (
-    "frame.time_epoch", "ip.src", "ipv6.src", "ip.dst", "ipv6.dst",
-    "tcp.srcport", "udp.srcport", "tcp.dstport", "udp.dstport",
-    "_ws.col.Protocol", "frame.len", "tcp.flags.syn", "tcp.flags.ack",
+    "frame.time_epoch",
+    "ip.src",
+    "ipv6.src",
+    "ip.dst",
+    "ipv6.dst",
+    "tcp.srcport",
+    "udp.srcport",
+    "tcp.dstport",
+    "udp.dstport",
+    "_ws.col.Protocol",
+    "frame.len",
+    "tcp.flags.syn",
+    "tcp.flags.ack",
     "dns.qry.name",
 )
 
@@ -30,6 +41,7 @@ _FIELDS = (
 def _configured_path(key: str) -> str | None:
     try:
         from memory.config_manager import get_plugin_setting
+
         value = get_plugin_setting("network_intelligence", key, "")
         return str(value).strip() or None
     except Exception:
@@ -45,8 +57,12 @@ def find_tshark() -> str | None:
         return found
     if os.name == "nt":
         candidates = [
-            Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Wireshark" / "tshark.exe",
-            Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Wireshark" / "tshark.exe",
+            Path(os.environ.get("ProgramFiles", "C:/Program Files"))
+            / "Wireshark"
+            / "tshark.exe",
+            Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
+            / "Wireshark"
+            / "tshark.exe",
         ]
         return next((str(p) for p in candidates if p.is_file()), None)
     return None
@@ -61,8 +77,12 @@ def find_wireshark() -> str | None:
         return found
     if os.name == "nt":
         candidates = [
-            Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Wireshark" / "Wireshark.exe",
-            Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Wireshark" / "Wireshark.exe",
+            Path(os.environ.get("ProgramFiles", "C:/Program Files"))
+            / "Wireshark"
+            / "Wireshark.exe",
+            Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
+            / "Wireshark"
+            / "Wireshark.exe",
         ]
         return next((str(p) for p in candidates if p.is_file()), None)
     return None
@@ -71,7 +91,7 @@ def find_wireshark() -> str | None:
 def _int_or_none(value: str) -> int | None:
     try:
         return int(value) if value else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -81,14 +101,28 @@ def _record_from_fields(line: str) -> PacketRecord | None:
     values.extend([""] * (len(_FIELDS) - len(values)))
     if len(values) < len(_FIELDS):
         return None
-    (timestamp, src4, src6, dst4, dst6, tcp_src, udp_src, tcp_dst,
-     udp_dst, protocol, length, syn, ack, dns) = values[:len(_FIELDS)]
+    (
+        timestamp,
+        src4,
+        src6,
+        dst4,
+        dst6,
+        tcp_src,
+        udp_src,
+        tcp_dst,
+        udp_dst,
+        protocol,
+        length,
+        syn,
+        ack,
+        dns,
+    ) = values[: len(_FIELDS)]
     src_ip, dst_ip = src4 or src6, dst4 or dst6
     if not src_ip or not dst_ip:
         return None
     try:
         packet_time = float(timestamp)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         packet_time = time.time()
     protocol = (protocol or "OTHER").upper()[:32]
     flags = ("S" if syn == "1" else "") + ("A" if ack == "1" else "")
@@ -107,8 +141,17 @@ def _record_from_fields(line: str) -> PacketRecord | None:
 
 def _command_base(tshark: str) -> list[str]:
     return [
-        tshark, "-n", "-l", "-T", "fields",
-        "-E", "separator=\t", "-E", "occurrence=f", "-E", "quote=n",
+        tshark,
+        "-n",
+        "-l",
+        "-T",
+        "fields",
+        "-E",
+        "separator=\t",
+        "-E",
+        "occurrence=f",
+        "-E",
+        "quote=n",
         *[arg for field in _FIELDS for arg in ("-e", field)],
     ]
 
@@ -129,8 +172,10 @@ class WiresharkEngine:
         with self._lock:
             process = self._process
             running = bool(
-                self._thread and self._thread.is_alive()
-                and process is not None and process.poll() is None
+                self._thread
+                and self._thread.is_alive()
+                and process is not None
+                and process.poll() is None
                 and not self._stop.is_set()
             )
             return {
@@ -222,8 +267,12 @@ class WiresharkEngine:
             )
         return count
 
-    def start_background(self, interface: str = "", bpf_filter: str = "",
-                         on_finding: Callable[[dict], None] | None = None) -> str:
+    def start_background(
+        self,
+        interface: str = "",
+        bpf_filter: str = "",
+        on_finding: Callable[[dict], None] | None = None,
+    ) -> str:
         tshark = self._require_tshark()
         with self._lock:
             if self.status()["running"]:
@@ -241,8 +290,15 @@ class WiresharkEngine:
             startup_error: list[BaseException] = []
             self._thread = threading.Thread(
                 target=self._capture_loop,
-                args=(tshark, self._interface, self._filter, stop,
-                      on_finding, ready, startup_error),
+                args=(
+                    tshark,
+                    self._interface,
+                    self._filter,
+                    stop,
+                    on_finding,
+                    ready,
+                    startup_error,
+                ),
                 name="jarvis-tshark-monitor",
                 daemon=True,
             )
@@ -252,15 +308,26 @@ class WiresharkEngine:
             stop.set()
             raise RuntimeError("Timed out while starting the TShark process.")
         if startup_error:
-            raise RuntimeError(f"Could not start TShark capture: {startup_error[0]}") from startup_error[0]
+            raise RuntimeError(
+                f"Could not start TShark capture: {startup_error[0]}"
+            ) from startup_error[0]
         state = self.status()
         if not state["running"]:
-            raise RuntimeError(state["last_error"] or "TShark exited before capture became active.")
+            raise RuntimeError(
+                state["last_error"] or "TShark exited before capture became active."
+            )
         return f"TShark monitoring started on {self._interface or 'default interface'} (PID {state['pid']})."
 
-    def _capture_loop(self, tshark: str, interface: str, bpf_filter: str,
-                      stop: threading.Event, on_finding, ready: threading.Event,
-                      startup_error: list[BaseException]) -> None:
+    def _capture_loop(
+        self,
+        tshark: str,
+        interface: str,
+        bpf_filter: str,
+        stop: threading.Event,
+        on_finding,
+        ready: threading.Event,
+        startup_error: list[BaseException],
+    ) -> None:
         command = _command_base(tshark)
         if interface:
             command.extend(["-i", interface])
@@ -285,10 +352,17 @@ class WiresharkEngine:
                     analyzer().add_record(record)
                     with self._lock:
                         self._last_packet_at = time.time()
-                if on_finding and time.monotonic() - last_check >= FINDING_CHECK_INTERVAL:
+                if (
+                    on_finding
+                    and time.monotonic() - last_check >= FINDING_CHECK_INTERVAL
+                ):
                     last_check = time.monotonic()
                     for finding in analyzer().snapshot().suspicious:
-                        key = (finding.get("type"), finding.get("source"), finding.get("details"))
+                        key = (
+                            finding.get("type"),
+                            finding.get("source"),
+                            finding.get("details"),
+                        )
                         if key not in seen_findings:
                             if len(seen_findings) >= 512:
                                 seen_findings.clear()
@@ -301,7 +375,9 @@ class WiresharkEngine:
                 if return_code:
                     stderr_file.seek(0)
                     detail = stderr_file.read()[-4000:].strip()
-                    raise RuntimeError(detail or f"TShark exited with code {return_code}.")
+                    raise RuntimeError(
+                        detail or f"TShark exited with code {return_code}."
+                    )
         except Exception as exc:
             with self._lock:
                 self._last_error = f"{type(exc).__name__}: {exc}"
@@ -331,16 +407,22 @@ class WiresharkEngine:
         if thread is not threading.current_thread():
             thread.join(timeout=10)
         if thread.is_alive():
-            return "Stop requested, but TShark has not exited yet; its worker is retained."
+            return (
+                "Stop requested, but TShark has not exited yet; its worker is retained."
+            )
         with self._lock:
             self._thread = None
             self._process = None
         return f"Background monitoring stopped. {analyzer().snapshot().captured_packets:,} packets observed."
 
-    def launch_gui(self, path: str | None = None, interface: str = "", start_capture: bool = False) -> str:
+    def launch_gui(
+        self, path: str | None = None, interface: str = "", start_capture: bool = False
+    ) -> str:
         executable = find_wireshark()
         if not executable:
-            raise RuntimeError("Wireshark GUI not found. Install Wireshark or set its executable path in plugin settings.")
+            raise RuntimeError(
+                "Wireshark GUI not found. Install Wireshark or set its executable path in plugin settings."
+            )
         args = [executable]
         if path:
             capture_path = Path(path).expanduser().resolve()
@@ -352,8 +434,11 @@ class WiresharkEngine:
             if interface:
                 args.extend(["-i", interface])
         subprocess.Popen(
-            args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, close_fds=(os.name != "nt"),
+            args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=(os.name != "nt"),
         )
         return "Wireshark GUI launched."
 

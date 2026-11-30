@@ -4,6 +4,7 @@ The module deliberately contains no application/business logic. Widgets are
 small, composable presentation primitives and keep their public constructors
 stable so existing pages can adopt them incrementally.
 """
+
 from __future__ import annotations
 
 from enum import Enum
@@ -42,8 +43,13 @@ _LEVEL_COLORS = {
 }
 
 
-def _label(text: str, *, size: int = TypeScale.BODY, color: str = C.TEXT,
-           weight=QFont.Weight.Normal) -> QLabel:
+def _label(
+    text: str,
+    *,
+    size: int = TypeScale.BODY,
+    color: str = C.TEXT,
+    weight=QFont.Weight.Normal,
+) -> QLabel:
     label = QLabel(str(text))
     label.setFont(ui_font(size, weight))
     label.setStyleSheet(f"color:{color}; background:transparent; border:0;")
@@ -125,10 +131,12 @@ class Card(QFrame):
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(padding, padding, padding, padding)
         self.layout.setSpacing(spacing)
-        self.title_label = _label(title, size=TypeScale.SECTION,
-                                  color=C.WHITE, weight=QFont.Weight.DemiBold)
-        self.description_label = _label(description, size=TypeScale.SECONDARY,
-                                         color=C.TEXT_MED)
+        self.title_label = _label(
+            title, size=TypeScale.SECTION, color=C.WHITE, weight=QFont.Weight.DemiBold
+        )
+        self.description_label = _label(
+            description, size=TypeScale.SECONDARY, color=C.TEXT_MED
+        )
         self.title_label.setVisible(bool(title))
         self.description_label.setVisible(bool(description))
         self.layout.addWidget(self.title_label)
@@ -191,18 +199,21 @@ class SectionHeader(QWidget):
         text_column = QVBoxLayout()
         text_column.setContentsMargins(0, 0, 0, 0)
         text_column.setSpacing(Space.XS)
-        self.title_label = _label(title, size=TypeScale.SECTION,
-                                  color=C.WHITE, weight=QFont.Weight.DemiBold)
-        self.description_label = _label(description, size=TypeScale.SECONDARY,
-                                         color=C.TEXT_MED)
+        self.title_label = _label(
+            title, size=TypeScale.SECTION, color=C.WHITE, weight=QFont.Weight.DemiBold
+        )
+        self.description_label = _label(
+            description, size=TypeScale.SECONDARY, color=C.TEXT_MED
+        )
         self.description_label.setVisible(bool(description))
         text_column.addWidget(self.title_label)
         text_column.addWidget(self.description_label)
         row.addLayout(text_column, 1)
         self.trailing = trailing
         if trailing is not None:
-            row.addWidget(trailing, 0, Qt.AlignmentFlag.AlignRight |
-                          Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(
+                trailing, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
 
 
 class EmptyState(QWidget):
@@ -226,11 +237,13 @@ class EmptyState(QWidget):
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon_label = _label(icon_text, size=TypeScale.DISPLAY, color=C.TEXT_DIM)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title_label = _label(title, size=TypeScale.TITLE,
-                                  color=C.WHITE, weight=QFont.Weight.DemiBold)
+        self.title_label = _label(
+            title, size=TypeScale.TITLE, color=C.WHITE, weight=QFont.Weight.DemiBold
+        )
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.description_label = _label(description, size=TypeScale.BODY,
-                                         color=C.TEXT_MED)
+        self.description_label = _label(
+            description, size=TypeScale.BODY, color=C.TEXT_MED
+        )
         self.description_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.description_label.setMaximumWidth(440)
         layout.addWidget(self.icon_label)
@@ -261,7 +274,8 @@ class BusySpinner(QWidget):
         self._color = QColor(selected_color)
         self._theme_color_key = next(
             (
-                key for key in ("PRI", "GREEN", "GREEN_D", "ACC", "ACC2", "RED", "MUTED_C")
+                key
+                for key in ("PRI", "GREEN", "GREEN_D", "ACC", "ACC2", "RED", "MUTED_C")
                 if getattr(C, key) == selected_color
             ),
             None,
@@ -300,13 +314,16 @@ class BusySpinner(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.rect().adjusted(
-            self._line_width + 1, self._line_width + 1,
-            -self._line_width - 1, -self._line_width - 1,
+            self._line_width + 1,
+            self._line_width + 1,
+            -self._line_width - 1,
+            -self._line_width - 1,
         )
         track = QColor(self._color)
         track.setAlpha(45)
-        pen = QPen(track, self._line_width, Qt.PenStyle.SolidLine,
-                   Qt.PenCapStyle.RoundCap)
+        pen = QPen(
+            track, self._line_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap
+        )
         painter.setPen(pen)
         painter.drawArc(rect, 0, 360 * 16)
         pen.setColor(self._color)
@@ -329,7 +346,11 @@ class Toast(QFrame):
     ):
         super().__init__(parent)
         try:
-            self.level = level if isinstance(level, ToastLevel) else ToastLevel(str(level).lower())
+            self.level = (
+                level
+                if isinstance(level, ToastLevel)
+                else ToastLevel(str(level).lower())
+            )
         except ValueError:
             self.level = ToastLevel.INFO
         self.setObjectName("DesignToast")

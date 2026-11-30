@@ -32,17 +32,30 @@ def test_monthly_rule_clamps_to_last_day():
 
 
 def test_interval_rule_advances_and_respects_window():
-    rule = {"type": "interval", "minutes": 30, "start": "09:00", "end": "10:30", "days": [1]}
+    rule = {
+        "type": "interval",
+        "minutes": 30,
+        "start": "09:00",
+        "end": "10:30",
+        "days": [1],
+    }
     after = datetime(2026, 11, 23, 9, 40)  # Monday
     assert next_fire(rule, after) == datetime(2026, 11, 23, 10, 0)
-    assert next_fire(rule, datetime(2026, 11, 23, 10, 30)) == datetime(2026, 11, 30, 9, 0)
+    assert next_fire(rule, datetime(2026, 11, 23, 10, 30)) == datetime(
+        2026, 11, 30, 9, 0
+    )
 
 
 def test_rule_from_args_validates_and_normalizes():
     assert rule_from_args({"time": "9.30", "days": [1, 5]}, None) == {
-        "type": "weekly", "time": "09:30", "days": [1, 5]
+        "type": "weekly",
+        "time": "09:30",
+        "days": [1, 5],
     }
-    assert rule_from_args({"every_minutes": 15, "between": "08:00-18:00"}, None)["type"] == "interval"
+    assert (
+        rule_from_args({"every_minutes": 15, "between": "08:00-18:00"}, None)["type"]
+        == "interval"
+    )
     with pytest.raises(ValueError):
         rule_from_args({"every_minutes": 2}, None)
     with pytest.raises(ValueError):

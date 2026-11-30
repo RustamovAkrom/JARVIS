@@ -54,12 +54,14 @@ class RemindersPanelTests(unittest.TestCase):
     def test_empty_and_invalid_snapshots_disable_cancel(self):
         panel = RemindersPanel()
         try:
-            panel.set_reminders([
-                None,
-                {},
-                {"id": "bad", "due": "not-a-timestamp", "message": "Bad"},
-                {"id": "past", "due": 1, "message": "Expired"},
-            ])
+            panel.set_reminders(
+                [
+                    None,
+                    {},
+                    {"id": "bad", "due": "not-a-timestamp", "message": "Bad"},
+                    {"id": "past", "due": 1, "message": "Expired"},
+                ]
+            )
             self.assertEqual(panel.list_widget.count(), 1)
             self.assertEqual(panel.list_widget.item(0).text(), "No upcoming reminders.")
             self.assertFalse(panel.cancel_button.isEnabled())

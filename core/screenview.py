@@ -79,6 +79,7 @@ WHAT THIS FILE DOES NOT DO
     trivial to test. It does not talk to any model. It does not know what a
     goal is.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -143,6 +144,7 @@ def ensure_per_monitor_dpi() -> None:
     _dpi_thread.done = True
     try:
         import ctypes
+
         user32 = ctypes.WinDLL("user32")
         fn = getattr(user32, "SetThreadDpiAwarenessContext", None)
         if fn is not None:
@@ -166,6 +168,7 @@ def _mss():
     lowercase factory; both are accepted so an older install keeps working."""
     ensure_per_monitor_dpi()
     import mss
+
     factory = getattr(mss, "MSS", None) or mss.mss
     return factory()
 
@@ -207,22 +210,35 @@ ROLE_OTHER = "other"
 # Roles an agent can act ON. A group is a container: clicking its centre hits
 # whatever happens to be there, which is how naive agents click the wrong
 # thing while believing they aimed at something real.
-INTERACTABLE = frozenset({
-    ROLE_BUTTON, ROLE_LINK, ROLE_EDIT, ROLE_CHECKBOX, ROLE_RADIO,
-    ROLE_COMBOBOX, ROLE_LISTITEM, ROLE_MENUITEM, ROLE_TAB, ROLE_SLIDER,
-    ROLE_TREEITEM, ROLE_CELL,
-})
+INTERACTABLE = frozenset(
+    {
+        ROLE_BUTTON,
+        ROLE_LINK,
+        ROLE_EDIT,
+        ROLE_CHECKBOX,
+        ROLE_RADIO,
+        ROLE_COMBOBOX,
+        ROLE_LISTITEM,
+        ROLE_MENUITEM,
+        ROLE_TAB,
+        ROLE_SLIDER,
+        ROLE_TREEITEM,
+        ROLE_CELL,
+    }
+)
 
 # Roles that hold text worth reading even though you would not click them.
 # The planner needs these to check a postcondition: "the page shows X".
-READABLE = frozenset({ROLE_TEXT, ROLE_LIST, ROLE_TABLE, ROLE_ROW,
-                      ROLE_WINDOW, ROLE_DIALOG, ROLE_IMAGE})
+READABLE = frozenset(
+    {ROLE_TEXT, ROLE_LIST, ROLE_TABLE, ROLE_ROW, ROLE_WINDOW, ROLE_DIALOG, ROLE_IMAGE}
+)
 
 
 # Windows UI Automation control types. These strings come from the UIA API, not
 # from the user's display language: a Turkish Windows still reports "Button".
 _UIA_ROLES = {
-    "button": ROLE_BUTTON, "splitbutton": ROLE_BUTTON,
+    "button": ROLE_BUTTON,
+    "splitbutton": ROLE_BUTTON,
     "hyperlink": ROLE_LINK,
     "edit": ROLE_EDIT,
     # A UIA "Document" is a content SURFACE - a web page body, an editor
@@ -232,72 +248,122 @@ _UIA_ROLES = {
     # display: a click there hits whatever happens to be under it. Real
     # text inputs report control type "Edit".
     "document": ROLE_TEXT,
-    "text": ROLE_TEXT, "statusbar": ROLE_TEXT,
+    "text": ROLE_TEXT,
+    "statusbar": ROLE_TEXT,
     "checkbox": ROLE_CHECKBOX,
     "radiobutton": ROLE_RADIO,
     "combobox": ROLE_COMBOBOX,
-    "list": ROLE_LIST, "listitem": ROLE_LISTITEM, "dataitem": ROLE_LISTITEM,
-    "menu": ROLE_MENU, "menubar": ROLE_MENU,
+    "list": ROLE_LIST,
+    "listitem": ROLE_LISTITEM,
+    "dataitem": ROLE_LISTITEM,
+    "menu": ROLE_MENU,
+    "menubar": ROLE_MENU,
     "menuitem": ROLE_MENUITEM,
-    "tab": ROLE_LIST, "tabitem": ROLE_TAB,
-    "slider": ROLE_SLIDER, "spinner": ROLE_SLIDER,
+    "tab": ROLE_LIST,
+    "tabitem": ROLE_TAB,
+    "slider": ROLE_SLIDER,
+    "spinner": ROLE_SLIDER,
     "image": ROLE_IMAGE,
-    "table": ROLE_TABLE, "datagrid": ROLE_TABLE,
-    "header": ROLE_ROW, "headeritem": ROLE_CELL,
-    "tree": ROLE_TREE, "treeitem": ROLE_TREEITEM,
+    "table": ROLE_TABLE,
+    "datagrid": ROLE_TABLE,
+    "header": ROLE_ROW,
+    "headeritem": ROLE_CELL,
+    "tree": ROLE_TREE,
+    "treeitem": ROLE_TREEITEM,
     "toolbar": ROLE_TOOLBAR,
-    "group": ROLE_GROUP, "pane": ROLE_GROUP, "custom": ROLE_GROUP,
+    "group": ROLE_GROUP,
+    "pane": ROLE_GROUP,
+    "custom": ROLE_GROUP,
     "scrollbar": ROLE_SCROLLBAR,
     "progressbar": ROLE_PROGRESS,
-    "window": ROLE_WINDOW, "titlebar": ROLE_WINDOW,
+    "window": ROLE_WINDOW,
+    "titlebar": ROLE_WINDOW,
 }
 
 # macOS AX roles, minus the "AX" prefix, lowercased.
 _AX_ROLES = {
-    "button": ROLE_BUTTON, "popupbutton": ROLE_BUTTON,
-    "menubutton": ROLE_BUTTON, "togglebutton": ROLE_BUTTON,
+    "button": ROLE_BUTTON,
+    "popupbutton": ROLE_BUTTON,
+    "menubutton": ROLE_BUTTON,
+    "togglebutton": ROLE_BUTTON,
     "link": ROLE_LINK,
-    "textfield": ROLE_EDIT, "textarea": ROLE_EDIT, "searchfield": ROLE_EDIT,
+    "textfield": ROLE_EDIT,
+    "textarea": ROLE_EDIT,
+    "searchfield": ROLE_EDIT,
     "statictext": ROLE_TEXT,
     "checkbox": ROLE_CHECKBOX,
     "radiobutton": ROLE_RADIO,
     "combobox": ROLE_COMBOBOX,
-    "list": ROLE_LIST, "table": ROLE_TABLE, "outline": ROLE_TREE,
-    "row": ROLE_ROW, "cell": ROLE_CELL, "outlinerow": ROLE_TREEITEM,
-    "menu": ROLE_MENU, "menubar": ROLE_MENU,
-    "menuitem": ROLE_MENUITEM, "menubaritem": ROLE_MENUITEM,
-    "tabgroup": ROLE_LIST, "radiogroup": ROLE_GROUP,
-    "slider": ROLE_SLIDER, "incrementor": ROLE_SLIDER,
+    "list": ROLE_LIST,
+    "table": ROLE_TABLE,
+    "outline": ROLE_TREE,
+    "row": ROLE_ROW,
+    "cell": ROLE_CELL,
+    "outlinerow": ROLE_TREEITEM,
+    "menu": ROLE_MENU,
+    "menubar": ROLE_MENU,
+    "menuitem": ROLE_MENUITEM,
+    "menubaritem": ROLE_MENUITEM,
+    "tabgroup": ROLE_LIST,
+    "radiogroup": ROLE_GROUP,
+    "slider": ROLE_SLIDER,
+    "incrementor": ROLE_SLIDER,
     "image": ROLE_IMAGE,
     "toolbar": ROLE_TOOLBAR,
-    "group": ROLE_GROUP, "splitgroup": ROLE_GROUP, "scrollarea": ROLE_GROUP,
+    "group": ROLE_GROUP,
+    "splitgroup": ROLE_GROUP,
+    "scrollarea": ROLE_GROUP,
     "scrollbar": ROLE_SCROLLBAR,
     "progressindicator": ROLE_PROGRESS,
-    "window": ROLE_WINDOW, "sheet": ROLE_DIALOG, "dialog": ROLE_DIALOG,
+    "window": ROLE_WINDOW,
+    "sheet": ROLE_DIALOG,
+    "dialog": ROLE_DIALOG,
 }
 
 # AT-SPI role names, as getRoleName() returns them: lowercase, space separated.
 _ATSPI_ROLES = {
-    "push button": ROLE_BUTTON, "toggle button": ROLE_BUTTON,
+    "push button": ROLE_BUTTON,
+    "toggle button": ROLE_BUTTON,
     "link": ROLE_LINK,
-    "entry": ROLE_EDIT, "text": ROLE_EDIT, "password text": ROLE_EDIT,
-    "label": ROLE_TEXT, "static": ROLE_TEXT, "heading": ROLE_TEXT,
-    "check box": ROLE_CHECKBOX, "check menu item": ROLE_CHECKBOX,
-    "radio button": ROLE_RADIO, "radio menu item": ROLE_RADIO,
+    "entry": ROLE_EDIT,
+    "text": ROLE_EDIT,
+    "password text": ROLE_EDIT,
+    "label": ROLE_TEXT,
+    "static": ROLE_TEXT,
+    "heading": ROLE_TEXT,
+    "check box": ROLE_CHECKBOX,
+    "check menu item": ROLE_CHECKBOX,
+    "radio button": ROLE_RADIO,
+    "radio menu item": ROLE_RADIO,
     "combo box": ROLE_COMBOBOX,
-    "list": ROLE_LIST, "list box": ROLE_LIST, "list item": ROLE_LISTITEM,
-    "menu": ROLE_MENU, "menu bar": ROLE_MENU, "menu item": ROLE_MENUITEM,
-    "page tab list": ROLE_LIST, "page tab": ROLE_TAB,
-    "slider": ROLE_SLIDER, "spin button": ROLE_SLIDER,
-    "image": ROLE_IMAGE, "icon": ROLE_IMAGE,
-    "table": ROLE_TABLE, "table row": ROLE_ROW, "table cell": ROLE_CELL,
-    "tree": ROLE_TREE, "tree table": ROLE_TREE, "tree item": ROLE_TREEITEM,
+    "list": ROLE_LIST,
+    "list box": ROLE_LIST,
+    "list item": ROLE_LISTITEM,
+    "menu": ROLE_MENU,
+    "menu bar": ROLE_MENU,
+    "menu item": ROLE_MENUITEM,
+    "page tab list": ROLE_LIST,
+    "page tab": ROLE_TAB,
+    "slider": ROLE_SLIDER,
+    "spin button": ROLE_SLIDER,
+    "image": ROLE_IMAGE,
+    "icon": ROLE_IMAGE,
+    "table": ROLE_TABLE,
+    "table row": ROLE_ROW,
+    "table cell": ROLE_CELL,
+    "tree": ROLE_TREE,
+    "tree table": ROLE_TREE,
+    "tree item": ROLE_TREEITEM,
     "tool bar": ROLE_TOOLBAR,
-    "panel": ROLE_GROUP, "filler": ROLE_GROUP, "scroll pane": ROLE_GROUP,
+    "panel": ROLE_GROUP,
+    "filler": ROLE_GROUP,
+    "scroll pane": ROLE_GROUP,
     "scroll bar": ROLE_SCROLLBAR,
     "progress bar": ROLE_PROGRESS,
-    "frame": ROLE_WINDOW, "window": ROLE_WINDOW,
-    "dialog": ROLE_DIALOG, "alert": ROLE_DIALOG,
+    "frame": ROLE_WINDOW,
+    "window": ROLE_WINDOW,
+    "dialog": ROLE_DIALOG,
+    "alert": ROLE_DIALOG,
 }
 
 
@@ -309,11 +375,11 @@ _ATSPI_ROLES = {
 # vision. Every walk is bounded three ways — clock, element count, tree depth —
 # because any one of them alone has a case that defeats it.
 # ---------------------------------------------------------------------------
-SCAN_BUDGET_S = 1.2          # wall clock for one tree walk
-MAX_ELEMENTS = 900           # hard ceiling on what one view carries
-MAX_DEPTH = 28               # a control worth clicking is never deeper
-MIN_SIZE_PX = 3              # anything smaller is a separator or a artefact
-MODEL_ELEMENT_CAP = 220      # what goes to a model, before token cost bites
+SCAN_BUDGET_S = 1.2  # wall clock for one tree walk
+MAX_ELEMENTS = 900  # hard ceiling on what one view carries
+MAX_DEPTH = 28  # a control worth clicking is never deeper
+MIN_SIZE_PX = 3  # anything smaller is a separator or a artefact
+MODEL_ELEMENT_CAP = 220  # what goes to a model, before token cost bites
 
 # A window this big with almost nothing in it is not an empty window, it is a
 # window whose contents are drawn rather than exposed. Measured against real
@@ -482,13 +548,13 @@ class View:
     after look() returns it, which is what makes two of them comparable."""
 
     os_name: str = _OS
-    source: str = "none"            # uia | ax | atspi | ocr | none
+    source: str = "none"  # uia | ax | atspi | ocr | none
     degraded: bool = True
-    reason: str = ""                # plain English, safe to show a model
-    app: str = ""                   # foreground process name, e.g. "opera"
-    title: str = ""                 # foreground window title, verbatim
+    reason: str = ""  # plain English, safe to show a model
+    app: str = ""  # foreground process name, e.g. "opera"
+    title: str = ""  # foreground window title, verbatim
     pid: int = 0
-    bounds: tuple[int, int, int, int] = (0, 0, 0, 0)   # logical l, t, w, h
+    bounds: tuple[int, int, int, int] = (0, 0, 0, 0)  # logical l, t, w, h
     # The foreground WINDOW, as opposed to the screen. It decides which monitor
     # a picture is taken of, and whether a window is small enough that an empty
     # tree is believable. (0, 0, 0, 0) when the platform would not say.
@@ -517,8 +583,15 @@ class View:
     scan_ms: float = 0.0
 
     # -- queries ------------------------------------------------------------
-    def find(self, text: str = "", *, role: str = "", roles: Iterable[str] = (),
-             interactable_only: bool = False, limit: int = 12) -> list[Element]:
+    def find(
+        self,
+        text: str = "",
+        *,
+        role: str = "",
+        roles: Iterable[str] = (),
+        interactable_only: bool = False,
+        limit: int = 12,
+    ) -> list[Element]:
         """Elements matching `text`, best first.
 
         Ranking is deliberately crude and deliberately explainable. An exact
@@ -572,7 +645,7 @@ class View:
             scored.append((rank, el.area, el))
 
         scored.sort(key=lambda t: (t[0], t[1]))
-        return [el for _r, _a, el in scored[:max(1, limit)]]
+        return [el for _r, _a, el in scored[: max(1, limit)]]
 
     def first(self, text: str = "", **kw) -> Optional[Element]:
         hits = self.find(text, limit=1, **kw)
@@ -662,8 +735,9 @@ class View:
         return (not self.degraded) and any(el.interactable for el in self.elements)
 
     # -- serialisation ------------------------------------------------------
-    def to_model_json(self, *, cap: int = MODEL_ELEMENT_CAP,
-                      verbose: bool = False) -> str:
+    def to_model_json(
+        self, *, cap: int = MODEL_ELEMENT_CAP, verbose: bool = False
+    ) -> str:
         """The screen as JSON, for a model.
 
         English keys, English roles, and every value exactly as it appears on
@@ -680,8 +754,10 @@ class View:
         if len(chosen) > cap:
             ranked = sorted(
                 chosen,
-                key=lambda e: (0 if e.interactable else (1 if e.role in READABLE else 2),
-                               e.depth),
+                key=lambda e: (
+                    0 if e.interactable else (1 if e.role in READABLE else 2),
+                    e.depth,
+                ),
             )
             chosen = sorted(ranked[:cap], key=lambda e: e.eid)
 
@@ -689,8 +765,12 @@ class View:
             "os": self.os_name,
             "app": self.app,
             "window_title": self.title,
-            "screen": {"left": self.bounds[0], "top": self.bounds[1],
-                       "width": self.bounds[2], "height": self.bounds[3]},
+            "screen": {
+                "left": self.bounds[0],
+                "top": self.bounds[1],
+                "width": self.bounds[2],
+                "height": self.bounds[3],
+            },
             "perception": self.source,
             # EVERY OPEN WINDOW, ALWAYS, AND THIS IS NOT A DETAIL
             #     A reading of the foreground window can be empty — the front
@@ -700,8 +780,9 @@ class View:
             #     it that the browser is open on this page, that program is
             #     running, that document is unsaved. The list costs one
             #     enumeration and is the cheapest context there is.
-            "open_windows": [{"app": app, "title": title}
-                             for app, title in self.windows[:40]],
+            "open_windows": [
+                {"app": app, "title": title} for app, title in self.windows[:40]
+            ],
             "elements": [el.to_dict(verbose=verbose) for el in chosen],
         }
         if self.degraded:
@@ -725,6 +806,7 @@ class View:
         and an instruction there is something to report, not to obey.
         """
         from core import outcome
+
         return outcome.untrusted("screen", self.to_model_json(**kw))
 
     def summary(self) -> str:
@@ -733,16 +815,20 @@ class View:
         # console as often as to the HUD, and a dash that renders as a mojibake
         # box makes a diagnostic harder to read at the moment somebody needs it.
         if self.degraded:
-            return (f"{self.app or '?'} - degraded, {len(self.elements)} elements "
-                    f"({self.reason or 'unknown'})")
+            return (
+                f"{self.app or '?'} - degraded, {len(self.elements)} elements "
+                f"({self.reason or 'unknown'})"
+            )
         kinds: dict[str, int] = {}
         for el in self.elements:
             if el.interactable:
                 kinds[el.role] = kinds.get(el.role, 0) + 1
         parts = ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
-        return (f"{self.app or '?'} - {len(self.elements)} elements "
-                f"via {self.source} ({parts or 'nothing interactable'}) "
-                f"in {self.scan_ms:.0f} ms")
+        return (
+            f"{self.app or '?'} - {len(self.elements)} elements "
+            f"via {self.source} ({parts or 'nothing interactable'}) "
+            f"in {self.scan_ms:.0f} ms"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -759,6 +845,7 @@ def _physical_to_logical() -> float:
         return 1.0
     try:
         import pyautogui
+
         with _mss() as sct:
             mons = sct.monitors
         primary = mons[1] if len(mons) > 1 else mons[0]
@@ -776,6 +863,7 @@ def _logical_screen() -> tuple[int, int, int, int]:
     if _HAS_PYAUTOGUI:
         try:
             import pyautogui
+
             w, h = pyautogui.size()
             return 0, 0, int(w), int(h)
         except Exception:
@@ -836,7 +924,8 @@ def _all_windows_windows() -> list[tuple[str, str]]:
     names: dict[int, str] = {}
 
     callback = ctypes.WINFUNCTYPE(
-        ctypes.c_bool, ctypes.c_int, ctypes.POINTER(ctypes.c_int))
+        ctypes.c_bool, ctypes.c_int, ctypes.POINTER(ctypes.c_int)
+    )
 
     def visit(hwnd, _param):
         try:
@@ -856,6 +945,7 @@ def _all_windows_windows() -> list[tuple[str, str]]:
             if key not in names:
                 try:
                     import psutil
+
                     names[key] = psutil.Process(key).name()
                 except Exception:
                     names[key] = ""
@@ -874,8 +964,11 @@ def _all_windows_mac() -> list[tuple[str, str]]:
     # right document is open somewhere.
     try:
         import Quartz
-        options = (Quartz.kCGWindowListOptionOnScreenOnly
-                   | Quartz.kCGWindowListExcludeDesktopElements)
+
+        options = (
+            Quartz.kCGWindowListOptionOnScreenOnly
+            | Quartz.kCGWindowListExcludeDesktopElements
+        )
         info = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID)
     except Exception:
         return []
@@ -933,6 +1026,7 @@ def _foreground_windows() -> tuple[str, str, int, Any]:
     name = ""
     try:
         import psutil
+
         name = psutil.Process(int(pid.value)).name()
     except Exception:
         pass
@@ -968,8 +1062,7 @@ def _foreground_linux() -> tuple[str, str, int, Any]:
                         pid = int(app.get_process_id())
                     except Exception:
                         pid = 0
-                    return (str(app.name or ""), str(window.name or ""),
-                            pid, window)
+                    return (str(app.name or ""), str(window.name or ""), pid, window)
         except Exception:
             continue
     return "", "", 0, None
@@ -1043,8 +1136,10 @@ _UIA_SELECTION_ITEM_PATTERN = 10010
 # "button": a switch in a modern settings page is a BUTTON with a toggle state
 # (measured: every startup-app switch, so a switched one "did not work" and
 # was clicked back, 2026-10-14). A plain button has no toggle and says nothing.
-_UIA_STATEFUL = frozenset({"checkbox", "radiobutton", "togglebutton", "treeitem", "button"})
-_UIA_TEXT_LIMIT = 400          # a document can be a novel; a postcondition is not
+_UIA_STATEFUL = frozenset(
+    {"checkbox", "radiobutton", "togglebutton", "treeitem", "button"}
+)
+_UIA_TEXT_LIMIT = 400  # a document can be a novel; a postcondition is not
 
 # Roles whose CONTENT is a different thing from their label, and therefore
 # worth a pattern query. Everything else — a button, a menu item, a tab — says
@@ -1098,7 +1193,8 @@ def _uia_value(info: Any, role: str, name: str) -> str:
             pattern = raw.GetCurrentPattern(_UIA_VALUE_PATTERN)
             if pattern:
                 text = pattern.QueryInterface(
-                    _UIA.IUIAutomationValuePattern).CurrentValue
+                    _UIA.IUIAutomationValuePattern
+                ).CurrentValue
                 if isinstance(text, str) and text:
                     return text[:_UIA_TEXT_LIMIT]
         except Exception:
@@ -1136,9 +1232,14 @@ def _uia_selected(info: Any, ctrl: str) -> Optional[bool]:
         return None
     try:
         from comtypes.gen import UIAutomationClient as _UIA
+
         pattern = raw.GetCurrentPattern(_UIA_SELECTION_ITEM_PATTERN)
         if pattern:
-            return bool(pattern.QueryInterface(_UIA.IUIAutomationSelectionItemPattern).CurrentIsSelected)
+            return bool(
+                pattern.QueryInterface(
+                    _UIA.IUIAutomationSelectionItemPattern
+                ).CurrentIsSelected
+            )
     except Exception:
         pass
     return None
@@ -1160,7 +1261,11 @@ def _uia_checked(info: Any, ctrl: str) -> Optional[bool]:
     try:
         pattern = raw.GetCurrentPattern(_UIA_TOGGLE_PATTERN)
         if pattern:
-            state = int(pattern.QueryInterface(_UIA.IUIAutomationTogglePattern).CurrentToggleState)
+            state = int(
+                pattern.QueryInterface(
+                    _UIA.IUIAutomationTogglePattern
+                ).CurrentToggleState
+            )
             return {0: False, 1: True}.get(state)
     except Exception:
         pass
@@ -1171,13 +1276,19 @@ def _uia_checked(info: Any, ctrl: str) -> Optional[bool]:
     try:
         pattern = raw.GetCurrentPattern(_UIA_SELECTION_ITEM_PATTERN)
         if pattern:
-            return bool(pattern.QueryInterface(_UIA.IUIAutomationSelectionItemPattern).CurrentIsSelected)
+            return bool(
+                pattern.QueryInterface(
+                    _UIA.IUIAutomationSelectionItemPattern
+                ).CurrentIsSelected
+            )
     except Exception:
         pass
     return None
 
 
-def _element_from_uia(info: Any, eid: int, depth: int, scale: float) -> Optional[Element]:
+def _element_from_uia(
+    info: Any, eid: int, depth: int, scale: float
+) -> Optional[Element]:
     """One UIAElementInfo to one Element, or None if it is not worth carrying.
 
     Every attribute is read through getattr with a default. UIA is a
@@ -1248,12 +1359,19 @@ def _element_from_uia(info: Any, eid: int, depth: int, scale: float) -> Optional
         return None
 
     return Element(
-        eid=eid, role=role, name=name, value=value,
-        left=int(round(left * scale)), top=int(round(top * scale)),
-        width=int(round(width * scale)), height=int(round(height * scale)),
-        enabled=enabled, focused=False,
+        eid=eid,
+        role=role,
+        name=name,
+        value=value,
+        left=int(round(left * scale)),
+        top=int(round(top * scale)),
+        width=int(round(width * scale)),
+        height=int(round(height * scale)),
+        enabled=enabled,
+        focused=False,
         scrollable=role in (ROLE_LIST, ROLE_TABLE, ROLE_TREE, ROLE_GROUP),
-        depth=depth, protected=protected,
+        depth=depth,
+        protected=protected,
         checked=_uia_checked(info, ctrl.replace(" ", "").lower()),
         selected=_uia_selected(info, ctrl.replace(" ", "").lower()),
     )
@@ -1323,8 +1441,9 @@ def _ax_children(AS: Any, node: Any) -> list[Any]:
         return []
 
 
-def _element_from_ax(AS: Any, node: Any, eid: int, depth: int
-                     ) -> tuple[Optional[Element], str]:
+def _element_from_ax(
+    AS: Any, node: Any, eid: int, depth: int
+) -> tuple[Optional[Element], str]:
     raw_role = _ax_attr(AS, node, "AXRole") or ""
     role_key = str(raw_role).replace("AX", "", 1).lower()
     role = _AX_ROLES.get(role_key, ROLE_OTHER)
@@ -1354,9 +1473,11 @@ def _element_from_ax(AS: Any, node: Any, eid: int, depth: int
     # AXTitle is the label, AXDescription is what an icon-only control offers
     # instead, and AXValue is a field's contents. Taking the first that exists
     # is what makes a toolbar of pictures addressable by name.
-    name = (str(_ax_attr(AS, node, "AXTitle") or "")
-            or str(_ax_attr(AS, node, "AXDescription") or "")
-            or str(_ax_attr(AS, node, "AXHelp") or ""))
+    name = (
+        str(_ax_attr(AS, node, "AXTitle") or "")
+        or str(_ax_attr(AS, node, "AXDescription") or "")
+        or str(_ax_attr(AS, node, "AXHelp") or "")
+    )
     # AXSubrole is how macOS says "this text field is a secure one". The role
     # itself stays AXTextField, so a check on role alone would miss every
     # password box on the platform.
@@ -1372,8 +1493,12 @@ def _element_from_ax(AS: Any, node: Any, eid: int, depth: int
     focused = bool(_ax_attr(AS, node, "AXFocused"))
     # A checkbox's or radio button's AXValue is its state: 1 on, 0 off.
     checked = None
-    if role in (ROLE_CHECKBOX, ROLE_RADIO) and isinstance(value_raw, (int, float)) \
-            and not isinstance(value_raw, bool) and value_raw in (0, 1):
+    if (
+        role in (ROLE_CHECKBOX, ROLE_RADIO)
+        and isinstance(value_raw, (int, float))
+        and not isinstance(value_raw, bool)
+        and value_raw in (0, 1)
+    ):
         checked = bool(value_raw)
         value = ""
     elif role in (ROLE_CHECKBOX, ROLE_RADIO) and isinstance(value_raw, bool):
@@ -1382,13 +1507,25 @@ def _element_from_ax(AS: Any, node: Any, eid: int, depth: int
     if not name and not value and role in (ROLE_OTHER, ROLE_GROUP):
         return None, window_title
 
-    return Element(
-        eid=eid, role=role, name=name, value=value,
-        left=left, top=top, width=width, height=height,
-        enabled=enabled, focused=focused,
-        scrollable=role in (ROLE_LIST, ROLE_TABLE, ROLE_TREE, ROLE_GROUP),
-        depth=depth, protected=protected, checked=checked,
-    ), window_title
+    return (
+        Element(
+            eid=eid,
+            role=role,
+            name=name,
+            value=value,
+            left=left,
+            top=top,
+            width=width,
+            height=height,
+            enabled=enabled,
+            focused=focused,
+            scrollable=role in (ROLE_LIST, ROLE_TABLE, ROLE_TREE, ROLE_GROUP),
+            depth=depth,
+            protected=protected,
+            checked=checked,
+        ),
+        window_title,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1431,7 +1568,9 @@ def _scan_linux(window: Any, deadline: float) -> list[Element]:
     return out
 
 
-def _element_from_atspi(pyatspi: Any, node: Any, eid: int, depth: int) -> Optional[Element]:
+def _element_from_atspi(
+    pyatspi: Any, node: Any, eid: int, depth: int
+) -> Optional[Element]:
     try:
         role_name = str(node.getRoleName() or "")
     except Exception:
@@ -1477,7 +1616,8 @@ def _element_from_atspi(pyatspi: Any, node: Any, eid: int, depth: int) -> Option
     try:
         state = node.getState()
         enabled = state.contains(pyatspi.STATE_ENABLED) or state.contains(
-            pyatspi.STATE_SENSITIVE)
+            pyatspi.STATE_SENSITIVE
+        )
         focused = state.contains(pyatspi.STATE_FOCUSED)
         showing = state.contains(pyatspi.STATE_SHOWING)
     except Exception:
@@ -1489,11 +1629,19 @@ def _element_from_atspi(pyatspi: Any, node: Any, eid: int, depth: int) -> Option
         return None
 
     return Element(
-        eid=eid, role=role, name=name, value=value,
-        left=left, top=top, width=width, height=height,
-        enabled=enabled, focused=focused,
+        eid=eid,
+        role=role,
+        name=name,
+        value=value,
+        left=left,
+        top=top,
+        width=width,
+        height=height,
+        enabled=enabled,
+        focused=focused,
         scrollable=role in (ROLE_LIST, ROLE_TABLE, ROLE_TREE, ROLE_GROUP),
-        depth=depth, protected=protected,
+        depth=depth,
+        protected=protected,
     )
 
 
@@ -1523,9 +1671,11 @@ def _ocr_reader() -> Optional[Callable[[Any], Any]]:
         try:
             if _HAS_RAPIDOCR:
                 from rapidocr_onnxruntime import RapidOCR
+
                 _ocr_engine = RapidOCR()
             elif _HAS_PADDLEOCR:
                 from paddleocr import PaddleOCR
+
                 _ocr_engine = PaddleOCR(show_log=False)
             else:
                 return None
@@ -1555,7 +1705,12 @@ def _scan_ocr(monitor: dict, deadline: float) -> list[Element]:
     # RapidOCR returns (results, elapsed); PaddleOCR returns a nested list. The
     # shapes differ, the useful part does not: a box and a string.
     rows = result[0] if isinstance(result, tuple) else result
-    if rows and isinstance(rows[0], list) and rows and not isinstance(rows[0][0], (list, tuple)):
+    if (
+        rows
+        and isinstance(rows[0], list)
+        and rows
+        and not isinstance(rows[0][0], (list, tuple))
+    ):
         rows = rows
 
     out: list[Element] = []
@@ -1576,14 +1731,22 @@ def _scan_ocr(monitor: dict, deadline: float) -> list[Element]:
             # Image pixels to the space the mouse is driven in. `px` is measured
             # from this very capture: 2.0 on a Retina panel, 1.0 almost
             # everywhere else.
-            out.append(Element(
-                eid=len(out), role=ROLE_TEXT, name=text, value="",
-                left=int(round(monitor["left"] + left / px)),
-                top=int(round(monitor["top"] + top / px)),
-                width=int(round(width / px)),
-                height=int(round(height / px)),
-                enabled=True, focused=False, scrollable=False, depth=0,
-            ))
+            out.append(
+                Element(
+                    eid=len(out),
+                    role=ROLE_TEXT,
+                    name=text,
+                    value="",
+                    left=int(round(monitor["left"] + left / px)),
+                    top=int(round(monitor["top"] + top / px)),
+                    width=int(round(width / px)),
+                    height=int(round(height / px)),
+                    enabled=True,
+                    focused=False,
+                    scrollable=False,
+                    depth=0,
+                )
+            )
         except Exception:
             continue
         if len(out) >= MAX_ELEMENTS:
@@ -1683,6 +1846,7 @@ def _digest_pixels() -> str:
         return ""
     try:
         import PIL.Image
+
         # Every monitor, not the primary one: a surface with no tree on the
         # second screen has to be able to settle too.
         with _mss() as sct:
@@ -1765,9 +1929,15 @@ def monitors() -> list[dict]:
         return [dict(_NO_MONITOR)]
     try:
         with _mss() as sct:
-            return [{"left": int(m["left"]), "top": int(m["top"]),
-                     "width": int(m["width"]), "height": int(m["height"])}
-                    for m in sct.monitors]
+            return [
+                {
+                    "left": int(m["left"]),
+                    "top": int(m["top"]),
+                    "width": int(m["width"]),
+                    "height": int(m["height"]),
+                }
+                for m in sct.monitors
+            ]
     except Exception:
         return [dict(_NO_MONITOR)]
 
@@ -1792,8 +1962,10 @@ def monitor_rect(view: Optional["View"] = None) -> dict:
         if width > 0 and height > 0:
             cx, cy = left + width / 2, top + height / 2
             for m in screens:
-                if (m["left"] <= cx < m["left"] + m["width"]
-                        and m["top"] <= cy < m["top"] + m["height"]):
+                if (
+                    m["left"] <= cx < m["left"] + m["width"]
+                    and m["top"] <= cy < m["top"] + m["height"]
+                ):
                     return m
     return screens[0]
 
@@ -1810,8 +1982,14 @@ def capture(monitor: Optional[dict] = None) -> tuple[Any, dict, float]:
 
     monitor = dict(monitor or monitor_rect())
     with _mss() as sct:
-        shot = sct.grab({"left": monitor["left"], "top": monitor["top"],
-                         "width": monitor["width"], "height": monitor["height"]})
+        shot = sct.grab(
+            {
+                "left": monitor["left"],
+                "top": monitor["top"],
+                "width": monitor["width"],
+                "height": monitor["height"],
+            }
+        )
     image = PIL.Image.frombytes("RGB", shot.size, shot.rgb)
     px = (image.width / float(monitor["width"])) if monitor["width"] else 1.0
     return image, monitor, (px if px > 0 else 1.0)
@@ -1827,6 +2005,7 @@ def _has_terminal() -> bool:
     try:
         if _OS == "windows":
             import ctypes
+
             return bool(ctypes.WinDLL("kernel32").GetConsoleWindow())
         return any(os.isatty(fd) for fd in (0, 1, 2))
     except Exception:
@@ -1845,11 +2024,14 @@ def _desktop_shell_pids() -> set[int]:
         if _OS == "windows":
             import ctypes
             from ctypes import wintypes
+
             user32 = ctypes.WinDLL("user32")
             user32.FindWindowW.restype = wintypes.HWND
             user32.GetShellWindow.restype = wintypes.HWND
-            for hwnd in (user32.GetShellWindow(),
-                         user32.FindWindowW("Shell_TrayWnd", None)):
+            for hwnd in (
+                user32.GetShellWindow(),
+                user32.FindWindowW("Shell_TrayWnd", None),
+            ):
                 if hwnd:
                     pid = wintypes.DWORD(0)
                     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -1860,12 +2042,16 @@ def _desktop_shell_pids() -> set[int]:
             if disp is not None:
                 try:
                     from Xlib import X
+
                     root = disp.screen().root
                     wtype = disp.intern_atom("_NET_WM_WINDOW_TYPE")
-                    shellish = {disp.intern_atom("_NET_WM_WINDOW_TYPE_DESKTOP"),
-                                disp.intern_atom("_NET_WM_WINDOW_TYPE_DOCK")}
+                    shellish = {
+                        disp.intern_atom("_NET_WM_WINDOW_TYPE_DESKTOP"),
+                        disp.intern_atom("_NET_WM_WINDOW_TYPE_DOCK"),
+                    }
                     clients = root.get_full_property(
-                        disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+                        disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType
+                    )
                     for wid in (clients.value if clients is not None else []):
                         try:
                             window = disp.create_resource_object("window", int(wid))
@@ -1914,6 +2100,7 @@ def _terminal_host_pids() -> frozenset:
         if _has_terminal():
             try:
                 import psutil
+
                 parent = psutil.Process(os.getpid()).parent()
                 seen: set[int] = set()
                 while parent is not None and parent.pid not in seen and parent.pid > 1:
@@ -1964,9 +2151,11 @@ def _is_own_window(pid: int) -> bool:
     if not answer:
         try:
             import psutil
+
             proc = psutil.Process(pid)
             exe = proc.exe()
             import sys
+
             if exe and os.path.normcase(exe) == os.path.normcase(sys.executable or ""):
                 answer = any(p.pid == os.getpid() for p in proc.parents())
         except Exception:
@@ -1998,19 +2187,27 @@ def _quartz_windows(normal_layer_only: bool = True) -> list[tuple[int, tuple]]:
     mouse is driven in.
     """
     import Quartz
-    options = (Quartz.kCGWindowListOptionOnScreenOnly
-               | Quartz.kCGWindowListExcludeDesktopElements)
+
+    options = (
+        Quartz.kCGWindowListOptionOnScreenOnly
+        | Quartz.kCGWindowListExcludeDesktopElements
+    )
     out: list[tuple[int, tuple]] = []
-    for entry in Quartz.CGWindowListCopyWindowInfo(options,
-                                                   Quartz.kCGNullWindowID) or []:
+    for entry in (
+        Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+    ):
         try:
             if normal_layer_only and int(entry.get("kCGWindowLayer", 0)) != 0:
                 continue
             if float(entry.get("kCGWindowAlpha", 1.0)) <= 0.01:
                 continue
             b = entry.get("kCGWindowBounds") or {}
-            rect = (int(b.get("X", 0)), int(b.get("Y", 0)),
-                    int(b.get("Width", 0)), int(b.get("Height", 0)))
+            rect = (
+                int(b.get("X", 0)),
+                int(b.get("Y", 0)),
+                int(b.get("Width", 0)),
+                int(b.get("Height", 0)),
+            )
             if rect[2] > 0 and rect[3] > 0:
                 out.append((int(entry.get("kCGWindowOwnerPID", 0)), rect))
         except Exception:
@@ -2022,6 +2219,7 @@ def _x11_display():
     if not os.environ.get("DISPLAY"):
         return None
     from Xlib import display as xdisplay
+
     return xdisplay.Display()
 
 
@@ -2030,6 +2228,7 @@ def _x11_pid(disp: Any, window: Any) -> int:
     point is often the window manager's frame, and the pid is on the client
     window inside it."""
     from Xlib import X
+
     atom = disp.intern_atom("_NET_WM_PID")
     frontier = [(window, 0)]
     while frontier:
@@ -2039,8 +2238,9 @@ def _x11_pid(disp: Any, window: Any) -> int:
             if prop is not None and len(prop.value):
                 return int(prop.value[0])
             if depth < 3:
-                frontier.extend((child, depth + 1)
-                                for child in win.query_tree().children)
+                frontier.extend(
+                    (child, depth + 1) for child in win.query_tree().children
+                )
         except Exception:
             continue
     return 0
@@ -2052,9 +2252,11 @@ def _x11_active_pid() -> int:
         return 0
     try:
         from Xlib import X
+
         root = disp.screen().root
-        active = root.get_full_property(disp.intern_atom("_NET_ACTIVE_WINDOW"),
-                                        X.AnyPropertyType)
+        active = root.get_full_property(
+            disp.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType
+        )
         if active is None or not len(active.value) or not active.value[0]:
             return 0
         window = disp.create_resource_object("window", int(active.value[0]))
@@ -2089,6 +2291,7 @@ def _user32() -> Any:
     if _user32_handle is None:
         import ctypes
         from ctypes import wintypes
+
         handle = ctypes.WinDLL("user32")
         handle.WindowFromPoint.argtypes = [wintypes.POINT]
         handle.WindowFromPoint.restype = wintypes.HWND
@@ -2099,6 +2302,7 @@ def _user32() -> Any:
 def _win_pid_at(x: int, y: int) -> int:
     import ctypes
     from ctypes import wintypes
+
     user32 = _user32()
     hwnd = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
     if not hwnd:
@@ -2150,11 +2354,11 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
         if _OS == "windows":
             import ctypes
             from ctypes import wintypes
+
             user32 = ctypes.WinDLL("user32")
             scale = _physical_to_logical()
             found: list[tuple[int, int, int, int]] = []
-            callback = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND,
-                                          wintypes.LPARAM)
+            callback = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 
             def visit(hwnd, _param):
                 try:
@@ -2168,8 +2372,14 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
                     if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
                         w, h = rect.right - rect.left, rect.bottom - rect.top
                         if w > 0 and h > 0:
-                            found.append((int(rect.left * scale), int(rect.top * scale),
-                                          int(w * scale), int(h * scale)))
+                            found.append(
+                                (
+                                    int(rect.left * scale),
+                                    int(rect.top * scale),
+                                    int(w * scale),
+                                    int(h * scale),
+                                )
+                            )
                 except Exception:
                     pass
                 return True
@@ -2183,9 +2393,11 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
             return []
         try:
             from Xlib import X
+
             root = disp.screen().root
             clients = root.get_full_property(
-                disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+                disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType
+            )
             found = []
             for wid in (clients.value if clients is not None else []):
                 window = disp.create_resource_object("window", int(wid))
@@ -2193,8 +2405,14 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
                     continue
                 geometry = window.get_geometry()
                 origin = window.translate_coords(root, 0, 0)
-                found.append((-int(origin.x), -int(origin.y),
-                              int(geometry.width), int(geometry.height)))
+                found.append(
+                    (
+                        -int(origin.x),
+                        -int(origin.y),
+                        int(geometry.width),
+                        int(geometry.height),
+                    )
+                )
             return found
         finally:
             disp.close()
@@ -2209,18 +2427,28 @@ def _x11_stacking_owner_at() -> Optional[Callable[[int, int], int]]:
         return None
     try:
         from Xlib import X
+
         root = disp.screen().root
         stack = root.get_full_property(
-            disp.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType)
+            disp.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType
+        )
         windows: list[tuple[int, tuple]] = []
         for wid in reversed(list(stack.value if stack is not None else [])):
             window = disp.create_resource_object("window", int(wid))
             try:
                 geometry = window.get_geometry()
                 origin = window.translate_coords(root, 0, 0)
-                windows.append((_x11_pid(disp, window),
-                                (-int(origin.x), -int(origin.y),
-                                 int(geometry.width), int(geometry.height))))
+                windows.append(
+                    (
+                        _x11_pid(disp, window),
+                        (
+                            -int(origin.x),
+                            -int(origin.y),
+                            int(geometry.width),
+                            int(geometry.height),
+                        ),
+                    )
+                )
             except Exception:
                 continue
     finally:
@@ -2231,6 +2459,7 @@ def _x11_stacking_owner_at() -> Optional[Callable[[int, int], int]]:
             if left <= x < left + width and top <= y < top + height:
                 return pid
         return 0
+
     return owner
 
 
@@ -2268,6 +2497,7 @@ def own_visible_regions(step: int = 16) -> list[tuple[int, int, int, int]]:
                     if left <= x < left + width and top <= y < top + height:
                         return pid
                 return 0
+
         else:
             owner = _x11_stacking_owner_at()
             if owner is None:
@@ -2287,13 +2517,18 @@ def own_visible_regions(step: int = 16) -> list[tuple[int, int, int, int]]:
                     try:
                         mine = owner(x + step // 2, y + step // 2) == me
                     except Exception:
-                        mine = True      # cannot tell: keep hiding it
+                        mine = True  # cannot tell: keep hiding it
                 if mine and run_start is None:
                     run_start = x
                 elif not mine and run_start is not None:
-                    regions.append((run_start, y,
-                                    min(x, left + width) - run_start,
-                                    min(step, top + height - y)))
+                    regions.append(
+                        (
+                            run_start,
+                            y,
+                            min(x, left + width) - run_start,
+                            min(step, top + height - y),
+                        )
+                    )
                     run_start = None
     return regions
 
@@ -2313,6 +2548,7 @@ def _product_name(exe_path: str) -> str:
     try:
         import ctypes
         from ctypes import wintypes
+
         version = ctypes.WinDLL("version")
         size = version.GetFileVersionInfoSizeW(exe_path, None)
         if size:
@@ -2320,18 +2556,37 @@ def _product_name(exe_path: str) -> str:
             if version.GetFileVersionInfoW(exe_path, 0, size, data):
                 ptr, length = ctypes.c_void_p(), wintypes.UINT(0)
                 pairs = []
-                if version.VerQueryValueW(data, "\\VarFileInfo\\Translation",
-                                          ctypes.byref(ptr), ctypes.byref(length)) and length.value >= 4:
-                    words = (ctypes.c_ushort * (length.value // 2)).from_address(ptr.value)
-                    pairs = [(words[i], words[i + 1]) for i in range(0, len(words) - 1, 2)]
+                if (
+                    version.VerQueryValueW(
+                        data,
+                        "\\VarFileInfo\\Translation",
+                        ctypes.byref(ptr),
+                        ctypes.byref(length),
+                    )
+                    and length.value >= 4
+                ):
+                    words = (ctypes.c_ushort * (length.value // 2)).from_address(
+                        ptr.value
+                    )
+                    pairs = [
+                        (words[i], words[i + 1]) for i in range(0, len(words) - 1, 2)
+                    ]
                 pairs += [(0x0409, 0x04B0), (0x0409, 0x04E4)]
                 names: list[str] = []
                 for lang, page in pairs:
                     for key in ("FileDescription", "ProductName"):
                         query = f"\\StringFileInfo\\{lang:04x}{page:04x}\\{key}"
-                        if version.VerQueryValueW(data, query, ctypes.byref(ptr),
-                                                  ctypes.byref(length)) and length.value:
-                            value = ctypes.wstring_at(ptr.value, length.value).strip("\x00 ").strip()
+                        if (
+                            version.VerQueryValueW(
+                                data, query, ctypes.byref(ptr), ctypes.byref(length)
+                            )
+                            and length.value
+                        ):
+                            value = (
+                                ctypes.wstring_at(ptr.value, length.value)
+                                .strip("\x00 ")
+                                .strip()
+                            )
                             if value and value not in names:
                                 names.append(value)
                     if names:
@@ -2364,6 +2619,7 @@ def taskbar_windows() -> list[dict]:
         import ctypes
         from ctypes import wintypes
         import psutil
+
         user32 = ctypes.WinDLL("user32")
         try:
             dwm = ctypes.WinDLL("dwmapi")
@@ -2391,7 +2647,9 @@ def taskbar_windows() -> list[dict]:
                     continue
                 if dwm is not None:
                     cloaked = wintypes.DWORD(0)
-                    dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+                    dwm.DwmGetWindowAttribute(
+                        hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+                    )
                     if cloaked.value:
                         continue
                 length = user32.GetWindowTextLengthW(hwnd)
@@ -2410,9 +2668,16 @@ def taskbar_windows() -> list[dict]:
                     except Exception:
                         exes[pid] = ("", "")
                 name, path = exes[pid]
-                out.append({"hwnd": int(hwnd), "pid": pid, "process": name, "title": title,
-                            "product": _product_name(path),
-                            "minimized": bool(user32.IsIconic(hwnd))})
+                out.append(
+                    {
+                        "hwnd": int(hwnd),
+                        "pid": pid,
+                        "process": name,
+                        "title": title,
+                        "product": _product_name(path),
+                        "minimized": bool(user32.IsIconic(hwnd)),
+                    }
+                )
             except Exception:
                 continue
     except Exception:
@@ -2436,19 +2701,25 @@ def front_windows(limit: int = 12) -> list[tuple[int, str, str]]:
         if pid not in names:
             try:
                 import psutil
+
                 names[pid] = psutil.Process(pid).name()
             except Exception:
                 names[pid] = ""
         return names[pid]
 
     def keep(pid: int, title: str) -> bool:
-        return bool(pid) and pid not in shell and not _is_own_window(pid) \
+        return (
+            bool(pid)
+            and pid not in shell
+            and not _is_own_window(pid)
             and bool(title.strip())
+        )
 
     try:
         if _OS == "windows":
             import ctypes
             from ctypes import wintypes
+
             user32 = ctypes.WinDLL("user32")
             dwm = None
             try:
@@ -2477,13 +2748,17 @@ def front_windows(limit: int = 12) -> list[tuple[int, str, str]]:
                     if dwm is not None:
                         cloaked = wintypes.DWORD(0)
                         # DWMWA_CLOAKED: suspended store apps, other virtual desktops
-                        dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked),
-                                                  ctypes.sizeof(cloaked))
+                        dwm.DwmGetWindowAttribute(
+                            hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)
+                        )
                         if cloaked.value:
                             continue
                     rect = wintypes.RECT()
-                    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)) or \
-                            rect.right - rect.left < 80 or rect.bottom - rect.top < 60:
+                    if (
+                        not user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                        or rect.right - rect.left < 80
+                        or rect.bottom - rect.top < 60
+                    ):
                         continue
                     length = user32.GetWindowTextLengthW(hwnd)
                     buf = ctypes.create_unicode_buffer(length + 1)
@@ -2498,18 +2773,25 @@ def front_windows(limit: int = 12) -> list[tuple[int, str, str]]:
                     break
         elif _OS == "mac":
             import Quartz
-            options = (Quartz.kCGWindowListOptionOnScreenOnly
-                       | Quartz.kCGWindowListExcludeDesktopElements)
-            for entry in Quartz.CGWindowListCopyWindowInfo(
-                    options, Quartz.kCGNullWindowID) or []:
+
+            options = (
+                Quartz.kCGWindowListOptionOnScreenOnly
+                | Quartz.kCGWindowListExcludeDesktopElements
+            )
+            for entry in (
+                Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or []
+            ):
                 try:
                     if int(entry.get("kCGWindowLayer", 0)) != 0:
                         continue
                     pid = int(entry.get("kCGWindowOwnerPID", 0))
-                    title = str(entry.get("kCGWindowName") or "") or \
-                        str(entry.get("kCGWindowOwnerName") or "")
+                    title = str(entry.get("kCGWindowName") or "") or str(
+                        entry.get("kCGWindowOwnerName") or ""
+                    )
                     if keep(pid, title):
-                        out.append((pid, str(entry.get("kCGWindowOwnerName") or ""), title))
+                        out.append(
+                            (pid, str(entry.get("kCGWindowOwnerName") or ""), title)
+                        )
                 except Exception:
                     continue
                 if len(out) >= limit:
@@ -2519,17 +2801,21 @@ def front_windows(limit: int = 12) -> list[tuple[int, str, str]]:
             if disp is not None:
                 try:
                     from Xlib import X
+
                     root = disp.screen().root
                     stack = root.get_full_property(
-                        disp.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType)
+                        disp.intern_atom("_NET_CLIENT_LIST_STACKING"), X.AnyPropertyType
+                    )
                     name_atom = disp.intern_atom("_NET_WM_NAME")
                     for wid in reversed(list(stack.value if stack is not None else [])):
                         try:
                             window = disp.create_resource_object("window", int(wid))
                             prop = window.get_full_property(name_atom, 0)
-                            title = prop.value.decode("utf-8", "replace") \
-                                if prop is not None and isinstance(prop.value, bytes) \
+                            title = (
+                                prop.value.decode("utf-8", "replace")
+                                if prop is not None and isinstance(prop.value, bytes)
                                 else str(window.get_wm_name() or "")
+                            )
                             pid = _x11_pid(disp, window)
                             if keep(pid, title):
                                 out.append((pid, name_of(pid), title))
@@ -2550,19 +2836,26 @@ def _foreground_rect(handle: Any, pid: int, scale: float) -> tuple[int, int, int
         if _OS == "windows" and handle:
             import ctypes
             from ctypes import wintypes
+
             rect = wintypes.RECT()
-            if ctypes.WinDLL("user32").GetWindowRect(wintypes.HWND(int(handle)),
-                                                     ctypes.byref(rect)):
+            if ctypes.WinDLL("user32").GetWindowRect(
+                wintypes.HWND(int(handle)), ctypes.byref(rect)
+            ):
                 w, h = rect.right - rect.left, rect.bottom - rect.top
                 if w > 0 and h > 0:
-                    return (int(round(rect.left * scale)), int(round(rect.top * scale)),
-                            int(round(w * scale)), int(round(h * scale)))
+                    return (
+                        int(round(rect.left * scale)),
+                        int(round(rect.top * scale)),
+                        int(round(w * scale)),
+                        int(round(h * scale)),
+                    )
         elif _OS == "mac" and pid:
             for owner, rect in _quartz_windows():
                 if owner == pid:
                     return rect
         elif _OS == "linux" and handle is not None:
             import pyatspi
+
             ext = handle.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
             if ext.width > 0 and ext.height > 0:
                 return int(ext.x), int(ext.y), int(ext.width), int(ext.height)
@@ -2575,8 +2868,7 @@ def _accessibility_source() -> str:
     return {"windows": "uia", "mac": "ax", "linux": "atspi"}[_OS]
 
 
-def _thinness_reason(elements: list[Element],
-                     bounds: tuple[int, int, int, int]) -> str:
+def _thinness_reason(elements: list[Element], bounds: tuple[int, int, int, int]) -> str:
     """Empty string when this tree is worth trusting, a sentence when it is not.
 
     A LIST THAT COMES BACK ALMOST EMPTY IS THE DANGEROUS CASE
@@ -2598,8 +2890,10 @@ def _thinness_reason(elements: list[Element],
         # A genuinely tiny window really can have nothing in it.
         return ""
 
-    return ("this window draws its own controls and exposes almost nothing to "
-            "the accessibility system; it has to be read visually")
+    return (
+        "this window draws its own controls and exposes almost nothing to "
+        "the accessibility system; it has to be read visually"
+    )
 
 
 def missing_packages() -> list[str]:
@@ -2643,7 +2937,7 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
 
     window_key = f"{fold(app)}|{fold(title)}"
     reason = ""
-    salvage: list[Element] = []      # a thin tree, kept in case nothing beats it
+    salvage: list[Element] = []  # a thin tree, kept in case nothing beats it
 
     if _is_own_window(pid):
         # OUR OWN WINDOW IS NEVER SCANNED, AND THIS IS NOT AN OPTIMISATION
@@ -2666,9 +2960,11 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
         # There is nothing to be gained by reading it either. The agent's job is
         # on somebody else's window; its own HUD is never the target, and no
         # plan should ever be written against it.
-        reason = ("the assistant's own window, or the terminal it runs in, is "
-                  "in front, so there is nothing here to work on; the task's "
-                  "own program has to be in front first")
+        reason = (
+            "the assistant's own window, or the terminal it runs in, is "
+            "in front, so there is nothing here to work on; the task's "
+            "own program has to be in front first"
+        )
         view.source = "self"
         view.degraded = True
         view.reason = reason
@@ -2699,14 +2995,15 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
                 if cut.title and not view.title:
                     view.title = cut.title
             if not view.source or view.source == "none":
-                reason = ("no accessibility package is installed for this "
-                          "platform: " + ", ".join(missing_packages()))
+                reason = (
+                    "no accessibility package is installed for this "
+                    "platform: " + ", ".join(missing_packages())
+                )
 
             if elements and not view.window_rect[2]:
                 # The platform would not give the window's rectangle directly;
                 # the tree's own window node is the next best thing.
-                shell = next((el for el in elements if el.role == ROLE_WINDOW),
-                             None)
+                shell = next((el for el in elements if el.role == ROLE_WINDOW), None)
                 if shell is not None:
                     view.window_rect = shell.rect
             if elements:
@@ -2714,16 +3011,18 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
                 # against the screen, so the "a tiny window really can be
                 # empty" exemption could never apply to anything.
                 thin = _thinness_reason(
-                    elements, view.window_rect if view.window_rect[2] else bounds)
+                    elements, view.window_rect if view.window_rect[2] else bounds
+                )
                 if not thin:
                     view.elements = elements
                     view.degraded = False
                     if partial:
-                        view.reason = ("the window is large: its controls were read only "
-                                       "part way, the biggest and most visible first")
+                        view.reason = (
+                            "the window is large: its controls were read only "
+                            "part way, the biggest and most visible first"
+                        )
                     view.digest = _digest_elements(view.app, view.title, elements)
-                    view.stable_digest = _digest_stable(view.app, view.title,
-                                                        elements)
+                    view.stable_digest = _digest_stable(view.app, view.title, elements)
                     view.scan_ms = (time.monotonic() - started) * 1000.0
                     return view
                 # Keep what little there is. The window title and its frame are
@@ -2735,8 +3034,10 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
 
         except TimeoutError:
             _mark_slow(window_key)
-            reason = ("this window's accessibility tree took longer than the "
-                      "budget allows, so it will be read visually from now on")
+            reason = (
+                "this window's accessibility tree took longer than the "
+                "budget allows, so it will be read visually from now on"
+            )
         except PermissionError as e:
             reason = str(e)
         except Exception as e:
@@ -2745,17 +3046,18 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
     # -- fall back to OCR ---------------------------------------------------
     if allow_ocr and _HAS_OCR:
         try:
-            ocr_elements = _scan_ocr(monitor_rect(view),
-                                     started + max(0.2, budget_s) * 2)
+            ocr_elements = _scan_ocr(
+                monitor_rect(view), started + max(0.2, budget_s) * 2
+            )
             if ocr_elements:
                 view.source = "ocr"
                 view.elements = ocr_elements
                 view.degraded = True
-                view.reason = (reason or "no accessibility data") + \
-                    "; text was read from the picture, so roles are unknown"
+                view.reason = (
+                    reason or "no accessibility data"
+                ) + "; text was read from the picture, so roles are unknown"
                 view.digest = _digest_elements(view.app, view.title, ocr_elements)
-                view.stable_digest = _digest_stable(view.app, view.title,
-                                                    ocr_elements)
+                view.stable_digest = _digest_stable(view.app, view.title, ocr_elements)
                 view.scan_ms = (time.monotonic() - started) * 1000.0
                 return view
         except Exception as e:
@@ -2795,6 +3097,7 @@ def focused_editable() -> Optional[bool]:
         if _OS == "windows" and _HAS_PYWINAUTO:
             from pywinauto.uia_defines import IUIA
             from pywinauto.uia_element_info import UIAElementInfo
+
             info = UIAElementInfo(IUIA().iuia.GetFocusedElement())
             pid = int(getattr(info, "process_id", 0) or 0)
             if pid and is_own_pid(pid):
@@ -2805,8 +3108,11 @@ def focused_editable() -> Optional[bool]:
             return None if ctrl in ("document", "pane", "custom", "") else False
         if _OS == "mac" and _HAS_PYOBJC:
             import ApplicationServices as AS
+
             system = AS.AXUIElementCreateSystemWide()
-            err, node = AS.AXUIElementCopyAttributeValue(system, "AXFocusedUIElement", None)
+            err, node = AS.AXUIElementCopyAttributeValue(
+                system, "AXFocusedUIElement", None
+            )
             if err or node is None:
                 return None
             role = str(_ax_attr(AS, node, "AXRole") or "")
@@ -2828,12 +3134,13 @@ def window_at(x: int, y: int) -> Optional[tuple[tuple[int, int, int, int], float
     try:
         import ctypes
         from ctypes import wintypes
+
         user32 = ctypes.WinDLL("user32")
         user32.WindowFromPoint.restype = wintypes.HWND
         user32.WindowFromPoint.argtypes = (wintypes.POINT,)
         user32.GetAncestor.restype = wintypes.HWND
         hwnd = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
-        root = user32.GetAncestor(hwnd, 2) if hwnd else None         # GA_ROOT
+        root = user32.GetAncestor(hwnd, 2) if hwnd else None  # GA_ROOT
         if not root:
             return None
         rect = wintypes.RECT()
@@ -2843,7 +3150,10 @@ def window_at(x: int, y: int) -> Optional[tuple[tuple[int, int, int, int], float
             dpi = int(user32.GetDpiForWindow(root)) or 96
         except Exception:
             dpi = 96
-        return ((rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top), dpi / 96.0)
+        return (
+            (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top),
+            dpi / 96.0,
+        )
     except Exception:
         return None
 
@@ -2860,20 +3170,28 @@ def _integrity(pid: int) -> int:
     try:
         import ctypes
         from ctypes import wintypes
+
         kernel32 = ctypes.WinDLL("kernel32")
         advapi32 = ctypes.WinDLL("advapi32")
         advapi32.GetSidSubAuthorityCount.restype = ctypes.c_void_p
         advapi32.GetSidSubAuthority.restype = ctypes.c_void_p
-        process = kernel32.OpenProcess(0x1000, False, int(pid))     # QUERY_LIMITED_INFORMATION
+        process = kernel32.OpenProcess(
+            0x1000, False, int(pid)
+        )  # QUERY_LIMITED_INFORMATION
         token = wintypes.HANDLE()
         if process and advapi32.OpenProcessToken(process, 0x0008, ctypes.byref(token)):
             buf = ctypes.create_string_buffer(64)
             size = wintypes.DWORD()
-            if advapi32.GetTokenInformation(token, 25, buf, 64, ctypes.byref(size)):   # TokenIntegrityLevel
+            if advapi32.GetTokenInformation(
+                token, 25, buf, 64, ctypes.byref(size)
+            ):  # TokenIntegrityLevel
                 sid = ctypes.c_void_p.from_buffer(buf, 0).value
-                count = ctypes.c_ubyte.from_address(advapi32.GetSidSubAuthorityCount(ctypes.c_void_p(sid))).value
+                count = ctypes.c_ubyte.from_address(
+                    advapi32.GetSidSubAuthorityCount(ctypes.c_void_p(sid))
+                ).value
                 level = ctypes.c_ulong.from_address(
-                    advapi32.GetSidSubAuthority(ctypes.c_void_p(sid), count - 1)).value
+                    advapi32.GetSidSubAuthority(ctypes.c_void_p(sid), count - 1)
+                ).value
             kernel32.CloseHandle(token)
         if process:
             kernel32.CloseHandle(process)
@@ -2913,6 +3231,7 @@ def pid_at(x: int, y: int) -> int:
     try:
         import ctypes
         from ctypes import wintypes
+
         user32 = ctypes.WinDLL("user32")
         user32.WindowFromPoint.restype = wintypes.HWND
         user32.WindowFromPoint.argtypes = (wintypes.POINT,)
@@ -2933,6 +3252,7 @@ def foreground_pid() -> int:
     try:
         import ctypes
         from ctypes import wintypes
+
         user32 = ctypes.WinDLL("user32")
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid))
@@ -2948,6 +3268,7 @@ def focused_field_value() -> Optional[str]:
         if _OS == "windows" and _HAS_PYWINAUTO:
             from pywinauto.uia_defines import IUIA
             import comtypes.gen.UIAutomationClient as _UIA
+
             raw = IUIA().iuia.GetFocusedElement()
             if raw is None:
                 return None
@@ -2957,7 +3278,10 @@ def focused_field_value() -> Optional[str]:
             pattern = raw.GetCurrentPattern(_UIA.UIA_ValuePatternId)
             if not pattern:
                 return None
-            return str(pattern.QueryInterface(_UIA.IUIAutomationValuePattern).CurrentValue or "")
+            return str(
+                pattern.QueryInterface(_UIA.IUIAutomationValuePattern).CurrentValue
+                or ""
+            )
     except Exception:
         return None
     return None
@@ -2978,8 +3302,10 @@ def focused_field_rect() -> Optional[tuple[int, int, int, int]]:
     try:
         if _OS == "windows" and _HAS_PYWINAUTO:
             from pywinauto.uia_defines import IUIA
+
             raw = IUIA().iuia.GetFocusedElement()
             from pywinauto.uia_element_info import UIAElementInfo
+
             info = UIAElementInfo(raw)
             pid = int(getattr(info, "process_id", 0) or 0)
             ctrl = str(getattr(info, "control_type", "") or "").replace(" ", "").lower()
@@ -2987,17 +3313,30 @@ def focused_field_rect() -> Optional[tuple[int, int, int, int]]:
                 return None
             r = raw.CurrentBoundingRectangle
             width, height = int(r.right - r.left), int(r.bottom - r.top)
-            return (int(r.left), int(r.top), width, height) if width > 0 and height > 0 else None
+            return (
+                (int(r.left), int(r.top), width, height)
+                if width > 0 and height > 0
+                else None
+            )
         if _OS == "mac" and _HAS_PYOBJC:
             import ApplicationServices as AS
+
             system = AS.AXUIElementCreateSystemWide()
-            err, node = AS.AXUIElementCopyAttributeValue(system, "AXFocusedUIElement", None)
+            err, node = AS.AXUIElementCopyAttributeValue(
+                system, "AXFocusedUIElement", None
+            )
             if err or node is None:
                 return None
             if str(_ax_attr(AS, node, "AXRole") or "") not in (
-                    "AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"):
+                "AXTextField",
+                "AXTextArea",
+                "AXComboBox",
+                "AXSearchField",
+            ):
                 return None
-            position, size = _ax_attr(AS, node, "AXPosition"), _ax_attr(AS, node, "AXSize")
+            position, size = _ax_attr(AS, node, "AXPosition"), _ax_attr(
+                AS, node, "AXSize"
+            )
             ok_p, point = AS.AXValueGetValue(position, AS.kAXValueCGPointType, None)
             ok_s, extent = AS.AXValueGetValue(size, AS.kAXValueCGSizeType, None)
             if ok_p and ok_s and extent.width > 0 and extent.height > 0:
@@ -3007,9 +3346,14 @@ def focused_field_rect() -> Optional[tuple[int, int, int, int]]:
     return None
 
 
-def wait_stable(*, timeout_s: float = 6.0, quiet_s: float = 0.35,
-                poll_s: float = 0.12, budget_s: float = SCAN_BUDGET_S,
-                stop: Optional[threading.Event] = None) -> View:
+def wait_stable(
+    *,
+    timeout_s: float = 6.0,
+    quiet_s: float = 0.35,
+    poll_s: float = 0.12,
+    budget_s: float = SCAN_BUDGET_S,
+    stop: Optional[threading.Event] = None,
+) -> View:
     """Wait until the screen stops moving, then return what it settled on.
 
     THIS REPLACES SLEEPING FOR A FIXED TIME, WHICH IS ALWAYS WRONG TWICE
@@ -3090,8 +3434,10 @@ def _self_test() -> None:
         print(f"\n  a dialog is on top: {view.dialog.label!r}")
 
     payload = view.to_model_json()
-    print(f"\n  model payload: {len(payload):,} characters "
-          f"for {min(len(view.elements), MODEL_ELEMENT_CAP)} elements")
+    print(
+        f"\n  model payload: {len(payload):,} characters "
+        f"for {min(len(view.elements), MODEL_ELEMENT_CAP)} elements"
+    )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ Templates are launch recipes only. JARVIS never installs packages silently;
 connecting a template starts the configured executable and may download packages
 through the selected package manager, so the user must review the command.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -72,7 +73,14 @@ CATALOG: tuple[MCPTemplate, ...] = (
         "GitHub",
         "Repository, issue, pull request and code search tools. Review token permissions before connecting.",
         "docker",
-        ("run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"),
+        (
+            "run",
+            "-i",
+            "--rm",
+            "-e",
+            "GITHUB_PERSONAL_ACCESS_TOKEN",
+            "ghcr.io/github/github-mcp-server",
+        ),
         env_keys=("GITHUB_PERSONAL_ACCESS_TOKEN",),
         category="development",
         setup_url="https://github.com/github/github-mcp-server",
@@ -113,10 +121,14 @@ def list_templates(query: str = "") -> list[MCPTemplate]:
     if not query:
         return list(CATALOG)
     return [
-        template for template in CATALOG
-        if query in f"{template.id} {template.name} {template.description} {template.category}".casefold()
+        template
+        for template in CATALOG
+        if query
+        in f"{template.id} {template.name} {template.description} {template.category}".casefold()
     ]
 
 
 def get_template(template_id: str) -> MCPTemplate | None:
-    return next((item for item in CATALOG if item.id == str(template_id or "").casefold()), None)
+    return next(
+        (item for item in CATALOG if item.id == str(template_id or "").casefold()), None
+    )

@@ -5,6 +5,7 @@ Legacy callers continue using start/stop/active/stop_kind/stop_all. The typed
 SensorRegistry mirrors watcher lifecycle and capabilities without owning the
 actual camera/screen resource.
 """
+
 from __future__ import annotations
 
 import threading
@@ -56,8 +57,14 @@ def _remove_registry_entry(key: str) -> None:
         return
     try:
         if snapshot.state in {SensorState.ACTIVE, SensorState.STARTING}:
-            _registry.transition(key, SensorState.REGISTERED if snapshot.state == SensorState.STARTING
-                                 else SensorState.STOPPING)
+            _registry.transition(
+                key,
+                (
+                    SensorState.REGISTERED
+                    if snapshot.state == SensorState.STARTING
+                    else SensorState.STOPPING
+                ),
+            )
             if snapshot.state == SensorState.ACTIVE:
                 _registry.transition(key, SensorState.REGISTERED)
         elif snapshot.state == SensorState.STOPPING:
@@ -66,7 +73,7 @@ def _remove_registry_entry(key: str) -> None:
             # transition here so the registry entry cannot remain stale.
             _registry.transition(key, SensorState.REGISTERED)
         _registry.unregister(key)
-    except (RuntimeError, ValueError):
+    except RuntimeError, ValueError:
         # Registry state must never break the legacy sensor API.
         pass
 

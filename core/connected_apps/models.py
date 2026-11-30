@@ -1,4 +1,5 @@
 """Typed models for the optional Connected Apps subsystem."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

@@ -5,6 +5,7 @@ Secondary launches request that the primary window be restored and then exit.
 A failed listen is not proof of a stale socket: probe the endpoint before
 removing it, otherwise a secondary launch can unlink the live primary endpoint.
 """
+
 from __future__ import annotations
 
 import hashlib

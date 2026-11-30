@@ -81,7 +81,9 @@ class FakeTelegramClient:
 
     def __init__(self, session, api_id, api_hash, **kwargs):
         self.__class__.instances.append(self)
-        self.session = session if isinstance(session, FakeStringSession) else FakeStringSession()
+        self.session = (
+            session if isinstance(session, FakeStringSession) else FakeStringSession()
+        )
         self.authorized = self.session.value == "restored-session"
         self.connected = False
         self.disconnected = False
@@ -258,14 +260,16 @@ def test_telegram_allowlist_and_read_permissions_are_enforced_before_access():
     adapter._run = lambda coroutine: asyncio.run(coroutine)
 
     messages = adapter.execute(
-        "telegram-2", "telegram_get_recent_messages",
+        "telegram-2",
+        "telegram_get_recent_messages",
         {"chat_id": "1001", "limit": 2},
     )
     assert [item["message_id"] for item in messages] == [10, 11]
 
     with pytest.raises(PermissionError, match="not explicitly allowed"):
         adapter.execute(
-            "telegram-2", "telegram_get_recent_messages",
+            "telegram-2",
+            "telegram_get_recent_messages",
             {"chat_id": "9999", "limit": 1},
         )
 
@@ -274,7 +278,8 @@ def test_telegram_allowlist_and_read_permissions_are_enforced_before_access():
     store.rows["telegram-2"]["metadata"]["telegram_permissions"] = permissions
     with pytest.raises(PermissionError, match="permission is disabled"):
         adapter.execute(
-            "telegram-2", "telegram_get_recent_messages",
+            "telegram-2",
+            "telegram_get_recent_messages",
             {"chat_id": "1001", "limit": 1},
         )
 
@@ -316,7 +321,9 @@ def test_telegram_connection_forces_ai_access_off_and_persists_session():
     assert row["status"] == "connected"
     assert row["metadata"]["telegram_permissions"]["ai_access"] is False
     assert store.get_credential("telegram-3", "mtproto_session") == "session-material"
-    assert store.get_connection("telegram-3")["metadata"]["telegram_allowed_chats"] == ["1001"]
+    assert store.get_connection("telegram-3")["metadata"]["telegram_allowed_chats"] == [
+        "1001"
+    ]
 
 
 def test_local_stdio_mcp_server_real_process_lifecycle(tmp_path):
@@ -349,9 +356,7 @@ server.run()
         assert any(tool["name"] == "add_numbers" for tool in discovered)
         assert runtime.health(connection_id) is True
 
-        result = runtime.call(
-            connection_id, "add_numbers", {"left": 2, "right": 5}
-        )
+        result = runtime.call(connection_id, "add_numbers", {"left": 2, "right": 5})
         assert any("7" in item.get("text", "") for item in result)
 
         assert runtime.disconnect(connection_id) is True
@@ -426,7 +431,9 @@ def test_service_serializes_concurrent_native_health_checks():
     assert max_active == 1
 
 
-def test_connected_apps_store_fails_closed_for_unreadable_credential(tmp_path, monkeypatch):
+def test_connected_apps_store_fails_closed_for_unreadable_credential(
+    tmp_path, monkeypatch
+):
     from core import secretstore
     from core.connected_apps.store import ConnectedAppsStore
 
@@ -440,12 +447,16 @@ def test_connected_apps_store_fails_closed_for_unreadable_credential(tmp_path, m
         store.get_credential("connection-1", "access_token")
 
 
-def test_connected_apps_restart_restores_persisted_native_connection(tmp_path, monkeypatch):
+def test_connected_apps_restart_restores_persisted_native_connection(
+    tmp_path, monkeypatch
+):
     from core import secretstore
     from core.connected_apps.service import ConnectedAppsService
     from core.connected_apps.store import ConnectedAppsStore
 
-    monkeypatch.setattr(secretstore, "protect", lambda value, name: f"test-protected:{value}")
+    monkeypatch.setattr(
+        secretstore, "protect", lambda value, name: f"test-protected:{value}"
+    )
     monkeypatch.setattr(
         secretstore,
         "reveal",
@@ -457,7 +468,8 @@ def test_connected_apps_restart_restores_persisted_native_connection(tmp_path, m
     first_service = ConnectedAppsService(store=first_store)
     first_service._native_adapters["github"].health_check = lambda cid: True
     connected = first_service.connect_native(
-        "github", access_token="persisted-test-token",
+        "github",
+        access_token="persisted-test-token",
         connection_id="github-restart",
     )
     assert connected["status"] == "connected"
@@ -471,7 +483,10 @@ def test_connected_apps_restart_restores_persisted_native_connection(tmp_path, m
     restored = second_service.reconnect("github-restart", attempts=1)
 
     assert restored["status"] == "connected"
-    assert second_store.get_credential("github-restart", "access_token") == "persisted-test-token"
+    assert (
+        second_store.get_credential("github-restart", "access_token")
+        == "persisted-test-token"
+    )
 
 
 def test_native_connection_recovers_after_transient_network_failure():
@@ -500,7 +515,6 @@ def test_native_connection_recovers_after_transient_network_failure():
     assert recovered["status"] == "connected"
     assert recovered["last_error"] == ""
     assert states["calls"] == 2
-
 
 
 def test_native_health_check_false_marks_connection_error():

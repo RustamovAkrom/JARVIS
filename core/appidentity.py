@@ -687,17 +687,26 @@ def foreground_application() -> str:
             return psutil.Process(int(pid.value)).name()
         if _OS == "Darwin":
             result = subprocess.run(
-                ["osascript", "-e",
-                 'tell application "System Events" to get name of first process whose frontmost is true'],
-                capture_output=True, text=True, encoding="utf-8",
-                errors="replace", timeout=1.5,
+                [
+                    "osascript",
+                    "-e",
+                    'tell application "System Events" to get name of first process whose frontmost is true',
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=1.5,
             )
             return result.stdout.strip() if result.returncode == 0 else ""
         # X11. Wayland may deny global window inspection; then fail closed.
         result = subprocess.run(
             ["xdotool", "getactivewindow", "getwindowpid"],
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=1.0,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=1.0,
         )
         if result.returncode != 0 or not _PSUTIL:
             return ""

@@ -205,11 +205,11 @@ class CursorAssistantUiTests(unittest.TestCase):
             canvas.state = "THINKING"
             canvas.muted = False
             canvas.render(image)
-            self.assertEqual(
-                canvas.accessibleName(), "JARVIS assistant status display"
-            )
+            self.assertEqual(canvas.accessibleName(), "JARVIS assistant status display")
             self.assertIn("thinking", canvas.accessibleDescription())
-            self.assertIn("microphone is unmuted", canvas.accessibleDescription().lower())
+            self.assertIn(
+                "microphone is unmuted", canvas.accessibleDescription().lower()
+            )
 
             canvas.muted = True
             canvas.render(image)
@@ -606,6 +606,7 @@ class CursorAssistantUiTests(unittest.TestCase):
                 MainWindow._terminal_start_directory(),
                 str(Path.home()),
             )
+
     def test_closing_terminal_tab_interrupts_and_schedules_forced_cleanup(self):
         class View:
             def property(self, name):

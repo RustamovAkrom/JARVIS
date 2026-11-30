@@ -18,13 +18,16 @@ def test_hold_returns_true_when_lock_is_acquired():
 
 
 def test_hold_accepts_screen_action_tone_and_stores_it():
-    assert inputlock.hold(
-        "computer-screen-action",
-        title="SCREEN ACTION",
-        line="Microphone input is paused while JARVIS controls the screen.",
-        fallback=False,
-        tone="busy",
-    ) is True
+    assert (
+        inputlock.hold(
+            "computer-screen-action",
+            title="SCREEN ACTION",
+            line="Microphone input is paused while JARVIS controls the screen.",
+            fallback=False,
+            tone="busy",
+        )
+        is True
+    )
 
     state = inputlock._state()
     assert state is not None

@@ -337,6 +337,7 @@ def is_key_error(err: str) -> bool:
     )
     return any(marker in low for marker in markers) or "401" in low
 
+
 def live_model() -> str:
     """The Live model to open the conversation with: the first rung that is not
     resting. If every one is resting the ladder is used from the top anyway —
@@ -395,6 +396,7 @@ def usable_rungs(models) -> list[str]:
         for model in models
         if isinstance(model, str) and model and not _cooling(model)
     ]
+
 
 def api_key(refresh: bool = False) -> str:
     """The Gemini key from config/api_keys.json. Cached; never raises."""
@@ -814,6 +816,7 @@ def call(
             return cl.models.generate_content(**kwargs)
         except Exception as e:
             from core.security_logging import redact_sensitive_text
+
             msg = redact_sensitive_text(e)
             safe_model = redact_sensitive_text(model)
             if is_quota_error(msg):
@@ -824,7 +827,9 @@ def call(
                 )
             elif is_gone_error(msg):
                 _cool(model, _GONE_SECONDS)
-                print("[Gemini] A model is unavailable to this key — trying the next option.")
+                print(
+                    "[Gemini] A model is unavailable to this key — trying the next option."
+                )
             elif is_unavailable_error(msg):
                 _cool(model, _UNAVAILABLE_SECONDS)
                 print(

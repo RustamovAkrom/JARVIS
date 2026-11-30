@@ -528,7 +528,7 @@ class HudCanvas(QWidget):
         don't make the waveform stutter; _step() decays it back down."""
         try:
             lv = float(level)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         if lv < 0.0:
             lv = 0.0
@@ -810,9 +810,7 @@ class HudCanvas(QWidget):
                 if y < 8 or y > height:
                     continue
                 # Keep the code rain atmospheric behind the reactor and text.
-                alpha = (
-                    92 if index == len(chars) - 1 else 12 + 30 * index // len(chars)
-                )
+                alpha = 92 if index == len(chars) - 1 else 12 + 30 * index // len(chars)
                 color.setAlpha(alpha)
                 painter.setPen(color)
                 painter.drawText(x, y, char)
@@ -1115,7 +1113,9 @@ class HudCanvas(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         for x, y, z in sorted(proj, key=lambda q: q[2]):
             d = max(0, min(1, (z + 1.3) / 2.6))
-            p.setBrush(QBrush(rgba(acc if accent_active and z > 0.3 else main, 50 + 200 * d)))
+            p.setBrush(
+                QBrush(rgba(acc if accent_active and z > 0.3 else main, 50 + 200 * d))
+            )
             p.drawEllipse(
                 QPointF(x, y), 0.9 + 2.3 * d * (1 + amp), 0.9 + 2.3 * d * (1 + amp)
             )
@@ -1881,11 +1881,15 @@ class LanguagePickerOverlay(QWidget):
         self.country_combo = QComboBox()
         self.country_combo.setObjectName("country_code")
         self.country_combo.setMinimumHeight(34)
-        self.country_combo.addItem(_translate("Select your country or region", language), "")
+        self.country_combo.addItem(
+            _translate("Select your country or region", language), ""
+        )
         for code, name in country_options():
             self.country_combo.addItem(name, code)
         selected_country = get_country_code() or detect_country_code()
-        self.country_combo.setCurrentIndex(max(0, self.country_combo.findData(selected_country)))
+        self.country_combo.setCurrentIndex(
+            max(0, self.country_combo.findData(selected_country))
+        )
         for code, name in LANGUAGES.items():
             self._language_combo.addItem(name, code)
         self._language_combo.setCurrentIndex(
@@ -2464,9 +2468,9 @@ class PluginManagerOverlay(QWidget):
             )
         }
         self._configuration_by_plugin = {
-            str(plugin.get("name") or ""): schemas_by_namespace[str(
-                plugin.get("settings_namespace") or ""
-            )]
+            str(plugin.get("name") or ""): schemas_by_namespace[
+                str(plugin.get("settings_namespace") or "")
+            ]
             for plugin in plugins
             if plugin.get("name")
             and plugin.get("settings_namespace") in schemas_by_namespace
@@ -2517,10 +2521,14 @@ class PluginManagerOverlay(QWidget):
         """Fit the plugin list to the available Settings viewport."""
         self._embedded = bool(embedded)
         if self._embedded:
-            self.setStyleSheet("PluginManagerOverlay { background:transparent; border:0; }")
+            self.setStyleSheet(
+                "PluginManagerOverlay { background:transparent; border:0; }"
+            )
             self.setMinimumWidth(0)
             self.setMaximumWidth(16777215)
-            self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            self.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
             self._layout.setContentsMargins(0, 0, 0, 0)
             self._close_button.hide()
         else:
@@ -2585,8 +2593,9 @@ class PluginManagerOverlay(QWidget):
                     background:{C.PRI_GHO}; }}
             """)
             settings_btn.clicked.connect(
-                lambda _=False, schema=section, plugin_name=str(p.get("name") or ""):
-                    self.configuration_requested.emit({**schema, "plugin": plugin_name})
+                lambda _=False, schema=section, plugin_name=str(
+                    p.get("name") or ""
+                ): self.configuration_requested.emit({**schema, "plugin": plugin_name})
             )
             row.addWidget(settings_btn)
         return row
@@ -3317,8 +3326,12 @@ class MemoryOverlay(_HudOverlay):
                 inner.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
                 inner.setStyleSheet("background:transparent; border:0;")
             ilay = QVBoxLayout(inner)
-            ilay.setContentsMargins(0 if self._embedded else 8, 0 if self._embedded else 8,
-                                    0 if self._embedded else 8, 0 if self._embedded else 8)
+            ilay.setContentsMargins(
+                0 if self._embedded else 8,
+                0 if self._embedded else 8,
+                0 if self._embedded else 8,
+                0 if self._embedded else 8,
+            )
             ilay.setSpacing(0 if self._embedded else 8)
 
             for r in rows:
@@ -3345,7 +3358,9 @@ class MemoryOverlay(_HudOverlay):
                 top = QHBoxLayout()
                 top.setSpacing(6)
                 key = QLabel(_html.escape(str(r["key"]).replace("_", " ")).title())
-                key.setFont(QFont(FONT_UI, 10 if self._embedded else 9, QFont.Weight.DemiBold))
+                key.setFont(
+                    QFont(FONT_UI, 10 if self._embedded else 9, QFont.Weight.DemiBold)
+                )
                 key.setStyleSheet(f"color:{C.PRI}; background:transparent;")
                 top.addWidget(key, 1)
                 category_labels = {
@@ -3357,7 +3372,8 @@ class MemoryOverlay(_HudOverlay):
                     "notes": "Notes",
                 }
                 category_name = category_labels.get(
-                    str(r["category"]).lower(), str(r["category"]).replace("_", " ").title()
+                    str(r["category"]).lower(),
+                    str(r["category"]).replace("_", " ").title(),
                 )
                 meta_text = (
                     f"{_html.escape(category_name)}  ·  "
@@ -3395,8 +3411,9 @@ class MemoryOverlay(_HudOverlay):
                 """)
                 rm.setObjectName("forget_memory_fact")
                 rm.clicked.connect(
-                    lambda _=False, c=r["category"], k=r["key"], button=rm:
-                        self._forget(c, k, button)
+                    lambda _=False, c=r["category"], k=r[
+                        "key"
+                    ], button=rm: self._forget(c, k, button)
                 )
                 top.addWidget(rm)
                 card_lay.addLayout(top)
@@ -3419,6 +3436,7 @@ class MemoryOverlay(_HudOverlay):
                 memory_cards.append((card, searchable))
 
             if memory_search is not None:
+
                 def _filter_memory_cards(query: str) -> None:
                     query = query.strip().casefold()
                     for memory_card, searchable in memory_cards:
@@ -3478,6 +3496,7 @@ class MemoryOverlay(_HudOverlay):
     def _forget_worker(self, category: str, key: str) -> None:
         try:
             from memory.memory_manager import forget
+
             result = forget(key, category)
             success = result.startswith("Forgotten:")
         except Exception as exc:
@@ -3489,7 +3508,9 @@ class MemoryOverlay(_HudOverlay):
 
     def _on_forget_finished(self, category: str, key: str, success: bool, result: str):
         self._forget_busy = False
-        self._forget_threads = {worker for worker in self._forget_threads if worker.is_alive()}
+        self._forget_threads = {
+            worker for worker in self._forget_threads if worker.is_alive()
+        }
         QTimer.singleShot(0, self._rebuild)
         if not success:
             QMessageBox.warning(
@@ -3639,14 +3660,16 @@ class ProvidersOverlay(_HudOverlay):
         # Fields deliberately not drawn — the catalog already answered them, or
         # they are behind MORE. Tracked rather than asked of Qt: see _fields_into.
         self._hidden: dict[str, set] = {}
- # slot -> catalog entry id
+        # slot -> catalog entry id
 
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         if self._embedded:
             self.setStyleSheet("ProvidersOverlay { background:transparent; border:0; }")
             self.setMinimumWidth(0)
             self.setMaximumWidth(16777215)
-            self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            self.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
         else:
             self.setStyleSheet(f"""
                 ProvidersOverlay {{
@@ -3659,8 +3682,12 @@ class ProvidersOverlay(_HudOverlay):
 
         outer = QVBoxLayout(self)
         self._outer_layout = outer
-        outer.setContentsMargins(0 if self._embedded else 22, 0 if self._embedded else 18,
-                                 0 if self._embedded else 22, 0 if self._embedded else 18)
+        outer.setContentsMargins(
+            0 if self._embedded else 22,
+            0 if self._embedded else 18,
+            0 if self._embedded else 22,
+            0 if self._embedded else 18,
+        )
         outer.setSpacing(10)
 
         title = QLabel(self._tr("AI setup"))
@@ -3670,10 +3697,12 @@ class ProvidersOverlay(_HudOverlay):
         if not self._embedded:
             outer.addWidget(title)
 
-        sub = QLabel(self._tr(
-            "Choose where JARVIS runs its AI. "
-            "Choose Online for cloud services or Offline for models on this device."
-        ))
+        sub = QLabel(
+            self._tr(
+                "Choose where JARVIS runs its AI. "
+                "Choose Online for cloud services or Offline for models on this device."
+            )
+        )
         sub.setWordWrap(True)
         sub.setFont(QFont(FONT_MONO, 8))
         self._subtitle_label = sub
@@ -3722,7 +3751,9 @@ class ProvidersOverlay(_HudOverlay):
         outer.addWidget(self._category_tabs)
         self._category_description = QLabel("")
         self._category_description.setWordWrap(True)
-        self._category_description.setStyleSheet(f"color:{C.TEXT_MED}; background:transparent;")
+        self._category_description.setStyleSheet(
+            f"color:{C.TEXT_MED}; background:transparent;"
+        )
         outer.addWidget(self._category_description)
 
         self._online_engine_box = QWidget()
@@ -3755,9 +3786,7 @@ class ProvidersOverlay(_HudOverlay):
         self._scroll.setWidgetResizable(True)
         # The embedded page already owns the vertical scroll bar. Prevent a
         # nested horizontal bar when Offline controls report wide size hints.
-        self._scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._scroll.setMinimumWidth(0)
         self._scroll.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
@@ -3968,7 +3997,9 @@ class ProvidersOverlay(_HudOverlay):
                 for pid, eid, _entry, _decl in allowed
             ):
                 matches = [
-                    (pid, eid) for pid, eid, _entry, _decl in allowed if pid == current_pid
+                    (pid, eid)
+                    for pid, eid, _entry, _decl in allowed
+                    if pid == current_pid
                 ]
                 if matches:
                     self._picked[slot] = matches[0][1]
@@ -4296,14 +4327,16 @@ class ProvidersOverlay(_HudOverlay):
     def _gemini_key_box(self) -> QWidget:
         from memory.config_manager import get_gemini_key
 
-        key_box, layout = self._box([
-            self._label("Gemini API key", 9, C.PRI, bold=True),
-            self._label(
-                "Manage the key used by Gemini Live. The saved value is never shown; enter a new key to replace it.",
-                7,
-                C.TEXT_DIM,
-            ),
-        ])
+        key_box, layout = self._box(
+            [
+                self._label("Gemini API key", 9, C.PRI, bold=True),
+                self._label(
+                    "Manage the key used by Gemini Live. The saved value is never shown; enter a new key to replace it.",
+                    7,
+                    C.TEXT_DIM,
+                ),
+            ]
+        )
         self._gemini_key_status = self._label(
             "API key configured" if get_gemini_key() else "No Gemini API key saved",
             8,
@@ -4317,7 +4350,9 @@ class ProvidersOverlay(_HudOverlay):
             self._tr("Enter a new key to replace the saved Gemini API key.")
         )
         self._gemini_key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self._gemini_key_input.setPlaceholderText(self._tr("Paste a new Gemini API key"))
+        self._gemini_key_input.setPlaceholderText(
+            self._tr("Paste a new Gemini API key")
+        )
         self._gemini_key_input.setClearButtonEnabled(True)
         layout.addWidget(self._gemini_key_input)
 
@@ -4328,9 +4363,7 @@ class ProvidersOverlay(_HudOverlay):
             f"QPushButton:hover {{ color:{C.TEXT}; background:{C.PRI_GHO}; }}"
         )
         open_studio.clicked.connect(
-            lambda: QDesktopServices.openUrl(
-                QUrl("https://aistudio.google.com/apikey")
-            )
+            lambda: QDesktopServices.openUrl(QUrl("https://aistudio.google.com/apikey"))
         )
         layout.addWidget(open_studio)
 
@@ -4388,9 +4421,7 @@ class ProvidersOverlay(_HudOverlay):
         worker.deleteLater()
         if not ok:
             self._pending_gemini_key = ""
-            self._set_gemini_key_status(
-                f"Key was not saved: {message}", C.RED
-            )
+            self._set_gemini_key_status(f"Key was not saved: {message}", C.RED)
             return
         try:
             from memory.config_manager import save_gemini_key
@@ -4569,9 +4600,8 @@ class ProvidersOverlay(_HudOverlay):
         if str(stored.get("catalog") or "") != eid:
             previous_base_url = stored.get("base_url")
             stored.update(entry_values)
-            if (
-                "base_url" in entry_values
-                and previous_base_url != entry_values.get("base_url")
+            if "base_url" in entry_values and previous_base_url != entry_values.get(
+                "base_url"
             ):
                 # A model identifier belongs to its endpoint; do not carry a
                 # Groq/Ollama selection into a different catalog provider.
@@ -4632,7 +4662,10 @@ class ProvidersOverlay(_HudOverlay):
         for _key, (w, f) in shown.items():
             lay.addWidget(
                 self._label(
-                    self._tr(f.label) + ("" if f.required else "   " + self._tr("(optional)")), 7, C.TEXT_DIM
+                    self._tr(f.label)
+                    + ("" if f.required else "   " + self._tr("(optional)")),
+                    7,
+                    C.TEXT_DIM,
                 )
             )
             lay.addWidget(w)
@@ -4778,9 +4811,7 @@ class ProvidersOverlay(_HudOverlay):
         lay.addWidget(self._sidecar_combo)
 
         self._first_combo = self._combo()
-        self._first_combo.addItem(
-            self._tr("Try Gemini first  —  faster"), "after"
-        )
+        self._first_combo.addItem(self._tr("Try Gemini first  —  faster"), "after")
         self._first_combo.addItem(
             self._tr("Try the other one first  —  keeps more on your machine"),
             "before",
@@ -4797,7 +4828,9 @@ class ProvidersOverlay(_HudOverlay):
             if self._mode == "pipeline" and cur_pid == self._pipe.get("llm"):
                 lay.addWidget(
                     self._label(
-                        self._tr("Uses the model you chose for ② THINKING."), 7, C.TEXT_DIM
+                        self._tr("Uses the model you chose for ② THINKING."),
+                        7,
+                        C.TEXT_DIM,
                     )
                 )
             else:
@@ -4841,9 +4874,9 @@ class ProvidersOverlay(_HudOverlay):
         QTimer.singleShot(0, self._rebuild_body)
 
     def _update_footer(self) -> None:
-        ready = (
-            self._environment == "online" and self._mode == "gemini"
-        ) or bool(self._pipe.get("llm"))
+        ready = (self._environment == "online" and self._mode == "gemini") or bool(
+            self._pipe.get("llm")
+        )
 
         apply_button = getattr(self, "_apply_btn", None)
         if apply_button is not None:
@@ -4851,6 +4884,7 @@ class ProvidersOverlay(_HudOverlay):
 
         if self._environment == "online" and self._mode == "gemini":
             from memory.config_manager import get_gemini_key
+
             has_key = bool(get_gemini_key())
             self._footer.setText(
                 self._tr(
@@ -4865,7 +4899,9 @@ class ProvidersOverlay(_HudOverlay):
 
         if not self._pipe.get("llm"):
             self._footer.setText(
-                self._tr("Choose an AI model before applying this setup. Voice input and output are optional.")
+                self._tr(
+                    "Choose an AI model before applying this setup. Voice input and output are optional."
+                )
             )
             return
 
@@ -4886,11 +4922,15 @@ class ProvidersOverlay(_HudOverlay):
             )
         elif self._environment == "offline":
             self._footer.setText(
-                self._tr("Local setup selected. Save & Apply reconnects JARVIS using these models.")
+                self._tr(
+                    "Local setup selected. Save & Apply reconnects JARVIS using these models."
+                )
             )
         else:
             self._footer.setText(
-                self._tr("Online setup selected. Save & Apply reconnects JARVIS using these services.")
+                self._tr(
+                    "Online setup selected. Save & Apply reconnects JARVIS using these services."
+                )
             )
 
     # ── actions ──────────────────────────────────────────────────────────────
@@ -5070,9 +5110,9 @@ class ProvidersOverlay(_HudOverlay):
             save_providers,
         )
 
-        ready = (
-            self._environment == "online" and self._mode == "gemini"
-        ) or bool(self._pipe.get("llm"))
+        ready = (self._environment == "online" and self._mode == "gemini") or bool(
+            self._pipe.get("llm")
+        )
         if not ready:
             self._update_footer()
             return
@@ -5706,13 +5746,9 @@ class CursorRadialMenu(QWidget):
             button.clicked.connect(lambda _checked=False, action=key: self._run(action))
             self._buttons[key] = button
             button.setMinimumWidth(0)
-            button.setSizePolicy(
-                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
-            )
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setFixedHeight(24)
-            self._actions_grid.addWidget(
-                button, index // columns, index % columns
-            )
+            self._actions_grid.addWidget(button, index // columns, index % columns)
         self.adjustSize()
 
     def show_near_cursor(self):
@@ -6298,7 +6334,10 @@ class PluginSettingsOverlay(QWidget):
                     if value:
                         salt = secrets.token_hex(16)
                         digest = hashlib.pbkdf2_hmac(
-                            "sha256", value.encode("utf-8"), bytes.fromhex(salt), 310_000
+                            "sha256",
+                            value.encode("utf-8"),
+                            bytes.fromhex(salt),
+                            310_000,
                         ).hex()
                         out[key] = f"pbkdf2_sha256${salt}${digest}"
                 else:
@@ -7321,7 +7360,11 @@ class _HoverHintButton(QPushButton):
         self._width_animation.stop()
         self._width_animation.setStartValue(max(self._compact_width, self.width()))
         self._width_animation.setEndValue(
-            target if target is not None else self._compact_width + 24 + self.fontMetrics().horizontalAdvance(self._hint)
+            target
+            if target is not None
+            else self._compact_width
+            + 24
+            + self.fontMetrics().horizontalAdvance(self._hint)
         )
         self._width_animation.start()
 
@@ -7475,7 +7518,6 @@ class _TerminalBridge(QObject):
         self._owner._terminal_client_ready(self._session_id)
 
 
-
 class _WinPTYTerminal:
     """Interactive Windows terminal backed by pywinpty's real PTY."""
 
@@ -7510,7 +7552,7 @@ class _WinPTYTerminal:
             if not ready:
                 return ""
             return self._process.read(65536) or ""
-        except (BlockingIOError, EOFError, OSError):
+        except BlockingIOError, EOFError, OSError:
             return ""
 
     def write(self, data):
@@ -7528,7 +7570,7 @@ class _WinPTYTerminal:
     def isalive(self):
         try:
             return bool(self._process.isalive())
-        except (OSError, RuntimeError):
+        except OSError, RuntimeError:
             return False
 
     def kill(self):
@@ -7616,7 +7658,6 @@ class _TerminalSession:
     client_is_ready: bool = False
     output_buffer: str = ""
     pending_output: str = ""
-
 
 
 class _UpdateSignals(QObject):
@@ -7840,7 +7881,11 @@ class UpdatePanel(QWidget):
         if result.update_available:
             self._status.setText(
                 f"Update available: {result.current_version} → {result.release.version}"
-                + (" — manual installation required" if not result.install_supported else "")
+                + (
+                    " — manual installation required"
+                    if not result.install_supported
+                    else ""
+                )
             )
             self._download_button.setEnabled(result.install_supported)
         else:
@@ -7946,6 +7991,7 @@ class MainWindow(QMainWindow):
             return
         try:
             from actions.reminder import list_reminders
+
             panel.set_reminders(list_reminders())
         except Exception as exc:
             self._log_sig.emit(f"[Reminders] Failed to refresh: {exc}")
@@ -7953,6 +7999,7 @@ class MainWindow(QMainWindow):
     def _create_reminder(self, payload: dict) -> None:
         try:
             from actions.reminder import reminder
+
             result = reminder(payload, player=None)
             self._log_sig.emit(f"[Reminders] {result}")
             if "Reminder set" in result:
@@ -7964,6 +8011,7 @@ class MainWindow(QMainWindow):
     def _cancel_reminder(self, reminder_id: str) -> None:
         try:
             from actions.reminder import cancel_reminder
+
             ok, message = cancel_reminder(reminder_id)
             self._log_sig.emit(f"[Reminders] {message}")
             if ok:
@@ -7980,7 +8028,9 @@ class MainWindow(QMainWindow):
         """Qt-thread slot for binding the shared Task Engine."""
         panel = getattr(self, "_task_panel", None)
         if panel is None:
-            self._log_sig.emit("[Tasks] TaskPanel is unavailable; cannot bind Task Engine")
+            self._log_sig.emit(
+                "[Tasks] TaskPanel is unavailable; cannot bind Task Engine"
+            )
             return
         self._task_engine = engine
         panel.set_agent_profiles(engine.agents())
@@ -7988,16 +8038,24 @@ class MainWindow(QMainWindow):
         if timer is None:
             timer = QTimer(self)
             timer.setInterval(1500)
-            timer.timeout.connect(lambda e=engine: self._update_task_panel_ui(e.list(limit=100)))
+            timer.timeout.connect(
+                lambda e=engine: self._update_task_panel_ui(e.list(limit=100))
+            )
             self._task_refresh_timer = timer
         ui = getattr(self, "_jarvis_ui", None)
         if ui is None:
             self._log_sig.emit("[Tasks] JarvisUI bridge is unavailable")
             return
-        panel.refresh_requested.connect(lambda e=engine: self._update_task_panel_ui(e.list(limit=100)))
+        panel.refresh_requested.connect(
+            lambda e=engine: self._update_task_panel_ui(e.list(limit=100))
+        )
         panel.create_task_requested.connect(ui._create_task)
-        panel.delete_task_requested.connect(lambda tid, e=engine: ui._delete_task(e, tid))
-        panel.delete_history_requested.connect(lambda e=engine: ui._delete_task_history(e))
+        panel.delete_task_requested.connect(
+            lambda tid, e=engine: ui._delete_task(e, tid)
+        )
+        panel.delete_history_requested.connect(
+            lambda e=engine: ui._delete_task_history(e)
+        )
         panel.retry_requested.connect(ui._retry_task)
         panel.cancel_requested.connect(lambda tid, e=engine: e.cancel(tid))
         panel.finish_requested.connect(lambda tid, e=engine: e.cancel(tid, finish=True))
@@ -8027,7 +8085,9 @@ class MainWindow(QMainWindow):
             isinstance(configured_language, str) and configured_language in LANGUAGES
         )
         configured_country = str(_cfg.get("country_code") or "").strip().upper()
-        self._country_missing = not (len(configured_country) == 2 and configured_country.isalpha())
+        self._country_missing = not (
+            len(configured_country) == 2 and configured_country.isalpha()
+        )
         self._ui_language = (
             get_ui_language()
             if not self._language_missing
@@ -8561,7 +8621,9 @@ class MainWindow(QMainWindow):
         self._workspace_split.setCollapsible(0, False)
         self._workspace_split.setCollapsible(1, True)
         self._workspace_split.setSizes([max(300, start_h - 170), 0])
-        self._workspace_split.splitterMoved.connect(self._schedule_workspace_layout_save)
+        self._workspace_split.splitterMoved.connect(
+            self._schedule_workspace_layout_save
+        )
         root.addWidget(self._root_splitter, stretch=1)
         self._workspace_layout_save_timer = QTimer(self)
         self._workspace_layout_save_timer.setSingleShot(True)
@@ -8698,13 +8760,19 @@ class MainWindow(QMainWindow):
             self._save_ui_language(language)
             country = str(
                 getattr(self, "_language_picker", None).country_combo.currentData()
-                if getattr(self, "_language_picker", None) is not None else ""
+                if getattr(self, "_language_picker", None) is not None
+                else ""
             )
             from memory.config_manager import save_country_code
+
             if not country:
                 QMessageBox.warning(
-                    self, "Country or region",
-                    _translate("Select your country or region before continuing.", self._ui_language),
+                    self,
+                    "Country or region",
+                    _translate(
+                        "Select your country or region before continuing.",
+                        self._ui_language,
+                    ),
                 )
                 return
             save_country_code(country)
@@ -8740,6 +8808,7 @@ class MainWindow(QMainWindow):
         country = str(combo.currentData() or "")
         try:
             from memory.config_manager import save_country_code
+
             save_country_code(country)
             self._country_missing = not bool(country)
         except (OSError, ValueError) as exc:
@@ -8768,7 +8837,9 @@ class MainWindow(QMainWindow):
         for language_combo in language_combos:
             if isinstance(language_combo, QComboBox):
                 language_combo.blockSignals(True)
-                language_combo.setCurrentIndex(max(0, language_combo.findData(language)))
+                language_combo.setCurrentIndex(
+                    max(0, language_combo.findData(language))
+                )
                 language_combo.blockSignals(False)
         QMessageBox.information(
             self,
@@ -8959,15 +9030,20 @@ class MainWindow(QMainWindow):
                 f"QWidget#InfoCard {{ background: {C.PANEL2}; border: 1px solid {C.BORDER};"
                 f" border-radius: 5px; }}",
             )
-        put(self._work_tabs, _tabs_qss() + f"""
+        put(
+            self._work_tabs,
+            _tabs_qss() + f"""
             QTabWidget::pane {{ border:0; background:transparent; }}
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:7px 11px;
                 border:1px solid transparent; border-radius:8px; margin-right:3px; }}
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
             QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.BORDER}; }}
-        """)
+        """,
+        )
         self._style_tab_scrollers(self._work_tabs)
-        put(self._bottom_tabs, _tabs_qss() + f"""
+        put(
+            self._bottom_tabs,
+            _tabs_qss() + f"""
             QTabWidget::pane {{ border:1px solid {C.BORDER}; border-radius:12px;
                 background:{C.PANEL}; top:-1px; }}
             QTabBar::tab {{ color:{C.TEXT_DIM}; background:transparent; padding:5px 10px;
@@ -8975,7 +9051,8 @@ class MainWindow(QMainWindow):
             QTabBar::tab:hover {{ color:{C.TEXT}; background:{C.PANEL2}; }}
             QTabBar::tab:selected {{ color:{C.PRI}; background:{C.PRI_GHO};
                 border:1px solid {C.BORDER}; }}
-        """)
+        """,
+        )
         self._style_tab_scrollers(self._bottom_tabs)
         put(self._editor_tabs, _tabs_qss())
         self._style_tab_scrollers(self._editor_tabs)
@@ -8989,7 +9066,9 @@ class MainWindow(QMainWindow):
         )
         put(
             self._log,
-            _inset_qss("QTextEdit").replace("border-radius: 5px;", "border-radius: 10px;"),
+            _inset_qss("QTextEdit").replace(
+                "border-radius: 5px;", "border-radius: 10px;"
+            ),
         )
         put(self._terminal_tabs, _tabs_qss())
         self._style_tab_scrollers(self._terminal_tabs)
@@ -9145,7 +9224,9 @@ class MainWindow(QMainWindow):
             self._cam_stream_sig.emit(True)
         except RuntimeError:
             return
-        self._cam_thread = threading.Thread(target=self._cam_loop, daemon=True, name="cam-stream")
+        self._cam_thread = threading.Thread(
+            target=self._cam_loop, daemon=True, name="cam-stream"
+        )
         self._cam_thread.start()
 
     def _cam_loop(self) -> None:
@@ -9158,7 +9239,9 @@ class MainWindow(QMainWindow):
             # prevents the HUD preview from racing Gesture Control or vision.
             camera = Camera()
             if not camera.open():
-                print(f"[Camera] Stream unavailable: {camera.last_error or 'camera could not be opened'}")
+                print(
+                    f"[Camera] Stream unavailable: {camera.last_error or 'camera could not be opened'}"
+                )
                 return
 
             while not self._cam_stop.is_set():
@@ -9904,7 +9987,9 @@ class MainWindow(QMainWindow):
         button = getattr(self, "_fullscreen_toggle_btn", None)
         if button is not None:
             button.setChecked(self.isFullScreen())
-            icon_name = "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
+            icon_name = (
+                "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
+            )
             button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
 
     def _toggle_window_maximized(self):
@@ -9917,7 +10002,9 @@ class MainWindow(QMainWindow):
     def _update_window_controls(self):
         button = getattr(self, "_maximize_window_btn", None)
         if button is not None:
-            icon_name = "window-restore.svg" if self.isMaximized() else "window-maximize.svg"
+            icon_name = (
+                "window-restore.svg" if self.isMaximized() else "window-maximize.svg"
+            )
             button.setText("")
             button.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
             button.setIconSize(QSize(15, 15))
@@ -9930,7 +10017,9 @@ class MainWindow(QMainWindow):
         fullscreen = getattr(self, "_fullscreen_toggle_btn", None)
         if fullscreen is not None:
             fullscreen.setChecked(self.isFullScreen())
-            icon_name = "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
+            icon_name = (
+                "exit-fullscreen.svg" if self.isFullScreen() else "fullscreen.svg"
+            )
             fullscreen.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / icon_name)))
 
     def _on_background_setting_changed(self, enabled, toggle, hide_button) -> None:
@@ -10030,7 +10119,9 @@ class MainWindow(QMainWindow):
         self._tray_icon.show()
         self._tray_icon.showMessage(
             "JARVIS",
-            self._tr("JARVIS is still running in the background. Open it from the system tray."),
+            self._tr(
+                "JARVIS is still running in the background. Open it from the system tray."
+            ),
             QSystemTrayIcon.MessageIcon.Information,
             2500,
         )
@@ -10213,7 +10304,9 @@ class MainWindow(QMainWindow):
                 number = max(0.0, float(value))
                 for unit in ("B", "KB", "MB", "GB", "TB"):
                     if number < 1024 or unit == "TB":
-                        return f"{number:.1f} {unit}" if unit != "B" else f"{number:.0f} B"
+                        return (
+                            f"{number:.1f} {unit}" if unit != "B" else f"{number:.0f} B"
+                        )
                     number /= 1024
                 return f"{number:.1f} TB"
 
@@ -10269,8 +10362,11 @@ class MainWindow(QMainWindow):
             disk_used = int(snap.get("disk_used_bytes", 0) or 0)
             self._advanced_labels["disk"].setText(
                 f"READ  {_format_rate(disk_read)}   ·   WRITE  {_format_rate(disk_write)}"
-                + (f"   ·   STORAGE  {_format_size(disk_used)} / {_format_size(disk_total)}"
-                   if disk_total else "   ·   STORAGE  N/A")
+                + (
+                    f"   ·   STORAGE  {_format_size(disk_used)} / {_format_size(disk_total)}"
+                    if disk_total
+                    else "   ·   STORAGE  N/A"
+                )
             )
             disk_scale_bps = 50 * 1024 * 1024
             self._disk_trend_chart.set_values(
@@ -10283,7 +10379,9 @@ class MainWindow(QMainWindow):
             swap_percent = float(snap.get("swap_percent", 0.0) or 0.0)
             self._advanced_labels["swap"].setText(
                 f"{swap_percent:.0f}%   ·   {_format_size(swap_used)} used / "
-                f"{_format_size(swap_total)} total" if swap_total else "N/A"
+                f"{_format_size(swap_total)} total"
+                if swap_total
+                else "N/A"
             )
 
             battery_percent = float(snap.get("battery_percent", -1.0))
@@ -10316,7 +10414,9 @@ class MainWindow(QMainWindow):
         nav.setSpacing(5)
 
         self._drawer_btn = QPushButton()
-        self._drawer_btn.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / "settings.svg")))
+        self._drawer_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "settings.svg"))
+        )
         self._drawer_btn.setIconSize(QSize(16, 16))
         self._drawer_btn.setFixedSize(30, 30)
         self._drawer_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -10404,9 +10504,7 @@ class MainWindow(QMainWindow):
         self._terminal_toggle_btn.setIconSize(QSize(16, 16))
         self._terminal_toggle_btn.setFixedSize(28, 28)
         self._terminal_toggle_btn.setCheckable(True)
-        self._terminal_toggle_btn.setToolTip(
-            self._tr("Show or hide the terminal")
-        )
+        self._terminal_toggle_btn.setToolTip(self._tr("Show or hide the terminal"))
         self._terminal_toggle_btn.setStyleSheet(self._drawer_btn.styleSheet())
         self._terminal_toggle_btn.clicked.connect(self._toggle_terminal_panel)
 
@@ -10432,9 +10530,7 @@ class MainWindow(QMainWindow):
         brand.setContentsMargins(0, 0, 0, 0)
         brand.setSpacing(0)
         _disp = self._assistant_name.upper()
-        header_name = (
-            "J.A.R.V.I.S" if _disp in ("JARVIS", "J.A.R.V.I.S") else _disp
-        )
+        header_name = "J.A.R.V.I.S" if _disp in ("JARVIS", "J.A.R.V.I.S") else _disp
         self._title_lbl = QLabel(header_name)
         self._title_lbl.setObjectName("HeaderBrand")
         self._title_lbl.setAttribute(
@@ -10445,7 +10541,9 @@ class MainWindow(QMainWindow):
         )
         self._title_lbl.setMinimumSize(0, 50)
         self._title_lbl.setMaximumWidth(170)
-        self._title_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._title_lbl.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
+        )
         self._title_lbl.setMargin(0)
         self._title_lbl.setFont(QFont(FONT_MONO, 17, QFont.Weight.Bold))
         self._title_lbl.setStyleSheet(
@@ -10512,8 +10610,18 @@ class MainWindow(QMainWindow):
                 }}
             """
             for label, icon_name, tooltip, callback in (
-                ("Minimize", "window-minimize.svg", "Minimize window", self.showMinimized),
-                ("Maximize", "window-maximize.svg", "Maximize window", self._toggle_window_maximized),
+                (
+                    "Minimize",
+                    "window-minimize.svg",
+                    "Minimize window",
+                    self.showMinimized,
+                ),
+                (
+                    "Maximize",
+                    "window-maximize.svg",
+                    "Maximize window",
+                    self._toggle_window_maximized,
+                ),
                 ("Close", "close.svg", "Close JARVIS", self.close),
             ):
                 button = QPushButton()
@@ -10687,11 +10795,21 @@ class MainWindow(QMainWindow):
         telemetry_row.addWidget(refresh_label)
         lay.addLayout(telemetry_row)
 
-        self._gauge_cpu = MetricGauge("CPU", C.GREEN, self._tr("LOAD"), theme_token="GREEN")
-        self._gauge_mem = MetricGauge(self._tr("MEM"), C.ACC2, self._tr("IN USE"), theme_token="ACC2")
-        self._gauge_net = MetricGauge(self._tr("NET"), C.PRI, self._tr("TRAFFIC"), theme_token="PRI")
-        self._gauge_gpu = MetricGauge("GPU", C.ACC, self._tr("GRAPHICS"), theme_token="ACC")
-        self._gauge_tmp = MetricGauge(self._tr("TMP"), C.MUTED_C, self._tr("THERMAL"), theme_token="MUTED_C")
+        self._gauge_cpu = MetricGauge(
+            "CPU", C.GREEN, self._tr("LOAD"), theme_token="GREEN"
+        )
+        self._gauge_mem = MetricGauge(
+            self._tr("MEM"), C.ACC2, self._tr("IN USE"), theme_token="ACC2"
+        )
+        self._gauge_net = MetricGauge(
+            self._tr("NET"), C.PRI, self._tr("TRAFFIC"), theme_token="PRI"
+        )
+        self._gauge_gpu = MetricGauge(
+            "GPU", C.ACC, self._tr("GRAPHICS"), theme_token="ACC"
+        )
+        self._gauge_tmp = MetricGauge(
+            self._tr("TMP"), C.MUTED_C, self._tr("THERMAL"), theme_token="MUTED_C"
+        )
 
         gauges = [
             (self._gauge_cpu, "Current processor load"),
@@ -10783,7 +10901,7 @@ class MainWindow(QMainWindow):
             try:
                 build = int(platform.version().split(".")[-1])
                 os_name = f"Windows {11 if build >= 22000 else 10}"
-            except (ValueError, IndexError):
+            except ValueError, IndexError:
                 pass
         self._os_lbl = QLabel(f"{self._tr('OS')}         {os_name}")
         self._os_lbl.setFont(QFont(FONT_MONO, 8))
@@ -10866,9 +10984,7 @@ class MainWindow(QMainWindow):
             value.setWordWrap(True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             value.setFont(QFont(FONT_MONO, 8))
-            value.setStyleSheet(
-                f"color:{C.TEXT}; background:transparent; border:none;"
-            )
+            value.setStyleSheet(f"color:{C.TEXT}; background:transparent; border:none;")
             card_layout.addWidget(value)
             self._advanced_labels[key] = value
             telemetry_grid.addWidget(card, index // 2, index % 2)
@@ -10949,22 +11065,30 @@ class MainWindow(QMainWindow):
             (target_row if target_row is not None else project_row).addWidget(button)
             return button
 
-        self._new_file_btn = small_tool("", self._tr("New file"), self._new_project_file)
+        self._new_file_btn = small_tool(
+            "", self._tr("New file"), self._new_project_file
+        )
         self._new_file_btn.setIcon(
             QIcon(str(BASE_DIR / "assets" / "icons" / "file-plus.svg"))
         )
         self._new_file_btn.setIconSize(QSize(16, 16))
-        self._new_folder_btn = small_tool("", self._tr("New folder"), self._new_project_folder)
+        self._new_folder_btn = small_tool(
+            "", self._tr("New folder"), self._new_project_folder
+        )
         self._new_folder_btn.setIcon(
             QIcon(str(BASE_DIR / "assets" / "icons" / "folder-plus.svg"))
         )
         self._new_folder_btn.setIconSize(QSize(16, 16))
-        self._refresh_files_btn = small_tool("↻", self._tr("Refresh files"), self._refresh_project_files)
+        self._refresh_files_btn = small_tool(
+            "↻", self._tr("Refresh files"), self._refresh_project_files
+        )
         self._project_history = QComboBox()
         self._project_history.setObjectName("project_history")
         self._project_history.setToolTip(self._tr("Recent projects"))
         self._project_history.setMinimumWidth(0)
-        self._project_history.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._project_history.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self._project_history.currentIndexChanged.connect(self._select_recent_project)
         history_view = self._project_history.view()
         history_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -10976,8 +11100,12 @@ class MainWindow(QMainWindow):
 
         self._workspace_label = QLabel()
         self._workspace_label.setWordWrap(False)
-        self._workspace_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._workspace_label.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
+        self._workspace_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self._workspace_label.setStyleSheet(
+            f"color:{C.TEXT_DIM}; background:transparent;"
+        )
         self._workspace_label.setFont(QFont(FONT_MONO, 7))
         workspace_row = QHBoxLayout()
         workspace_row.setSpacing(4)
@@ -11030,7 +11158,9 @@ class MainWindow(QMainWindow):
         empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_title.setStyleSheet(f"color:{C.TEXT}; background:transparent;")
         empty_layout.addWidget(empty_title)
-        empty_note = QLabel(self._tr("Open a folder to browse and edit its files in JARVIS."))
+        empty_note = QLabel(
+            self._tr("Open a folder to browse and edit its files in JARVIS.")
+        )
         empty_note.setWordWrap(True)
         empty_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         empty_note.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
@@ -11065,7 +11195,9 @@ class MainWindow(QMainWindow):
         if not root_open:
             self._workspace_path = ""
         self._workspace_label.setText(
-            Path(self._workspace_path).name if root_open else self._tr("No project folder")
+            Path(self._workspace_path).name
+            if root_open
+            else self._tr("No project folder")
         )
         self._workspace_label.setToolTip(self._workspace_path or "")
         self._file_tree.setVisible(root_open)
@@ -11234,7 +11366,9 @@ class MainWindow(QMainWindow):
         self._chat_view = _ChatBrowser()
         self._chat_view.setAccessibleName(self._tr("Conversation history"))
         self._chat_view.setAccessibleDescription(
-            self._tr("Messages from you and JARVIS. Use the composer below to send a message.")
+            self._tr(
+                "Messages from you and JARVIS. Use the composer below to send a message."
+            )
         )
         self._chat_view.setOpenLinks(False)
         self._chat_view.setOpenExternalLinks(False)
@@ -11332,13 +11466,13 @@ class MainWindow(QMainWindow):
             permissions = get_computer_permissions()
             permission_count = sum(bool(value) for value in permissions.values())
             permission_total = len(permissions)
-            access_level = str(access.get("access_level") or "approve").replace("_", " ").title()
+            access_level = (
+                str(access.get("access_level") or "approve").replace("_", " ").title()
+            )
             computer_mode = str(access.get("mode") or "chat").title()
 
             connections = connected_apps.connections()
-            connection_rows = [
-                row for row in connections if isinstance(row, dict)
-            ]
+            connection_rows = [row for row in connections if isinstance(row, dict)]
             enabled_rows = [row for row in connection_rows if row.get("enabled", True)]
             connected_count = sum(
                 str(row.get("status") or "").casefold() == "connected"
@@ -11346,10 +11480,13 @@ class MainWindow(QMainWindow):
             )
             connection_summary = []
             for row in connection_rows:
-                app_name = row.get("display_name") or row.get("app_id") or "Connected App"
+                app_name = (
+                    row.get("display_name") or row.get("app_id") or "Connected App"
+                )
                 status = (
                     str(row.get("status") or "unknown").replace("_", " ").title()
-                    if row.get("enabled", True) else "Disabled"
+                    if row.get("enabled", True)
+                    else "Disabled"
                 )
                 line = f"{app_name}: {status}"
                 # ConnectedAppsService persists a credential-scrubbed last_error.
@@ -11362,12 +11499,16 @@ class MainWindow(QMainWindow):
                 connection_summary = ["No Connected Apps configured"]
 
             memory_entries = all_entries_for_ui()
-            memory_count = len(memory_entries) if isinstance(memory_entries, list) else 0
+            memory_count = (
+                len(memory_entries) if isinstance(memory_entries, list) else 0
+            )
 
             turns = self._active_chat_turns()
             visible_turns = [
-                row for row in turns
-                if isinstance(row, dict) and (
+                row
+                for row in turns
+                if isinstance(row, dict)
+                and (
                     str(row.get("request") or "").strip()
                     or str(row.get("result") or "").strip()
                 )
@@ -11376,8 +11517,12 @@ class MainWindow(QMainWindow):
                 len(str(row.get("request") or "")) + len(str(row.get("result") or ""))
                 for row in visible_turns
             )
-            estimated_input_tokens = round(sum(len(str(row.get("request") or "")) for row in visible_turns) / 4)
-            estimated_output_tokens = round(sum(len(str(row.get("result") or "")) for row in visible_turns) / 4)
+            estimated_input_tokens = round(
+                sum(len(str(row.get("request") or "")) for row in visible_turns) / 4
+            )
+            estimated_output_tokens = round(
+                sum(len(str(row.get("result") or "")) for row in visible_turns) / 4
+            )
             estimated_tokens = estimated_input_tokens + estimated_output_tokens
 
             # Prefer real provider usage recorded on turns; never label estimates as actual usage.
@@ -11385,16 +11530,27 @@ class MainWindow(QMainWindow):
             usage_found = False
             provider_total_found = False
             for turn in visible_turns:
-                usage = turn.get("usage") or turn.get("token_usage") or turn.get("usage_metadata")
+                usage = (
+                    turn.get("usage")
+                    or turn.get("token_usage")
+                    or turn.get("usage_metadata")
+                )
                 if not isinstance(usage, dict):
                     continue
                 aliases = {
                     "input": ("input_tokens", "prompt_tokens", "prompt_token_count"),
-                    "output": ("output_tokens", "completion_tokens", "candidates_token_count"),
+                    "output": (
+                        "output_tokens",
+                        "completion_tokens",
+                        "candidates_token_count",
+                    ),
                     "total": ("total_tokens", "total_token_count"),
                 }
                 for bucket, keys in aliases.items():
-                    raw = next((usage.get(key) for key in keys if usage.get(key) is not None), None)
+                    raw = next(
+                        (usage.get(key) for key in keys if usage.get(key) is not None),
+                        None,
+                    )
                     if isinstance(raw, (int, float)) and raw >= 0:
                         usage_totals[bucket] += int(raw)
                         usage_found = True
@@ -11403,15 +11559,29 @@ class MainWindow(QMainWindow):
             if usage_found and not provider_total_found:
                 usage_totals["total"] = usage_totals["input"] + usage_totals["output"]
 
-            activity_events = list(getattr(getattr(self, "_activity_panel", None), "_events", []) or [])
-            action_events = [event for event in activity_events if event.get("category") == "actions"]
-            issue_events = [event for event in activity_events if event.get("category") in {"errors", "warnings"}]
+            activity_events = list(
+                getattr(getattr(self, "_activity_panel", None), "_events", []) or []
+            )
+            action_events = [
+                event for event in activity_events if event.get("category") == "actions"
+            ]
+            issue_events = [
+                event
+                for event in activity_events
+                if event.get("category") in {"errors", "warnings"}
+            ]
+
             def _context_event_line(event):
                 message = str(event.get("message", "") or "").strip()
                 # Keep operational context readable; full diagnostics remain in Activity.
-                for prefix in ("[TOOL COMPLETE] ", "[TOOL START] ", "[TOOL FAILED] ", "[TOOL AWAITING USER] "):
+                for prefix in (
+                    "[TOOL COMPLETE] ",
+                    "[TOOL START] ",
+                    "[TOOL FAILED] ",
+                    "[TOOL AWAITING USER] ",
+                ):
                     if message.startswith(prefix):
-                        message = message[len(prefix):]
+                        message = message[len(prefix) :]
                         break
                 message = " ".join(message.split())
                 if len(message) > 112:
@@ -11422,9 +11592,9 @@ class MainWindow(QMainWindow):
             recent_actions = [
                 _context_event_line(event) for event in action_events[-3:]
             ][::-1] or ["No actions recorded in this session"]
-            recent_issues = [
-                _context_event_line(event) for event in issue_events[-2:]
-            ][::-1] or ["No issues recorded"]
+            recent_issues = [_context_event_line(event) for event in issue_events[-2:]][
+                ::-1
+            ] or ["No issues recorded"]
 
             workspace = str(getattr(self, "_workspace_path", "") or "").strip()
             current_file = str(getattr(self, "_current_file", "") or "").strip()
@@ -11437,7 +11607,9 @@ class MainWindow(QMainWindow):
                     "Model": model_name,
                     "Environment": environment.title(),
                     "Selection policy": selection.title(),
-                    "Execution engine": "Gemini Live" if engine == "gemini" else "Provider pipeline",
+                    "Execution engine": (
+                        "Gemini Live" if engine == "gemini" else "Provider pipeline"
+                    ),
                     "Computer mode": computer_mode,
                     "Access policy": access_level,
                 },
@@ -11451,18 +11623,32 @@ class MainWindow(QMainWindow):
                     "Connections": connection_summary,
                 },
                 "TOKEN USAGE": {
-                    "Input tokens": usage_totals["input"] if usage_found else estimated_input_tokens,
-                    "Output tokens": usage_totals["output"] if usage_found else estimated_output_tokens,
-                    "Total tokens": usage_totals["total"] if usage_found else estimated_tokens,
+                    "Input tokens": (
+                        usage_totals["input"] if usage_found else estimated_input_tokens
+                    ),
+                    "Output tokens": (
+                        usage_totals["output"]
+                        if usage_found
+                        else estimated_output_tokens
+                    ),
+                    "Total tokens": (
+                        usage_totals["total"] if usage_found else estimated_tokens
+                    ),
                     "Usage source": (
-                        "Provider-reported usage" if usage_found
+                        "Provider-reported usage"
+                        if usage_found
                         else "Estimate · visible conversation text only"
                     ),
                     "Context window": "Provider context capacity",
                     "Context window tokens": next(
                         (
                             int(llm_config[key])
-                            for key in ("context_window", "context_length", "num_ctx", "max_context_tokens")
+                            for key in (
+                                "context_window",
+                                "context_length",
+                                "num_ctx",
+                                "max_context_tokens",
+                            )
                             if isinstance(llm_config.get(key), (int, float))
                             and not isinstance(llm_config.get(key), bool)
                             and int(llm_config[key]) > 0
@@ -11483,7 +11669,8 @@ class MainWindow(QMainWindow):
                     "Active chat messages": len(visible_turns),
                     "Conversation size (estimate)": (
                         f"~{estimated_tokens:,} tokens · {context_chars:,} characters"
-                        if context_chars else "Empty conversation"
+                        if context_chars
+                        else "Empty conversation"
                     ),
                 },
             }
@@ -11492,18 +11679,28 @@ class MainWindow(QMainWindow):
             _session_context_snapshot,
             action_callbacks={
                 "activity": lambda: self._left_tabs.setCurrentIndex(2),
-                "providers": lambda: self._open_context_settings_category("integrations"),
-                "permissions": lambda: self._open_context_settings_category("permissions"),
-                "connected_apps": lambda: self._open_context_settings_category("connected_apps"),
+                "providers": lambda: self._open_context_settings_category(
+                    "integrations"
+                ),
+                "permissions": lambda: self._open_context_settings_category(
+                    "permissions"
+                ),
+                "connected_apps": lambda: self._open_context_settings_category(
+                    "connected_apps"
+                ),
             },
         )
         self._work_tabs.addTab(self._context_panel, self._tr("CONTEXT"))
         self._work_tabs.setTabToolTip(
-            1, self._tr("Live runtime, workspace, Connected Apps, permissions, memory and chat context.")
+            1,
+            self._tr(
+                "Live runtime, workspace, Connected Apps, permissions, memory and chat context."
+            ),
         )
 
         from gui.panels.tasks import TaskPanel
         from gui.panels.reminders import RemindersPanel
+
         task_page = QWidget()
         task_page_layout = QVBoxLayout(task_page)
         task_page_layout.setContentsMargins(4, 4, 4, 4)
@@ -11560,7 +11757,9 @@ class MainWindow(QMainWindow):
         try:
             from memory.config_manager import get_computer_access_settings
 
-            self._chat_interaction_mode = get_computer_access_settings().get("mode", "chat")
+            self._chat_interaction_mode = get_computer_access_settings().get(
+                "mode", "chat"
+            )
         except Exception:
             self._chat_interaction_mode = "chat"
         # Goal is an independent, removable context chip. Mode and permission
@@ -11789,7 +11988,9 @@ class MainWindow(QMainWindow):
         audio_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         audio_btn.setStyleSheet(_BTN_STYLE_DIM)
         audio_btn.clicked.connect(self._open_audio_devices)
-        audio_btn.setToolTip(self._tr("Choose microphone, speakers and voice activation options."))
+        audio_btn.setToolTip(
+            self._tr("Choose microphone, speakers and voice activation options.")
+        )
         lay.addWidget(audio_btn)
 
         mem_btn = QPushButton(self._tr("Memory"))
@@ -11799,7 +12000,11 @@ class MainWindow(QMainWindow):
         mem_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         mem_btn.setStyleSheet(_BTN_STYLE_DIM)
         mem_btn.clicked.connect(self._open_memory_panel)
-        mem_btn.setToolTip(self._tr("Review stored facts. Previous conversations are in Conversations."))
+        mem_btn.setToolTip(
+            self._tr(
+                "Review stored facts. Previous conversations are in Conversations."
+            )
+        )
         lay.addWidget(mem_btn)
 
         plugin_btn = QPushButton(self._tr("Plugins"))
@@ -11809,7 +12014,9 @@ class MainWindow(QMainWindow):
         plugin_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         plugin_btn.setStyleSheet(_BTN_STYLE_DIM)
         plugin_btn.clicked.connect(self._open_plugin_manager)
-        plugin_btn.setToolTip(self._tr("Enable extensions and configure their settings."))
+        plugin_btn.setToolTip(
+            self._tr("Enable extensions and configure their settings.")
+        )
         lay.addWidget(plugin_btn)
 
         self._dev_mode_btn = QPushButton()
@@ -12275,7 +12482,9 @@ class MainWindow(QMainWindow):
             if self._settings_center is not None:
                 self._settings_center.show_category("connected_apps")
                 query = str(params.get("search", "")).strip()
-                page = getattr(self._settings_center, "_category_pages", {}).get("connected_apps")
+                page = getattr(self._settings_center, "_category_pages", {}).get(
+                    "connected_apps"
+                )
                 page = page.widget() if page is not None else None
                 if query and page is not None:
                     search = page.findChild(QLineEdit, "connected_apps_search")
@@ -12321,7 +12530,9 @@ class MainWindow(QMainWindow):
         shortcuts.add_row(
             SettingRow(
                 self._tr("Phone control"),
-                self._tr("Create a temporary link for controlling JARVIS from your phone."),
+                self._tr(
+                    "Create a temporary link for controlling JARVIS from your phone."
+                ),
                 remote,
             )
         )
@@ -12341,6 +12552,7 @@ class MainWindow(QMainWindow):
             get_typed_language_detection_enabled,
             save_typed_language_detection_enabled,
         )
+
         language_routing = SettingsSection(
             "Typed request language",
             "Detect the language of typed requests offline and guide JARVIS to reply in it. Spoken language recognition remains automatic.",
@@ -12400,11 +12612,15 @@ class MainWindow(QMainWindow):
         background_section.add_row(
             SettingRow(
                 self._tr("Hide the workspace now"),
-                self._tr("Restore JARVIS from its tray icon whenever you need the full interface."),
+                self._tr(
+                    "Restore JARVIS from its tray icon whenever you need the full interface."
+                ),
                 hide_button,
             )
         )
-        page.layout().insertWidget(max(0, page.layout().count() - 1), background_section)
+        page.layout().insertWidget(
+            max(0, page.layout().count() - 1), background_section
+        )
         return page
 
     def _build_assistant_identity_page(self):
@@ -12444,20 +12660,24 @@ class MainWindow(QMainWindow):
         thinking = QCheckBox(self._tr("Enable model thinking"))
         thinking.setObjectName("thinking_enabled")
         thinking.setChecked(get_thinking_enabled())
-        section.add_row(SettingRow(
-            "Thinking",
-            "Allow the Live model additional reasoning before responding. May increase response latency.",
-            thinking,
-        ))
+        section.add_row(
+            SettingRow(
+                "Thinking",
+                "Allow the Live model additional reasoning before responding. May increase response latency.",
+                thinking,
+            )
+        )
 
         proactive = QCheckBox(self._tr("Enable proactive audio"))
         proactive.setObjectName("proactive_audio")
         proactive.setChecked(get_proactive_audio_enabled())
-        section.add_row(SettingRow(
-            "Proactive audio",
-            "Allow the model to decide when speech in the room is not addressed to JARVIS.",
-            proactive,
-        ))
+        section.add_row(
+            SettingRow(
+                "Proactive audio",
+                "Allow the model to decide when speech in the room is not addressed to JARVIS.",
+                proactive,
+            )
+        )
 
         resolution = QComboBox()
         resolution.setObjectName("media_resolution")
@@ -12469,51 +12689,63 @@ class MainWindow(QMainWindow):
         ):
             resolution.addItem(label, value)
         resolution.setCurrentIndex(max(0, resolution.findData(get_media_resolution())))
-        section.add_row(SettingRow(
-            "Screen and camera detail",
-            "Controls visual detail sent with screen captures and camera frames.",
-            resolution,
-        ))
+        section.add_row(
+            SettingRow(
+                "Screen and camera detail",
+                "Controls visual detail sent with screen captures and camera frames.",
+                resolution,
+            )
+        )
 
         tuning = get_turn_tuning()
         turn_enabled = QCheckBox(self._tr("Enable turn tuning"))
         turn_enabled.setObjectName("turn_tuning_enabled")
         turn_enabled.setChecked(tuning["enabled"])
-        section.add_row(SettingRow(
-            "Turn tuning",
-            "Adjust how quickly the Live session detects the end of your speech. Disabled by default.",
-            turn_enabled,
-        ))
+        section.add_row(
+            SettingRow(
+                "Turn tuning",
+                "Adjust how quickly the Live session detects the end of your speech. Disabled by default.",
+                turn_enabled,
+            )
+        )
         silence = QComboBox()
         silence.setObjectName("turn_silence_ms")
         for value in (350, 450, 550, 700, 900, 1200, 1500):
             silence.addItem(f"{value} ms", value)
         silence.setCurrentIndex(max(0, silence.findData(tuning["silence_ms"])))
-        section.add_row(SettingRow(
-            "Silence duration",
-            "Pause required before JARVIS considers your turn complete.",
-            silence,
-        ))
+        section.add_row(
+            SettingRow(
+                "Silence duration",
+                "Pause required before JARVIS considers your turn complete.",
+                silence,
+            )
+        )
         prefix = QComboBox()
         prefix.setObjectName("turn_prefix_ms")
         for value in (0, 100, 150, 200, 300, 500):
             prefix.addItem(f"{value} ms", value)
         prefix.setCurrentIndex(max(0, prefix.findData(tuning["prefix_ms"])))
-        section.add_row(SettingRow(
-            "Speech prefix",
-            "Audio retained before the detected start of speech.",
-            prefix,
-        ))
+        section.add_row(
+            SettingRow(
+                "Speech prefix",
+                "Audio retained before the detected start of speech.",
+                prefix,
+            )
+        )
         end_sensitivity = QComboBox()
         end_sensitivity.setObjectName("turn_end_sensitivity")
         for value in ("high", "medium", "low"):
             end_sensitivity.addItem(value.title(), value)
-        end_sensitivity.setCurrentIndex(max(0, end_sensitivity.findData(tuning["end_sensitivity"])))
-        section.add_row(SettingRow(
-            "End sensitivity",
-            "Higher sensitivity detects speech completion sooner.",
-            end_sensitivity,
-        ))
+        end_sensitivity.setCurrentIndex(
+            max(0, end_sensitivity.findData(tuning["end_sensitivity"]))
+        )
+        section.add_row(
+            SettingRow(
+                "End sensitivity",
+                "Higher sensitivity detects speech completion sooner.",
+                end_sensitivity,
+            )
+        )
         layout.addWidget(section)
 
         apply_button = QPushButton(self._tr("Apply live session settings"))
@@ -12535,21 +12767,34 @@ class MainWindow(QMainWindow):
             save_thinking_enabled(thinking.isChecked())
             save_proactive_audio_enabled(proactive.isChecked())
             save_media_resolution(str(resolution.currentData() or "medium"))
-            save_turn_tuning({
-                "enabled": turn_enabled.isChecked(),
-                "silence_ms": int(silence.currentData() or 550),
-                "prefix_ms": int(prefix.currentData() or 0),
-                "end_sensitivity": str(end_sensitivity.currentData() or "high"),
-            })
+            save_turn_tuning(
+                {
+                    "enabled": turn_enabled.isChecked(),
+                    "silence_ms": int(silence.currentData() or 550),
+                    "prefix_ms": int(prefix.currentData() or 0),
+                    "end_sensitivity": str(end_sensitivity.currentData() or "high"),
+                }
+            )
             callback = getattr(self, "on_voice_change", None)
             if callable(callback):
                 try:
                     callback()
-                    status.setText(self._tr("Settings saved and Live session reconnect requested."))
+                    status.setText(
+                        self._tr("Settings saved and Live session reconnect requested.")
+                    )
                 except Exception as exc:
-                    status.setText(self._tr("Settings saved, but reconnect failed: {error}", error=exc))
+                    status.setText(
+                        self._tr(
+                            "Settings saved, but reconnect failed: {error}", error=exc
+                        )
+                    )
             else:
-                status.setText(self._tr("Settings saved. They will apply to the next Live session."))
+                status.setText(
+                    self._tr(
+                        "Settings saved. They will apply to the next Live session."
+                    )
+                )
+
         apply_button.clicked.connect(apply_settings)
         return host
 
@@ -12566,12 +12811,13 @@ class MainWindow(QMainWindow):
             controls_layout.addWidget(self._voice_controls_panel)
         controls_layout.addWidget(self._build_live_session_settings_panel())
         return VoiceAudioPage(
-            self._embed_settings_panels((
-                "Audio devices",
-                "Select your microphone and speaker, adjust output volume, and test each device.",
-                device_panel,
-            )),
-
+            self._embed_settings_panels(
+                (
+                    "Audio devices",
+                    "Select your microphone and speaker, adjust output volume, and test each device.",
+                    device_panel,
+                )
+            ),
             voice_controls_panel=controls_host,
         )
 
@@ -12588,7 +12834,9 @@ class MainWindow(QMainWindow):
         host = QWidget()
         host.setObjectName("EmbeddedSettingsPanels")
         host.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        host.setStyleSheet(f"QWidget#EmbeddedSettingsPanels {{ background:transparent; }}")
+        host.setStyleSheet(
+            f"QWidget#EmbeddedSettingsPanels {{ background:transparent; }}"
+        )
         layout = QVBoxLayout(host)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
@@ -12653,13 +12901,18 @@ class MainWindow(QMainWindow):
                     control.setFont(
                         QFont(
                             FONT_UI,
-                            max(9, old_font.pointSize() if old_font.pointSize() > 0 else 9),
+                            max(
+                                9,
+                                old_font.pointSize() if old_font.pointSize() > 0 else 9,
+                            ),
                             old_font.weight(),
                         )
                     )
             panel.setMinimumWidth(0)
             panel.setMaximumWidth(16777215)
-            panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            panel.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+            )
             card_layout.addWidget(panel)
             panel.show()
             layout.addWidget(card)
@@ -12685,30 +12938,37 @@ class MainWindow(QMainWindow):
         panel.on_opacity_preview = self._preview_ui_opacity
         panel.saved.connect(self._apply_appearance_settings)
 
-        return self._embed_settings_panels((
-            "Personalization",
-            "Set the JARVIS accent and window opacity. Identity and voice live in their own settings category.",
-            panel,
-        ))
+        return self._embed_settings_panels(
+            (
+                "Personalization",
+                "Set the JARVIS accent and window opacity. Identity and voice live in their own settings category.",
+                panel,
+            )
+        )
 
     def _build_connected_apps_settings_page(self):
         try:
             from gui.settings.connected_apps_panel import ConnectedAppsPanel
+
             panel = ConnectedAppsPanel()
             panel.connections_changed.connect(
                 lambda: getattr(self, "on_connected_apps_changed", lambda: None)()
             )
         except Exception as exc:
             panel = QLabel(
-                self._tr("Connected Apps is unavailable. JARVIS core and other settings remain operational.")
+                self._tr(
+                    "Connected Apps is unavailable. JARVIS core and other settings remain operational."
+                )
                 + f"\\n\\n{type(exc).__name__}: {exc}"
             )
             panel.setWordWrap(True)
-        return self._embed_settings_panels((
-            "Connected Apps",
-            "Connect external services and MCP servers. Manage authorization, tools and connection lifecycle.",
-            panel,
-        ))
+        return self._embed_settings_panels(
+            (
+                "Connected Apps",
+                "Connect external services and MCP servers. Manage authorization, tools and connection lifecycle.",
+                panel,
+            )
+        )
 
     def _build_integrations_settings_page(self):
         try:
@@ -12717,32 +12977,43 @@ class MainWindow(QMainWindow):
             panel = QLabel(self._tr("The providers package is not installed."))
             panel.setWordWrap(True)
         except Exception as exc:
-            panel = QLabel(self._tr("Provider settings are unavailable: {error}", error=exc))
+            panel = QLabel(
+                self._tr("Provider settings are unavailable: {error}", error=exc)
+            )
             panel.setWordWrap(True)
         if isinstance(panel, ProvidersOverlay):
             panel.changed.connect(self._on_providers_applied)
-        page = self._embed_settings_panels((
-            "AI providers",
-            "Choose Online cloud services or Offline models on this device. Configure voice recognition, the AI model and spoken responses inside each mode.",
-            panel,
-        ))
+        page = self._embed_settings_panels(
+            (
+                "AI providers",
+                "Choose Online cloud services or Offline models on this device. Configure voice recognition, the AI model and spoken responses inside each mode.",
+                panel,
+            )
+        )
         # Keep the provider form readable on wide displays without forcing a
         # horizontal scroll. On narrower Settings windows it still follows the
         # viewport because the page is width-expanding up to this cap.
         page.setMinimumWidth(0)
-        page.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
-        )
+        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         return page
 
     def _build_plugins_settings_page(self):
         from gui.components.settings import SettingRow, SettingsSection
-        from memory.config_manager import get_plugins_system_enabled, save_plugins_system_enabled
+        from memory.config_manager import (
+            get_plugins_system_enabled,
+            save_plugins_system_enabled,
+        )
 
         enabled = get_plugins_system_enabled()
-        status = self.get_plugin_status() if self.get_plugin_status else {"enabled": enabled, "available": enabled, "reason": ""}
+        status = (
+            self.get_plugin_status()
+            if self.get_plugin_status
+            else {"enabled": enabled, "available": enabled, "reason": ""}
+        )
         plugins = self.get_plugins() if self.get_plugins and enabled else []
-        sections = self.get_plugin_settings() if self.get_plugin_settings and enabled else []
+        sections = (
+            self.get_plugin_settings() if self.get_plugin_settings and enabled else []
+        )
         manager = PluginManagerOverlay(plugins, settings_sections=sections)
         manager.configuration_requested.connect(self._open_plugin_configuration)
 
@@ -12754,47 +13025,69 @@ class MainWindow(QMainWindow):
         toggle.setObjectName("plugins_system_enabled")
         toggle.setChecked(enabled)
         toggle.toggled.connect(save_plugins_system_enabled)
-        section.add_row(SettingRow(
-            self._tr("Plugin runtime"),
-            self._tr("Load optional plugins and their tools at startup."),
-            toggle,
-        ))
-        state = QLabel("Runtime: " + (
-            "enabled" if status.get("available") else
-            ("disabled by settings" if not enabled else "unavailable")
-        ))
+        section.add_row(
+            SettingRow(
+                self._tr("Plugin runtime"),
+                self._tr("Load optional plugins and their tools at startup."),
+                toggle,
+            )
+        )
+        state = QLabel(
+            "Runtime: "
+            + (
+                "enabled"
+                if status.get("available")
+                else ("disabled by settings" if not enabled else "unavailable")
+            )
+        )
         state.setObjectName("plugins_runtime_status")
         if status.get("reason") and enabled:
             state.setToolTip(str(status["reason"]))
         section.add_row(SettingRow(self._tr("Current runtime"), "", state))
         return self._embed_settings_panels(
-            ("Plugin system", "Optional extensions. Core actions, voice, memory and the assistant remain available when plugins are disabled or fail to load.", section),
-            ("Installed plugins", "Enable or disable individual plugins. Use the settings icon to configure a plugin.", manager),
+            (
+                "Plugin system",
+                "Optional extensions. Core actions, voice, memory and the assistant remain available when plugins are disabled or fail to load.",
+                section,
+            ),
+            (
+                "Installed plugins",
+                "Enable or disable individual plugins. Use the settings icon to configure a plugin.",
+                manager,
+            ),
         )
 
     def _build_automation_settings_page(self):
         from gui.settings.categories.automation import AutomationSettingsPage
-        return AutomationSettingsPage(presence_changed=self.on_presence_settings_changed)
+
+        return AutomationSettingsPage(
+            presence_changed=self.on_presence_settings_changed
+        )
 
     def _build_conversations_settings_page(self):
         from gui.settings.categories.conversations import ConversationMemoryPage
+
         return ConversationMemoryPage()
 
     def _build_memory_settings_page(self):
-        return self._embed_settings_panels((
-            "Saved facts",
-            "Review facts JARVIS has saved. Conversation history is managed separately in Conversations.",
-            MemoryOverlay(embedded=True),
-        ))
+        return self._embed_settings_panels(
+            (
+                "Saved facts",
+                "Review facts JARVIS has saved. Conversation history is managed separately in Conversations.",
+                MemoryOverlay(embedded=True),
+            )
+        )
 
     def _build_updates_settings_page(self):
         panel = self._update_panel
-        return self._embed_settings_panels((
-            "Updates and maintenance",
-            "Check releases and choose how JARVIS handles updates.",
-            panel,
-            True,
-        ))
+        return self._embed_settings_panels(
+            (
+                "Updates and maintenance",
+                "Check releases and choose how JARVIS handles updates.",
+                panel,
+                True,
+            )
+        )
 
     def _build_controls_settings_page(self):
         # Reuse the live controls widget so the Settings Center and toolbar do
@@ -12807,11 +13100,13 @@ class MainWindow(QMainWindow):
         if scroll is not None:
             scroll.setMinimumHeight(0)
             scroll.setMaximumHeight(16777215)
-        return self._embed_settings_panels((
-            "Cursor assistant and quick actions",
-            "Configure pointer behavior, shortcuts, and everyday voice controls.",
-            panel,
-        ))
+        return self._embed_settings_panels(
+            (
+                "Cursor assistant and quick actions",
+                "Configure pointer behavior, shortcuts, and everyday voice controls.",
+                panel,
+            )
+        )
 
     def _build_cursor_assistant_settings_page(self):
         """Build Settings-owned cursor controls; never reparent the toolbar drawer."""
@@ -12842,15 +13137,25 @@ class MainWindow(QMainWindow):
         visible = QCheckBox(self._tr("Use custom system cursor"))
         visible.setObjectName("cursor_custom_pointer_enabled")
         visible.setChecked(config["cursor_visible"])
-        behavior.add_row(SettingRow(
-            "Quick actions", "Show the compact action menu when its shortcut is pressed.", enabled
-        ))
-        behavior.add_row(SettingRow(
-            "Custom pointer", "Apply the selected JARVIS pointer to the operating system.", visible
-        ))
+        behavior.add_row(
+            SettingRow(
+                "Quick actions",
+                "Show the compact action menu when its shortcut is pressed.",
+                enabled,
+            )
+        )
+        behavior.add_row(
+            SettingRow(
+                "Custom pointer",
+                "Apply the selected JARVIS pointer to the operating system.",
+                visible,
+            )
+        )
         layout.addWidget(behavior)
 
-        pointer = SettingsSection("Pointer", "The style and size apply when the custom pointer is enabled.")
+        pointer = SettingsSection(
+            "Pointer", "The style and size apply when the custom pointer is enabled."
+        )
         style = QComboBox()
         style.setObjectName("cursor_pointer_style")
         for value in CURSOR_STYLES:
@@ -12865,7 +13170,10 @@ class MainWindow(QMainWindow):
         pointer.add_row(SettingRow("Size", "Set the cursor size.", size))
         layout.addWidget(pointer)
 
-        shortcuts = SettingsSection("Shortcuts", "Choose keyboard shortcuts for the cursor menu and area selection.")
+        shortcuts = SettingsSection(
+            "Shortcuts",
+            "Choose keyboard shortcuts for the cursor menu and area selection.",
+        )
         menu_hotkey = QComboBox()
         menu_hotkey.setObjectName("cursor_menu_hotkey")
         for value in CURSOR_HOTKEYS:
@@ -12875,16 +13183,30 @@ class MainWindow(QMainWindow):
         region_hotkey.setObjectName("cursor_region_hotkey")
         for value in REGION_HOTKEYS:
             region_hotkey.addItem(value, value)
-        region_hotkey.setCurrentIndex(max(0, region_hotkey.findData(config["region_hotkey"])))
+        region_hotkey.setCurrentIndex(
+            max(0, region_hotkey.findData(config["region_hotkey"]))
+        )
         shortcuts.add_row(SettingRow("Quick menu", "Open cursor actions.", menu_hotkey))
-        shortcuts.add_row(SettingRow("Select area", "Capture a screen region for JARVIS.", region_hotkey))
+        shortcuts.add_row(
+            SettingRow(
+                "Select area", "Capture a screen region for JARVIS.", region_hotkey
+            )
+        )
         layout.addWidget(shortcuts)
 
-        actions = SettingsSection("Quick menu actions", "Choose which actions appear in the cursor menu.")
+        actions = SettingsSection(
+            "Quick menu actions", "Choose which actions appear in the cursor menu."
+        )
         action_names = {
-            "microphone": "Microphone", "ask": "Ask JARVIS", "attach": "Attach file",
-            "summarize": "Summarize", "explain": "Explain", "translate": "Translate",
-            "fix": "Fix text", "screen": "Select screen area", "interrupt": "Interrupt",
+            "microphone": "Microphone",
+            "ask": "Ask JARVIS",
+            "attach": "Attach file",
+            "summarize": "Summarize",
+            "explain": "Explain",
+            "translate": "Translate",
+            "fix": "Fix text",
+            "screen": "Select screen area",
+            "interrupt": "Interrupt",
             "settings": "Open settings",
         }
         action_checks = {}
@@ -12894,7 +13216,9 @@ class MainWindow(QMainWindow):
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(8)
         for index, action in enumerate(CURSOR_MENU_ACTIONS):
-            check = QCheckBox(self._tr(action_names.get(action, action.replace("_", " ").title())))
+            check = QCheckBox(
+                self._tr(action_names.get(action, action.replace("_", " ").title()))
+            )
             check.setChecked(action in config["menu_actions"])
             action_checks[action] = check
             grid.addWidget(check, index // 2, index % 2)
@@ -12903,15 +13227,19 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
 
         def persist(*_):
-            save_cursor_assistant_settings({
-                "enabled": enabled.isChecked(),
-                "cursor_visible": visible.isChecked(),
-                "style": style.currentData(),
-                "size": size.currentData(),
-                "hotkey": menu_hotkey.currentData(),
-                "region_hotkey": region_hotkey.currentData(),
-                "menu_actions": [key for key, check in action_checks.items() if check.isChecked()],
-            })
+            save_cursor_assistant_settings(
+                {
+                    "enabled": enabled.isChecked(),
+                    "cursor_visible": visible.isChecked(),
+                    "style": style.currentData(),
+                    "size": size.currentData(),
+                    "hotkey": menu_hotkey.currentData(),
+                    "region_hotkey": region_hotkey.currentData(),
+                    "menu_actions": [
+                        key for key, check in action_checks.items() if check.isChecked()
+                    ],
+                }
+            )
             self._refresh_cursor_assistant()
 
         def select_style(*_):
@@ -12947,12 +13275,30 @@ class MainWindow(QMainWindow):
         current = get_computer_permissions()
         safety = get_computer_safety_settings()
         labels = {
-            "observe_screen": ("Screen observation", "Allow screen capture only when you ask JARVIS to inspect the screen."),
-            "find_elements": ("Find interface elements", "Allow JARVIS to identify visible controls before acting."),
-            "move_mouse": ("Move and scroll", "Allow pointer movement and scrolling when requested."),
-            "click": ("Click and drag", "Allow JARVIS to click, drag, or press visible controls."),
-            "type": ("Keyboard input", "Allow JARVIS to type text or use keyboard shortcuts."),
-            "clipboard": ("Clipboard access", "Allow JARVIS to read or replace clipboard contents."),
+            "observe_screen": (
+                "Screen observation",
+                "Allow screen capture only when you ask JARVIS to inspect the screen.",
+            ),
+            "find_elements": (
+                "Find interface elements",
+                "Allow JARVIS to identify visible controls before acting.",
+            ),
+            "move_mouse": (
+                "Move and scroll",
+                "Allow pointer movement and scrolling when requested.",
+            ),
+            "click": (
+                "Click and drag",
+                "Allow JARVIS to click, drag, or press visible controls.",
+            ),
+            "type": (
+                "Keyboard input",
+                "Allow JARVIS to type text or use keyboard shortcuts.",
+            ),
+            "clipboard": (
+                "Clipboard access",
+                "Allow JARVIS to read or replace clipboard contents.",
+            ),
         }
         mode_section = SettingsSection(
             "Assistant mode",
@@ -12962,10 +13308,14 @@ class MainWindow(QMainWindow):
         self._computer_mode_combo.addItem("Chat", "chat")
         self._computer_mode_combo.addItem("Agent", "agent")
         self._computer_mode_combo.setItemData(
-            0, "Conversational mode. Computer-changing actions stay paused.", Qt.ItemDataRole.ToolTipRole
+            0,
+            "Conversational mode. Computer-changing actions stay paused.",
+            Qt.ItemDataRole.ToolTipRole,
         )
         self._computer_mode_combo.setItemData(
-            1, "Agent mode can use computer actions under the selected access policy.", Qt.ItemDataRole.ToolTipRole
+            1,
+            "Agent mode can use computer actions under the selected access policy.",
+            Qt.ItemDataRole.ToolTipRole,
         )
         self._computer_mode_combo.setObjectName("computer_mode")
         self._computer_mode_combo.setCurrentIndex(
@@ -12974,11 +13324,13 @@ class MainWindow(QMainWindow):
         self._computer_mode_combo.currentIndexChanged.connect(
             self._save_computer_access_controls
         )
-        mode_section.add_row(SettingRow(
-            "Current mode",
-            "Agent mode enables computer actions. Read-only inspection remains available in Chat mode.",
-            self._computer_mode_combo,
-        ))
+        mode_section.add_row(
+            SettingRow(
+                "Current mode",
+                "Agent mode enables computer actions. Read-only inspection remains available in Chat mode.",
+                self._computer_mode_combo,
+            )
+        )
         layout.addWidget(mode_section)
 
         access_section = SettingsSection(
@@ -12993,10 +13345,14 @@ class MainWindow(QMainWindow):
             0, "Ask before each computer action.", Qt.ItemDataRole.ToolTipRole
         )
         self._computer_access_combo.setItemData(
-            1, "Run actions allowed by the individual permission switches.", Qt.ItemDataRole.ToolTipRole
+            1,
+            "Run actions allowed by the individual permission switches.",
+            Qt.ItemDataRole.ToolTipRole,
         )
         self._computer_access_combo.setItemData(
-            2, "Enable all computer permissions, including clipboard; high-impact actions still ask.", Qt.ItemDataRole.ToolTipRole
+            2,
+            "Enable all computer permissions, including clipboard; high-impact actions still ask.",
+            Qt.ItemDataRole.ToolTipRole,
         )
         self._computer_access_combo.setObjectName("computer_access_level")
         self._computer_access_combo.setCurrentIndex(
@@ -13006,11 +13362,13 @@ class MainWindow(QMainWindow):
         self._computer_access_combo.currentIndexChanged.connect(
             self._save_computer_access_controls
         )
-        access_section.add_row(SettingRow(
-            "Approval policy",
-            "Ask every time; use the allowed switches; or grant all computer permissions.",
-            self._computer_access_combo,
-        ))
+        access_section.add_row(
+            SettingRow(
+                "Approval policy",
+                "Ask every time; use the allowed switches; or grant all computer permissions.",
+                self._computer_access_combo,
+            )
+        )
         self._full_access_duration_combo = QComboBox()
         self._full_access_duration_combo.setObjectName("full_access_duration")
         for minutes in (5, 15, 30, 60):
@@ -13025,11 +13383,13 @@ class MainWindow(QMainWindow):
         self._full_access_duration_combo.currentIndexChanged.connect(
             self._save_computer_temporary_access_duration
         )
-        access_section.add_row(SettingRow(
-            "Full access duration",
-            "Elevated access expires automatically. Choose the duration for each grant.",
-            self._full_access_duration_combo,
-        ))
+        access_section.add_row(
+            SettingRow(
+                "Full access duration",
+                "Elevated access expires automatically. Choose the duration for each grant.",
+                self._full_access_duration_combo,
+            )
+        )
         self._full_access_warning = QLabel(
             "Full access enables screen, pointer, click, keyboard, and clipboard capabilities. "
             "It expires automatically after the selected duration. Shutdown, restart, Wi-Fi changes, "
@@ -13052,9 +13412,7 @@ class MainWindow(QMainWindow):
         for index, permission in enumerate(DEFAULT_COMPUTER_PERMISSIONS):
             title, description = labels[permission]
             check = QCheckBox(self._tr("Allowed"))
-            check.setObjectName(
-                "computer_permissions" if index == 0 else permission
-            )
+            check.setObjectName("computer_permissions" if index == 0 else permission)
             check.setChecked(current[permission])
             check.toggled.connect(self._save_computer_permission_controls)
             self._computer_permission_checks[permission] = check
@@ -13068,11 +13426,23 @@ class MainWindow(QMainWindow):
             "These actions are never covered by automatic approval or Full access.",
         )
         for title, description in (
-            ("Restart or shut down", "Unsaved work may be lost; JARVIS waits for your confirmation."),
+            (
+                "Restart or shut down",
+                "Unsaved work may be lost; JARVIS waits for your confirmation.",
+            ),
             ("Change Wi-Fi", "This can disconnect JARVIS from its live service."),
-            ("Close an application", "JARVIS asks before closing an app and never force-kills it."),
-            ("Delete a file", "The item is moved to Trash, and JARVIS asks before proceeding."),
-            ("Send an external message", "Review the recipient and message; confirmation is always required."),
+            (
+                "Close an application",
+                "JARVIS asks before closing an app and never force-kills it.",
+            ),
+            (
+                "Delete a file",
+                "The item is moved to Trash, and JARVIS asks before proceeding.",
+            ),
+            (
+                "Send an external message",
+                "Review the recipient and message; confirmation is always required.",
+            ),
         ):
             warning = QLabel("CONFIRM")
             warning.setStyleSheet(f"color:{C.ACC2}; font-weight:700;")
@@ -13083,60 +13453,87 @@ class MainWindow(QMainWindow):
             "Runtime safeguards",
             "These policies are enforced by the computer-action dispatcher.",
         )
-        self._microphone_screen_actions_check = QCheckBox(self._tr("Pause microphone input"))
-        self._microphone_screen_actions_check.setObjectName("microphone_during_screen_actions")
+        self._microphone_screen_actions_check = QCheckBox(
+            self._tr("Pause microphone input")
+        )
+        self._microphone_screen_actions_check.setObjectName(
+            "microphone_during_screen_actions"
+        )
         self._microphone_screen_actions_check.setChecked(
             safety["microphone_during_screen_actions"]
         )
         self._microphone_screen_actions_check.toggled.connect(
             self._save_computer_safety_controls
         )
-        safeguards.add_row(SettingRow(
-            "Microphone during screen actions",
-            "Pause microphone streaming and local wake-word input while JARVIS inspects or controls the screen.",
-            self._microphone_screen_actions_check,
-        ))
+        safeguards.add_row(
+            SettingRow(
+                "Microphone during screen actions",
+                "Pause microphone streaming and local wake-word input while JARVIS inspects or controls the screen.",
+                self._microphone_screen_actions_check,
+            )
+        )
 
-        self._application_rules_enabled_check = QCheckBox(self._tr("Enable application rules"))
+        self._application_rules_enabled_check = QCheckBox(
+            self._tr("Enable application rules")
+        )
         self._application_rules_enabled_check.setObjectName("application_rules_enabled")
-        self._application_rules_enabled_check.setChecked(safety["application_rules_enabled"])
+        self._application_rules_enabled_check.setChecked(
+            safety["application_rules_enabled"]
+        )
         self._application_rules_enabled_check.toggled.connect(
             self._save_computer_safety_controls
         )
-        safeguards.add_row(SettingRow(
-            "Per-application rules",
-            "Restrict which foreground or explicitly named applications JARVIS may inspect or control.",
-            self._application_rules_enabled_check,
-        ))
+        safeguards.add_row(
+            SettingRow(
+                "Per-application rules",
+                "Restrict which foreground or explicitly named applications JARVIS may inspect or control.",
+                self._application_rules_enabled_check,
+            )
+        )
 
         self._application_rule_mode_combo = QComboBox()
         self._application_rule_mode_combo.setObjectName("application_rule_mode")
-        self._application_rule_mode_combo.addItem("Block listed applications", "blocklist")
-        self._application_rule_mode_combo.addItem("Allow only listed applications", "allowlist")
+        self._application_rule_mode_combo.addItem(
+            "Block listed applications", "blocklist"
+        )
+        self._application_rule_mode_combo.addItem(
+            "Allow only listed applications", "allowlist"
+        )
         self._application_rule_mode_combo.setCurrentIndex(
-            max(0, self._application_rule_mode_combo.findData(safety["application_rule_mode"]))
+            max(
+                0,
+                self._application_rule_mode_combo.findData(
+                    safety["application_rule_mode"]
+                ),
+            )
         )
         self._application_rule_mode_combo.currentIndexChanged.connect(
             self._save_computer_safety_controls
         )
-        safeguards.add_row(SettingRow(
-            "Rule behaviour",
-            "Blocklist denies listed apps. Allowlist denies every app not listed.",
-            self._application_rule_mode_combo,
-        ))
+        safeguards.add_row(
+            SettingRow(
+                "Rule behaviour",
+                "Blocklist denies listed apps. Allowlist denies every app not listed.",
+                self._application_rule_mode_combo,
+            )
+        )
 
         self._application_rules_input = QLineEdit(", ".join(safety["applications"]))
         self._application_rules_input.setObjectName("application_rules")
-        self._application_rules_input.setPlaceholderText("e.g. chrome.exe, discord, code")
+        self._application_rules_input.setPlaceholderText(
+            "e.g. chrome.exe, discord, code"
+        )
         self._application_rules_input.setClearButtonEnabled(True)
         self._application_rules_input.editingFinished.connect(
             self._save_computer_safety_controls
         )
-        safeguards.add_row(SettingRow(
-            "Application names",
-            "Comma-separated process names. Unknown foreground apps are blocked when rules are enabled.",
-            self._application_rules_input,
-        ))
+        safeguards.add_row(
+            SettingRow(
+                "Application names",
+                "Comma-separated process names. Unknown foreground apps are blocked when rules are enabled.",
+                self._application_rules_input,
+            )
+        )
         layout.addWidget(safeguards)
 
         remote_security = SettingsSection(
@@ -13145,7 +13542,9 @@ class MainWindow(QMainWindow):
         )
         dashboard_https = QCheckBox(self._tr("Use HTTPS for phone remote control"))
         dashboard_https.setObjectName("dashboard_https")
-        dashboard_https.setChecked(bool(_read_full_config().get("dashboard_https", False)))
+        dashboard_https.setChecked(
+            bool(_read_full_config().get("dashboard_https", False))
+        )
         dashboard_https.toggled.connect(self._save_dashboard_https_setting)
         remote_security.add_row(
             SettingRow(
@@ -13277,12 +13676,14 @@ class MainWindow(QMainWindow):
             for value in re.split(r"[,;\\n]", self._application_rules_input.text())
             if value.strip()
         ][:64]
-        save_computer_safety_settings({
-            "microphone_during_screen_actions": self._microphone_screen_actions_check.isChecked(),
-            "application_rules_enabled": self._application_rules_enabled_check.isChecked(),
-            "application_rule_mode": self._application_rule_mode_combo.currentData(),
-            "applications": applications,
-        })
+        save_computer_safety_settings(
+            {
+                "microphone_during_screen_actions": self._microphone_screen_actions_check.isChecked(),
+                "application_rules_enabled": self._application_rules_enabled_check.isChecked(),
+                "application_rule_mode": self._application_rule_mode_combo.currentData(),
+                "applications": applications,
+            }
+        )
         self._append_activity("SYS: Computer safety safeguards updated.")
         self._refresh_access_status()
 
@@ -13337,14 +13738,14 @@ class MainWindow(QMainWindow):
         open_mode.setObjectName("project_open_mode")
         open_mode.addItem(self._tr("Inside JARVIS editor"), "jarvis")
         open_mode.addItem(self._tr("With the system default app"), "external")
-        open_mode.setCurrentIndex(
-            max(0, open_mode.findData(get_project_open_mode()))
-        )
+        open_mode.setCurrentIndex(max(0, open_mode.findData(get_project_open_mode())))
         open_mode.currentIndexChanged.connect(self._save_project_open_mode)
         project.add_row(
             SettingRow(
                 self._tr("Open text files"),
-                self._tr("Choose whether text files open in the built-in editor or the default desktop app."),
+                self._tr(
+                    "Choose whether text files open in the built-in editor or the default desktop app."
+                ),
                 open_mode,
             )
         )
@@ -13357,7 +13758,11 @@ class MainWindow(QMainWindow):
         panel_specs = (
             ("left", "Project explorer", "File tree and system monitor."),
             ("right", "Chat and tasks", "Conversation, previous chats and task list."),
-            ("content", "Results panel", "Search results, documents and generated content."),
+            (
+                "content",
+                "Results panel",
+                "Search results, documents and generated content.",
+            ),
             ("debug", "Debug console", "Diagnostic output in the lower panel."),
         )
         self._workspace_visibility_checks = {}
@@ -13469,8 +13874,6 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             self._append_activity(f"ERR: Could not save file opening preference: {exc}")
 
-
-
     def _diagnostic_snapshot(self) -> str:
         """Return actionable runtime/configuration details without credentials."""
         from memory.config_manager import (
@@ -13511,30 +13914,32 @@ class MainWindow(QMainWindow):
             selected.append(f"{label}: {value}")
 
         workspace = get_workspace_path() or "not configured"
-        return "\n".join((
-            f"JARVIS version: {APP_VERSION}",
-            f"Platform: {_OS} {platform.release()}",
-            f"Python: {platform.python_implementation()} {platform.python_version()}",
-            f"Python executable: {sys.executable}",
-            f"Working directory: {os.getcwd()}",
-            f"Application directory: {BASE_DIR}",
-            f"Runtime storage mode: {'SOURCE CHECKOUT (DEBUG=true)' if PATHS.debug else 'OS USER-DATA PROFILE'}",
-            f"User data directory: {PATHS.user_data_root}",
-            f"Config directory: {PATHS.config_dir}",
-            f"Memory directory: {PATHS.memory_dir}",
-            f"Memory file: {PATHS.long_term_memory_file}",
-            f"AI environment: {environment.title()}",
-            f"AI engine: {'Gemini Live' if engine == 'gemini' else 'Configured model services'}",
-            *selected,
-            f"Workspace: {workspace}",
-            f"File opening preference: {get_project_open_mode()}",
-            f"Glass opacity: {get_ui_opacity()}%",
-            f"Computer mode: {access.get('mode', 'chat').title()}",
-            f"Approval policy: {access.get('access_level', 'ask')}",
-            f"Computer permissions: {allowed}/{total} enabled",
-            f"Developer mode: {'On' if self._development_mode else 'Off'}",
-            "API keys, passwords and secret values: intentionally excluded",
-        ))
+        return "\n".join(
+            (
+                f"JARVIS version: {APP_VERSION}",
+                f"Platform: {_OS} {platform.release()}",
+                f"Python: {platform.python_implementation()} {platform.python_version()}",
+                f"Python executable: {sys.executable}",
+                f"Working directory: {os.getcwd()}",
+                f"Application directory: {BASE_DIR}",
+                f"Runtime storage mode: {'SOURCE CHECKOUT (DEBUG=true)' if PATHS.debug else 'OS USER-DATA PROFILE'}",
+                f"User data directory: {PATHS.user_data_root}",
+                f"Config directory: {PATHS.config_dir}",
+                f"Memory directory: {PATHS.memory_dir}",
+                f"Memory file: {PATHS.long_term_memory_file}",
+                f"AI environment: {environment.title()}",
+                f"AI engine: {'Gemini Live' if engine == 'gemini' else 'Configured model services'}",
+                *selected,
+                f"Workspace: {workspace}",
+                f"File opening preference: {get_project_open_mode()}",
+                f"Glass opacity: {get_ui_opacity()}%",
+                f"Computer mode: {access.get('mode', 'chat').title()}",
+                f"Approval policy: {access.get('access_level', 'ask')}",
+                f"Computer permissions: {allowed}/{total} enabled",
+                f"Developer mode: {'On' if self._development_mode else 'Off'}",
+                "API keys, passwords and secret values: intentionally excluded",
+            )
+        )
 
     def _build_developer_settings_page(self):
         from gui.components.settings import SettingRow, SettingsSection
@@ -13557,7 +13962,9 @@ class MainWindow(QMainWindow):
         developer.add_row(
             SettingRow(
                 self._tr("Developer mode"),
-                self._tr("JARVIS asks for confirmation before enabling it. You can turn it off at any time."),
+                self._tr(
+                    "JARVIS asks for confirmation before enabling it. You can turn it off at any time."
+                ),
                 self._development_mode_check,
             )
         )
@@ -13588,16 +13995,16 @@ class MainWindow(QMainWindow):
             f"border:1px solid {C.BORDER}; border-radius:7px; padding:10px;"
         )
         diagnostics._layout.addWidget(self._diagnostics_value)
-        self._copy_diagnostics_button = QPushButton(
-            self._tr("Copy diagnostic report")
-        )
+        self._copy_diagnostics_button = QPushButton(self._tr("Copy diagnostic report"))
         self._copy_diagnostics_button.clicked.connect(
             lambda: QApplication.clipboard().setText(self._diagnostic_snapshot())
         )
         diagnostics.add_row(
             SettingRow(
                 self._tr("Diagnostic report"),
-                self._tr("Copies runtime paths, active AI mode, selected models and permission status. Secrets are excluded."),
+                self._tr(
+                    "Copies runtime paths, active AI mode, selected models and permission status. Secrets are excluded."
+                ),
                 self._copy_diagnostics_button,
             )
         )
@@ -13656,7 +14063,6 @@ class MainWindow(QMainWindow):
         if not changed:
             self._refresh_diagnostics()
 
-
     def _apply_appearance_settings(
         self,
         _assistant_name: str,
@@ -13702,7 +14108,9 @@ class MainWindow(QMainWindow):
         identity_preferences = {
             "assistant_personality": personality,
             "assistant_response_style": response_style,
-            "assistant_custom_instructions": str(custom_instructions or "").strip()[:1500],
+            "assistant_custom_instructions": str(custom_instructions or "").strip()[
+                :1500
+            ],
         }
         return bool(
             self._apply_name_update(
@@ -13752,7 +14160,10 @@ class MainWindow(QMainWindow):
             # Context actions can be invoked before Settings Center has ever
             # been opened. Build/show it first, then navigate to the page.
             self._open_settings_center()
-            if self._settings_center is not None and self._settings_center.show_category(category_id):
+            if (
+                self._settings_center is not None
+                and self._settings_center.show_category(category_id)
+            ):
                 self._settings_center.raise_()
                 self._settings_center.activateWindow()
                 return
@@ -13851,7 +14262,8 @@ class MainWindow(QMainWindow):
             left = 12
             try:
                 left = max(
-                    12, self._drawer_btn.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8
+                    12,
+                    self._drawer_btn.mapTo(self.centralWidget(), QPoint(0, 0)).x() - 8,
                 )
                 left = min(left, self.centralWidget().width() - 472)
                 left = max(12, left)
@@ -14030,16 +14442,20 @@ class MainWindow(QMainWindow):
                             "kali-linux",
                         )
                         shells.append((f"kali:{distro}", "Kali Linux (WSL)"))
-                except (OSError, subprocess.SubprocessError):
+                except OSError, subprocess.SubprocessError:
                     pass
         else:
             if shutil.which("pwsh"):
                 shells.append(("powershell", "PowerShell"))
             try:
-                distro_info = Path("/etc/os-release").read_text(encoding="utf-8").lower()
+                distro_info = (
+                    Path("/etc/os-release").read_text(encoding="utf-8").lower()
+                )
             except OSError:
                 distro_info = ""
-            if "id=kali" in distro_info and (shutil.which("bash") or shutil.which("sh")):
+            if "id=kali" in distro_info and (
+                shutil.which("bash") or shutil.which("sh")
+            ):
                 shells.append(("kali", "Kali Linux shell"))
         return shells
 
@@ -14235,7 +14651,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 if pty.isalive():
                     try:
                         pid = pty.pid
-                    except (AttributeError, RuntimeError, TypeError, ValueError):
+                    except AttributeError, RuntimeError, TypeError, ValueError:
                         pid = None
                     if os.name == "nt" and pid:
                         result = subprocess.run(
@@ -14350,15 +14766,56 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             size = path.stat().st_size
             mime_type, _ = mimetypes.guess_type(path.name)
             binary_suffixes = {
-                ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".tif", ".tiff",
-                ".pdf", ".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm", ".mp3", ".wav",
-                ".flac", ".m4a", ".aac", ".ogg", ".opus", ".zip", ".7z", ".rar", ".gz",
-                ".tar", ".exe", ".dll", ".so", ".dylib", ".bin", ".ttf", ".otf", ".woff",
-                ".woff2", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".gif",
+                ".bmp",
+                ".webp",
+                ".ico",
+                ".tif",
+                ".tiff",
+                ".pdf",
+                ".mp4",
+                ".m4v",
+                ".mov",
+                ".mkv",
+                ".avi",
+                ".webm",
+                ".mp3",
+                ".wav",
+                ".flac",
+                ".m4a",
+                ".aac",
+                ".ogg",
+                ".opus",
+                ".zip",
+                ".7z",
+                ".rar",
+                ".gz",
+                ".tar",
+                ".exe",
+                ".dll",
+                ".so",
+                ".dylib",
+                ".bin",
+                ".ttf",
+                ".otf",
+                ".woff",
+                ".woff2",
+                ".doc",
+                ".docx",
+                ".xls",
+                ".xlsx",
+                ".ppt",
+                ".pptx",
             }
             is_media = bool(
                 mime_type
-                and (mime_type.startswith(("image/", "audio/", "video/")) or mime_type == "application/pdf")
+                and (
+                    mime_type.startswith(("image/", "audio/", "video/"))
+                    or mime_type == "application/pdf"
+                )
             )
             if path.suffix.casefold() in binary_suffixes or is_media:
                 self._open_external_project_file(path)
@@ -14366,7 +14823,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if size > 2_000_000:
                 self._offer_external_project_file(
                     path,
-                    self._tr("This file is larger than JARVIS editor's 2 MB text limit."),
+                    self._tr(
+                        "This file is larger than JARVIS editor's 2 MB text limit."
+                    ),
                 )
                 return
         except (OSError, RuntimeError) as exc:
@@ -14387,16 +14846,22 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             except UnicodeError:
                 self._offer_external_project_file(
                     path,
-                    self._tr("This file is not UTF-8 text and cannot be edited in the built-in editor."),
+                    self._tr(
+                        "This file is not UTF-8 text and cannot be edited in the built-in editor."
+                    ),
                 )
                 return
             except OSError as exc:
-                QMessageBox.warning(self, self._tr("Cannot open project file"), str(exc))
+                QMessageBox.warning(
+                    self, self._tr("Cannot open project file"), str(exc)
+                )
                 return
             if "\x00" in content:
                 self._offer_external_project_file(
                     path,
-                    self._tr("This file contains binary data and cannot be edited in the built-in editor."),
+                    self._tr(
+                        "This file contains binary data and cannot be edited in the built-in editor."
+                    ),
                 )
                 return
             editor = _ProjectEditorPage(self, path, content)
@@ -14418,7 +14883,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             try:
                 save_active_project_file(str(relative_path))
             except (ValueError, OSError) as exc:
-                QMessageBox.warning(self, self._tr("Project file unavailable"), str(exc))
+                QMessageBox.warning(
+                    self, self._tr("Project file unavailable"), str(exc)
+                )
                 return
         self._current_file = str(path)
         self._center_views.setCurrentWidget(self._editor_tabs)
@@ -14434,7 +14901,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             try:
                 save_active_project_file("")
             except (OSError, ValueError) as exc:
-                self._log.append_log(f"ERR: Could not clear active project file — {exc}")
+                self._log.append_log(
+                    f"ERR: Could not clear active project file — {exc}"
+                )
             return
 
         path = Path(editor._path).resolve()
@@ -14449,7 +14918,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._current_file = None
             try:
                 save_active_project_file("")
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 pass
             self._log.append_log(f"ERR: Could not update active project file — {exc}")
 
@@ -14538,15 +15007,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         for entry in entries:
             path = entry["path"]
             available = bool(entry.get("available", Path(path).expanduser().is_dir()))
-            label = entry["name"] if available else (
-                f"{entry['name']} — {self._tr('Unavailable')}"
+            label = (
+                entry["name"]
+                if available
+                else (f"{entry['name']} — {self._tr('Unavailable')}")
             )
             self._project_history.addItem(label, path)
             index = self._project_history.count() - 1
-            tooltip = path if available else (
-                f"{path}\n{self._tr('This folder was moved or deleted. Remove it from history or locate it again.')}"
+            tooltip = (
+                path
+                if available
+                else (
+                    f"{path}\n{self._tr('This folder was moved or deleted. Remove it from history or locate it again.')}"
+                )
             )
-            self._project_history.setItemData(index, tooltip, Qt.ItemDataRole.ToolTipRole)
+            self._project_history.setItemData(
+                index, tooltip, Qt.ItemDataRole.ToolTipRole
+            )
             if not available:
                 model_item = self._project_history.model().item(index)
                 if model_item is not None:
@@ -14582,7 +15059,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QMessageBox.warning(
                 self,
                 self._tr("Project folder unavailable"),
-                self._tr("This project folder no longer exists. Remove the stale history entry or choose another folder."),
+                self._tr(
+                    "This project folder no longer exists. Remove the stale history entry or choose another folder."
+                ),
             )
             self._refresh_project_history()
             return
@@ -14618,6 +15097,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._workspace_path = str(Path(path).expanduser().resolve())
         try:
             from memory.config_manager import add_project_to_history
+
             add_project_to_history(self._workspace_path)
         except (ValueError, OSError) as exc:
             QMessageBox.warning(self, self._tr("Project history unavailable"), str(exc))
@@ -14709,7 +15189,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         active = self._active_terminal_session()
         self._terminal_cwd.setText(active.cwd if active is not None else home)
         self._terminal_cwd.setToolTip(
-            self._tr("New terminal sessions start in your home folder until a project is opened.")
+            self._tr(
+                "New terminal sessions start in your home folder until a project is opened."
+            )
         )
         self._refresh_workspace_settings_state()
 
@@ -14821,7 +15303,16 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         if drive
                         else "~"
                     )
-                    argv = [program, "-d", distro, "--cd", linux_cwd, "--exec", "bash", "-i"]
+                    argv = [
+                        program,
+                        "-d",
+                        distro,
+                        "--cd",
+                        linux_cwd,
+                        "--exec",
+                        "bash",
+                        "-i",
+                    ]
                 elif session.shell_kind == "cmd":
                     program = os.environ.get("COMSPEC") or shutil.which("cmd.exe")
                     if not program:
@@ -14836,7 +15327,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     )
                     if not program:
                         raise FileNotFoundError("No supported Windows shell was found")
-                    if os.path.basename(program).lower().startswith(("pwsh", "powershell")):
+                    if (
+                        os.path.basename(program)
+                        .lower()
+                        .startswith(("pwsh", "powershell"))
+                    ):
                         argv = [program, "-NoLogo", "-NoProfile"]
                     else:
                         argv = [program, "/Q", "/D"]
@@ -15119,7 +15614,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._chat_add_button.setText("+")
         self._chat_add_button.setFixedSize(38, 34)
         self._chat_add_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._chat_add_button.setToolTip(self._tr("Add a file, set a goal, or choose the current mode"))
+        self._chat_add_button.setToolTip(
+            self._tr("Add a file, set a goal, or choose the current mode")
+        )
         # QSS treats file: URLs as relative paths on some Windows Qt builds,
         # producing <app-root>/file:/<app-root>/... and a missing-icon warning.
         # Give the stylesheet the native absolute path instead.
@@ -15145,7 +15642,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         )
         file_action.triggered.connect(self._drop_zone._browse)
         goal_action = add_menu.addAction(
-            QIcon(str(BASE_DIR / "assets" / "icons" / "goal.svg")), self._tr("Set a goal...")
+            QIcon(str(BASE_DIR / "assets" / "icons" / "goal.svg")),
+            self._tr("Set a goal..."),
         )
         goal_action.triggered.connect(self._set_chat_goal)
         add_menu.addSeparator()
@@ -15174,10 +15672,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             action.setToolTip(self._tr(mode_hints[mode]))
             mode_group.addAction(action)
             action.triggered.connect(
-                lambda checked=False, selected_mode=mode: self._set_chat_interaction_mode(selected_mode)
+                lambda checked=False, selected_mode=mode: self._set_chat_interaction_mode(
+                    selected_mode
+                )
             )
             self._chat_mode_actions[mode] = action
-        mode_menu.setTitle(self._tr(f"Current mode: {self._chat_interaction_mode.title()}"))
+        mode_menu.setTitle(
+            self._tr(f"Current mode: {self._chat_interaction_mode.title()}")
+        )
         self._chat_add_button.setToolTip(
             self._tr(
                 f"Current mode: {self._chat_interaction_mode.title()} - add a file or set a goal"
@@ -15191,7 +15693,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         self._chat_send_btn = QPushButton()
         self._chat_send_btn.setFixedSize(34, 34)
-        self._chat_send_btn.setIcon(QIcon(str(BASE_DIR / "assets" / "icons" / "send.svg")))
+        self._chat_send_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "send.svg"))
+        )
         self._chat_send_btn.setIconSize(QSize(15, 15))
         self._chat_send_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._chat_send_btn.setToolTip(self._tr("Send message · Enter"))
@@ -15297,7 +15801,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 "SYS: Agent mode enabled. Computer actions follow the configured permissions and approval policy."
             )
         else:
-            self._append_activity("SYS: Chat mode enabled. Computer-changing actions are paused.")
+            self._append_activity(
+                "SYS: Chat mode enabled. Computer-changing actions are paused."
+            )
 
     def _set_chat_plan_mode(self, enabled: bool):
         self._chat_plan_mode = bool(enabled)
@@ -15313,7 +15819,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _refresh_composer_context(self):
         """Render only the optional goal chip; mode/permissions live in their own control."""
-        goal = str(getattr(self, "_active_chat_goal", "") or "").replace("\n", " ").strip()
+        goal = (
+            str(getattr(self, "_active_chat_goal", "") or "").replace("\n", " ").strip()
+        )
         if len(goal) > 180:
             goal = goal[:177].rstrip() + "…"
         self._composer_goal_label.setText(f"GOAL  ·  {goal}" if goal else "")
@@ -15349,9 +15857,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         full_access = access.get("access_level") == "full"
         configured_count = sum(bool(value) for value in saved_permissions.values())
         total = len(saved_permissions)
-        mode = "PLAN" if self._chat_plan_mode else str(
-            access.get("mode") or self._chat_interaction_mode or "chat"
-        ).upper()
+        mode = (
+            "PLAN"
+            if self._chat_plan_mode
+            else str(
+                access.get("mode") or self._chat_interaction_mode or "chat"
+            ).upper()
+        )
         if self._chat_plan_mode:
             summary = "PLAN · PAUSED"
         elif mode == "CHAT":
@@ -15452,7 +15964,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             context.append("[[JARVIS_PLAN_MODE]]")
         if self._active_chat_goal:
             context.append(
-                "User's active goal (use as ongoing context):\n" + self._active_chat_goal
+                "User's active goal (use as ongoing context):\n"
+                + self._active_chat_goal
             )
         context.append(message)
         return "\n\n".join(context)
@@ -15895,9 +16408,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             panel.hide()
         else:
             panel.show()
-            available = max(
-                0, splitter.width() - splitter.handleWidth()
-            )
+            available = max(0, splitter.width() - splitter.handleWidth())
             panel_min = max(1, panel.minimumWidth())
             other_min = max(1, other_panel.minimumWidth())
             desired = max(
@@ -16006,9 +16517,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if self._reading_mode or not self._bottom_tabs.isVisible():
             return
         panel_height = max(0, min(panel_height, available))
-        self._workspace_split.setSizes(
-            [max(1, available - panel_height), panel_height]
-        )
+        self._workspace_split.setSizes([max(1, available - panel_height), panel_height])
 
     def _hide_bottom_panel(self):
         if not self._bottom_tabs.isVisible():
@@ -16579,16 +17088,16 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _build_footer(self) -> QWidget:
         w = QWidget()
         w.setFixedHeight(30)
-        w.setStyleSheet(
-            f"background: {C.BG}; border-top: 1px solid {C.BORDER};"
-        )
+        w.setStyleSheet(f"background: {C.BG}; border-top: 1px solid {C.BORDER};")
         lay = QHBoxLayout(w)
         lay.setContentsMargins(14, 0, 14, 0)
 
         def _fl(txt, color=C.TEXT_MED):
             l = QLabel(txt)
             l.setFont(QFont(FONT_UI, 10))
-            l.setStyleSheet(f"color: {C.TEXT_MED if color == C.PRI_DIM else color}; background: transparent;")
+            l.setStyleSheet(
+                f"color: {C.TEXT_MED if color == C.PRI_DIM else color}; background: transparent;"
+            )
             return l
 
         self._footer_hint_lbl = _fl(
@@ -16667,9 +17176,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             # Settings is a separate non-modal top-level window. Make the QR
             # surface a window-modal child of it so it opens in front and
             # returns focus to Settings when dismissed.
-            ov.setWindowFlags(
-                Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint
-            )
+            ov.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
             ov.setWindowModality(Qt.WindowModality.WindowModal)
             center = settings.mapToGlobal(settings.rect().center())
             ov.move(center - QPoint(ow // 2, oh // 2))
@@ -16680,6 +17187,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 ow,
                 oh,
             )
+
         def restore_settings_focus():
             self._remote_overlay = None
             if settings_visible and settings.isVisible():
@@ -17124,12 +17632,27 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             data["user_name"] = user_name
             data["ui_opacity"] = ui_opacity
             if identity_preferences:
-                allowed_personalities = {"professional", "friendly", "technical", "minimal"}
+                allowed_personalities = {
+                    "professional",
+                    "friendly",
+                    "technical",
+                    "minimal",
+                }
                 allowed_styles = {"concise", "balanced", "detailed"}
-                personality = str(identity_preferences.get("assistant_personality", "professional"))
-                response_style = str(identity_preferences.get("assistant_response_style", "balanced"))
-                data["assistant_personality"] = personality if personality in allowed_personalities else "professional"
-                data["assistant_response_style"] = response_style if response_style in allowed_styles else "balanced"
+                personality = str(
+                    identity_preferences.get("assistant_personality", "professional")
+                )
+                response_style = str(
+                    identity_preferences.get("assistant_response_style", "balanced")
+                )
+                data["assistant_personality"] = (
+                    personality
+                    if personality in allowed_personalities
+                    else "professional"
+                )
+                data["assistant_response_style"] = (
+                    response_style if response_style in allowed_styles else "balanced"
+                )
                 data["assistant_custom_instructions"] = str(
                     identity_preferences.get("assistant_custom_instructions", "")
                 ).strip()[:1500]
@@ -17147,9 +17670,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._assistant_name = assistant_name
         display = assistant_name.upper()
         self.setWindowTitle(f"{display} — {APP_VERSION}")
-        header_name = (
-            "J.A.R.V.I.S" if display in ("JARVIS", "J.A.R.V.I.S") else display
-        )
+        header_name = "J.A.R.V.I.S" if display in ("JARVIS", "J.A.R.V.I.S") else display
         self._title_lbl.setText(header_name)
         self._title_lbl.setToolTip(header_name)
         self._log._ai_name_lc = assistant_name.lower()
@@ -17272,7 +17793,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         candidate
                         for candidate in latest_sections
                         if isinstance(candidate, dict)
-                        and str(candidate.get("namespace") or candidate.get("plugin") or "")
+                        and str(
+                            candidate.get("namespace") or candidate.get("plugin") or ""
+                        )
                         == dialog_key
                     ),
                     section,
@@ -17302,9 +17825,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         editor = PluginSettingsOverlay([section], dialog)
         dialog_layout.addWidget(editor)
         editor.closed.connect(dialog.close)
-        dialog.finished.connect(
-            lambda _result, key=dialog_key: dialogs.pop(key, None)
-        )
+        dialog.finished.connect(lambda _result, key=dialog_key: dialogs.pop(key, None))
         dialogs[dialog_key] = dialog
         dialog.show()
         dialog.raise_()
@@ -17660,7 +18181,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._mute_btn.setIcon(
                 QIcon(str(BASE_DIR / "assets" / "icons" / "microphone-muted.svg"))
             )
-            self._mute_btn.setText(self._tr("Unmute") if self._mute_btn.underMouse() else "")
+            self._mute_btn.setText(
+                self._tr("Unmute") if self._mute_btn.underMouse() else ""
+            )
             self._mute_btn.setToolTip("Microphone muted · click to unmute · F4")
             self._mute_btn.setStyleSheet(f"""
                 QPushButton {{
@@ -17675,7 +18198,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._mute_btn.setIcon(
                 QIcon(str(BASE_DIR / "assets" / "icons" / "microphone.svg"))
             )
-            self._mute_btn.setText(self._tr("Mute") if self._mute_btn.underMouse() else "")
+            self._mute_btn.setText(
+                self._tr("Mute") if self._mute_btn.underMouse() else ""
+            )
             self._mute_btn.setToolTip("Microphone active · click to mute · F4")
             self._mute_btn.setStyleSheet(f"""
                 QPushButton {{
@@ -17850,16 +18375,20 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 and not turns[-1].get("result")
             ):
                 return
-            turns.append({
-                "id": uuid.uuid4().hex,
-                "request": request,
-                "result": "",
-                "time": now,
-                "status": "pending",
-            })
+            turns.append(
+                {
+                    "id": uuid.uuid4().hex,
+                    "request": request,
+                    "result": "",
+                    "time": now,
+                    "status": "pending",
+                }
+            )
             context.append({"role": "user", "text": request})
             if str(chat.get("title") or "New chat") == "New chat":
-                chat["title"] = request[:52].rstrip() + ("…" if len(request) > 52 else "")
+                chat["title"] = request[:52].rstrip() + (
+                    "…" if len(request) > 52 else ""
+                )
         elif (
             low.startswith(
                 (self._assistant_name.lower() + ":", "jarvis:", "j.a.r.v.i.s:")
@@ -17881,8 +18410,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 or any(
                     word in low
                     for word in (
-                        "failed", "failure", "unavailable",
-                        "timed out", "could not", "exception",
+                        "failed",
+                        "failure",
+                        "unavailable",
+                        "timed out",
+                        "could not",
+                        "exception",
                     )
                 )
             )
@@ -17933,7 +18466,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         rows = self._active_chat_turns()[-20:]
         self._chat_view.set_response_times(
             {
-                str(row.get("id", "")): str(row.get("response_time") or row.get("time") or "")
+                str(row.get("id", "")): str(
+                    row.get("response_time") or row.get("time") or ""
+                )
                 for row in rows
             }
         )
@@ -17954,13 +18489,19 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     )
                 else:
                     short_request = raw_request[:320].rsplit(" ", 1)[0].rstrip()
-                    request_display = _html.escape(short_request).replace("\n", "<br>") + "…"
+                    request_display = (
+                        _html.escape(short_request).replace("\n", "<br>") + "…"
+                    )
                     request_more = (
                         f'<div style="margin-top:4px;"><a href="expand-turn:{turn_id}" '
                         f'style="color:{C.PRI};text-decoration:none;font-size:9pt;">Show more</a></div>'
                     )
             status = _html.escape(str(row.get("status", "pending")).upper())
-            status_label = "WAITING" if status == "PENDING" else "ERROR" if status == "ERROR" else ""
+            status_label = (
+                "WAITING"
+                if status == "PENDING"
+                else "ERROR" if status == "ERROR" else ""
+            )
             if result:
                 answer, answer_color = result, C.TEXT
             elif status == "PENDING":
@@ -17989,10 +18530,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 f'<div style="color:{answer_color};font-size:10pt;line-height:1.4;">{answer}</div>'
                 f'<div style="margin-top:3px;"><a href="copy-answer:{turn_id}" title="Copy response · {stamp_title}" '
                 f'style="color:{C.TEXT_DIM};text-decoration:none;font-size:10pt;">⧉</a>'
-                f'</div>'
-                f'</td></tr></table></td></tr>'
+                f"</div>"
+                f"</td></tr></table></td></tr>"
                 f'<tr><td style="padding:7px 3% 3px 3%;"><div style="border-top:1px solid {C.BORDER};opacity:0.55;"></div></td></tr>'
-                f'</table>'
+                f"</table>"
             )
         if not cards:
             empty_title = _html.escape(self._tr("No messages yet"))
@@ -18009,7 +18550,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 f'<div style="color:{C.TEXT_MED};font-size:10pt;line-height:1.45;'
                 f'margin-bottom:7px;">{empty_hint}</div>'
                 f'<div style="color:{C.TEXT_DIM};font-size:9pt;line-height:1.4;">'
-                f'{empty_note}</div></div>'
+                f"{empty_note}</div></div>"
             )
         self._chat_view.setHtml(
             f'<html><body style="font-family:Inter,Segoe UI,sans-serif;font-size:10pt;color:{C.TEXT};'
@@ -18021,6 +18562,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QTimer.singleShot(0, lambda: scroll_bar.setValue(old_scroll))
         else:
             scroll_bar.setValue(scroll_bar.maximum())
+
     def _chat_link_clicked(self, url: QUrl):
         link = url.toString()
         if link.startswith("delete-turn:"):
@@ -18035,7 +18577,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         elif link.startswith(("copy-user:", "copy-answer:")):
             kind, turn_id = link.split(":", 1)
             row = next(
-                (r for r in self._active_chat_turns() if str(r.get("id", "")) == turn_id),
+                (
+                    r
+                    for r in self._active_chat_turns()
+                    if str(r.get("id", "")) == turn_id
+                ),
                 None,
             )
             if row is not None:
@@ -18046,9 +18592,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 )
                 QApplication.clipboard().setText(str(text))
 
-    def _notify_chat_switch(
-        self, chat: dict, *, force_reconnect: bool = False
-    ) -> None:
+    def _notify_chat_switch(self, chat: dict, *, force_reconnect: bool = False) -> None:
         callback = getattr(self, "on_chat_switch", None)
         if callback is None:
             return
@@ -18131,7 +18675,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if chat is None:
             return
         turn = next(
-            (row for row in chat.get("turns", []) if str(row.get("id") or "") == turn_id),
+            (
+                row
+                for row in chat.get("turns", [])
+                if str(row.get("id") or "") == turn_id
+            ),
             None,
         )
         if turn is None:
@@ -18146,14 +18694,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if choice != QMessageBox.StandardButton.Yes:
             return
         chat["turns"] = [
-            row for row in chat.get("turns", [])
-            if str(row.get("id") or "") != turn_id
+            row for row in chat.get("turns", []) if str(row.get("id") or "") != turn_id
         ]
         chat["context"] = self._chat_store._context_from_turns(chat["turns"])
         chat["resume_handle"] = ""
-        self._chat_store.save_chat(
-            chat, activate=False, preserve_resume_handle=False
-        )
+        self._chat_store.save_chat(chat, activate=False, preserve_resume_handle=False)
         self._active_chat = chat
         _write_json_list(_UI_CHAT_FILE, "turns", chat["turns"][-100:])
         self._refresh_chat()
@@ -18205,7 +18750,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _refresh_history(self):
         chats = [
-            chat for chat in self._chat_store.list_chats()
+            chat
+            for chat in self._chat_store.list_chats()
             if chat.get("turns") or chat.get("context")
         ]
         for widget in (
@@ -18261,7 +18807,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         for reminder in reminders:
             try:
                 due = float(reminder.get("due", 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
             if due <= now:
                 continue
@@ -18430,9 +18976,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
 
             environment = get_provider_environment()
-            return (
-                get_provider_mode() == "pipeline"
-                and bool(get_pipeline(environment).get("llm"))
+            return get_provider_mode() == "pipeline" and bool(
+                get_pipeline(environment).get("llm")
             )
         except Exception:
             return False
@@ -18501,7 +19046,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             QMessageBox.warning(
                 self,
                 self._tr("Setup"),
-                self._tr("Accept the terms and cloud voice processing notice to continue."),
+                self._tr(
+                    "Accept the terms and cloud voice processing notice to continue."
+                ),
             )
             return
         language = str(payload.get("ui_language") or self._ui_language)
@@ -18521,15 +19068,21 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             allowed_permissions = {
                 name: bool(permissions.get(name, False))
                 for name in (
-                    "observe_screen", "find_elements", "move_mouse",
-                    "click", "type", "clipboard",
+                    "observe_screen",
+                    "find_elements",
+                    "move_mouse",
+                    "click",
+                    "type",
+                    "clipboard",
                 )
             }
             updates.update(
                 {
                     "os_system": detected_os,
                     "ui_language": language,
-                    "country_code": str(payload.get("country_code") or "").strip().upper(),
+                    "country_code": str(payload.get("country_code") or "")
+                    .strip()
+                    .upper(),
                     "computer_permissions": allowed_permissions,
                     "terms_accepted": bool(payload.get("terms_accepted")),
                     "cloud_voice_consent": bool(payload.get("cloud_voice_consent")),
@@ -18556,6 +19109,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         try:
             from core import gemini
+
             gemini.api_key(refresh=True)
         except Exception:
             pass
@@ -18632,9 +19186,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         for index in range(widget.count()):
                             item = widget.item(index)
                             item.setText(
-                                translate_from(
-                                    item.text(), previous_language, language
-                                )
+                                translate_from(item.text(), previous_language, language)
                             )
                             item.setToolTip(
                                 translate_from(
@@ -18645,9 +19197,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         widget._ui_language = language
                 for action in self.findChildren(QAction):
                     action.setText(
-                        translate_from(
-                            action.text(), previous_language, language
-                        )
+                        translate_from(action.text(), previous_language, language)
                     )
                     if action.toolTip():
                         action.setToolTip(
@@ -18722,9 +19272,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         return answer == QMessageBox.StandardButton.Yes
 
     def closeEvent(self, event):
-        assistant_shutdown = bool(
-            getattr(self, "_assistant_shutdown_active", False)
-        )
+        assistant_shutdown = bool(getattr(self, "_assistant_shutdown_active", False))
         if not assistant_shutdown:
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
@@ -18773,7 +19321,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 continue
             session.closing = True
             self._force_close_terminal_session(session_id)
-                # Close the detached reader window before shutting down the application.
+            # Close the detached reader window before shutting down the application.
         reader = getattr(self, "_reader_window", None)
         if reader is not None:
             reader.close()
@@ -18798,6 +19346,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._auth_lock_active = True
         if callable(self.on_auth_lock):
             self.on_auth_lock()
+
         class _LockDialog(QDialog):
             verified = False
 
@@ -18840,11 +19389,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         card_layout.setSpacing(16)
         brand = QLabel("J.A.R.V.I.S.")
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand.setStyleSheet(f"color: {C.PRI}; font-size: 13px; font-weight: bold; letter-spacing: 2px;")
+        brand.setStyleSheet(
+            f"color: {C.PRI}; font-size: 13px; font-weight: bold; letter-spacing: 2px;"
+        )
         card_layout.addWidget(brand)
         title = QLabel("Please verify your identity")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet(f"color: {C.TEXT}; font-size: 25px; font-weight: 600; border: none;")
+        title.setStyleSheet(
+            f"color: {C.TEXT}; font-size: 25px; font-weight: 600; border: none;"
+        )
         card_layout.addWidget(title)
         subtitle = QLabel("Enter your PIN or passphrase to continue")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -18865,7 +19418,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         card_layout.addWidget(status)
         unlock = QPushButton("UNLOCK")
         unlock.setMinimumHeight(46)
-        unlock.setStyleSheet(f"QPushButton {{ background: {C.PRI}; color: {C.DARK}; border: none; }} QPushButton:hover {{ background: {C.WHITE}; }} QPushButton:disabled {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; }}")
+        unlock.setStyleSheet(
+            f"QPushButton {{ background: {C.PRI}; color: {C.DARK}; border: none; }} QPushButton:hover {{ background: {C.WHITE}; }} QPushButton:disabled {{ background: {C.PANEL2}; color: {C.TEXT_DIM}; }}"
+        )
         card_layout.addWidget(unlock)
 
         face_verifier = getattr(verifier, "verify_face", None)
@@ -18873,7 +19428,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if callable(face_verifier):
             face_btn = QPushButton("VERIFY FACE")
             face_btn.setMinimumHeight(42)
-            face_btn.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.PRI}; border: 1px solid {C.BORDER}; }} QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }} QPushButton:disabled {{ color: {C.TEXT_DIM}; }}")
+            face_btn.setStyleSheet(
+                f"QPushButton {{ background: transparent; color: {C.PRI}; border: 1px solid {C.BORDER}; }} QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }} QPushButton:disabled {{ color: {C.TEXT_DIM}; }}"
+            )
             card_layout.addWidget(face_btn)
         layout.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)
 
@@ -18887,7 +19444,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 unlock.setEnabled(True)
                 status.setText("Authentication is required to continue.")
                 return
-            status.setText(f"Too many attempts. Try again in {attempts['remaining']} seconds.")
+            status.setText(
+                f"Too many attempts. Try again in {attempts['remaining']} seconds."
+            )
             attempts["remaining"] -= 1
 
         retry_timer.timeout.connect(retry_tick)
@@ -18921,6 +19480,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         entry.returnPressed.connect(attempt)
         if face_btn is not None:
             dialog._auth_face_button = face_btn
+
             def attempt_face():
                 face_btn.setEnabled(False)
                 status.setText("Looking for your face… PIN/password remains available.")
@@ -18932,7 +19492,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                         ok = False
                     self._auth_face_result_sig.emit(dialog, ok)
 
-                threading.Thread(target=worker, daemon=True, name="jarvis-face-check").start()
+                threading.Thread(
+                    target=worker, daemon=True, name="jarvis-face-check"
+                ).start()
 
             face_btn.clicked.connect(attempt_face)
         dialog.setMinimumSize(520, 250)
@@ -18961,7 +19523,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         else:
             label = getattr(dialog, "_auth_status_label", None)
             if label:
-                label.setText("Face not recognized. Try again or enter your PIN/password.")
+                label.setText(
+                    "Face not recognized. Try again or enter your PIN/password."
+                )
             button = getattr(dialog, "_auth_face_button", None)
             if button:
                 button.setEnabled(True)
@@ -19149,19 +19713,26 @@ class JarvisUI:
         try:
             self._win.stop_camera_stream()
             camera_thread = getattr(self._win, "_cam_thread", None)
-            if camera_thread is not None and camera_thread is not threading.current_thread():
+            if (
+                camera_thread is not None
+                and camera_thread is not threading.current_thread()
+            ):
                 camera_thread.join(timeout=1.5)
         except Exception as exc:
             print(f"[Shutdown] HUD camera cleanup failed: {type(exc).__name__}: {exc}")
 
         try:
             from core.plugin_runtime import shutdown_optional_plugin_services
+
             shutdown_optional_plugin_services()
         except Exception as exc:
-            print(f"[Shutdown] Optional plugin cleanup failed: {type(exc).__name__}: {exc}")
+            print(
+                f"[Shutdown] Optional plugin cleanup failed: {type(exc).__name__}: {exc}"
+            )
 
         try:
             from core import cameras
+
             cameras.close_all()
         except Exception as exc:
             print(f"[Shutdown] Camera cleanup failed: {type(exc).__name__}: {exc}")
@@ -19403,7 +19974,9 @@ class JarvisUI:
         action = str(action or "").strip().lower()
         try:
             if action == "start":
-                task_text = str(payload.get("task") or payload.get("query") or "").strip()
+                task_text = str(
+                    payload.get("task") or payload.get("query") or ""
+                ).strip()
                 if not task_text:
                     return {"ok": False, "error": "task description is required"}
                 task = engine.start(
@@ -19423,10 +19996,14 @@ class JarvisUI:
                     query = str(payload.get("query") or "").strip().casefold()
                     if query:
                         tasks = [
-                            item for item in tasks
+                            item
+                            for item in tasks
                             if query in str(item.get("title") or "").casefold()
                             or query in str(item.get("task") or "").casefold()
-                            or query in str(item.get("report") or item.get("result") or "").casefold()
+                            or query
+                            in str(
+                                item.get("report") or item.get("result") or ""
+                            ).casefold()
                             or query in str(item.get("id") or "").casefold()
                         ]
                 return {"ok": True, "tasks": tasks}
@@ -19457,7 +20034,9 @@ class JarvisUI:
                     return {"ok": False, "error": "note is required"}
                 return {"ok": engine.steer(task_id, note), "task_id": task_id}
             if action == "retry":
-                budget = task.get("budget") if isinstance(task.get("budget"), dict) else {}
+                budget = (
+                    task.get("budget") if isinstance(task.get("budget"), dict) else {}
+                )
                 retry = engine.start(
                     task.get("task", ""),
                     agent=task.get("agent", "general"),
@@ -19470,7 +20049,11 @@ class JarvisUI:
                 self._win._task_panel_update_sig.emit(engine.list(limit=100))
                 return {"ok": True, "task": retry}
             if action == "result":
-                return {"ok": True, "task": task, "result": task.get("report") or task.get("result") or ""}
+                return {
+                    "ok": True,
+                    "task": task,
+                    "result": task.get("report") or task.get("result") or "",
+                }
             return {"ok": False, "error": f"unknown action: {action}"}
         except Exception as exc:
             self.write_log(f"[Tasks] Tool action failed: {exc}")
@@ -19494,17 +20077,27 @@ class JarvisUI:
         if timer is None:
             timer = QTimer(self._win)
             timer.setInterval(1500)
-            timer.timeout.connect(lambda e=engine: self._update_task_panel_ui(e.list(limit=100)))
+            timer.timeout.connect(
+                lambda e=engine: self._update_task_panel_ui(e.list(limit=100))
+            )
             self._win._task_refresh_timer = timer
-        panel.refresh_requested.connect(lambda e=engine: self._update_task_panel_ui(e.list(limit=100)))
+        panel.refresh_requested.connect(
+            lambda e=engine: self._update_task_panel_ui(e.list(limit=100))
+        )
         panel.create_task_requested.connect(self._create_task)
-        panel.delete_task_requested.connect(lambda tid, e=engine: self._delete_task(e, tid))
-        panel.delete_history_requested.connect(lambda e=engine: self._delete_task_history(e))
+        panel.delete_task_requested.connect(
+            lambda tid, e=engine: self._delete_task(e, tid)
+        )
+        panel.delete_history_requested.connect(
+            lambda e=engine: self._delete_task_history(e)
+        )
         panel.retry_requested.connect(self._retry_task)
         panel.cancel_requested.connect(lambda tid, e=engine: e.cancel(tid))
         panel.finish_requested.connect(lambda tid, e=engine: e.cancel(tid, finish=True))
         panel.steer_requested.connect(self._steer_task)
-        panel.task_selected.connect(lambda tid, e=engine: self._show_task_report(e, tid))
+        panel.task_selected.connect(
+            lambda tid, e=engine: self._show_task_report(e, tid)
+        )
         timer.start()
         self._update_task_panel_ui(engine.list(limit=100))
 
@@ -19538,7 +20131,11 @@ class JarvisUI:
                 rounds=budget.get("rounds"),
                 deliver=task.get("deliver", "panel"),
                 origin=task.get("origin", "desk"),
-                files=[str(engine.store.workdir(task_id) / item) for item in task.get("files", []) if (engine.store.workdir(task_id) / item).is_file()],
+                files=[
+                    str(engine.store.workdir(task_id) / item)
+                    for item in task.get("files", [])
+                    if (engine.store.workdir(task_id) / item).is_file()
+                ],
                 title=task.get("title", ""),
             )
             self.write_log(f"[Tasks] Retried: {retry.get('title', retry.get('id'))}")
@@ -19571,8 +20168,11 @@ class JarvisUI:
     def _steer_task(self, task_id: str) -> None:
         task = self._win._task_panel._tasks.get(task_id, {})
         note, ok = QInputDialog.getText(
-            self._win, "Steer Task", str(task.get("title") or "Task"),
-            QLineEdit.EchoMode.Normal, "",
+            self._win,
+            "Steer Task",
+            str(task.get("title") or "Task"),
+            QLineEdit.EchoMode.Normal,
+            "",
         )
         if ok and note.strip():
             self._win._task_engine.steer(task_id, note.strip())
@@ -19581,9 +20181,13 @@ class JarvisUI:
         task = engine.get(task_id)
         if not task:
             return
-        report = str(task.get("report") or task.get("result") or task.get("error") or "")
+        report = str(
+            task.get("report") or task.get("result") or task.get("error") or ""
+        )
         if report:
-            self.show_content(str(task.get("title") or "Task Report"), report, key=f"task:{task_id}")
+            self.show_content(
+                str(task.get("title") or "Task Report"), report, key=f"task:{task_id}"
+            )
 
     def set_state(self, state: str):
         self._win._state_sig.emit(state)

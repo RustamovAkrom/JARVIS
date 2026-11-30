@@ -4,6 +4,7 @@ plugins/github_sentinel.py — GitHub & Local Git Repository Sentinel for JARVIS
 Inspects GitHub repositories, issues, pull requests, user profiles, and local git status.
 Works with public GitHub data without any key, and supports Personal Access Tokens for private repos.
 """
+
 from __future__ import annotations
 
 import json
@@ -46,25 +47,30 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "enum": [
-                    "user_profile", "list_repos", "repo_info", "issues",
-                    "search_repos", "local_git_status", "git_pull"
+                    "user_profile",
+                    "list_repos",
+                    "repo_info",
+                    "issues",
+                    "search_repos",
+                    "local_git_status",
+                    "git_pull",
                 ],
-                "description": "The GitHub or Git action to perform."
+                "description": "The GitHub or Git action to perform.",
             },
             "target": {
                 "type": "STRING",
                 "description": (
                     "The target username (for user_profile/list_repos), repository as 'owner/repo' "
                     "(for repo_info/issues), search query (for search_repos), or directory path (for local_git_status)."
-                )
+                ),
             },
             "limit": {
                 "type": "INTEGER",
-                "description": "Maximum number of items to return (default 5)."
-            }
+                "description": "Maximum number of items to return (default 5).",
+            },
         },
-        "required": ["action"]
-    }
+        "required": ["action"],
+    },
 }
 
 PLUGIN_SETTINGS = {
@@ -75,15 +81,15 @@ PLUGIN_SETTINGS = {
             "key": "github_token",
             "label": "GitHub Personal Access Token (classic or fine-grained)",
             "type": "password",
-            "placeholder": "ghp_xxxxxxxxxxxx"
+            "placeholder": "ghp_xxxxxxxxxxxx",
         },
         {
             "key": "default_user",
             "label": "Default GitHub Username",
             "type": "text",
-            "placeholder": "e.g. your_username"
-        }
-    ]
+            "placeholder": "e.g. your_username",
+        },
+    ],
 }
 
 
@@ -91,6 +97,7 @@ def _get_token() -> str:
     """Retrieve token from plugin settings, environment, or config."""
     try:
         from memory.config_manager import get_plugin_setting
+
         token = get_plugin_setting("github_sentinel", "github_token", "")
         if token:
             return str(token).strip()
@@ -103,6 +110,7 @@ def _get_token() -> str:
 
     try:
         from memory.config_manager import load_api_keys
+
         return str(load_api_keys().get("github_token") or "").strip()
     except Exception:
         return ""
@@ -111,6 +119,7 @@ def _get_token() -> str:
 def _default_user() -> str:
     try:
         from memory.config_manager import get_plugin_setting
+
         val = get_plugin_setting("github_sentinel", "default_user", "")
         if val:
             return str(val).strip()
@@ -158,7 +167,7 @@ def _run_git_cmd(args: list[str], cwd: Path | None = None) -> tuple[bool, str]:
             encoding="utf-8",
             errors="replace",
             timeout=15,
-            cwd=target_dir
+            cwd=target_dir,
         )
         if res.returncode == 0:
             return True, res.stdout.strip()
@@ -185,10 +194,16 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return f"No git repository found in {cwd.name}."
 
             _, status_out = _run_git_cmd(["status", "--short"], cwd=cwd)
-            _, last_commit = _run_git_cmd(["log", "-1", "--pretty=format:%h - %s (%cr)"], cwd=cwd)
+            _, last_commit = _run_git_cmd(
+                ["log", "-1", "--pretty=format:%h - %s (%cr)"], cwd=cwd
+            )
 
             lines = [l for l in status_out.splitlines() if l.strip()]
-            status_desc = f"{len(lines)} modified/untracked files" if lines else "clean working tree"
+            status_desc = (
+                f"{len(lines)} modified/untracked files"
+                if lines
+                else "clean working tree"
+            )
             return (
                 f"Local Git ({cwd.name}): On branch '{branch}', {status_desc}. "
                 f"Latest commit: {last_commit or 'none'}."
@@ -208,7 +223,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             endpoint = f"/users/{user}" if user else "/user"
             status, data = _fetch_github_json(endpoint)
             if status != 200:
-                return f"Could not fetch GitHub user '{user or 'authenticated'}': {data}."
+                return (
+                    f"Could not fetch GitHub user '{user or 'authenticated'}': {data}."
+                )
             login = data.get("login")
             name = data.get("name") or login
             repos = data.get("public_repos", 0)
@@ -222,7 +239,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         # ── 4. List Repositories ─────────────────────────────────────────────
         if action == "list_repos":
             user = target or _default_user()
-            endpoint = f"/users/{user}/repos?sort=updated&per_page={limit}" if user else f"/user/repos?sort=updated&per_page={limit}"
+            endpoint = (
+                f"/users/{user}/repos?sort=updated&per_page={limit}"
+                if user
+                else f"/user/repos?sort=updated&per_page={limit}"
+            )
             status, data = _fetch_github_json(endpoint)
             if status != 200 or not isinstance(data, list):
                 return f"Could not list repositories: {data}."
@@ -259,7 +280,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "issues":
             if not target or "/" not in target:
                 return "Please provide the repository in 'owner/repo' format to check issues."
-            status, data = _fetch_github_json(f"/repos/{target}/issues?state=open&per_page={limit}")
+            status, data = _fetch_github_json(
+                f"/repos/{target}/issues?state=open&per_page={limit}"
+            )
             if status != 200 or not isinstance(data, list):
                 return f"Could not fetch issues for '{target}': {data}."
             if not data:
@@ -279,7 +302,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not target:
                 return "Please specify what repositories to search for on GitHub."
             query = urllib.parse.quote(target)
-            status, data = _fetch_github_json(f"/search/repositories?q={query}&sort=stars&per_page={limit}")
+            status, data = _fetch_github_json(
+                f"/search/repositories?q={query}&sort=stars&per_page={limit}"
+            )
             if status != 200:
                 return f"GitHub search failed: {data}."
             items = data.get("items", [])
@@ -287,7 +312,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return f"No GitHub repositories found matching '{target}'."
             results = []
             for r in items[:limit]:
-                results.append(f"{r.get('full_name')} (⭐{r.get('stargazers_count', 0)})")
+                results.append(
+                    f"{r.get('full_name')} (⭐{r.get('stargazers_count', 0)})"
+                )
             return f"GitHub results for '{target}': {', '.join(results)}."
 
         return f"Unknown GitHub Sentinel action '{action}'."

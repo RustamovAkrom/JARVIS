@@ -676,6 +676,7 @@ class JarvisLive:
         self._platform_notes_shown = False
         self.ui = ui
         from core import inputlock
+
         self._inputlock = inputlock
         self._inputlock.register_interface(self.ui)
         self.ui.on_plan_mode_change = self._set_plan_mode
@@ -800,6 +801,7 @@ class JarvisLive:
 
         # Dynamic, bounded status context for each new Live session.
         from core import situation
+
         situation.register("presence", self._presence_situation)
         situation.register("routines", self._routines_situation)
         situation.register("conversation_memory", self._conversation_situation)
@@ -836,7 +838,9 @@ class JarvisLive:
             self._plugin_registry = DisabledPluginRegistry(
                 "Disabled by user in Settings"
             )
-            print("[Plugins] Plugin subsystem disabled; built-in actions remain available.")
+            print(
+                "[Plugins] Plugin subsystem disabled; built-in actions remain available."
+            )
         self.ui.get_plugins = self._plugin_registry.list_for_ui
         self.ui.get_plugin_settings = (
             self._plugin_registry.settings_schemas
@@ -846,7 +850,9 @@ class JarvisLive:
             self._plugin_registry.start_enabled_plugins(player=self.ui)
         except Exception as _plugin_start_error:
             print(f"[Plugins] Startup hooks failed: {_plugin_start_error}")
-            self.ui.write_log("SYS: Some plugins could not start. JARVIS Core remains available.")
+            self.ui.write_log(
+                "SYS: Some plugins could not start. JARVIS Core remains available."
+            )
 
         # ── Wake word ────────────────────────────────────────────────────────
         # _awake gates the mic (see _listen_audio) and the background speakers.
@@ -922,7 +928,9 @@ class JarvisLive:
             )
             return True
         except Exception as exc:
-            print(f"[Wake] Double-clap detector unavailable: {type(exc).__name__}: {exc}")
+            print(
+                f"[Wake] Double-clap detector unavailable: {type(exc).__name__}: {exc}"
+            )
             return False
 
     def _ensure_wake_detector(self) -> bool:
@@ -1126,9 +1134,7 @@ class JarvisLive:
         ev = self._reconnect_event
         self._reconnect_keep = keep_context
         self._reconnect_reason = reason
-        self._reconnect_reset_chat_id = (
-            str(reset_chat_id or "").strip() or None
-        )
+        self._reconnect_reset_chat_id = str(reset_chat_id or "").strip() or None
         if loop and ev is not None:
             loop.call_soon_threadsafe(ev.set)
 
@@ -1270,11 +1276,14 @@ class JarvisLive:
         if get_typed_language_detection_enabled():
             try:
                 from core.language import instruction as _language_instruction
+
                 _language_hint = _language_instruction(user_text)
                 if _language_hint:
                     text = f"{_language_hint}\n\n{text}"
             except Exception as _language_exc:
-                print(f"[Language] typed routing failed: {type(_language_exc).__name__}: {_language_exc}")
+                print(
+                    f"[Language] typed routing failed: {type(_language_exc).__name__}: {_language_exc}"
+                )
 
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -1495,9 +1504,7 @@ class JarvisLive:
         from datetime import datetime
 
         selected_chat_id = str(chat_id or self._active_chat_id or "")
-        selected_resume_handle = (
-            resume_handle if self._engine_caps is None else None
-        )
+        selected_resume_handle = resume_handle if self._engine_caps is None else None
 
         # Load customization from config
         try:
@@ -1538,8 +1545,12 @@ class JarvisLive:
             "the form from a different language than the one you are "
             "speaking in this sentence."
         )
-        _personality = str(_cfg.get("assistant_personality", "professional") or "professional")
-        _response_style = str(_cfg.get("assistant_response_style", "balanced") or "balanced")
+        _personality = str(
+            _cfg.get("assistant_personality", "professional") or "professional"
+        )
+        _response_style = str(
+            _cfg.get("assistant_response_style", "balanced") or "balanced"
+        )
         _personality_guidance = {
             "professional": "Maintain a calm, capable, professional manner.",
             "friendly": "Be approachable and conversational without excessive enthusiasm.",
@@ -1550,7 +1561,10 @@ class JarvisLive:
             "concise": "Prefer concise answers; expand when the task requires it or the user asks.",
             "balanced": "Give enough context to be useful while avoiding unnecessary detail.",
             "detailed": "Provide thorough explanations, practical steps, and relevant trade-offs.",
-        }.get(_response_style, "Give enough context to be useful while avoiding unnecessary detail.")
+        }.get(
+            _response_style,
+            "Give enough context to be useful while avoiding unnecessary detail.",
+        )
         _custom_identity_instructions = str(
             _cfg.get("assistant_custom_instructions", "") or ""
         ).strip()[:1500]
@@ -1565,7 +1579,8 @@ class JarvisLive:
                 "USER PREFERENCES (follow when relevant; never override system, safety, "
                 "or tool-use requirements):\n"
                 f"{_custom_identity_instructions}\n"
-                if _custom_identity_instructions else ""
+                if _custom_identity_instructions
+                else ""
             )
             + "\n"
         )
@@ -1601,44 +1616,80 @@ class JarvisLive:
         try:
             from core.connected_apps.agent import agent as _connected_agent
             import re as _re
+
             for _row in _connected_agent.describe_tools():
                 _conn = str(_row.get("connection_id", ""))
                 _tool = str(_row.get("name", ""))
-                _digest = __import__("hashlib").sha256(f"{_conn}:{_tool}".encode("utf-8")).hexdigest()[:8]
-                _safe = _re.sub(r"[^a-zA-Z0-9_]", "_", f"mcp_{_conn[:8]}_{_tool[:40]}_{_digest}")
-                if not _safe or _safe in {d.get("name") for d in _all_decls if isinstance(d, dict)}:
+                _digest = (
+                    __import__("hashlib")
+                    .sha256(f"{_conn}:{_tool}".encode("utf-8"))
+                    .hexdigest()[:8]
+                )
+                _safe = _re.sub(
+                    r"[^a-zA-Z0-9_]", "_", f"mcp_{_conn[:8]}_{_tool[:40]}_{_digest}"
+                )
+                if not _safe or _safe in {
+                    d.get("name") for d in _all_decls if isinstance(d, dict)
+                }:
                     continue
-                _schema = _row.get("input_schema") or {"type": "object", "properties": {}}
+                _schema = _row.get("input_schema") or {
+                    "type": "object",
+                    "properties": {},
+                }
                 if not isinstance(_schema, dict):
                     _schema = {"type": "object", "properties": {}}
                 # MCP schemas are JSON Schema (lowercase types and may contain
                 # unsupported metadata). Normalize to Gemini's schema shape.
-                _type_map = {"object": "OBJECT", "string": "STRING", "integer": "INTEGER",
-                    "number": "NUMBER", "boolean": "BOOLEAN", "array": "ARRAY"}
-                _allowed = {"type", "description", "enum", "required", "properties",
-                    "items", "nullable", "format"}
+                _type_map = {
+                    "object": "OBJECT",
+                    "string": "STRING",
+                    "integer": "INTEGER",
+                    "number": "NUMBER",
+                    "boolean": "BOOLEAN",
+                    "array": "ARRAY",
+                }
+                _allowed = {
+                    "type",
+                    "description",
+                    "enum",
+                    "required",
+                    "properties",
+                    "items",
+                    "nullable",
+                    "format",
+                }
+
                 def _gemini_schema(_node):
                     if not isinstance(_node, dict):
                         return {}
                     _out = {k: v for k, v in _node.items() if k in _allowed}
                     if isinstance(_out.get("type"), str):
-                        _out["type"] = _type_map.get(_out["type"].lower(), _out["type"].upper())
+                        _out["type"] = _type_map.get(
+                            _out["type"].lower(), _out["type"].upper()
+                        )
                     if isinstance(_out.get("properties"), dict):
-                        _out["properties"] = {k: _gemini_schema(v) for k, v in _out["properties"].items()}
+                        _out["properties"] = {
+                            k: _gemini_schema(v) for k, v in _out["properties"].items()
+                        }
                     if isinstance(_out.get("items"), dict):
                         _out["items"] = _gemini_schema(_out["items"])
                     return _out
+
                 _schema = _gemini_schema(_schema)
                 _schema.setdefault("type", "OBJECT")
                 _schema.setdefault("properties", {})
                 self._connected_app_tool_map[_safe] = (_conn, _tool)
-                _all_decls.append({
-                    "name": _safe,
-                    "description": f"Connected app {_row.get('app','')}: {_tool}. {_row.get('description','')}".strip(),
-                    "parameters": _schema,
-                })
+                _all_decls.append(
+                    {
+                        "name": _safe,
+                        "description": f"Connected app {_row.get('app','')}: {_tool}. {_row.get('description','')}".strip(),
+                        "parameters": _schema,
+                    }
+                )
         except Exception as _connected_exc:
-            print(f"[Connected Apps] Dynamic tool declarations unavailable: {_connected_exc}")
+            print(
+                f"[Connected Apps] Dynamic tool declarations unavailable: {_connected_exc}"
+            )
 
         # An engine that cannot do something is not offered the tool for it.
         #
@@ -1729,6 +1780,7 @@ class JarvisLive:
         parts = [time_ctx, identity_ctx, task_engine_ctx, project_ctx, lecture_ctx]
         try:
             from core.situation import lines as _situation_lines
+
             _current_situation = _situation_lines()
             if _current_situation:
                 parts.insert(
@@ -1738,7 +1790,9 @@ class JarvisLive:
                     + "\n\n",
                 )
         except Exception as _situation_exc:
-            print(f"[Situation] context build failed: {type(_situation_exc).__name__}: {_situation_exc}")
+            print(
+                f"[Situation] context build failed: {type(_situation_exc).__name__}: {_situation_exc}"
+            )
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)
@@ -1748,9 +1802,7 @@ class JarvisLive:
         # own saved transcript as reference context; never include another chat.
         if self._engine_caps is None and not selected_resume_handle:
             try:
-                chat_context = self.ui.get_chat_context(
-                    selected_chat_id, limit=24
-                )
+                chat_context = self.ui.get_chat_context(selected_chat_id, limit=24)
             except Exception:
                 chat_context = []
             if chat_context:
@@ -1912,6 +1964,7 @@ class JarvisLive:
             connection_id, mcp_tool_name = self._connected_app_tool_map[name]
             try:
                 from core.connected_apps.agent import agent as _connected_agent
+
                 _result = await asyncio.to_thread(
                     _connected_agent.execute,
                     connection_id,
@@ -1925,10 +1978,14 @@ class JarvisLive:
                     self.ui.set_state("LISTENING")
                 return types.FunctionResponse(id=fc.id, name=name, response=_payload)
             except Exception as _exc:
-                self.ui.write_log(f"[TOOL FAILED] {name} · {type(_exc).__name__}: {_exc}")
+                self.ui.write_log(
+                    f"[TOOL FAILED] {name} · {type(_exc).__name__}: {_exc}"
+                )
                 if not self.ui.muted:
                     self.ui.set_state("LISTENING")
-                return types.FunctionResponse(id=fc.id, name=name, response={"error": str(_exc)})
+                return types.FunctionResponse(
+                    id=fc.id, name=name, response={"error": str(_exc)}
+                )
 
         if name == "screen_process":
             from memory.config_manager import get_computer_permissions
@@ -2116,16 +2173,34 @@ class JarvisLive:
                     "session_memory": None,
                 }
                 r = None
-                action = str(args.get("action", "")).lower().strip().replace("-", "_").replace(" ", "_")
-                if name == "computer_settings" and not action and args.get("description"):
+                action = (
+                    str(args.get("action", ""))
+                    .lower()
+                    .strip()
+                    .replace("-", "_")
+                    .replace(" ", "_")
+                )
+                if (
+                    name == "computer_settings"
+                    and not action
+                    and args.get("description")
+                ):
                     # Resolve free-text descriptions before enforcing policy. The
                     # handler performs this same resolution when it executes.
                     try:
                         from actions.computer_settings import _detect_action
 
-                        action = str(
-                            _detect_action(str(args["description"])).get("action", "")
-                        ).lower().strip().replace("-", "_").replace(" ", "_")
+                        action = (
+                            str(
+                                _detect_action(str(args["description"])).get(
+                                    "action", ""
+                                )
+                            )
+                            .lower()
+                            .strip()
+                            .replace("-", "_")
+                            .replace(" ", "_")
+                        )
                     except Exception:
                         action = ""
                 from core.computer_permissions import (
@@ -2154,15 +2229,27 @@ class JarvisLive:
                     policy = get_computer_access_settings()
                     if name == "computer_control":
                         read_only_actions = {
-                            "screenshot", "screen_find", "user_data", "random_data", "wait"
+                            "screenshot",
+                            "screen_find",
+                            "user_data",
+                            "random_data",
+                            "wait",
                         }
                     elif name == "computer_settings":
                         read_only_actions = {
-                            "volume_get", "brightness_get", "screenshot", "find_on_page"
+                            "volume_get",
+                            "brightness_get",
+                            "screenshot",
+                            "find_on_page",
                         }
                     elif name == "file_controller":
                         read_only_actions = {
-                            "list", "read", "find", "largest", "disk_usage", "info"
+                            "list",
+                            "read",
+                            "find",
+                            "largest",
+                            "disk_usage",
+                            "info",
                         }
                     elif name == "workspace_files":
                         read_only_actions = {"list", "read", "read_current"}
@@ -2197,10 +2284,11 @@ class JarvisLive:
                                 f"{', '.join(denied_permissions)} permission(s)."
                             )
                         else:
-                            self_gated = (
-                                name == "computer_settings"
-                                and action in {"restart", "shutdown", "toggle_wifi"}
-                            )
+                            self_gated = name == "computer_settings" and action in {
+                                "restart",
+                                "shutdown",
+                                "toggle_wifi",
+                            }
                             high_impact = (
                                 (name == "computer_control" and action == "close_app")
                                 or (name == "file_controller" and action == "delete")
@@ -2221,16 +2309,26 @@ class JarvisLive:
                             )
                             if needs_approval:
                                 if name == "file_controller" and action == "delete":
-                                    target = str(args.get("name") or args.get("path") or "selected file")[:120]
+                                    target = str(
+                                        args.get("name")
+                                        or args.get("path")
+                                        or "selected file"
+                                    )[:120]
                                     title = f"Move {target} to Trash?"
                                     detail = (
                                         "JARVIS will move the selected item to the system Trash. "
                                         "Full access cannot skip this confirmation."
                                     )
                                 elif name == "send_message":
-                                    recipient = str(args.get("receiver") or "the selected recipient")[:80]
-                                    platform_name = str(args.get("platform") or "messaging app")[:40]
-                                    message_preview = str(args.get("message_text") or "").strip()[:150]
+                                    recipient = str(
+                                        args.get("receiver") or "the selected recipient"
+                                    )[:80]
+                                    platform_name = str(
+                                        args.get("platform") or "messaging app"
+                                    )[:40]
+                                    message_preview = str(
+                                        args.get("message_text") or ""
+                                    ).strip()[:150]
                                     title = f"Send message to {recipient}?"
                                     detail = (
                                         f"Platform: {platform_name}. Message: {message_preview}. "
@@ -2238,7 +2336,9 @@ class JarvisLive:
                                     )
                                 elif action == "close_app":
                                     target = str(
-                                        args.get("app_name") or args.get("text") or "the requested application"
+                                        args.get("app_name")
+                                        or args.get("text")
+                                        or "the requested application"
                                     ).strip()[:100]
                                     title = f"Close {target}?"
                                     detail = (
@@ -2246,12 +2346,19 @@ class JarvisLive:
                                         "Unsaved work may be affected; the app will not be force-killed."
                                     )
                                 elif name == "open_app":
-                                    target = str(args.get("app_name") or "the requested application").strip()[:100]
+                                    target = str(
+                                        args.get("app_name")
+                                        or "the requested application"
+                                    ).strip()[:100]
                                     title = f"Open {target}?"
                                     detail = "JARVIS will launch this application on your computer."
                                 elif name == "browser_control":
-                                    target = str(args.get("action") or "browser action").replace("_", " ")[:60]
-                                    address = str(args.get("url") or args.get("query") or "").strip()[:100]
+                                    target = str(
+                                        args.get("action") or "browser action"
+                                    ).replace("_", " ")[:60]
+                                    address = str(
+                                        args.get("url") or args.get("query") or ""
+                                    ).strip()[:100]
                                     title = f"Allow browser action: {target}?"
                                     detail = (
                                         f"JARVIS will control the browser. Target: {address}"
@@ -2264,6 +2371,7 @@ class JarvisLive:
                                         "JARVIS will perform this requested computer action "
                                         "once you approve it."
                                     )
+
                                 def _run_approved_action(
                                     n=name,
                                     a=dict(args),
@@ -2286,7 +2394,9 @@ class JarvisLive:
                                     denied_now = [
                                         permission
                                         for permission in required
-                                        if not current_permissions.get(permission, False)
+                                        if not current_permissions.get(
+                                            permission, False
+                                        )
                                     ]
                                     if denied_now:
                                         return (
@@ -2531,7 +2641,9 @@ class JarvisLive:
                         if clap.feed(samples):
                             loop.call_soon_threadsafe(self.wake, "double clap")
                     except Exception as exc:
-                        print(f"[Wake] Double-clap detection error: {type(exc).__name__}: {exc}")
+                        print(
+                            f"[Wake] Double-clap detection error: {type(exc).__name__}: {exc}"
+                        )
                 return
             with self._speaking_lock:
                 jarvis_speaking = self._is_speaking
@@ -2698,7 +2810,10 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._clear_stall()
-                    if self.ui.auth_locked or self._discard_response_until_turn_complete:
+                    if (
+                        self.ui.auth_locked
+                        or self._discard_response_until_turn_complete
+                    ):
                         if self.ui.auth_locked and response.tool_call:
                             denied = [
                                 await self._execute_tool(fc)
@@ -2833,9 +2948,12 @@ class JarvisLive:
                             if full_in or full_out:
                                 try:
                                     from memory import conversations as _conversations
+
                                     _conversations.record(full_in, full_out)
                                 except Exception as _recall_exc:
-                                    print(f"[ConversationRecall] record failed: {type(_recall_exc).__name__}: {_recall_exc}")
+                                    print(
+                                        f"[ConversationRecall] record failed: {type(_recall_exc).__name__}: {_recall_exc}"
+                                    )
                             # Second line of defence: even if a repeat slips
                             # into a *fresh* buffer after a flush, never log the
                             # same answer (or a tail of it) twice in a row.
@@ -2912,7 +3030,9 @@ class JarvisLive:
                             if self._shutdown_requested:
                                 # Let the goodbye finish playing through the
                                 # output device before unwinding the session.
-                                while self._is_speaking or not self.audio_in_queue.empty():
+                                while (
+                                    self._is_speaking or not self.audio_in_queue.empty()
+                                ):
                                     await asyncio.sleep(0.05)
                                 raise _ShutdownSignal()
 
@@ -3080,7 +3200,7 @@ class JarvisLive:
                         self.set_speaking(False)
                         continue
                     await asyncio.to_thread(stream.write, bytes(batch))
-                except (RuntimeError, asyncio.CancelledError):
+                except RuntimeError, asyncio.CancelledError:
                     break  # executor shutting down — exit cleanly
         except Exception as e:
             print(f"[JARVIS] ❌ Play: {e}")
@@ -3101,7 +3221,9 @@ class JarvisLive:
 
         def value(key: str) -> str:
             entry = identity.get(key, {})
-            return (entry.get("value", "") if isinstance(entry, dict) else str(entry)).strip()
+            return (
+                entry.get("value", "") if isinstance(entry, dict) else str(entry)
+            ).strip()
 
         language = value("language")
         name = value("name")
@@ -3372,6 +3494,7 @@ class JarvisLive:
     def _conversation_situation(self) -> str:
         try:
             from memory.conversations import settings
+
             cfg = settings()
             if not cfg.get("enabled"):
                 return "local conversation recall is disabled"
@@ -3383,9 +3506,12 @@ class JarvisLive:
         """Tick persisted routines without blocking the Live event loop."""
         try:
             from memory import conversations as _conversations
+
             await asyncio.to_thread(_conversations.prune)
         except Exception as exc:
-            print(f"[ConversationRecall] retention cleanup failed: {type(exc).__name__}: {exc}")
+            print(
+                f"[ConversationRecall] retention cleanup failed: {type(exc).__name__}: {exc}"
+            )
         while True:
             try:
                 if not self._routine_session_started:
@@ -3446,7 +3572,9 @@ class JarvisLive:
                     try:
                         await self._send_presence_inbox(returned=False)
                     except Exception as exc:
-                        print(f"[Presence] Could not deliver queued notifications: {exc}")
+                        print(
+                            f"[Presence] Could not deliver queued notifications: {exc}"
+                        )
                 poll_count += 1
                 await asyncio.sleep(2)
             except asyncio.CancelledError:
@@ -3502,7 +3630,9 @@ class JarvisLive:
                             if self.ui.auth_locked:
                                 break
                             if self._notify_or_hold("background_monitor", alert):
-                                print("[Presence] Monitor alert queued while user is away.")
+                                print(
+                                    "[Presence] Monitor alert queued while user is away."
+                                )
                                 continue
                             msg = (
                                 f"{alert}\n\n"
@@ -3616,9 +3746,7 @@ class JarvisLive:
 
         pending = [task for task in server_tasks if not task.done()]
         if pending:
-            _, pending = await asyncio.wait(
-                pending, timeout=max(0.0, float(timeout))
-            )
+            _, pending = await asyncio.wait(pending, timeout=max(0.0, float(timeout)))
             if pending:
                 print(
                     f"[Dashboard] Graceful shutdown exceeded {timeout:.1f}s; "
@@ -3690,6 +3818,7 @@ class JarvisLive:
                 get_pipeline,
                 get_provider_config,
             )
+
             if get_online_provider_mode() == "gemini":
                 if not get_gemini_key():
                     return False
@@ -3697,6 +3826,7 @@ class JarvisLive:
             else:
                 from urllib.parse import urlsplit
                 from providers import registry
+
                 pid = str(get_pipeline("online").get("llm") or "").strip()
                 if not pid:
                     return False
@@ -3760,10 +3890,12 @@ class JarvisLive:
                     if str(cfg.get("backend") or "local").strip().lower() != "local":
                         return False
                     from importlib.util import find_spec
+
                     if find_spec("faster_whisper") is None:
                         return False
                 elif slot == "tts":
                     from providers import tts_piper
+
                     if not tts_piper.available():
                         return False
                     voice = str(cfg.get("voice") or "").strip()
@@ -3783,6 +3915,7 @@ class JarvisLive:
 
         if get_provider_selection() != "auto":
             from memory.config_manager import get_provider_environment
+
             return get_provider_environment()
 
         resolved = resolve_provider_environment(
@@ -3799,6 +3932,7 @@ class JarvisLive:
                 get_provider_mode,
                 get_provider_selection,
             )
+
             if get_provider_selection() == "auto":
                 self._resolve_auto_environment()
             return get_provider_mode()
@@ -3890,9 +4024,7 @@ class JarvisLive:
             return None
 
     @asynccontextmanager
-    async def _open_session(
-        self, live_model: str, config, chat_id: str | None = None
-    ):
+    async def _open_session(self, live_model: str, config, chat_id: str | None = None):
         """The conversation, from whichever engine is configured.
 
         Both branches yield an object with the same four methods and the same
@@ -3936,9 +4068,7 @@ class JarvisLive:
             part("tts"),
             config=config,
             log=self.ui.write_log,
-            history=self.ui.get_chat_context(
-                chat_id or self._active_chat_id, limit=40
-            ),
+            history=self.ui.get_chat_context(chat_id or self._active_chat_id, limit=40),
         )
         # Without push-to-talk nothing else knows when a sentence ended, so the
         # engine finds it in the audio. With push-to-talk the key release is the
@@ -3954,9 +4084,12 @@ class JarvisLive:
     def shutdown_tasks(self) -> None:
         try:
             from core.connected_apps.runtime import runtime as connected_apps_runtime
+
             connected_apps_runtime.shutdown()
         except Exception as exc:
-            self.ui.write_log(f"[Connected Apps] Shutdown failed: {type(exc).__name__}: {exc}")
+            self.ui.write_log(
+                f"[Connected Apps] Shutdown failed: {type(exc).__name__}: {exc}"
+            )
         runtime = getattr(self, "_task_runtime", None)
         if runtime is not None:
             try:
@@ -3979,6 +4112,7 @@ class JarvisLive:
         # Task Engine is optional and independent from the live-session engine.
         try:
             from core.tasks.runtime import TaskRuntime
+
             self._task_runtime = TaskRuntime(
                 data_root=PATHS.user_data_root,
                 resource_root=PATHS.resource_root,
@@ -4048,11 +4182,15 @@ class JarvisLive:
                 # below behaves any differently.
                 self._engine_caps = self._resolve_engine_caps()
                 from memory.config_manager import get_provider_environment
+
                 self._connected_environment = get_provider_environment()
                 # _resolve_engine_caps falls back to Gemini when the selected
                 # pipeline cannot start. Track the engine actually connected,
                 # otherwise Auto would incorrectly believe Offline is active.
-                if self._engine_caps is None and self._connected_environment == "offline":
+                if (
+                    self._engine_caps is None
+                    and self._connected_environment == "offline"
+                ):
                     self._connected_environment = "online"
                 if self._engine_caps is not None:
                     # The local PipelineEngine owns its replayable history and
@@ -4148,8 +4286,7 @@ class JarvisLive:
                             unsent_commands = ready_commands[command_index:]
                             with self._pending_chat_commands_lock:
                                 self._pending_chat_commands[0:0] = [
-                                    (queued_chat_id, text)
-                                    for text in unsent_commands
+                                    (queued_chat_id, text) for text in unsent_commands
                                 ]
                             raise
 
@@ -4181,7 +4318,9 @@ class JarvisLive:
                         if self._clap_launch:
                             self._awake = True
                             self.ui.set_state("LISTENING")
-                            self.ui.write_log("SYS: JARVIS online — activated by double clap.")
+                            self.ui.write_log(
+                                "SYS: JARVIS online — activated by double clap."
+                            )
                         else:
                             self._awake = False
                             self.ui.set_state("SLEEPING")
@@ -4235,7 +4374,9 @@ class JarvisLive:
                     tg.create_task(self._listen_audio())
                     tg.create_task(self._receive_audio())
                     tg.create_task(self._play_audio())
-                    tg.create_task(self._run_routine_scheduler(), name="jarvis-routines")
+                    tg.create_task(
+                        self._run_routine_scheduler(), name="jarvis-routines"
+                    )
                     tg.create_task(self._run_presence_monitor(), name="jarvis-presence")
                     tg.create_task(self._run_system_monitor())
                     tg.create_task(self._run_background_monitor())
@@ -4504,6 +4645,7 @@ class JarvisLive:
                     self._routine_engine.close, 3.0
                 )
                 from core.routines.runtime import set_engine
+
                 set_engine(None)
                 if not routine_stopped:
                     print("[Routines] Scheduler tick did not stop within 3s.")
@@ -4528,9 +4670,12 @@ class JarvisLive:
                 )
             try:
                 from memory import conversations as _conversations
+
                 await asyncio.to_thread(_conversations.flush, 3.0)
             except Exception as exc:
-                print(f"[ConversationRecall] shutdown flush failed: {type(exc).__name__}: {exc}")
+                print(
+                    f"[ConversationRecall] shutdown flush failed: {type(exc).__name__}: {exc}"
+                )
             try:
                 if self._wake_detector is not None:
                     await asyncio.to_thread(self._wake_detector.stop)
@@ -4540,10 +4685,7 @@ class JarvisLive:
             try:
                 await self._shutdown_dashboard()
             except Exception as exc:
-                print(
-                    f"[Dashboard] Shutdown failed: "
-                    f"{type(exc).__name__}: {exc}"
-                )
+                print(f"[Dashboard] Shutdown failed: " f"{type(exc).__name__}: {exc}")
             print("[JARVIS] Shutdown complete.")
             try:
                 self._inputlock.clear()
@@ -4557,8 +4699,7 @@ class JarvisLive:
                 self.ui.shutdown_services()
             except Exception as exc:
                 print(
-                    f"[JARVIS] Shutdown cleanup failed: "
-                    f"{type(exc).__name__}: {exc}"
+                    f"[JARVIS] Shutdown cleanup failed: " f"{type(exc).__name__}: {exc}"
                 )
             finally:
                 # Emit a Qt signal instead of quitting QApplication from the

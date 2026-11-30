@@ -1,4 +1,5 @@
 """OAuth 2.0 Authorization Code + PKCE helpers."""
+
 from __future__ import annotations
 
 import base64
@@ -47,9 +48,11 @@ def _validate_redirect_uri(value: str) -> str:
     if (
         parsed.scheme != "http"
         or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
-        or parsed.username or parsed.password
+        or parsed.username
+        or parsed.password
         or parsed.path != "/callback"
-        or parsed.query or parsed.fragment
+        or parsed.query
+        or parsed.fragment
     ):
         raise ValueError("OAuth redirect URI must be a valid loopback callback")
     return value
@@ -57,7 +60,9 @@ def _validate_redirect_uri(value: str) -> str:
 
 def _validate_scopes(scopes: list[str]) -> list[str]:
     if not isinstance(scopes, list) or not all(
-        isinstance(scope, str) and scope and not any(ch.isspace() for ch in scope)
+        isinstance(scope, str)
+        and scope
+        and not any(ch.isspace() for ch in scope)
         and not any(ord(ch) < 0x20 for ch in scope)
         for scope in scopes
     ):
@@ -67,25 +72,34 @@ def _validate_scopes(scopes: list[str]) -> list[str]:
     return scopes
 
 
-def build_authorization_url(config: OAuthConfig, state: OAuthState, challenge: str) -> str:
+def build_authorization_url(
+    config: OAuthConfig, state: OAuthState, challenge: str
+) -> str:
     _validate_metadata_url(config.authorization_url)
     _validate_redirect_uri(config.redirect_uri)
     if not config.client_id or len(config.client_id) > 1024:
         raise ValueError("OAuth client ID is invalid")
-    if not state.state or len(state.state) > 1024 or not challenge or not state.verifier:
+    if (
+        not state.state
+        or len(state.state) > 1024
+        or not challenge
+        or not state.verifier
+    ):
         raise ValueError("OAuth state and PKCE values are required")
     scopes = _validate_scopes(config.scopes)
     # Provider-specific extras must never override PKCE/state/redirect fields.
     params = dict(config.extra_authorize_params or {})
-    params.update({
-        "response_type": "code",
-        "client_id": config.client_id,
-        "redirect_uri": config.redirect_uri,
-        "scope": " ".join(scopes),
-        "state": state.state,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-    })
+    params.update(
+        {
+            "response_type": "code",
+            "client_id": config.client_id,
+            "redirect_uri": config.redirect_uri,
+            "scope": " ".join(scopes),
+            "state": state.state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+    )
     separator = "&" if "?" in config.authorization_url else "?"
     return config.authorization_url + separator + urllib.parse.urlencode(params)
 
@@ -189,9 +203,18 @@ class OAuthCallbackServer:
 
 def _validate_metadata_url(value: str) -> str:
     parsed = urllib.parse.urlparse(str(value or ""))
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
         raise ValueError("OAuth metadata contains an invalid URL")
-    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    if parsed.scheme != "https" and parsed.hostname not in {
+        "localhost",
+        "127.0.0.1",
+        "::1",
+    }:
         raise ValueError("OAuth metadata endpoints must use HTTPS")
     return str(value)
 
@@ -217,16 +240,28 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
                     resource_metadata = response.json()
                     if isinstance(resource_metadata, dict):
                         break
-            except (httpx.HTTPError, ValueError):
+            except httpx.HTTPError, ValueError:
                 continue
         if not isinstance(resource_metadata, dict):
-            raise RuntimeError("MCP server does not expose OAuth protected-resource metadata")
+            raise RuntimeError(
+                "MCP server does not expose OAuth protected-resource metadata"
+            )
         advertised_resource = resource_metadata.get("resource")
-        if advertised_resource and advertised_resource.rstrip("/") != resource_url.rstrip("/"):
-            raise RuntimeError("OAuth protected-resource metadata does not match the requested MCP endpoint")
+        if advertised_resource and advertised_resource.rstrip(
+            "/"
+        ) != resource_url.rstrip("/"):
+            raise RuntimeError(
+                "OAuth protected-resource metadata does not match the requested MCP endpoint"
+            )
         servers = resource_metadata.get("authorization_servers") or []
-        if not isinstance(servers, list) or not servers or not all(isinstance(item, str) for item in servers):
-            raise RuntimeError("OAuth resource metadata did not advertise valid authorization servers")
+        if (
+            not isinstance(servers, list)
+            or not servers
+            or not all(isinstance(item, str) for item in servers)
+        ):
+            raise RuntimeError(
+                "OAuth resource metadata did not advertise valid authorization servers"
+            )
         issuer = _validate_metadata_url(servers[0])
         issuer_parsed = urllib.parse.urlparse(issuer)
         issuer_origin = f"{issuer_parsed.scheme}://{issuer_parsed.netloc}"
@@ -243,16 +278,22 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
                 response = client.get(url)
                 if response.status_code == 200:
                     payload = response.json()
-                    if isinstance(payload, dict) and payload.get("authorization_endpoint") and payload.get("token_endpoint"):
+                    if (
+                        isinstance(payload, dict)
+                        and payload.get("authorization_endpoint")
+                        and payload.get("token_endpoint")
+                    ):
                         authorization_metadata = payload
                         break
-            except (httpx.HTTPError, ValueError):
+            except httpx.HTTPError, ValueError:
                 continue
         if not isinstance(authorization_metadata, dict):
             raise RuntimeError("Could not discover OAuth authorization-server metadata")
         metadata_issuer = str(authorization_metadata.get("issuer") or "").rstrip("/")
         if not metadata_issuer or metadata_issuer != issuer.rstrip("/"):
-            raise RuntimeError("OAuth authorization-server issuer does not match discovered issuer")
+            raise RuntimeError(
+                "OAuth authorization-server issuer does not match discovered issuer"
+            )
         try:
             authorization_endpoint = _validate_metadata_url(
                 authorization_metadata.get("authorization_endpoint", "")
@@ -271,7 +312,9 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
             not isinstance(scopes_supported, list)
             or not all(isinstance(scope, str) for scope in scopes_supported)
         ):
-            raise RuntimeError("OAuth authorization-server metadata contains invalid scopes")
+            raise RuntimeError(
+                "OAuth authorization-server metadata contains invalid scopes"
+            )
     return {
         "resource": resource_metadata,
         "issuer": issuer,
@@ -279,7 +322,9 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
     }
 
 
-def exchange_code(config: OAuthConfig, code: str, verifier: str, redirect_uri: str) -> dict[str, Any]:
+def exchange_code(
+    config: OAuthConfig, code: str, verifier: str, redirect_uri: str
+) -> dict[str, Any]:
     """Exchange code for tokens using a lazily imported HTTP client."""
     _validate_metadata_url(config.token_url)
     _validate_redirect_uri(redirect_uri)
@@ -310,7 +355,9 @@ def exchange_code(config: OAuthConfig, code: str, verifier: str, redirect_uri: s
     except Exception as exc:
         # Do not surface provider response bodies or request details that may
         # contain credentials, authorization codes, or token material.
-        raise RuntimeError("OAuth token exchange failed; check provider configuration and retry") from None
+        raise RuntimeError(
+            "OAuth token exchange failed; check provider configuration and retry"
+        ) from None
     if not isinstance(data, dict) or not data.get("access_token"):
         raise RuntimeError("OAuth token response did not contain an access_token")
     return data
@@ -342,13 +389,17 @@ def refresh_tokens(config: OAuthConfig, refresh_token: str) -> dict[str, Any]:
         response.raise_for_status()
         data = response.json()
     except Exception:
-        raise RuntimeError("OAuth token refresh failed; reauthorize if the problem persists") from None
+        raise RuntimeError(
+            "OAuth token refresh failed; reauthorize if the problem persists"
+        ) from None
     if not isinstance(data, dict) or not data.get("access_token"):
         raise RuntimeError("OAuth refresh response did not contain an access_token")
     return data
 
 
-def authorize(config: OAuthConfig, *, timeout: float = 180, open_browser: bool = True) -> dict[str, Any]:
+def authorize(
+    config: OAuthConfig, *, timeout: float = 180, open_browser: bool = True
+) -> dict[str, Any]:
     """Run PKCE authorization in the user's browser and return token response."""
     _validate_metadata_url(config.authorization_url)
     _validate_metadata_url(config.token_url)

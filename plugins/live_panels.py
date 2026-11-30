@@ -33,6 +33,7 @@ NOTHING HERE KNOWS A LANGUAGE
     Results are facts — numbers and names as published — and the assistant says
     them in the user's language.
 """
+
 from __future__ import annotations
 
 import time
@@ -54,28 +55,40 @@ PLUGIN = {
     # numbers tool — measured, 2 of 12 opened the panel; inline, 11 of 12.
     "tier": "core",
     # Plain strings: the plugin list reads them without importing this file.
-    "summary": ("Shows your computer's live load — CPU, memory, GPU, disk, network and the "
-                "busiest programs — and the weather for any city, as panels you can click."),
+    "summary": (
+        "Shows your computer's live load — CPU, memory, GPU, disk, network and the "
+        "busiest programs — and the weather for any city, as panels you can click."
+    ),
     "setup": [
-        "Say: \"Show me the system status\" or \"How is my computer doing?\"",
-        "Say: \"Show me the weather in Istanbul\" - click a day to see its hours.",
+        'Say: "Show me the system status" or "How is my computer doing?"',
+        'Say: "Show me the weather in Istanbul" - click a day to see its hours.',
         "Click a ring to graph it; click a program for its details.",
-        "Say \"close it\" to go back.",
+        'Say "close it" to go back.',
     ],
     "name": "live_panels",
-    "brief": ("A live, clickable panel of the computer's load (CPU, RAM, GPU, disk, network, "
-              "busiest processes) or of a city's weather."),
+    "brief": (
+        "A live, clickable panel of the computer's load (CPU, RAM, GPU, disk, network, "
+        "busiest processes) or of a city's weather."
+    ),
     "description": (
         "Shows a LIVE, interactive panel on the HUD and returns the facts behind it. "
         "action='system': the computer's live diagnostics — CPU, RAM, GPU, disk, network, "
         "per-core load and the heaviest processes. "
-        + ("action='weather': the weather for a city — now, the next 24 hours and 7 days (pass "
-           "'city'). " if _WEATHER else "")
+        + (
+            "action='weather': the weather for a city — now, the next 24 hours and 7 days (pass "
+            "'city'). "
+            if _WEATHER
+            else ""
+        )
         + "action='close': close the panel. "
         "Prefer this over system_status for any question about the computer's performance, "
         "load, memory, disk or temperature — it answers the same question AND shows the panel. "
-        + ("Prefer it over weather_report for any weather, temperature, rain or forecast "
-           "question. " if _WEATHER else "")
+        + (
+            "Prefer it over weather_report for any weather, temperature, rain or forecast "
+            "question. "
+            if _WEATHER
+            else ""
+        )
         + "Use action='close' when the user asks to close / hide the panel or dashboard."
     ),
     "parameters": {
@@ -138,13 +151,19 @@ def _hook_close(player, lb) -> None:
 # Actions
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _on_cover(kind: str, **options) -> str:
     """Whatever covers the screen and shows panels itself (the Holo Desk,
     core/situation.show_panel): its name when it showed this one, else ""."""
     try:
         from core import situation
-        return situation.show_panel(kind, **options) if hasattr(situation, "show_panel") else ""
-    except ImportError:                     # an older host (Jarvis)
+
+        return (
+            situation.show_panel(kind, **options)
+            if hasattr(situation, "show_panel")
+            else ""
+        )
+    except ImportError:  # an older host (Jarvis)
         return ""
 
 
@@ -173,17 +192,27 @@ def _system(player, lb) -> str:
         "The busiest processes are listed on the panel."
     )
     _log(player, f"System: CPU {cpu:.0f}%, RAM {vm.percent:.0f}%")
-    return ((f"A live diagnostics panel is now {_where(cover)} (it updates every second). "
-             if shown else "The panel could not be shown. ")
-            + facts + " Answer briefly in the user's language; mention anything near its limit.")
+    return (
+        (
+            f"A live diagnostics panel is now {_where(cover)} (it updates every second). "
+            if shown
+            else "The panel could not be shown. "
+        )
+        + facts
+        + " Answer briefly in the user's language; mention anything near its limit."
+    )
 
 
 def _weather(player, lb, city: str, when: str) -> str:
     if not city:
-        try:                                # the city asked about last, else the user's own
+        try:  # the city asked about last, else the user's own
             from actions import weather_report
-            city = (weather_report.last_city() if hasattr(weather_report, "last_city")
-                    else weather_report._remembered_city())
+
+            city = (
+                weather_report.last_city()
+                if hasattr(weather_report, "last_city")
+                else weather_report._remembered_city()
+            )
         except Exception:
             city = ""
     if not city:
@@ -191,24 +220,34 @@ def _weather(player, lb, city: str, when: str) -> str:
     try:
         place, fc = lb.weather_for(city)
     except Exception as e:
-        return (f"status=failed reason=the weather for {city} could not be fetched "
-                f"({str(e) or type(e).__name__}); say so - do not guess the weather")
+        return (
+            f"status=failed reason=the weather for {city} could not be fetched "
+            f"({str(e) or type(e).__name__}); say so - do not guess the weather"
+        )
     cover = _on_cover("weather", city=city)
     shown = bool(cover) or (bool(player) and lb.show_weather(player, place, fc))
     try:
         from actions import weather_report
+
         weather_report.remember_asked(city)
     except Exception:
         pass
-    _log(player, f"Weather for {place.get('name')}: {fc['current']['temperature_2m']}°C"
-         + (f" (on the {cover})" if cover else ""))
+    _log(
+        player,
+        f"Weather for {place.get('name')}: {fc['current']['temperature_2m']}°C"
+        + (f" (on the {cover})" if cover else ""),
+    )
     try:
         from actions.weather_report import facts_for
-        facts = facts_for(city, when)          # the same numbers, cached a moment ago
+
+        facts = facts_for(city, when)  # the same numbers, cached a moment ago
     except Exception as e:
         facts = f"(the facts could not be written: {type(e).__name__})"
-    return ((f"A live weather panel is now {_where(cover)}. " if shown
-             else "The panel could not be shown. ") + facts)
+    return (
+        f"A live weather panel is now {_where(cover)}. "
+        if shown
+        else "The panel could not be shown. "
+    ) + facts
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
@@ -225,8 +264,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return "status=done closed=live panel"
         if action in ("weather", "forecast"):
             if not _WEATHER:
-                return ("status=failed reason=this edition shows no weather panel. Answer the "
-                        "weather question with the weather tool instead.")
+                return (
+                    "status=failed reason=this edition shows no weather panel. Answer the "
+                    "weather question with the weather tool instead."
+                )
             return _weather(player, lb, city, when)
         return _system(player, lb)
     except Exception as e:

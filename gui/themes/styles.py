@@ -25,10 +25,7 @@ def glass_rgba(
     ratio = (value - 60) / 40
     alpha = round(minimum_alpha + (maximum_alpha - minimum_alpha) * ratio)
     selected = QColor(color)
-    return (
-        f"rgba({selected.red()}, {selected.green()}, "
-        f"{selected.blue()}, {alpha})"
-    )
+    return f"rgba({selected.red()}, {selected.green()}, " f"{selected.blue()}, {alpha})"
 
 
 def glass_surface_style(
@@ -66,6 +63,7 @@ def menu_qss() -> str:
         f"QMenu::separator {{ height:1px; background-color:{C.BORDER}; "
         f"margin:5px 7px; }}"
     )
+
 
 def _card_qss(name: str) -> str:
     return (

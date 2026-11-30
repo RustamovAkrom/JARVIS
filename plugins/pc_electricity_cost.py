@@ -5,6 +5,7 @@ Calculates real-time PC power consumption (CPU, GPU, and system wall draw),
 computes exact running costs per hour, day, and month based on local electricity tariffs,
 tracks cumulative session energy (kWh units), and projects a visual Arc Reactor power meter on the HUD.
 """
+
 from __future__ import annotations
 
 import json
@@ -23,6 +24,7 @@ except ImportError:
 
 try:
     import pynvml
+
     _HAS_NVML = True
 except Exception:
     _HAS_NVML = False
@@ -30,8 +32,10 @@ except Exception:
 try:
     from memory.config_manager import get_plugin_setting
 except Exception:
+
     def get_plugin_setting(ns, k, default=None):
         return default
+
 
 _OS = platform.system()
 _NS = "pc_electricity_cost"
@@ -65,16 +69,24 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "enum": ["cost", "status", "panel", "open", "close", "hardware", "set_rate"],
-                "description": "Power action to execute (default 'cost')."
+                "enum": [
+                    "cost",
+                    "status",
+                    "panel",
+                    "open",
+                    "close",
+                    "hardware",
+                    "set_rate",
+                ],
+                "description": "Power action to execute (default 'cost').",
             },
             "rate": {
                 "type": "NUMBER",
-                "description": "For 'set_rate': new electricity tariff cost per kWh (e.g. 6.50)."
-            }
+                "description": "For 'set_rate': new electricity tariff cost per kWh (e.g. 6.50).",
+            },
         },
-        "required": ["action"]
-    }
+        "required": ["action"],
+    },
 }
 
 PLUGIN_SETTINGS = {
@@ -85,25 +97,26 @@ PLUGIN_SETTINGS = {
             "key": "tariff_per_kwh",
             "label": "Electricity Tariff Rate per kWh (Unit)",
             "type": "text",
-            "default": "6.50"
+            "default": "6.50",
         },
         {
             "key": "currency_symbol",
             "label": "Currency Symbol (e.g. ₹, $, €, £, AED)",
             "type": "text",
-            "default": "₹"
+            "default": "₹",
         },
         {
             "key": "daily_gaming_hours",
             "label": "Estimated Daily Active Hours (e.g. 8)",
             "type": "text",
-            "default": "8"
-        }
-    ]
+            "default": "8",
+        },
+    ],
 }
 
 
 # ── Hardware Detection & Estimation Engine ───────────────────────────────────
+
 
 def _get_cpu_info() -> Tuple[str, float, float]:
     """
@@ -113,7 +126,10 @@ def _get_cpu_info() -> Tuple[str, float, float]:
     cpu_name = "Desktop Processor"
     if winreg:
         try:
-            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            key = winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            )
             val, _ = winreg.QueryValueEx(key, "ProcessorNameString")
             cpu_name = val.strip()
             winreg.CloseKey(key)
@@ -122,16 +138,49 @@ def _get_cpu_info() -> Tuple[str, float, float]:
 
     name_lower = cpu_name.lower()
     # High TDP desktop processors (125W - 250W)
-    if any(k in name_lower for k in ["threadripper", "i9", "ryzen 9", "14900", "13900", "12900", "7950", "7900"]):
+    if any(
+        k in name_lower
+        for k in [
+            "threadripper",
+            "i9",
+            "ryzen 9",
+            "14900",
+            "13900",
+            "12900",
+            "7950",
+            "7900",
+        ]
+    ):
         return cpu_name, 22.0, 140.0
     # Performance desktop processors (95W - 125W)
-    elif any(k in name_lower for k in ["i7", "ryzen 7", "14700", "13700", "12700", "5800", "5700", "7700"]):
+    elif any(
+        k in name_lower
+        for k in ["i7", "ryzen 7", "14700", "13700", "12700", "5800", "5700", "7700"]
+    ):
         return cpu_name, 16.0, 105.0
     # Mid-range desktop processors (65W TDP)
-    elif any(k in name_lower for k in ["i5", "ryzen 5", "ryzen 3", "3200g", "3400g", "3600", "5600", "12400", "12100", "i3"]):
+    elif any(
+        k in name_lower
+        for k in [
+            "i5",
+            "ryzen 5",
+            "ryzen 3",
+            "3200g",
+            "3400g",
+            "3600",
+            "5600",
+            "12400",
+            "12100",
+            "i3",
+        ]
+    ):
         return cpu_name, 12.0, 65.0
     # Mobile / Laptop processors (15W - 45W)
-    elif any(k in name_lower for k in ["laptop", "u", "g1", "g4", "g7"]) and "amd" in name_lower or "intel" in name_lower:
+    elif (
+        any(k in name_lower for k in ["laptop", "u", "g1", "g4", "g7"])
+        and "amd" in name_lower
+        or "intel" in name_lower
+    ):
         return cpu_name, 6.0, 35.0
 
     # Default general desktop curve
@@ -214,7 +263,9 @@ class PowerMonitor:
                 return
             self.running = True
             self.last_sample_time = time.time()
-            self._thread = threading.Thread(target=self._worker, daemon=True, name="power-monitor")
+            self._thread = threading.Thread(
+                target=self._worker, daemon=True, name="power-monitor"
+            )
             self._thread.start()
 
     def stop(self):
@@ -256,7 +307,7 @@ class PowerMonitor:
             "cpu_w": cpu_w,
             "gpu_w": gpu_w,
             "base_w": _SYSTEM_BASE_W,
-            "wall_w": wall_w
+            "wall_w": wall_w,
         }
 
     def _worker(self):
@@ -267,7 +318,7 @@ class PowerMonitor:
 
             res = self._sample_once()
             wall_w = res["wall_w"]
-            wh = (wall_w * (dt / 3600.0))
+            wh = wall_w * (dt / 3600.0)
 
             with self.lock:
                 self.cpu_pct = res["cpu_pct"]
@@ -295,14 +346,18 @@ class PowerMonitor:
 
         # Read tariff and currency settings
         try:
-            rate_str = str(get_plugin_setting(_NS, "tariff_per_kwh", "6.50") or "6.50").strip()
+            rate_str = str(
+                get_plugin_setting(_NS, "tariff_per_kwh", "6.50") or "6.50"
+            ).strip()
             rate = float(rate_str)
         except Exception:
             rate = 6.50
 
         curr = str(get_plugin_setting(_NS, "currency_symbol", "₹") or "₹").strip()
         try:
-            hrs = float(str(get_plugin_setting(_NS, "daily_gaming_hours", "8") or "8").strip())
+            hrs = float(
+                str(get_plugin_setting(_NS, "daily_gaming_hours", "8") or "8").strip()
+            )
         except Exception:
             hrs = 8.0
 
@@ -354,6 +409,7 @@ _MONITOR.start()
 
 # ── Plugin Run Handler ───────────────────────────────────────────────────────
 
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "cost").strip().lower()
@@ -364,6 +420,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if player:
                 try:
                     from plugins import _electricity_cost_panel as ec_panel
+
                     ec_panel.show_power_panel(player)
                 except Exception as e:
                     pass
@@ -384,6 +441,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if player:
                 try:
                     from plugins import _live_panels_core as lb
+
                     lb.close_all()
                 except Exception:
                     pass
@@ -396,6 +454,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 try:
                     r_val = float(new_rate)
                     from memory.config_manager import set_plugin_setting
+
                     set_plugin_setting(_NS, "tariff_per_kwh", f"{r_val:.2f}")
                     return f"Updated electricity tariff rate to {r_val:.2f} per unit (kWh), sir."
                 except Exception as e:

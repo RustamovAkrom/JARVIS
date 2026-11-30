@@ -1,4 +1,5 @@
 """Core Presence action backed by the active process-scoped Presence engine."""
+
 from __future__ import annotations
 
 

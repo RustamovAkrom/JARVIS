@@ -11,10 +11,17 @@ class DevAgentEditorLaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             command = r"C:\tools\editor.cmd"
-            with patch.object(dev_agent, "_setting", side_effect=lambda key, default=None:
-                             command if key == "editor_command" else True), \
-                 patch.object(dev_agent.subprocess, "Popen") as popen, \
-                 patch.object(dev_agent.time, "sleep"):
+            with (
+                patch.object(
+                    dev_agent,
+                    "_setting",
+                    side_effect=lambda key, default=None: (
+                        command if key == "editor_command" else True
+                    ),
+                ),
+                patch.object(dev_agent.subprocess, "Popen") as popen,
+                patch.object(dev_agent.time, "sleep"),
+            ):
                 self.assertTrue(dev_agent._open_vscode(project))
             popen.assert_called_once()
             args, kwargs = popen.call_args
@@ -25,10 +32,17 @@ class DevAgentEditorLaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             command = "editor"
-            with patch.object(dev_agent, "_setting", side_effect=lambda key, default=None:
-                             command if key == "editor_command" else True), \
-                 patch.object(dev_agent.subprocess, "Popen") as popen, \
-                 patch.object(dev_agent.time, "sleep"):
+            with (
+                patch.object(
+                    dev_agent,
+                    "_setting",
+                    side_effect=lambda key, default=None: (
+                        command if key == "editor_command" else True
+                    ),
+                ),
+                patch.object(dev_agent.subprocess, "Popen") as popen,
+                patch.object(dev_agent.time, "sleep"),
+            ):
                 self.assertTrue(dev_agent._open_vscode(project))
             args, kwargs = popen.call_args
             self.assertEqual(args[0], [command, str(project)])

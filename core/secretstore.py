@@ -42,6 +42,7 @@ AFTER A RENAME
     rewrap() gives the form under the current id, for the settings file to be
     rewritten once (memory/config_manager.protect_stored_secrets).
 """
+
 from __future__ import annotations
 
 import base64
@@ -50,12 +51,13 @@ import sys
 
 _DPAPI = "dpapi1:"
 _AEAD = "aead1:"
-_PREFIX = _DPAPI if sys.platform == "win32" else _AEAD   # what protect() writes here
+_PREFIX = _DPAPI if sys.platform == "win32" else _AEAD  # what protect() writes here
 _NONCE = 12
 
 
 class SecretStoreError(RuntimeError):
     """Raised when a secret cannot be protected safely."""
+
 
 # Elsewhere than Windows: protect with the OS-kept key. A server process sets
 # this False before it reads any setting (see the module text).
@@ -66,6 +68,7 @@ def _key() -> bytes | None:
     if not os_key:
         return None
     from core import oskey
+
     return oskey.key()
 
 
@@ -84,6 +87,7 @@ def _ids() -> tuple[str, ...]:
     """The program's id, then its older ids, newest first."""
     try:
         from core.paths import APP_ID, LEGACY_APP_IDS
+
         return (APP_ID, *reversed(LEGACY_APP_IDS))
     except Exception:
         return ("assistant",)
@@ -98,21 +102,36 @@ if sys.platform == "win32":
     from ctypes import wintypes
 
     class _Blob(ctypes.Structure):
-        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_char)),
+        ]
 
     _crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _crypt32.CryptProtectData.argtypes = [ctypes.POINTER(_Blob), wintypes.LPCWSTR, ctypes.POINTER(_Blob),
-                                          ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD,
-                                          ctypes.POINTER(_Blob)]
+    _crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_Blob),
+        wintypes.LPCWSTR,
+        ctypes.POINTER(_Blob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_Blob),
+    ]
     _crypt32.CryptProtectData.restype = wintypes.BOOL
-    _crypt32.CryptUnprotectData.argtypes = [ctypes.POINTER(_Blob), ctypes.c_void_p, ctypes.POINTER(_Blob),
-                                            ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD,
-                                            ctypes.POINTER(_Blob)]
+    _crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_Blob),
+        ctypes.c_void_p,
+        ctypes.POINTER(_Blob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_Blob),
+    ]
     _crypt32.CryptUnprotectData.restype = wintypes.BOOL
     _kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     _kernel32.LocalFree.restype = ctypes.c_void_p
-    _UI_FORBIDDEN = 0x1          # CRYPTPROTECT_UI_FORBIDDEN: never show a prompt
+    _UI_FORBIDDEN = 0x1  # CRYPTPROTECT_UI_FORBIDDEN: never show a prompt
 
     def _blob(data: bytes) -> tuple[_Blob, ctypes.Array]:
         buf = ctypes.create_string_buffer(data, len(data))
@@ -122,8 +141,15 @@ if sys.platform == "win32":
         inp, _keep1 = _blob(data)
         ent, _keep2 = _blob(_entropy(name, app_id))
         out = _Blob()
-        if not fn(ctypes.byref(inp), *middle, ctypes.byref(ent), None, None, _UI_FORBIDDEN,
-                  ctypes.byref(out)):
+        if not fn(
+            ctypes.byref(inp),
+            *middle,
+            ctypes.byref(ent),
+            None,
+            None,
+            _UI_FORBIDDEN,
+            ctypes.byref(out),
+        ):
             raise OSError(ctypes.get_last_error(), "DPAPI refused")
         try:
             return ctypes.string_at(out.pbData, out.cbData)
@@ -137,8 +163,10 @@ if sys.platform == "win32":
         return _call(_crypt32.CryptUnprotectData, data, name, None, app_id=app_id)
 
 else:
+
     def _aead():
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
         k = _key()
         if k is None:
             raise OSError("no key on this system")
@@ -151,12 +179,15 @@ else:
     def _unprotect(data: bytes, name: str, app_id: str | None = None) -> bytes:
         """Raises OSError when it does not open here, as DPAPI does."""
         from cryptography.exceptions import InvalidTag
+
         if len(data) <= _NONCE:
             raise OSError("too short to be a protected value")
         try:
             return _aead().decrypt(data[:_NONCE], data[_NONCE:], _entropy(name, app_id))
         except InvalidTag:
-            raise OSError("does not open here (another key, another setting, or changed)") from None
+            raise OSError(
+                "does not open here (another key, another setting, or changed)"
+            ) from None
 
 
 def protect(value: str, name: str) -> str:
@@ -166,7 +197,9 @@ def protect(value: str, name: str) -> str:
     if not available():
         raise SecretStoreError("Secret protection is unavailable on this system")
     try:
-        return _PREFIX + base64.b64encode(_protect(value.encode("utf-8"), name)).decode("ascii")
+        return _PREFIX + base64.b64encode(_protect(value.encode("utf-8"), name)).decode(
+            "ascii"
+        )
     except Exception as exc:
         # Fail closed: never silently downgrade a secret to plaintext.
         raise SecretStoreError("Secret protection failed") from exc
@@ -209,7 +242,7 @@ def reveal(stored: str, name: str, cache: bool = True) -> str | None:
 def _open(stored: str, name: str) -> tuple[str | None, bool]:
     """(value or None, opened under an older id)."""
     try:
-        raw = base64.b64decode(stored[len(_PREFIX):], validate=True)
+        raw = base64.b64decode(stored[len(_PREFIX) :], validate=True)
     except Exception:
         return None, False
     for i, app_id in enumerate(_ids()):

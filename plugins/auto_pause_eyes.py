@@ -5,6 +5,7 @@ Uses your webcam to detect when you get up and walk away from your desk.
 Automatically pauses YouTube, Spotify, movies, or media players, and resumes
 them the moment you sit back down.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -28,7 +29,9 @@ def _send_media_play_pause() -> None:
     try:
         user32 = ctypes.windll.user32
         user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, 0)
-        user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0)
+        user32.keybd_event(
+            VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0
+        )
     except Exception:
         pass
 
@@ -94,7 +97,9 @@ def _presence_loop(player=None) -> None:
             # Resize for super fast CPU inference
             small = cv2.resize(frame, (320, 240))
             gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-            faces = face_cascade.detectMultiScale(gray, scaleFactor=1.3, minNeighbors=3, minSize=(30, 30))
+            faces = face_cascade.detectMultiScale(
+                gray, scaleFactor=1.3, minNeighbors=3, minSize=(30, 30)
+            )
 
             if len(faces) == 0:
                 away_count += 1
@@ -138,7 +143,11 @@ def run(parameters: dict[str, Any], player=None) -> str:
     if action in ["status", "check"]:
         with _lock:
             active = _is_active
-        return "Auto-pause is currently ACTIVE and watching." if active else "Auto-pause is currently OFF."
+        return (
+            "Auto-pause is currently ACTIVE and watching."
+            if active
+            else "Auto-pause is currently OFF."
+        )
 
     # START / ENABLE
     with _lock:
@@ -150,7 +159,9 @@ def run(parameters: dict[str, Any], player=None) -> str:
 
         _stop_event.clear()
         _is_active = True
-        _monitor_thread = threading.Thread(target=_presence_loop, args=(player,), daemon=True, name="auto-pause-eyes")
+        _monitor_thread = threading.Thread(
+            target=_presence_loop, args=(player,), daemon=True, name="auto-pause-eyes"
+        )
         _monitor_thread.start()
 
     return "Auto-pause activated! When you get up from your chair, your media will pause, and it will resume when you return."

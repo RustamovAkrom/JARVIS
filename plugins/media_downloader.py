@@ -6,6 +6,7 @@ Facebook, Reddit, and other supported video sites into the user's Videos folder.
 If no URL is given in the command, it automatically detects any video URL copied
 to the Windows clipboard.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -17,6 +18,7 @@ from typing import Any, Optional
 
 try:
     from core.user_dirs import folder as _user_folder
+
     _VIDEOS_DIR = Path(_user_folder("Videos") or (Path.home() / "Videos"))
 except Exception:
     _VIDEOS_DIR = Path.home() / "Videos"
@@ -82,7 +84,9 @@ def _download_task(url: str, quality: str, out_dir: Path, player=None) -> None:
         import yt_dlp
     except ImportError:
         if player and hasattr(player, "request_say"):
-            player.request_say("yt-dlp is not installed. Please run pip install yt-dlp.")
+            player.request_say(
+                "yt-dlp is not installed. Please run pip install yt-dlp."
+            )
         return
 
     fmt = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
@@ -106,7 +110,9 @@ def _download_task(url: str, quality: str, out_dir: Path, player=None) -> None:
             info = ydl.extract_info(url, download=True)
             title = info.get("title", "Video")
             if player and hasattr(player, "request_say"):
-                player.request_say(f"Download complete: {title}. Saved to your Videos folder.")
+                player.request_say(
+                    f"Download complete: {title}. Saved to your Videos folder."
+                )
             if player and hasattr(player, "write_log"):
                 player.write_log(f"Media Downloader: Saved '{title}' to {out_dir}")
     except Exception as e:
@@ -125,7 +131,9 @@ def run(parameters: dict[str, Any], player=None) -> str:
         return "Please provide a video link or copy a link to your clipboard first."
 
     # Launch download in background thread so JARVIS UI stays responsive
-    t = threading.Thread(target=_download_task, args=(url, quality, _VIDEOS_DIR, player), daemon=True)
+    t = threading.Thread(
+        target=_download_task, args=(url, quality, _VIDEOS_DIR, player), daemon=True
+    )
     t.start()
 
     return f"Downloading video from {url} in {quality} quality to your Videos folder. I will notify you when it's done."

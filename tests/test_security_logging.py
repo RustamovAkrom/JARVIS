@@ -24,6 +24,7 @@ def test_redacts_nested_credential_fields_without_mutating_input():
 
 
 def test_redacts_full_multiword_password():
-    assert redact_sensitive_text(
-        'password: "correct horse battery staple"'
-    ) == "password: [REDACTED]"
+    assert (
+        redact_sensitive_text('password: "correct horse battery staple"')
+        == "password: [REDACTED]"
+    )

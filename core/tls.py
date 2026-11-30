@@ -27,6 +27,7 @@ THE FIX
     context and are not touched: they trust one certificate and nothing else,
     on purpose. Certificates and host names are checked exactly as before.
 """
+
 from __future__ import annotations
 
 import ssl
@@ -41,6 +42,7 @@ def add_bundled_roots(ctx: ssl.SSLContext) -> bool:
     system's store alone is then what it trusts, as before)."""
     try:
         import certifi
+
         ctx.load_verify_locations(cafile=certifi.where())
         return True
     except Exception as e:
@@ -64,6 +66,7 @@ def https_handler():
     """An HTTPSHandler with context(), for code that builds its own opener
     (urllib.request.build_opener(MyRedirectRule, tls.https_handler()))."""
     import urllib.request
+
     return urllib.request.HTTPSHandler(context=context())
 
 
@@ -71,4 +74,5 @@ def install() -> None:
     """Make context() the default for urllib.request.urlopen (calls that pass
     their own `context=` keep it)."""
     import urllib.request
+
     urllib.request.install_opener(urllib.request.build_opener(https_handler()))

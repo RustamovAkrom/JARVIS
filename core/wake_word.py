@@ -183,9 +183,7 @@ class WakeWordDetector:
         try:
             from openwakeword.model import Model
 
-            model = Model(
-                wakeword_models=[WAKE_MODEL], inference_framework="onnx"
-            )
+            model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
             self._model = model
         except Exception as e:
             self._logger(f"Wake word: could not load model — {e}")
@@ -216,7 +214,9 @@ class WakeWordDetector:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=1.5)
         if thread is not None and thread.is_alive():
-            self._logger("Wake word: detector is still stopping; model retained until worker exits.")
+            self._logger(
+                "Wake word: detector is still stopping; model retained until worker exits."
+            )
             self._ready = False
             return
         self._model = None
@@ -274,7 +274,10 @@ class WakeWordDetector:
                         if "jarvis" in k.lower():
                             score = max(score, float(v))
                 now = time.monotonic()
-                if score >= self._threshold and now - self._last_detection >= self._cooldown_seconds:
+                if (
+                    score >= self._threshold
+                    and now - self._last_detection >= self._cooldown_seconds
+                ):
                     # Drain backlog and apply cooldown to suppress repeated scores
                     # from the same utterance.
                     self._drain()

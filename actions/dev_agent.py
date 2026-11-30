@@ -356,7 +356,7 @@ def _open_vscode(project_dir: Path) -> bool:
 
 def _open_external_editor(project_dir: Path, editor: str) -> bool:
     """Open an editor only when the user explicitly requested an external app."""
-    name = (editor or "vscode").strip().strip('"\'')
+    name = (editor or "vscode").strip().strip("\"'")
     if name.casefold() in {"vscode", "vs code", "visual studio code", "code"}:
         return _open_vscode(project_dir)
     executable = shutil.which(name)
@@ -365,9 +365,13 @@ def _open_external_editor(project_dir: Path, editor: str) -> bool:
     if not executable:
         return False
     try:
-        subprocess.Popen([executable, str(project_dir)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(
+            [executable, str(project_dir)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         return True
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
 
 
@@ -393,9 +397,12 @@ def _project_directory(project_path: str, project_name: str, planned_name: str) 
         candidate.mkdir(parents=True, exist_ok=False)
         return candidate
 
-    name = re.sub(
-        r"[^\w\-. ]", "_", project_name or planned_name or "jarvis_project"
-    ).strip(" .") or "jarvis_project"
+    name = (
+        re.sub(
+            r"[^\w\-. ]", "_", project_name or planned_name or "jarvis_project"
+        ).strip(" .")
+        or "jarvis_project"
+    )
     base = (Path.home() / "Desktop" / name).resolve()
     base.parent.mkdir(parents=True, exist_ok=True)
 
@@ -410,6 +417,7 @@ def _project_directory(project_path: str, project_name: str, planned_name: str) 
             if not candidate.is_dir():
                 continue
     raise FileExistsError(f"Could not reserve a fresh project folder for: {base}")
+
 
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     print(f"[DevAgent] 🚀 Running: {run_command}")
@@ -694,9 +702,11 @@ def _build_project(
                 + (
                     "Opened in the requested editor."
                     if external_opened
-                    else f"Could not start the requested editor '{external_editor}'."
-                    if open_external
-                    else "Opened in JARVIS Project Files."
+                    else (
+                        f"Could not start the requested editor '{external_editor}'."
+                        if open_external
+                        else "Opened in JARVIS Project Files."
+                    )
                 )
             )
             if speak:
@@ -751,7 +761,11 @@ def _build_project(
         msg = (
             f"I couldn't fully fix '{proj_name}' after {MAX_FIX_ATTEMPTS} attempts, sir. "
             f"Project is saved at {project_dir}. "
-            + (f"Opened in {external_editor}." if external_opened else f"Could not start {external_editor}.")
+            + (
+                f"Opened in {external_editor}."
+                if external_opened
+                else f"Could not start {external_editor}."
+            )
         )
     else:
         open_in_jarvis()
@@ -777,9 +791,9 @@ def dev_agent(
     project_name = p.get("project_name", "").strip()
     project_path = p.get("project_path", "").strip()
     open_external_value = p.get("open_external", False)
-    open_external = open_external_value is True or str(open_external_value).strip().casefold() in {
-        "yes", "true", "1"
-    }
+    open_external = open_external_value is True or str(
+        open_external_value
+    ).strip().casefold() in {"yes", "true", "1"}
     external_editor = str(p.get("external_editor", "vscode")).strip() or "vscode"
     timeout = int(p.get("timeout", 30))
 

@@ -1,4 +1,5 @@
 """Regression tests for the centralized live theme controller."""
+
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -93,7 +94,6 @@ def test_theme_manager_runs_owner_refresh_and_custom_widget_hooks():
         widget.deleteLater()
 
 
-
 def test_custom_painted_controls_refresh_cached_semantic_colours():
     app = _app()
     apply_ui_theme("dark")
@@ -112,7 +112,6 @@ def test_custom_painted_controls_refresh_cached_semantic_colours():
         primary_gauge.close()
         status_gauge.close()
         spinner.close()
-
 
 
 def test_theme_manager_recovers_semantic_roles_from_monochrome_stylesheets():
@@ -136,6 +135,7 @@ def test_theme_manager_recovers_semantic_roles_from_monochrome_stylesheets():
         manager.apply(mode="dark", accent=DEFAULT_UI_COLOR)
         widget.close()
         widget.deleteLater()
+
 
 def test_default_accent_keeps_light_surfaces_white_and_neutral():
     app = _app()
@@ -170,4 +170,3 @@ def test_default_accent_keeps_light_surfaces_white_and_neutral():
         assert C.BG != "#f8fafc"
     finally:
         manager.apply(mode="dark", accent=DEFAULT_UI_COLOR)
-

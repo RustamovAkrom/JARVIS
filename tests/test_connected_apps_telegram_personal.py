@@ -82,11 +82,14 @@ def test_telegram_send_message_uses_authorized_chat_and_client(monkeypatch):
     assert client.sent == [(1001, "Test message", {})]
 
 
-def test_telegram_send_message_rejects_non_allowlisted_chat_before_client_use(monkeypatch):
+def test_telegram_send_message_rejects_non_allowlisted_chat_before_client_use(
+    monkeypatch,
+):
     adapter = TelegramPersonalAdapter(Store(allowed_chats=["1001"]))
     client_requests = []
     monkeypatch.setattr(
-        adapter, "_client",
+        adapter,
+        "_client",
         lambda cid: client_requests.append(cid) or FakeTelegramClient(),
     )
 

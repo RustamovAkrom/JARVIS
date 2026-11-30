@@ -1,4 +1,5 @@
 """Optional MCP runtime isolated from JARVIS' Qt/UI thread."""
+
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +25,12 @@ def _normalize_annotations(value):
         return value.model_dump()
     return {
         key: getattr(value, key, None)
-        for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+        for key in (
+            "readOnlyHint",
+            "destructiveHint",
+            "idempotentHint",
+            "openWorldHint",
+        )
     }
 
 
@@ -41,7 +47,9 @@ def _validate_http_endpoint(url: str) -> str:
 
 
 def _validate_headers(headers):
-    if not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items()):
+    if not isinstance(headers, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in headers.items()
+    ):
         raise ValueError("MCP HTTP headers must be a string mapping")
     forbidden = {"host", "content-length", "transfer-encoding", "connection"}
     for key, value in headers.items():
@@ -87,13 +95,17 @@ class MCPRuntime:
                 for task in pending:
                     task.cancel()
                 if pending:
-                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                    loop.run_until_complete(
+                        asyncio.gather(*pending, return_exceptions=True)
+                    )
                 loop.close()
                 with self._lock:
                     if self._loop is loop:
                         self._loop = None
 
-            self._thread = threading.Thread(target=run, name="connected-apps-mcp", daemon=True)
+            self._thread = threading.Thread(
+                target=run, name="connected-apps-mcp", daemon=True
+            )
             self._thread.start()
             if not ready.wait(5):
                 raise RuntimeUnavailable("Could not start MCP runtime")
@@ -116,7 +128,9 @@ class MCPRuntime:
             return future.result(timeout=timeout)
         except TimeoutError:
             future.cancel()
-            raise RuntimeUnavailable(f"MCP operation timed out after {timeout}s") from None
+            raise RuntimeUnavailable(
+                f"MCP operation timed out after {timeout}s"
+            ) from None
 
     async def _connection_worker(self, cid, factory, ready, stop_event):
         """Own a transport/session for its complete lifetime in one asyncio task.
@@ -142,7 +156,9 @@ class MCPRuntime:
                     "name": tool.name,
                     "description": tool.description or "",
                     "input_schema": tool.inputSchema or {},
-                    "annotations": _normalize_annotations(getattr(tool, "annotations", None)),
+                    "annotations": _normalize_annotations(
+                        getattr(tool, "annotations", None)
+                    ),
                 }
                 for tool in result.tools
             ]
@@ -210,16 +226,26 @@ class MCPRuntime:
     def connect_stdio(self, cid, command, args=None, env=None):
         if not command or not str(command).strip():
             raise ValueError("MCP command cannot be empty")
-        if not isinstance(args, (list, tuple)) or not all(isinstance(x, str) for x in (args or [])):
+        if not isinstance(args, (list, tuple)) or not all(
+            isinstance(x, str) for x in (args or [])
+        ):
             raise ValueError("MCP arguments must be a list of strings")
-        if env is not None and (not isinstance(env, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in env.items()
-        )):
+        if env is not None and (
+            not isinstance(env, dict)
+            or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in env.items()
+            )
+        ):
             raise ValueError("MCP environment must be a string mapping")
 
         def factory():
             from mcp.client.stdio import stdio_client, StdioServerParameters
-            params = StdioServerParameters(command=str(command).strip(), args=list(args or []), env=dict(env or {}) or None)
+
+            params = StdioServerParameters(
+                command=str(command).strip(),
+                args=list(args or []),
+                env=dict(env or {}) or None,
+            )
             return stdio_client(params)
 
         with self._connection_lock(cid):
@@ -231,6 +257,7 @@ class MCPRuntime:
 
         def factory():
             from mcp.client.streamable_http import streamablehttp_client
+
             return streamablehttp_client(url, headers=headers)
 
         with self._connection_lock(cid):
@@ -242,6 +269,7 @@ class MCPRuntime:
 
         def factory():
             from mcp.client.sse import sse_client
+
             return sse_client(url, headers=headers)
 
         with self._connection_lock(cid):
@@ -324,14 +352,18 @@ class MCPRuntime:
         with self._lock:
             loop = self._loop
         if not loop or not loop.is_running():
-            raise RuntimeUnavailable("MCP runtime is not running; disconnect could not be confirmed")
+            raise RuntimeUnavailable(
+                "MCP runtime is not running; disconnect could not be confirmed"
+            )
         try:
             with self._connection_lock(cid):
                 self._submit(self._close(cid), 15)
             return True
         except Exception as exc:
             logger.exception("Failed to disconnect MCP connection %s", cid)
-            raise RuntimeUnavailable(f"Failed to disconnect MCP connection: {exc}") from exc
+            raise RuntimeUnavailable(
+                f"Failed to disconnect MCP connection: {exc}"
+            ) from exc
 
     async def _close_all(self):
         with self._lock:

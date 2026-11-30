@@ -43,16 +43,21 @@ class ReminderStaleScriptCleanupTests(unittest.TestCase):
             paths, config, script = self._prepare(Path(tmp))
             with (
                 patch.object(reminder, "PATHS", paths),
-                patch("actions.reminder.subprocess.run", side_effect=[
-                    self._result(1, stderr="job not found"),
-                    self._result(0, stdout=""),
-                ]),
+                patch(
+                    "actions.reminder.subprocess.run",
+                    side_effect=[
+                        self._result(1, stderr="job not found"),
+                        self._result(0, stdout=""),
+                    ],
+                ),
             ):
                 rows = reminder.list_reminders()
 
             self.assertEqual(rows, [])
             self.assertFalse(script.exists())
-            data = json.loads((config / "ui_reminders.json").read_text(encoding="utf-8"))
+            data = json.loads(
+                (config / "ui_reminders.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(data["reminders"], [])
 
     def test_old_reminder_is_preserved_when_at_scheduler_still_has_job(self):
@@ -60,16 +65,21 @@ class ReminderStaleScriptCleanupTests(unittest.TestCase):
             paths, config, script = self._prepare(Path(tmp))
             with (
                 patch.object(reminder, "PATHS", paths),
-                patch("actions.reminder.subprocess.run", side_effect=[
-                    self._result(1, stderr="job still exists"),
-                    self._result(0, stdout="123 2026-11-21 12:00 a user"),
-                ]),
+                patch(
+                    "actions.reminder.subprocess.run",
+                    side_effect=[
+                        self._result(1, stderr="job still exists"),
+                        self._result(0, stdout="123 2026-11-21 12:00 a user"),
+                    ],
+                ),
             ):
                 rows = reminder.list_reminders()
 
             self.assertEqual(len(rows), 1)
             self.assertTrue(script.exists())
-            data = json.loads((config / "ui_reminders.json").read_text(encoding="utf-8"))
+            data = json.loads(
+                (config / "ui_reminders.json").read_text(encoding="utf-8")
+            )
             self.assertEqual(len(data["reminders"]), 1)
 
 

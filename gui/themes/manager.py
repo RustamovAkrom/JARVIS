@@ -6,6 +6,7 @@ from that snapshot, never by repeatedly replacing colours in already-mutated QSS
 Custom-painted widgets can implement apply_jarvis_theme() to refresh cached
 paint colours after the semantic tokens change.
 """
+
 from __future__ import annotations
 
 import re
@@ -145,9 +146,11 @@ class ThemeManager(QObject):
                     match.group("property")
                     + ": "
                     + value_pattern.sub(
-                        lambda color: target
-                        if color.group(0).lower() in ambiguous
-                        else color.group(0),
+                        lambda color: (
+                            target
+                            if color.group(0).lower() in ambiguous
+                            else color.group(0)
+                        ),
                         value,
                     )
                 )
@@ -172,16 +175,23 @@ class ThemeManager(QObject):
         if not replacements:
             return
         pattern = re.compile(
-            "|".join(re.escape(value) for value in sorted(replacements, key=len, reverse=True)),
+            "|".join(
+                re.escape(value)
+                for value in sorted(replacements, key=len, reverse=True)
+            ),
             re.IGNORECASE,
         )
         self._applying = True
         try:
             for widget in self._app.allWidgets():
                 source = widget.styleSheet()
-                rendered = pattern.sub(
-                    lambda match: replacements[match.group(0).lower()], source
-                ) if source else source
+                rendered = (
+                    pattern.sub(
+                        lambda match: replacements[match.group(0).lower()], source
+                    )
+                    if source
+                    else source
+                )
                 if rendered != source:
                     widget.setStyleSheet(rendered)
                 widget.update()
@@ -225,7 +235,10 @@ class ThemeManager(QObject):
         ):
             return False
         if mode is not None and str(mode).strip().lower() not in {
-            "dark", "light", "black", "white"
+            "dark",
+            "light",
+            "black",
+            "white",
         }:
             return False
 
@@ -266,6 +279,8 @@ class ThemeManager(QObject):
                 try:
                     refresh()
                 except Exception as exc:
-                    print(f"[Theme] widget refresh failed for {type(widget).__name__}: {exc}")
+                    print(
+                        f"[Theme] widget refresh failed for {type(widget).__name__}: {exc}"
+                    )
         self._app.sendPostedEvents(None, QEvent.Type.UpdateRequest)
         return True

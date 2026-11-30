@@ -5,16 +5,30 @@ def _sample():
     analyzer = TrafficAnalyzer()
     analyzer.clear("unit-test")
     for i in range(35):
-        analyzer.add_record(PacketRecord(
-            timestamp=1000 + i, src_ip="10.0.0.5", dst_ip="10.0.0.1",
-            src_port=40000 + i, dst_port=20 + i, protocol="TCP",
-            length=60, tcp_flags="S",
-        ))
-    analyzer.add_record(PacketRecord(
-        timestamp=1040, src_ip="10.0.0.9", dst_ip="10.0.0.1",
-        src_port=53000, dst_port=53, protocol="UDP", length=80,
-        dns_query="example.com",
-    ))
+        analyzer.add_record(
+            PacketRecord(
+                timestamp=1000 + i,
+                src_ip="10.0.0.5",
+                dst_ip="10.0.0.1",
+                src_port=40000 + i,
+                dst_port=20 + i,
+                protocol="TCP",
+                length=60,
+                tcp_flags="S",
+            )
+        )
+    analyzer.add_record(
+        PacketRecord(
+            timestamp=1040,
+            src_ip="10.0.0.9",
+            dst_ip="10.0.0.1",
+            src_port=53000,
+            dst_port=53,
+            protocol="UDP",
+            length=80,
+            dns_query="example.com",
+        )
+    )
     return analyzer
 
 
@@ -48,8 +62,20 @@ def test_tshark_fields_adapter_normalizes_ipv4_tcp_and_dns_fields():
     from plugins._wireshark_engine import _record_from_fields
 
     fields = [
-        "1700000000.5", "192.0.2.10", "", "", "198.51.100.20",
-        "51515", "", "443", "", "TLS", "74", "1", "0", "example.test",
+        "1700000000.5",
+        "192.0.2.10",
+        "",
+        "",
+        "198.51.100.20",
+        "51515",
+        "",
+        "443",
+        "",
+        "TLS",
+        "74",
+        "1",
+        "0",
+        "example.test",
     ]
     record = _record_from_fields("\t".join(fields))
     assert record is not None
@@ -65,8 +91,20 @@ def test_tshark_fields_adapter_supports_ipv6_and_missing_transport():
     from plugins._wireshark_engine import _record_from_fields
 
     fields = [
-        "1700000001.0", "", "2001:db8::1", "", "2001:db8::2",
-        "", "", "", "", "ICMPV6", "128", "", "", "",
+        "1700000001.0",
+        "",
+        "2001:db8::1",
+        "",
+        "2001:db8::2",
+        "",
+        "",
+        "",
+        "",
+        "ICMPV6",
+        "128",
+        "",
+        "",
+        "",
     ]
     record = _record_from_fields("\t".join(fields))
     assert record is not None
@@ -93,16 +131,21 @@ def test_clear_invalidates_cached_snapshot():
     assert second.captured_packets == 0
 
 
-
 def test_streaming_aggregator_does_not_retain_packet_rows():
     analyzer = TrafficAnalyzer()
     analyzer.clear("stream-test")
     for i in range(5000):
-        analyzer.add_record(PacketRecord(
-            timestamp=2000 + i, src_ip=f"192.0.2.{i}",
-            dst_ip="198.51.100.1", src_port=10000 + i,
-            dst_port=443, protocol="TLS", length=120,
-        ))
+        analyzer.add_record(
+            PacketRecord(
+                timestamp=2000 + i,
+                src_ip=f"192.0.2.{i}",
+                dst_ip="198.51.100.1",
+                src_port=10000 + i,
+                dst_port=443,
+                protocol="TLS",
+                length=120,
+            )
+        )
 
     snapshot = analyzer.snapshot()
     assert snapshot.captured_packets == 5000
@@ -112,9 +155,6 @@ def test_streaming_aggregator_does_not_retain_packet_rows():
     assert len(analyzer._flows) <= analyzer.MAX_FLOW_KEYS
     assert not hasattr(analyzer, "_records")
     assert snapshot.warnings
-
-
-
 
 
 def test_tshark_command_uses_streaming_fields_without_payload():

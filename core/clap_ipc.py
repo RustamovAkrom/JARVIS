@@ -15,6 +15,7 @@ Commands (one line each, one reply line):
 
 Needs a Q(Core)Application to exist in the calling process.
 """
+
 from __future__ import annotations
 
 import getpass

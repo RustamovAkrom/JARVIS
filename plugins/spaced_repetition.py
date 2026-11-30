@@ -27,7 +27,7 @@ from pathlib import Path
 
 try:
     from core.paths import data_dir as _data_dir
-except ImportError:          # a core older than core/paths.py
+except ImportError:  # a core older than core/paths.py
     _data_dir = lambda: Path(__file__).resolve().parent.parent
 
 STATE_FILE = _data_dir() / "memory" / "srs_cards.json"
@@ -38,8 +38,8 @@ PLUGIN = {
     "label": "Flashcards",
     "summary": "Flashcards that come back just before you would forget them.",
     "setup": [
-        "Open a document and say \"Make flashcards from this\", or \"Make flashcards about Spanish verbs.\"",
-        "Say: \"Quiz my flashcards\" — it brings back each card just before you would forget it.",
+        'Open a document and say "Make flashcards from this", or "Make flashcards about Spanish verbs."',
+        'Say: "Quiz my flashcards" — it brings back each card just before you would forget it.',
     ],
     "name": "spaced_repetition",
     "description": (
@@ -70,12 +70,27 @@ PLUGIN = {
                     "'grade' score the shown card, 'stats' deck summary."
                 ),
             },
-            "front": {"type": "STRING", "description": "For 'add': the question / prompt side."},
+            "front": {
+                "type": "STRING",
+                "description": "For 'add': the question / prompt side.",
+            },
             "back": {"type": "STRING", "description": "For 'add': the answer side."},
-            "deck": {"type": "STRING", "description": "Optional deck name (default 'default')."},
-            "topic": {"type": "STRING", "description": "For 'generate': what the cards should be about."},
-            "count": {"type": "INTEGER", "description": "For 'generate': how many cards (default 10)."},
-            "language": {"type": "STRING", "description": "For 'generate': language/format, e.g. 'English→Turkish vocab'."},
+            "deck": {
+                "type": "STRING",
+                "description": "Optional deck name (default 'default').",
+            },
+            "topic": {
+                "type": "STRING",
+                "description": "For 'generate': what the cards should be about.",
+            },
+            "count": {
+                "type": "INTEGER",
+                "description": "For 'generate': how many cards (default 10).",
+            },
+            "language": {
+                "type": "STRING",
+                "description": "For 'generate': language/format, e.g. 'English→Turkish vocab'.",
+            },
             "quality": {
                 "type": "STRING",
                 "description": "For 'grade': how well the user recalled — 'again', 'hard', 'good', or 'easy'.",
@@ -95,6 +110,7 @@ _current = {"id": None}
 
 # ── persistence ──────────────────────────────────────────────────────────────
 
+
 def _load() -> dict:
     try:
         data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -108,7 +124,9 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     try:
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        STATE_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
     except Exception:
         pass
 
@@ -119,8 +137,14 @@ def _today() -> str:
 
 def _new_card(data: dict, front: str, back: str, deck: str) -> dict:
     card = {
-        "id": data["next_id"], "front": front, "back": back, "deck": deck,
-        "ease": 2.5, "interval": 0, "reps": 0, "due": _today(),
+        "id": data["next_id"],
+        "front": front,
+        "back": back,
+        "deck": deck,
+        "ease": 2.5,
+        "interval": 0,
+        "reps": 0,
+        "due": _today(),
     }
     data["next_id"] += 1
     data["cards"].append(card)
@@ -136,8 +160,18 @@ def _due(data: dict) -> list:
 
 # Canonical grade tokens (defined in the parameter schema) plus the raw SM-2
 # 0-5 scale, so Gemini can pass either. No free-text matching of user speech.
-_QMAP = {"again": 1, "hard": 3, "good": 4, "easy": 5,
-         "0": 1, "1": 1, "2": 3, "3": 3, "4": 4, "5": 5}
+_QMAP = {
+    "again": 1,
+    "hard": 3,
+    "good": 4,
+    "easy": 5,
+    "0": 1,
+    "1": 1,
+    "2": 3,
+    "3": 3,
+    "4": 4,
+    "5": 5,
+}
 
 
 def _schedule(card: dict, quality: int) -> None:
@@ -165,14 +199,17 @@ def _schedule(card: dict, quality: int) -> None:
 
 # ── Gemini batch generation ───────────────────────────────────────────────────
 
+
 def _generate_cards(topic: str, count: int, language: str) -> list:
     """Returns a list of {'front','back'} dicts. Raises on failure."""
     from core import gemini
+
     api_key = gemini.api_key()
     if not api_key:
         raise RuntimeError("no API key configured")
 
     from google import genai
+
     fmt = f" Format/language: {language}." if language else ""
     prompt = (
         f"Create exactly {count} spaced-repetition flashcards about: {topic}.{fmt}\n"
@@ -181,12 +218,13 @@ def _generate_cards(topic: str, count: int, language: str) -> list:
         "and back is the concise answer. Keep both sides short."
     )
     from core import gemini
+
     resp = gemini.call(prompt, tier=_TIER, timeout_ms=30_000, key=api_key)
     if resp is None:
         raise RuntimeError("every Gemini model on the ladder failed")
     text = (resp.text or "").strip()
     if "[" in text and "]" in text:
-        text = text[text.find("["): text.rfind("]") + 1]
+        text = text[text.find("[") : text.rfind("]") + 1]
     cards = json.loads(text)
     out = []
     for c in cards:
@@ -198,6 +236,7 @@ def _generate_cards(topic: str, count: int, language: str) -> list:
 
 # ── HUD helper ─────────────────────────────────────────────────────────────────
 
+
 def _panel(player, title: str, text: str) -> None:
     if player:
         try:
@@ -207,6 +246,7 @@ def _panel(player, title: str, text: str) -> None:
 
 
 # ── entry point ───────────────────────────────────────────────────────────────
+
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     action = (parameters.get("action") or "").strip().lower()
@@ -221,8 +261,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         deck = (parameters.get("deck") or "default").strip() or "default"
         _new_card(data, front, back, deck)
         _save(data)
-        return (f"Added the card to your '{deck}' deck. "
-                f"You now have {len(data['cards'])} cards, {len(_due(data))} due today.")
+        return (
+            f"Added the card to your '{deck}' deck. "
+            f"You now have {len(data['cards'])} cards, {len(_due(data))} due today."
+        )
 
     # -------- GENERATE --------
     if action == "generate":
@@ -231,7 +273,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return "Tell me what topic the flashcards should cover."
         try:
             count = max(1, min(50, int(parameters.get("count") or 10)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             count = 10
         deck = (parameters.get("deck") or topic[:30]).strip() or "default"
         language = (parameters.get("language") or "").strip()
@@ -244,9 +286,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         for pr in pairs:
             _new_card(data, pr["front"], pr["back"], deck)
         _save(data)
-        return (f"Generated {len(pairs)} cards into your '{deck}' deck. "
-                f"You now have {len(data['cards'])} cards total, {len(_due(data))} due today. "
-                f"Say 'start my review' whenever you're ready.")
+        return (
+            f"Generated {len(pairs)} cards into your '{deck}' deck. "
+            f"You now have {len(data['cards'])} cards total, {len(_due(data))} due today. "
+            f"Say 'start my review' whenever you're ready."
+        )
 
     # -------- REVIEW (ask next due card) --------
     if action in ("review", "next"):
@@ -259,10 +303,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             prev = _current["id"]
             pick = next((c for c in due if c["id"] != prev), due[0])
             _current["id"] = pick["id"]
-        _panel(player, "🎴 FLASHCARD REVIEW",
-               f"Q: {pick['front']}\n\n({len(due)} due · deck: {pick['deck']})")
-        return (f"Card {len(due)} due. Here's the prompt: {pick['front']}. "
-                f"Say 'show the answer' when you're ready.")
+        _panel(
+            player,
+            "🎴 FLASHCARD REVIEW",
+            f"Q: {pick['front']}\n\n({len(due)} due · deck: {pick['deck']})",
+        )
+        return (
+            f"Card {len(due)} due. Here's the prompt: {pick['front']}. "
+            f"Say 'show the answer' when you're ready."
+        )
 
     # -------- REVEAL --------
     if action in ("reveal", "answer", "show"):
@@ -271,11 +320,16 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         card = next((c for c in data["cards"] if c["id"] == cid), None)
         if not card:
             return "There's no card in review right now. Say 'start my review' first."
-        _panel(player, "🎴 FLASHCARD REVIEW",
-               f"Q: {card['front']}\n\nA: {card['back']}\n\n"
-               f"(rate it: again / hard / good / easy)")
-        return (f"The answer is: {card['back']}. "
-                f"How did you do — again, hard, good, or easy?")
+        _panel(
+            player,
+            "🎴 FLASHCARD REVIEW",
+            f"Q: {card['front']}\n\nA: {card['back']}\n\n"
+            f"(rate it: again / hard / good / easy)",
+        )
+        return (
+            f"The answer is: {card['back']}. "
+            f"How did you do — again, hard, good, or easy?"
+        )
 
     # -------- GRADE --------
     if action in ("grade", "rate"):
@@ -292,33 +346,48 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         with _lock:
             _current["id"] = None
         due = _due(data)
-        when = "today" if card["interval"] == 0 else (
-            "tomorrow" if card["interval"] == 1 else f"in {card['interval']} days")
+        when = (
+            "today"
+            if card["interval"] == 0
+            else (
+                "tomorrow" if card["interval"] == 1 else f"in {card['interval']} days"
+            )
+        )
         if not due:
             return f"Got it — you'll see that card again {when}. That's all your due cards, nicely done!"
         # auto-advance to the next card
         with _lock:
             pick = due[0]
             _current["id"] = pick["id"]
-        _panel(player, "🎴 FLASHCARD REVIEW",
-               f"Q: {pick['front']}\n\n({len(due)} left · deck: {pick['deck']})")
-        return (f"Scheduled — next review {when}. {len(due)} to go. "
-                f"Next prompt: {pick['front']}. Say 'show the answer' when ready.")
+        _panel(
+            player,
+            "🎴 FLASHCARD REVIEW",
+            f"Q: {pick['front']}\n\n({len(due)} left · deck: {pick['deck']})",
+        )
+        return (
+            f"Scheduled — next review {when}. {len(due)} to go. "
+            f"Next prompt: {pick['front']}. Say 'show the answer' when ready."
+        )
 
     # -------- STATS --------
     if action in ("stats", "status", ""):
         total = len(data["cards"])
         if total == 0:
-            return ("Your flashcard deck is empty. Add a card or ask me to "
-                    "generate some on any topic.")
+            return (
+                "Your flashcard deck is empty. Add a card or ask me to "
+                "generate some on any topic."
+            )
         due = len(_due(data))
         decks = {}
         for c in data["cards"]:
             decks[c["deck"]] = decks.get(c["deck"], 0) + 1
-        deck_str = ", ".join(f"{k} ({v})" for k, v in
-                             sorted(decks.items(), key=lambda kv: -kv[1])[:4])
-        return (f"You have {total} flashcards across {len(decks)} "
-                f"{'deck' if len(decks) == 1 else 'decks'} — {deck_str}. "
-                f"{due} {'card is' if due == 1 else 'cards are'} due for review today.")
+        deck_str = ", ".join(
+            f"{k} ({v})" for k, v in sorted(decks.items(), key=lambda kv: -kv[1])[:4]
+        )
+        return (
+            f"You have {total} flashcards across {len(decks)} "
+            f"{'deck' if len(decks) == 1 else 'decks'} — {deck_str}. "
+            f"{due} {'card is' if due == 1 else 'cards are'} due for review today."
+        )
 
     return "I can add cards, generate a batch, run a review, or show your deck stats."

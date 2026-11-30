@@ -3,16 +3,30 @@
 These helpers are for logs and error messages only. They never mutate or
 replace values returned to the caller or persisted as application data.
 """
+
 from __future__ import annotations
 
 import re
 from typing import Any
 
 _SECRET_NAMES = (
-    "password", "passwd", "pwd", "secret", "client_secret", "api_key",
-    "access_key", "private_key", "access_token", "refresh_token",
-    "auth_token", "bot_token", "pair_code", "pairing_code",
-    "recovery_code", "authorization", "cookie",
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "client_secret",
+    "api_key",
+    "access_key",
+    "private_key",
+    "access_token",
+    "refresh_token",
+    "auth_token",
+    "bot_token",
+    "pair_code",
+    "pairing_code",
+    "recovery_code",
+    "authorization",
+    "cookie",
 )
 _SECRET_KEY = re.compile(
     r"(?i)(?:^|[_-])(?:" + "|".join(re.escape(name) for name in _SECRET_NAMES) + r")$"
@@ -21,7 +35,9 @@ _SECRET_ASSIGNMENT = re.compile(
     r"""(?ix)
     (?P<prefix>
         ["']?
-        (?:""" + "|".join(re.escape(name) for name in _SECRET_NAMES) + r""")
+        (?:"""
+    + "|".join(re.escape(name) for name in _SECRET_NAMES)
+    + r""")
         ["']?
         \s*[:=]\s*
     )

@@ -853,7 +853,10 @@ class _BrowserSession:
                 pass  # page may have partially loaded — check URL below
             except Exception as e:
                 from core.security_logging import redact_sensitive_text
-                print(f"[Browser] goto exception (non-fatal): {redact_sensitive_text(e)}")
+
+                print(
+                    f"[Browser] goto exception (non-fatal): {redact_sensitive_text(e)}"
+                )
             return p.url
 
         result_url = await _do_goto(page)
@@ -1239,9 +1242,14 @@ def browser_control(
                 else:
                     result = sess.run(sess.go_to(params.get("url", "")))
             except concurrent.futures.TimeoutError:
-                result = outcome.failed("browser_control", f"action '{action}' timed out after 60 seconds", action=action)
+                result = outcome.failed(
+                    "browser_control",
+                    f"action '{action}' timed out after 60 seconds",
+                    action=action,
+                )
             except Exception as e:
                 from core.security_logging import redact_sensitive_text
+
                 result = outcome.failed(
                     "browser_control",
                     f"browser action failed: {redact_sensitive_text(e)}",
@@ -1271,7 +1279,9 @@ def browser_control(
     try:
         sess = _registry.get(browser)
     except Exception as e:
-        result = outcome.failed("browser_control", f"could not start browser session: {e}", action=action)
+        result = outcome.failed(
+            "browser_control", f"could not start browser session: {e}", action=action
+        )
         _log(player, result)
         return result
 
@@ -1324,13 +1334,24 @@ def browser_control(
         elif action == "reload":
             result = sess.run(sess.reload())
         else:
-            result = outcome.failed("browser_control", "unknown browser action", action=action)
+            result = outcome.failed(
+                "browser_control", "unknown browser action", action=action
+            )
 
     except concurrent.futures.TimeoutError:
-        result = outcome.failed("browser_control", f"action '{action}' timed out after 60 seconds", action=action)
+        result = outcome.failed(
+            "browser_control",
+            f"action '{action}' timed out after 60 seconds",
+            action=action,
+        )
     except Exception as e:
         from core.security_logging import redact_sensitive_text
-        result = outcome.failed("browser_control", f"browser action failed: {redact_sensitive_text(e)}", action=action)
+
+        result = outcome.failed(
+            "browser_control",
+            f"browser action failed: {redact_sensitive_text(e)}",
+            action=action,
+        )
 
     _log(player, result)
     return result
@@ -1338,6 +1359,7 @@ def browser_control(
 
 def _log(player, text: str):
     from core.security_logging import redact_sensitive_text
+
     short = redact_sensitive_text(text)[:80]
     print(f"[Browser] {short}")
     if player:

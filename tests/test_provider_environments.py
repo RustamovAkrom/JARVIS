@@ -194,15 +194,9 @@ class ProviderEnvironmentTests(unittest.TestCase):
             )
 
         providers = data["providers"]
-        self.assertEqual(
-            providers["creds_online"]["shared"]["model"], "cloud-model"
-        )
-        self.assertEqual(
-            providers["creds_offline"]["shared"]["model"], "local-model"
-        )
-        self.assertEqual(
-            providers["creds_offline"]["shared"]["max_tools"], "12"
-        )
+        self.assertEqual(providers["creds_online"]["shared"]["model"], "cloud-model")
+        self.assertEqual(providers["creds_offline"]["shared"]["model"], "local-model")
+        self.assertEqual(providers["creds_offline"]["shared"]["max_tools"], "12")
         self.assertEqual(providers["creds"]["shared"]["model"], "legacy")
 
     def test_switching_back_to_online_keeps_online_engine_choice(self):
@@ -272,12 +266,21 @@ class ProviderEnvironmentTests(unittest.TestCase):
     def test_get_provider_selection_migrates_legacy_two_state_config(self):
         for block, expected in (
             ({"environment": "offline"}, "offline"),
-            ({"mode": "pipeline", "pipeline": {"llm": "ollama"},
-              "creds": {"ollama": {"catalog": "ollama"}}}, "offline"),
+            (
+                {
+                    "mode": "pipeline",
+                    "pipeline": {"llm": "ollama"},
+                    "creds": {"ollama": {"catalog": "ollama"}},
+                },
+                "offline",
+            ),
             ({"environment": "online"}, "online"),
         ):
-            with self.subTest(block=block), patch.object(
-                config_manager, "load_api_keys", return_value={"providers": block}
+            with (
+                self.subTest(block=block),
+                patch.object(
+                    config_manager, "load_api_keys", return_value={"providers": block}
+                ),
             ):
                 self.assertEqual(config_manager.get_provider_selection(), expected)
 

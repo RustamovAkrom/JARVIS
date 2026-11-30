@@ -10,7 +10,13 @@ from core.computer_permissions import (
 
 class ComputerPermissionPolicyTests(unittest.TestCase):
     def test_reload_aliases_all_require_keyboard_permission(self):
-        for action in ("refresh_page", "reload", "reload_n", "refresh_n", "reload_page_n"):
+        for action in (
+            "refresh_page",
+            "reload",
+            "reload_n",
+            "refresh_n",
+            "reload_page_n",
+        ):
             with self.subTest(action=action):
                 self.assertEqual(
                     required_permissions_for_action("computer_settings", action),

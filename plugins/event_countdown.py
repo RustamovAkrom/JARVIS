@@ -12,6 +12,7 @@ Actions:
   - delete:    Remove an event by name
   - today:     Check if any event or birthday is happening today
 """
+
 from __future__ import annotations
 
 import json
@@ -22,6 +23,7 @@ from typing import Any, Optional
 
 try:
     from core.paths import data_dir as _data_dir
+
     _MEMORY_DIR = _data_dir() / "memory"
 except Exception:
     _MEMORY_DIR = Path(__file__).resolve().parent.parent / "memory"
@@ -74,6 +76,7 @@ PLUGIN = {
 
 # ── Storage Helpers ─────────────────────────────────────────────────────────
 
+
 def _load_events() -> list[dict[str, Any]]:
     try:
         if _EVENTS_FILE.exists():
@@ -88,7 +91,9 @@ def _load_events() -> list[dict[str, Any]]:
 def _save_events(events: list[dict[str, Any]]) -> None:
     try:
         _EVENTS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        _EVENTS_FILE.write_text(json.dumps(events, indent=2, ensure_ascii=False), encoding="utf-8")
+        _EVENTS_FILE.write_text(
+            json.dumps(events, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
     except Exception:
         pass
 
@@ -96,10 +101,29 @@ def _save_events(events: list[dict[str, Any]]) -> None:
 # ── Date Parsing ────────────────────────────────────────────────────────────
 
 _MONTH_NAMES = {
-    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
-    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
-    "aug": 8, "august": 8, "sep": 9, "september": 9, "oct": 10, "october": 10,
-    "nov": 11, "november": 11, "dec": 12, "december": 12
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
 }
 
 
@@ -182,6 +206,7 @@ def _get_next_occurrence(ev: dict[str, Any], today: date) -> tuple[date, int]:
 
 # ── Main Runner ─────────────────────────────────────────────────────────────
 
+
 def run(parameters: dict[str, Any], player=None) -> str:
     action = str(parameters.get("action") or "list").strip().lower()
     title = str(parameters.get("title") or "").strip()
@@ -216,19 +241,34 @@ def run(parameters: dict[str, Any], player=None) -> str:
 
         recurring = parameters.get("recurring")
         if recurring is None:
-            recurring = (cat in ["birthday", "anniversary"])
+            recurring = cat in ["birthday", "anniversary"]
 
         # Check if already exists; if so, update
-        existing = next((e for e in events if e.get("title", "").lower() == title.lower()), None)
+        existing = next(
+            (e for e in events if e.get("title", "").lower() == title.lower()), None
+        )
         if existing:
-            existing.update({
-                "title": title, "year": year, "month": month, "day": day,
-                "category": cat, "recurring": recurring, "updated_at": today.isoformat()
-            })
+            existing.update(
+                {
+                    "title": title,
+                    "year": year,
+                    "month": month,
+                    "day": day,
+                    "category": cat,
+                    "recurring": recurring,
+                    "updated_at": today.isoformat(),
+                }
+            )
             _save_events(events)
             next_date, days_left = _get_next_occurrence(existing, today)
-            days_str = "TODAY! 🎉" if days_left == 0 else ("TOMORROW!" if days_left == 1 else f"in {days_left} days")
-            return f"Updated '{title}' to {next_date.strftime('%B %d, %Y')} ({days_str})."
+            days_str = (
+                "TODAY! 🎉"
+                if days_left == 0
+                else ("TOMORROW!" if days_left == 1 else f"in {days_left} days")
+            )
+            return (
+                f"Updated '{title}' to {next_date.strftime('%B %d, %Y')} ({days_str})."
+            )
 
         new_ev = {
             "id": f"ev_{int(datetime.now().timestamp())}",
@@ -238,13 +278,21 @@ def run(parameters: dict[str, Any], player=None) -> str:
             "day": day,
             "category": cat,
             "recurring": recurring,
-            "created_at": today.isoformat()
+            "created_at": today.isoformat(),
         }
         events.append(new_ev)
         _save_events(events)
 
         next_date, days_left = _get_next_occurrence(new_ev, today)
-        days_str = "TODAY! 🎉" if days_left == 0 else ("TOMORROW! ⏳" if days_left == 1 else f"in {days_left} days ({next_date.strftime('%A, %B %d')})")
+        days_str = (
+            "TODAY! 🎉"
+            if days_left == 0
+            else (
+                "TOMORROW! ⏳"
+                if days_left == 1
+                else f"in {days_left} days ({next_date.strftime('%A, %B %d')})"
+            )
+        )
         return f"Added '{title}' ({cat}) on {next_date.strftime('%B %d')}. It is {days_str}."
 
     # ── 2. TODAY ────────────────────────────────────────────────────────────
@@ -260,7 +308,11 @@ def run(parameters: dict[str, Any], player=None) -> str:
 
         lines = [f"🎉 TODAY'S EVENTS ({today.strftime('%B %d')}):"]
         for ev in today_events:
-            emoji = "🎂" if ev["category"] == "birthday" else ("💍" if ev["category"] == "anniversary" else "📅")
+            emoji = (
+                "🎂"
+                if ev["category"] == "birthday"
+                else ("💍" if ev["category"] == "anniversary" else "📅")
+            )
             lines.append(f"  {emoji} {ev['title']} ({ev['category'].upper()})")
         return "\n".join(lines)
 
@@ -276,16 +328,26 @@ def run(parameters: dict[str, Any], player=None) -> str:
 
             ev = matches[0]
             next_date, days_left = _get_next_occurrence(ev, today)
-            emoji = "🎂" if ev["category"] == "birthday" else ("💍" if ev["category"] == "anniversary" else "📅")
+            emoji = (
+                "🎂"
+                if ev["category"] == "birthday"
+                else ("💍" if ev["category"] == "anniversary" else "📅")
+            )
 
             if days_left == 0:
                 return f"🎉 {ev['title']} is TODAY ({next_date.strftime('%B %d')})! Don't forget to wish them!"
             elif days_left == 1:
-                return f"⏳ {ev['title']} is TOMORROW, {next_date.strftime('%A, %B %d')}!"
+                return (
+                    f"⏳ {ev['title']} is TOMORROW, {next_date.strftime('%A, %B %d')}!"
+                )
             else:
                 weeks = days_left // 7
                 rem_days = days_left % 7
-                time_desc = f"{days_left} days" if weeks == 0 else f"{weeks} week{'s' if weeks > 1 else ''} and {rem_days} days ({days_left} days total)"
+                time_desc = (
+                    f"{days_left} days"
+                    if weeks == 0
+                    else f"{weeks} week{'s' if weeks > 1 else ''} and {rem_days} days ({days_left} days total)"
+                )
                 return f"{emoji} {ev['title']} is in {time_desc}, on {next_date.strftime('%A, %B %d, %Y')}."
 
     # ── 4. DELETE EVENT ─────────────────────────────────────────────────────
@@ -313,7 +375,15 @@ def run(parameters: dict[str, Any], player=None) -> str:
 
     lines = [f"📅 UPCOMING EVENTS & BIRTHDAYS ({len(events)} total):"]
     for days_left, next_date, ev in annotated:
-        emoji = "🎂" if ev["category"] == "birthday" else ("💍" if ev["category"] == "anniversary" else ("💳" if ev["category"] == "bill" else "📌"))
+        emoji = (
+            "🎂"
+            if ev["category"] == "birthday"
+            else (
+                "💍"
+                if ev["category"] == "anniversary"
+                else ("💳" if ev["category"] == "bill" else "📌")
+            )
+        )
         if days_left == 0:
             when = "TODAY! 🎉"
         elif days_left == 1:

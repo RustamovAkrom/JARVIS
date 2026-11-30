@@ -30,6 +30,7 @@ plugin from loading — the user just gets a friendly "please install" message.
 
     pip install paho-mqtt
 """
+
 from __future__ import annotations
 
 import json
@@ -71,25 +72,29 @@ def get_active_printer() -> dict | None:
     if not ip:
         return None
     return {
-        "brand":       (cfg.get("brand") or "bambu").strip().lower(),
-        "model":       (cfg.get("model") or "").strip(),
-        "ip":          ip,
+        "brand": (cfg.get("brand") or "bambu").strip().lower(),
+        "model": (cfg.get("model") or "").strip(),
+        "ip": ip,
         "access_code": (cfg.get("access_code") or "").strip(),
-        "serial":      (cfg.get("serial") or "").strip(),
+        "serial": (cfg.get("serial") or "").strip(),
     }
 
 
-def save_printer(brand: str, model: str, ip: str, access_code: str = "",
-                 serial: str = "") -> None:
+def save_printer(
+    brand: str, model: str, ip: str, access_code: str = "", serial: str = ""
+) -> None:
     """Convenience writer (the settings UI can also write the namespace directly
     via config_manager.save_plugin_config)."""
-    save_plugin_config(PRINTER_NS, {
-        "brand":       (brand or "").strip().lower(),
-        "model":       (model or "").strip(),
-        "ip":          (ip or "").strip(),
-        "access_code": (access_code or "").strip(),
-        "serial":      (serial or "").strip(),
-    })
+    save_plugin_config(
+        PRINTER_NS,
+        {
+            "brand": (brand or "").strip().lower(),
+            "model": (model or "").strip(),
+            "ip": (ip or "").strip(),
+            "access_code": (access_code or "").strip(),
+            "serial": (serial or "").strip(),
+        },
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -98,19 +103,19 @@ def save_printer(brand: str, model: str, ip: str, access_code: str = "",
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass
 class PrinterStatus:
-    state:          str          = "unknown"   # printing|paused|idle|finished|failed|offline|unknown
-    progress:       float | None = None        # 0..100
-    layer:          int   | None = None
-    total_layers:   int   | None = None
-    remaining_min:  int   | None = None
-    nozzle_temp:    float | None = None
-    nozzle_target:  float | None = None
-    bed_temp:       float | None = None
-    bed_target:     float | None = None
-    chamber_temp:   float | None = None
-    file_name:      str   | None = None
-    error_code:     str   | None = None        # non-empty => printer is reporting an error
-    raw:            dict         = field(default_factory=dict)
+    state: str = "unknown"  # printing|paused|idle|finished|failed|offline|unknown
+    progress: float | None = None  # 0..100
+    layer: int | None = None
+    total_layers: int | None = None
+    remaining_min: int | None = None
+    nozzle_temp: float | None = None
+    nozzle_target: float | None = None
+    bed_temp: float | None = None
+    bed_target: float | None = None
+    chamber_temp: float | None = None
+    file_name: str | None = None
+    error_code: str | None = None  # non-empty => printer is reporting an error
+    raw: dict = field(default_factory=dict)
 
     def one_line(self) -> str:
         """A compact English summary; JARVIS re-speaks it in the user's language."""
@@ -159,10 +164,17 @@ class PrinterBackend:
     def get_status(self) -> PrinterStatus:
         raise NotImplementedError
 
-    def pause(self)  -> bool: raise NotImplementedError
-    def resume(self) -> bool: raise NotImplementedError
-    def stop(self)   -> bool: raise NotImplementedError
-    def set_light(self, on: bool) -> bool: raise NotImplementedError
+    def pause(self) -> bool:
+        raise NotImplementedError
+
+    def resume(self) -> bool:
+        raise NotImplementedError
+
+    def stop(self) -> bool:
+        raise NotImplementedError
+
+    def set_light(self, on: bool) -> bool:
+        raise NotImplementedError
 
     # Extended control (full voice control). Each protocol implements these in
     # its own dialect; the plugins only ever call these semantic methods.
@@ -197,20 +209,20 @@ class BambuBackend(PrinterBackend):
     brand = "bambu"
 
     _GCODE_STATE = {
-        "RUNNING":  "printing",
-        "PAUSE":    "paused",
-        "IDLE":     "idle",
-        "FINISH":   "finished",
-        "FAILED":   "failed",
-        "PREPARE":  "printing",
-        "SLICING":  "printing",
+        "RUNNING": "printing",
+        "PAUSE": "paused",
+        "IDLE": "idle",
+        "FINISH": "finished",
+        "FAILED": "failed",
+        "PREPARE": "printing",
+        "SLICING": "printing",
     }
 
     def __init__(self, cfg: dict):
         super().__init__(cfg)
         self._client = None
         self._connected = False
-        self._report: dict = {}                 # merged partial reports from the printer
+        self._report: dict = {}  # merged partial reports from the printer
         self._lock = threading.Lock()
         self._got_data = threading.Event()
 
@@ -220,16 +232,19 @@ class BambuBackend(PrinterBackend):
         return (self.cfg.get("serial") or "").strip()
 
     @property
-    def _topic_report(self)  -> str: return f"device/{self._serial}/report"
+    def _topic_report(self) -> str:
+        return f"device/{self._serial}/report"
+
     @property
-    def _topic_request(self) -> str: return f"device/{self._serial}/request"
+    def _topic_request(self) -> str:
+        return f"device/{self._serial}/request"
 
     @staticmethod
     def _seq() -> str:
         return uuid.uuid4().hex[:8]
 
     def connect(self, timeout: float = 8.0) -> bool:
-        ip   = (self.cfg.get("ip") or "").strip()
+        ip = (self.cfg.get("ip") or "").strip()
         code = (self.cfg.get("access_code") or "").strip()
         if not ip or not code or not self._serial:
             raise PrinterConfigError(
@@ -247,7 +262,7 @@ class BambuBackend(PrinterBackend):
         # paho 2.x requires an explicit callback-API version; fall back for 1.x.
         try:
             client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)  # type: ignore[attr-defined]
-        except (AttributeError, TypeError):
+        except AttributeError, TypeError:
             client = mqtt.Client()
 
         client.username_pw_set("bblp", code)
@@ -323,32 +338,49 @@ class BambuBackend(PrinterBackend):
             return False
 
     def _request_full_status(self) -> bool:
-        return self._publish({"pushing": {"sequence_id": self._seq(),
-                                          "command": "pushall"}})
+        return self._publish(
+            {"pushing": {"sequence_id": self._seq(), "command": "pushall"}}
+        )
 
     def pause(self) -> bool:
-        return self._publish({"print": {"sequence_id": self._seq(), "command": "pause"}})
+        return self._publish(
+            {"print": {"sequence_id": self._seq(), "command": "pause"}}
+        )
 
     def resume(self) -> bool:
-        return self._publish({"print": {"sequence_id": self._seq(), "command": "resume"}})
+        return self._publish(
+            {"print": {"sequence_id": self._seq(), "command": "resume"}}
+        )
 
     def stop(self) -> bool:
         return self._publish({"print": {"sequence_id": self._seq(), "command": "stop"}})
 
     def set_light(self, on: bool) -> bool:
-        return self._publish({"system": {
-            "sequence_id": self._seq(),
-            "command": "ledctrl",
-            "led_node": "chamber_light",
-            "led_mode": "on" if on else "off",
-            "led_on_time": 500, "led_off_time": 500,
-            "loop_times": 0, "interval_time": 0,
-        }})
+        return self._publish(
+            {
+                "system": {
+                    "sequence_id": self._seq(),
+                    "command": "ledctrl",
+                    "led_node": "chamber_light",
+                    "led_mode": "on" if on else "off",
+                    "led_on_time": 500,
+                    "led_off_time": 500,
+                    "loop_times": 0,
+                    "interval_time": 0,
+                }
+            }
+        )
 
     def gcode(self, line: str) -> bool:
-        return self._publish({"print": {"sequence_id": self._seq(),
-                                        "command": "gcode_line",
-                                        "param": f"{line}\n"}})
+        return self._publish(
+            {
+                "print": {
+                    "sequence_id": self._seq(),
+                    "command": "gcode_line",
+                    "param": f"{line}\n",
+                }
+            }
+        )
 
     def set_temperature(self, target: str, celsius: int) -> bool:
         t = max(0, int(celsius))
@@ -369,9 +401,15 @@ class BambuBackend(PrinterBackend):
         lvl = int(level)
         if lvl not in (1, 2, 3, 4):
             return False
-        return self._publish({"print": {"sequence_id": self._seq(),
-                                        "command": "print_speed",
-                                        "param": str(lvl)}})
+        return self._publish(
+            {
+                "print": {
+                    "sequence_id": self._seq(),
+                    "command": "print_speed",
+                    "param": str(lvl),
+                }
+            }
+        )
 
     def home(self) -> bool:
         return self.gcode("G28")
@@ -392,7 +430,7 @@ class BambuBackend(PrinterBackend):
         over TLS on :322; the rest (P1, A1) serve bare JPEGs over TLS on :6000."""
         with self._lock:
             cam = dict(self._report.get("print", {}).get("ipcam") or {})
-        ip   = (self.cfg.get("ip") or "").strip()
+        ip = (self.cfg.get("ip") or "").strip()
         code = (self.cfg.get("access_code") or "").strip()
         if str(cam.get("ipcam_dev", "1")) == "0":
             raise PrinterError("the printer reports that it has no camera.")
@@ -400,7 +438,8 @@ class BambuBackend(PrinterBackend):
         if url.lower() == "disable":
             raise PrinterError(
                 "the printer's LAN live view is switched off — turn on "
-                "'LAN Only Liveview' in the printer's own settings, then ask again.")
+                "'LAN Only Liveview' in the printer's own settings, then ask again."
+            )
         if url.lower().startswith("rtsp"):
             # The printer reports the URL without credentials; the password is
             # the same access code as MQTT. Never log the result.
@@ -429,19 +468,21 @@ class BambuBackend(PrinterBackend):
         error_code = str(err) if isinstance(err, int) and err != 0 else None
 
         return PrinterStatus(
-            state         = self._GCODE_STATE.get(gcode_state, "idle" if not gcode_state else "unknown"),
-            progress      = _f("mc_percent"),
-            layer         = _i("layer_num"),
-            total_layers  = _i("total_layer_num"),
-            remaining_min = _i("mc_remaining_time"),
-            nozzle_temp   = _f("nozzle_temper"),
-            nozzle_target = _f("nozzle_target_temper"),
-            bed_temp      = _f("bed_temper"),
-            bed_target    = _f("bed_target_temper"),
-            chamber_temp  = _f("chamber_temper"),
-            file_name     = p.get("subtask_name") or p.get("gcode_file") or None,
-            error_code    = error_code,
-            raw           = p,
+            state=self._GCODE_STATE.get(
+                gcode_state, "idle" if not gcode_state else "unknown"
+            ),
+            progress=_f("mc_percent"),
+            layer=_i("layer_num"),
+            total_layers=_i("total_layer_num"),
+            remaining_min=_i("mc_remaining_time"),
+            nozzle_temp=_f("nozzle_temper"),
+            nozzle_target=_f("nozzle_target_temper"),
+            bed_temp=_f("bed_temper"),
+            bed_target=_f("bed_target_temper"),
+            chamber_temp=_f("chamber_temper"),
+            file_name=p.get("subtask_name") or p.get("gcode_file") or None,
+            error_code=error_code,
+            raw=p,
         )
 
 
@@ -470,6 +511,7 @@ class KlipperBackend(PrinterBackend):
         if not ip:
             raise PrinterConfigError("no printer address is set.")
         import requests
+
         base = f"http://{ip}"
         try:
             r = requests.get(f"{base}:7125/server/webcams/list", timeout=4)
@@ -481,7 +523,9 @@ class KlipperBackend(PrinterBackend):
                 continue
             service = str(cam.get("service") or "").lower()
             stream, snap = cam.get("stream_url") or "", cam.get("snapshot_url") or ""
-            absolute = lambda u: u if "://" in u else base + ("" if u.startswith("/") else "/") + u
+            absolute = lambda u: (
+                u if "://" in u else base + ("" if u.startswith("/") else "/") + u
+            )
             if stream and service.startswith("mjpeg"):
                 return MjpegFeed(absolute(stream))
             if snap:
@@ -493,7 +537,7 @@ class KlipperBackend(PrinterBackend):
 # Camera feeds — each turns one camera dialect into an iterator of JPEG bytes,
 # so whatever shows them never learns which printer it is looking at.
 # ─────────────────────────────────────────────────────────────────────────────
-_CAM_MAX_WIDTH = 1280     # a 1080p frame is downscaled; the HUD is never wider
+_CAM_MAX_WIDTH = 1280  # a 1080p frame is downscaled; the HUD is never wider
 
 
 class CameraFeed:
@@ -512,10 +556,14 @@ class CameraFeed:
 
 def _jpeg(frame) -> bytes | None:
     import cv2
+
     h, w = frame.shape[:2]
     if w > _CAM_MAX_WIDTH:
-        frame = cv2.resize(frame, (_CAM_MAX_WIDTH, round(h * _CAM_MAX_WIDTH / w)),
-                           interpolation=cv2.INTER_AREA)
+        frame = cv2.resize(
+            frame,
+            (_CAM_MAX_WIDTH, round(h * _CAM_MAX_WIDTH / w)),
+            interpolation=cv2.INTER_AREA,
+        )
     ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return buf.tobytes() if ok else None
 
@@ -534,12 +582,20 @@ class RtspFeed(CameraFeed):
             import cv2
         except ImportError:
             raise PrinterDependencyError(
-                "the 'opencv-python' package is not installed — run: pip install opencv-python")
+                "the 'opencv-python' package is not installed — run: pip install opencv-python"
+            )
         try:
-            cap = cv2.VideoCapture(self._url, cv2.CAP_FFMPEG,
-                                   [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000,
-                                    cv2.CAP_PROP_READ_TIMEOUT_MSEC, 8000])
-        except TypeError:           # OpenCV older than 4.6 takes no params
+            cap = cv2.VideoCapture(
+                self._url,
+                cv2.CAP_FFMPEG,
+                [
+                    cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
+                    10000,
+                    cv2.CAP_PROP_READ_TIMEOUT_MSEC,
+                    8000,
+                ],
+            )
+        except TypeError:  # OpenCV older than 4.6 takes no params
             cap = cv2.VideoCapture(self._url, cv2.CAP_FFMPEG)
         if not cap.isOpened():
             cap.release()
@@ -580,16 +636,19 @@ class BambuJpegFeed(CameraFeed):
 
     def open(self) -> None:
         import struct
+
         ctx = ssl.create_default_context()
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE          # self-signed, like the MQTT broker
+        ctx.verify_mode = ssl.CERT_NONE  # self-signed, like the MQTT broker
         try:
             raw = socket.create_connection((self._ip, 6000), timeout=8)
             self._sock = ctx.wrap_socket(raw, server_hostname=self._ip)
-            self._sock.sendall(struct.pack("<IIII", 0x40, 0x3000, 0, 0)
-                               + b"bblp".ljust(32, b"\0")
-                               + self._code.encode("ascii", "ignore").ljust(32, b"\0"))
+            self._sock.sendall(
+                struct.pack("<IIII", 0x40, 0x3000, 0, 0)
+                + b"bblp".ljust(32, b"\0")
+                + self._code.encode("ascii", "ignore").ljust(32, b"\0")
+            )
         except Exception as e:
             self.close()
             raise PrinterConnectionError(f"the camera did not answer: {e}")
@@ -616,8 +675,8 @@ class BambuJpegFeed(CameraFeed):
                 if body[:2] == b"\xff\xd8":
                     yield body
                 elif size < 64:
-                    return          # a short non-image reply is a refusal
-        except (OSError, ValueError):
+                    return  # a short non-image reply is a refusal
+        except OSError, ValueError:
             return
 
     def close(self) -> None:
@@ -639,6 +698,7 @@ class MjpegFeed(CameraFeed):
 
     def open(self) -> None:
         import requests
+
         try:
             self._resp = requests.get(self._url, stream=True, timeout=(5, 10))
             self._resp.raise_for_status()
@@ -656,8 +716,8 @@ class MjpegFeed(CameraFeed):
                     end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
                     if end < 0:
                         break
-                    yield buf[start:end + 2]
-                    buf = buf[end + 2:]
+                    yield buf[start : end + 2]
+                    buf = buf[end + 2 :]
                 if len(buf) > 8_000_000:
                     buf = b""
         except Exception:
@@ -682,6 +742,7 @@ class SnapshotFeed(CameraFeed):
 
     def _grab(self) -> bytes | None:
         import requests
+
         r = requests.get(self._url, timeout=5)
         return r.content if r.ok and r.content[:2] == b"\xff\xd8" else None
 
@@ -715,7 +776,8 @@ def open_camera(player=None) -> tuple["CameraFeed", PrinterBackend | None]:
     cfg = get_active_printer()
     if not cfg:
         raise PrinterConfigError(
-            "no printer is set up yet — open the printer settings panel and add one.")
+            "no printer is set up yet — open the printer settings panel and add one."
+        )
     if cfg["brand"] in ("creality", "klipper"):
         backend, feed = None, build_backend(cfg).camera_feed()
     else:
@@ -728,10 +790,20 @@ def open_camera(player=None) -> tuple["CameraFeed", PrinterBackend | None]:
 # ─────────────────────────────────────────────────────────────────────────────
 # Errors — plugins catch these to turn them into friendly spoken strings.
 # ─────────────────────────────────────────────────────────────────────────────
-class PrinterError(Exception):            pass
-class PrinterConfigError(PrinterError):   pass      # missing/invalid settings
-class PrinterConnectionError(PrinterError): pass    # network/handshake failure
-class PrinterDependencyError(PrinterError): pass    # a python package isn't installed
+class PrinterError(Exception):
+    pass
+
+
+class PrinterConfigError(PrinterError):
+    pass  # missing/invalid settings
+
+
+class PrinterConnectionError(PrinterError):
+    pass  # network/handshake failure
+
+
+class PrinterDependencyError(PrinterError):
+    pass  # a python package isn't installed
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -739,9 +811,9 @@ class PrinterDependencyError(PrinterError): pass    # a python package isn't ins
 # commands, so we cache one connected backend per (brand, ip, serial) identity.
 # ─────────────────────────────────────────────────────────────────────────────
 _BACKENDS = {
-    "bambu":    BambuBackend,
+    "bambu": BambuBackend,
     "creality": KlipperBackend,
-    "klipper":  KlipperBackend,
+    "klipper": KlipperBackend,
 }
 
 _active_backend: PrinterBackend | None = None
@@ -779,7 +851,9 @@ def _probe_port(cfg: dict, timeout: float = 1.5) -> bool:
         return False
 
 
-def _connect_cfg(cfg: dict, timeout: float = 8.0, probe_timeout: float = 2.0) -> PrinterBackend:
+def _connect_cfg(
+    cfg: dict, timeout: float = 8.0, probe_timeout: float = 2.0
+) -> PrinterBackend:
     """Build + connect a backend for exactly this cfg (port-probed first so an
     unreachable address fails fast). Returns a connected backend or raises."""
     if not _probe_port(cfg, probe_timeout):
@@ -799,7 +873,9 @@ def _connect_cfg(cfg: dict, timeout: float = 8.0, probe_timeout: float = 2.0) ->
     return backend
 
 
-def _ip_scan_candidates(ip: str, lo: int = _IP_SCAN_LO, hi: int = _IP_SCAN_HI) -> list[str]:
+def _ip_scan_candidates(
+    ip: str, lo: int = _IP_SCAN_LO, hi: int = _IP_SCAN_HI
+) -> list[str]:
     """Sibling IPs on the same /24 with the last octet in [lo, hi], excluding the
     stored one (it just failed). Empty if `ip` isn't a plain IPv4 we can vary."""
     parts = (ip or "").split(".")
@@ -817,9 +893,11 @@ def _announce_retry(player) -> None:
     fn = getattr(player, "request_say", None)
     if callable(fn):
         try:
-            fn("You couldn't reach the 3D printer at its usual address. Tell the "
-               "user briefly that you're trying again on nearby addresses. Keep it "
-               "to one short sentence.")
+            fn(
+                "You couldn't reach the 3D printer at its usual address. Tell the "
+                "user briefly that you're trying again on nearby addresses. Keep it "
+                "to one short sentence."
+            )
         except Exception:
             pass
 
@@ -840,8 +918,12 @@ def get_active_backend(reconnect: bool = False, player=None) -> PrinterBackend:
     global _active_backend, _active_key
     with _active_lock:
         want = _key(cfg)
-        if (not reconnect and _active_backend is not None
-                and _active_key == want and _active_backend.connected):
+        if (
+            not reconnect
+            and _active_backend is not None
+            and _active_key == want
+            and _active_backend.connected
+        ):
             return _active_backend
 
         # Drop any stale/other connection before opening a fresh one.
@@ -863,14 +945,15 @@ def get_active_backend(reconnect: bool = False, player=None) -> PrinterBackend:
             backend = None
             for cand in candidates:
                 try:
-                    backend = _connect_cfg({**cfg, "ip": cand},
-                                           timeout=6.0, probe_timeout=1.5)
+                    backend = _connect_cfg(
+                        {**cfg, "ip": cand}, timeout=6.0, probe_timeout=1.5
+                    )
                 except PrinterError:
                     backend = None
                     continue
                 cfg = {**cfg, "ip": cand}
                 try:
-                    save_plugin_config(PRINTER_NS, {"ip": cand})   # remember it
+                    save_plugin_config(PRINTER_NS, {"ip": cand})  # remember it
                 except Exception:
                     pass
                 break

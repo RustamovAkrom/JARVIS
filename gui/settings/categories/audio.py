@@ -65,7 +65,11 @@ class VoiceAudioPage(QWidget):
         self.threshold_combo.currentIndexChanged.connect(self._apply_threshold)
         self._threshold_changed = threshold_changed
         sensitivity.add_row(
-            SettingRow("Detection threshold", "Adjust wake-word detection sensitivity.", self.threshold_combo)
+            SettingRow(
+                "Detection threshold",
+                "Adjust wake-word detection sensitivity.",
+                self.threshold_combo,
+            )
         )
         sensitivity.add_row(SettingRow("Status", "", self.threshold_error))
         layout.addWidget(sensitivity)

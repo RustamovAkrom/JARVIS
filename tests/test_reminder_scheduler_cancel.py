@@ -19,10 +19,13 @@ class ReminderSchedulerCancellationTests(unittest.TestCase):
     def test_macos_keeps_local_reminder_when_launchd_still_has_job(self):
         with (
             patch.object(reminder, "list_reminders", return_value=[self.row]),
-            patch("actions.reminder.subprocess.run", side_effect=[
-                self._run_result(1, stderr="unload failed"),
-                self._run_result(0, stdout="123 0 com.jarvis.reminder-1"),
-            ]) as run,
+            patch(
+                "actions.reminder.subprocess.run",
+                side_effect=[
+                    self._run_result(1, stderr="unload failed"),
+                    self._run_result(0, stdout="123 0 com.jarvis.reminder-1"),
+                ],
+            ) as run,
         ):
             cancelled, message = reminder.cancel_reminder("reminder-1")
 
@@ -34,10 +37,13 @@ class ReminderSchedulerCancellationTests(unittest.TestCase):
         row = dict(self.row, platform="linux", job_id="systemd:jarvis-reminder-1")
         with (
             patch.object(reminder, "list_reminders", return_value=[row]),
-            patch("actions.reminder.subprocess.run", side_effect=[
-                self._run_result(1, stderr="stop failed"),
-                self._run_result(0, stdout="active\ninactive\n"),
-            ]) as run,
+            patch(
+                "actions.reminder.subprocess.run",
+                side_effect=[
+                    self._run_result(1, stderr="stop failed"),
+                    self._run_result(0, stdout="active\ninactive\n"),
+                ],
+            ) as run,
         ):
             cancelled, message = reminder.cancel_reminder("reminder-1")
 
@@ -49,10 +55,13 @@ class ReminderSchedulerCancellationTests(unittest.TestCase):
         row = dict(self.row, platform="linux", job_id="systemd:jarvis-reminder-1")
         with (
             patch.object(reminder, "list_reminders", return_value=[row]),
-            patch("actions.reminder.subprocess.run", side_effect=[
-                self._run_result(1, stderr="stop failed"),
-                self._run_result(1, stderr="system bus unavailable"),
-            ]),
+            patch(
+                "actions.reminder.subprocess.run",
+                side_effect=[
+                    self._run_result(1, stderr="stop failed"),
+                    self._run_result(1, stderr="system bus unavailable"),
+                ],
+            ),
         ):
             cancelled, message = reminder.cancel_reminder("reminder-1")
 

@@ -3,6 +3,7 @@
 Keep imports routed through core.qt so plugins never load a second Qt binding
 alongside the one used by the main GUI.
 """
+
 from core.qt import BINDING as _BINDING
 
 # Explicit imports make the selected binding visible to static packagers.

@@ -1,5 +1,6 @@
 from PyQt6.QtWidgets import QWidget
 import os
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
@@ -22,7 +23,6 @@ def test_conversation_settings_ui_persists(monkeypatch, tmp_path):
     assert config.get_conversation_memory()["enabled"] is True
     retention.setValue(30)
     assert config.get_conversation_memory()["days"] == 30
-
 
 
 def test_delete_all_only_removes_local_recall_history(monkeypatch, tmp_path):

@@ -56,7 +56,9 @@ class TaskCheckpointRecoveryTests(unittest.TestCase):
 
     def test_interrupted_running_task_is_requeued_and_attempt_counted(self):
         self._task(status="running", attempts=1)
-        self.store.save_turns("task-recovery", [{"role": "assistant", "text": "checkpoint"}])
+        self.store.save_turns(
+            "task-recovery", [{"role": "assistant", "text": "checkpoint"}]
+        )
 
         engine = TaskEngine(
             root=self.root,
@@ -68,11 +70,16 @@ class TaskCheckpointRecoveryTests(unittest.TestCase):
         recovered = engine.get("task-recovery")
         self.assertEqual(recovered["status"], "queued")
         self.assertEqual(recovered["attempts"], 2)
-        self.assertEqual(engine.store.load_turns("task-recovery"), [
-            {"role": "assistant", "text": "checkpoint"}
-        ])
-        self.assertTrue(any("resuming after an interruption" in event["text"]
-                           for event in recovered["events"]))
+        self.assertEqual(
+            engine.store.load_turns("task-recovery"),
+            [{"role": "assistant", "text": "checkpoint"}],
+        )
+        self.assertTrue(
+            any(
+                "resuming after an interruption" in event["text"]
+                for event in recovered["events"]
+            )
+        )
         engine.shutdown(wait=0)
 
     def test_cancel_queued_task_is_terminal_and_idempotent(self):

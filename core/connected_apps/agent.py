@@ -1,4 +1,5 @@
 """AI-facing Connected Apps tool discovery and guarded execution."""
+
 from __future__ import annotations
 
 import threading
@@ -27,11 +28,21 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str) -> None:
     if not isinstance(schema, dict):
         raise ValueError(f"{path} has an invalid schema")
     # Unsupported schema features must not silently weaken argument validation.
-    unsupported = {"$ref", "$dynamicRef", "dependencies", "dependentSchemas",
-                   "if", "then", "else", "propertyNames"}
+    unsupported = {
+        "$ref",
+        "$dynamicRef",
+        "dependencies",
+        "dependentSchemas",
+        "if",
+        "then",
+        "else",
+        "propertyNames",
+    }
     present = unsupported.intersection(schema)
     if present:
-        raise ValueError(f"{path} uses unsupported schema validation: {sorted(present)[0]}")
+        raise ValueError(
+            f"{path} uses unsupported schema validation: {sorted(present)[0]}"
+        )
 
     if "allOf" in schema:
         branches = schema["allOf"]
@@ -75,17 +86,22 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str) -> None:
 
     expected = schema.get("type")
     types = {
-        "object": dict, "array": list, "string": str,
-        "integer": int, "number": (int, float), "boolean": bool, "null": type(None),
+        "object": dict,
+        "array": list,
+        "string": str,
+        "integer": int,
+        "number": (int, float),
+        "boolean": bool,
+        "null": type(None),
     }
     if expected is not None:
         expected_types = expected if isinstance(expected, list) else [expected]
         if not expected_types or any(item not in types for item in expected_types):
             raise ValueError(f"{path} has an invalid schema type")
         valid = any(
-            isinstance(value, types[item]) and not (
-                item in {"integer", "number"} and isinstance(value, bool)
-            ) and not (item == "integer" and isinstance(value, float))
+            isinstance(value, types[item])
+            and not (item in {"integer", "number"} and isinstance(value, bool))
+            and not (item == "integer" and isinstance(value, float))
             for item in expected_types
         )
         if not valid:
@@ -113,7 +129,11 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str) -> None:
                     raise ValueError(f"{path} {message} {bound}")
         multiple = schema.get("multipleOf")
         if multiple is not None:
-            if not isinstance(multiple, (int, float)) or isinstance(multiple, bool) or multiple <= 0:
+            if (
+                not isinstance(multiple, (int, float))
+                or isinstance(multiple, bool)
+                or multiple <= 0
+            ):
                 raise ValueError(f"{path} has an invalid multipleOf")
             quotient = value / multiple
             if abs(quotient - round(quotient)) > 1e-9:
@@ -160,7 +180,9 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str) -> None:
                         matched = True
                         _validate_value(pattern_schema, item, f"{path}.{key}")
                 except re.error:
-                    raise ValueError(f"{path} has an invalid validation pattern") from None
+                    raise ValueError(
+                        f"{path} has an invalid validation pattern"
+                    ) from None
             if matched:
                 continue
             if additional is False:
@@ -172,7 +194,9 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str) -> None:
             raise ValueError(f"{path} has too few items")
         if "maxItems" in schema and len(value) > schema["maxItems"]:
             raise ValueError(f"{path} has too many items")
-        if schema.get("uniqueItems") is True and len({repr(item) for item in value}) != len(value):
+        if schema.get("uniqueItems") is True and len(
+            {repr(item) for item in value}
+        ) != len(value):
             raise ValueError(f"{path} items must be unique")
         items = schema.get("items")
         if isinstance(items, dict):
@@ -195,10 +219,15 @@ def _validate_arguments(schema: dict[str, Any], arguments: Any) -> None:
     # Bound validation work for schemas and payloads received from remote MCP
     # servers. JSON serialization also rejects non-JSON Python objects.
     import json
+
     try:
-        schema_bytes = len(json.dumps(schema, ensure_ascii=False, allow_nan=False).encode("utf-8"))
-        argument_bytes = len(json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode("utf-8"))
-    except (TypeError, ValueError, RecursionError):
+        schema_bytes = len(
+            json.dumps(schema, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        )
+        argument_bytes = len(
+            json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        )
+    except TypeError, ValueError, RecursionError:
         raise ValueError("Tool schema or arguments are not valid JSON data") from None
     if schema_bytes > 256 * 1024:
         raise ValueError("Tool input schema is too large")
@@ -206,9 +235,11 @@ def _validate_arguments(schema: dict[str, Any], arguments: Any) -> None:
         raise ValueError("Tool arguments are too large")
     try:
         _validate_value(schema, arguments, "arguments")
-    except (TypeError, KeyError, OverflowError, RecursionError):
+    except TypeError, KeyError, OverflowError, RecursionError:
         # Malformed/untrusted schemas must fail closed with a stable error.
-        raise ValueError("Tool schema contains invalid validation constraints") from None
+        raise ValueError(
+            "Tool schema contains invalid validation constraints"
+        ) from None
 
 
 class ConnectedAppsAgent:
@@ -239,7 +270,9 @@ class ConnectedAppsAgent:
 
         classifier = getattr(adapter, "requires_confirmation", None)
         try:
-            requires_confirmation = bool(classifier(task)) if callable(classifier) else True
+            requires_confirmation = (
+                bool(classifier(task)) if callable(classifier) else True
+            )
         except Exception:
             requires_confirmation = True
 
@@ -248,7 +281,9 @@ class ConnectedAppsAgent:
                 if key in self._tasks:
                     return "status=failed reason=task_already_running"
                 self._tasks[key] = cancel
-            thread = threading.Thread(target=worker, daemon=True, name=f"connected-app-{key}")
+            thread = threading.Thread(
+                target=worker, daemon=True, name=f"connected-app-{key}"
+            )
             try:
                 thread.start()
             except Exception as exc:
@@ -259,6 +294,7 @@ class ConnectedAppsAgent:
 
         if requires_confirmation:
             from core import confirm
+
             return confirm.request(
                 key=f"connected_apps.{key}",
                 title=f"CONNECTED APP — {app}",
@@ -272,7 +308,11 @@ class ConnectedAppsAgent:
         with self._lock:
             if app:
                 adapter = self._service.get(app)
-                key = self._service.normalize(getattr(adapter, "name", app)) if adapter else key
+                key = (
+                    self._service.normalize(getattr(adapter, "name", app))
+                    if adapter
+                    else key
+                )
                 cancel = self._tasks.get(key)
                 if not cancel:
                     return "status=failed reason=no_running_task"
@@ -285,48 +325,75 @@ class ConnectedAppsAgent:
     def describe_tools(self):
         out = []
         for connection in self._service.connections():
-            if connection.get("status") != "connected" or not connection.get("enabled", True):
+            if connection.get("status") != "connected" or not connection.get(
+                "enabled", True
+            ):
                 continue
             if (connection.get("metadata") or {}).get("native"):
                 for tool in self._service.native_tools(connection["id"]):
-                    out.append({
-                        "app": connection["display_name"], "app_id": connection["app_id"],
-                        "connection_id": connection["id"], "name": tool["name"],
-                        "description": tool["description"], "input_schema": tool["input_schema"],
-                        "annotations": tool.get("annotations"),
-                        "connection_metadata": dict(connection.get("metadata") or {}),
-                        "native": True,
-                    })
+                    out.append(
+                        {
+                            "app": connection["display_name"],
+                            "app_id": connection["app_id"],
+                            "connection_id": connection["id"],
+                            "name": tool["name"],
+                            "description": tool["description"],
+                            "input_schema": tool["input_schema"],
+                            "annotations": tool.get("annotations"),
+                            "connection_metadata": dict(
+                                connection.get("metadata") or {}
+                            ),
+                            "native": True,
+                        }
+                    )
                 continue
-            if connection.get("status") != "connected" or not connection.get("enabled", True):
+            if connection.get("status") != "connected" or not connection.get(
+                "enabled", True
+            ):
                 continue
             for tool in self._service.tools(connection["id"]):
-                out.append({
-                    "app": connection["display_name"], "app_id": connection["app_id"],
-                    "connection_id": connection["id"], "name": tool["name"],
-                    "description": tool.get("description", ""),
-                    "input_schema": tool.get("input_schema", {}),
-                    "annotations": tool.get("annotations"),
-                    "connection_metadata": dict(connection.get("metadata") or {}),
-                })
+                out.append(
+                    {
+                        "app": connection["display_name"],
+                        "app_id": connection["app_id"],
+                        "connection_id": connection["id"],
+                        "name": tool["name"],
+                        "description": tool.get("description", ""),
+                        "input_schema": tool.get("input_schema", {}),
+                        "annotations": tool.get("annotations"),
+                        "connection_metadata": dict(connection.get("metadata") or {}),
+                    }
+                )
         return out
 
     def find_tools(self, query="", app=""):
         query = (query or "").casefold().strip()
         app = (app or "").casefold().strip()
-        return [t for t in self.describe_tools()
-                if (not app or app in t["app"].casefold() or app in t["app_id"].casefold())
-                and (not query or query in (t["name"] + " " + t["description"] + " " + t["app"]).casefold())]
+        return [
+            t
+            for t in self.describe_tools()
+            if (not app or app in t["app"].casefold() or app in t["app_id"].casefold())
+            and (
+                not query
+                or query
+                in (t["name"] + " " + t["description"] + " " + t["app"]).casefold()
+            )
+        ]
 
     def rank_tools(self, query, app="", limit=8):
         """Rank tools by keyword overlap for AI-assisted discovery."""
         import re
+
         terms = set(re.findall(r"[a-z0-9_]{2,}", (query or "").casefold()))
         rows = self.find_tools(app=app)
         scored = []
         for row in rows:
-            name_tokens = set(re.findall(r"[a-z0-9_]{2,}", row["name"].casefold().replace("_", " ")))
-            desc_tokens = set(re.findall(r"[a-z0-9_]{2,}", row["description"].casefold()))
+            name_tokens = set(
+                re.findall(r"[a-z0-9_]{2,}", row["name"].casefold().replace("_", " "))
+            )
+            desc_tokens = set(
+                re.findall(r"[a-z0-9_]{2,}", row["description"].casefold())
+            )
             app_tokens = set(re.findall(r"[a-z0-9_]{2,}", row["app"].casefold()))
             overlap = len(terms & (name_tokens | desc_tokens | app_tokens))
             phrase = (query or "").casefold().strip()
@@ -337,8 +404,11 @@ class ConnectedAppsAgent:
                 row = dict(row)
                 row["match_score"] = score
                 scored.append(row)
-        scored.sort(key=lambda item: (item["match_score"], item["app"], item["name"]), reverse=True)
-        return scored[:max(1, min(int(limit), 20))]
+        scored.sort(
+            key=lambda item: (item["match_score"], item["app"], item["name"]),
+            reverse=True,
+        )
+        return scored[: max(1, min(int(limit), 20))]
 
     def execute_best(self, query, arguments=None, *, app="", auto_read_only=True):
         candidates = self.rank_tools(query, app=app, limit=5)
@@ -346,25 +416,51 @@ class ConnectedAppsAgent:
             raise ValueError("No connected app tool matches this request")
         top = candidates[0]
         if len(candidates) > 1 and candidates[1]["match_score"] == top["match_score"]:
-            choices = ", ".join(f"{x['app']}.{x['name']}" for x in candidates
-                               if x["match_score"] == top["match_score"])
+            choices = ", ".join(
+                f"{x['app']}.{x['name']}"
+                for x in candidates
+                if x["match_score"] == top["match_score"]
+            )
             raise ValueError("Ambiguous tool match; specify app/tool: " + choices)
-        return self.execute(top["connection_id"], top["name"], arguments or {},
-                           read_only=auto_read_only), top
+        return (
+            self.execute(
+                top["connection_id"],
+                top["name"],
+                arguments or {},
+                read_only=auto_read_only,
+            ),
+            top,
+        )
 
-    def execute(self, connection_id, tool_name, arguments=None, *, read_only=False, destructive=False):
+    def execute(
+        self,
+        connection_id,
+        tool_name,
+        arguments=None,
+        *,
+        read_only=False,
+        destructive=False,
+    ):
         args = arguments or {}
         if not isinstance(args, dict):
             raise ValueError("Arguments must be a JSON object")
-        tool = next((t for t in self.describe_tools()
-                     if t["connection_id"] == connection_id and t["name"] == tool_name), None)
+        tool = next(
+            (
+                t
+                for t in self.describe_tools()
+                if t["connection_id"] == connection_id and t["name"] == tool_name
+            ),
+            None,
+        )
         if tool is None:
             raise ValueError("Tool is not available on an enabled connected app")
         if tool.get("native"):
             return self._service.call_native_tool(connection_id, tool_name, args)
         blocked = set(tool.get("connection_metadata", {}).get("blocked_tools") or [])
         if tool_name in blocked:
-            raise PermissionError("This MCP tool is blocked by Connected Apps permissions")
+            raise PermissionError(
+                "This MCP tool is blocked by Connected Apps permissions"
+            )
         _validate_arguments(tool.get("input_schema") or {}, args)
         # The service owns the execution policy so direct service callers cannot
         # bypass confirmation. MCP annotations are evaluated against persisted

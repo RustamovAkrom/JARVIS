@@ -29,13 +29,20 @@ def test_center_action_dispatches_using_live_primary_monitor_geometry():
         "applications": [],
     }
     with (
-        patch("memory.config_manager.get_computer_permissions", return_value=permissions),
-        patch("memory.config_manager.get_computer_safety_settings", return_value=safety),
+        patch(
+            "memory.config_manager.get_computer_permissions", return_value=permissions
+        ),
+        patch(
+            "memory.config_manager.get_computer_safety_settings", return_value=safety
+        ),
         patch("core.screenview.ensure_per_monitor_dpi"),
-        patch("core.screenview.monitors", return_value=[
-            {"left": 0, "top": 0, "width": 3440, "height": 1440},
-            {"left": 0, "top": 0, "width": 3440, "height": 1440},
-        ]),
+        patch(
+            "core.screenview.monitors",
+            return_value=[
+                {"left": 0, "top": 0, "width": 3440, "height": 1440},
+                {"left": 0, "top": 0, "width": 3440, "height": 1440},
+            ],
+        ),
         patch.object(computer_control, "_move", return_value="centered") as move,
         patch("builtins.print"),
     ):
@@ -79,12 +86,18 @@ def test_web_search_falls_back_when_market_region_is_unsupported():
             if region == "uz-en":
                 raise ValueError("unsupported region")
             assert region == "wt-wt"
-            return [{"title": "Global result", "body": "fallback", "href": "https://example.test"}]
+            return [
+                {
+                    "title": "Global result",
+                    "body": "fallback",
+                    "href": "https://example.test",
+                }
+            ]
 
     with patch("actions.web_search._get_ddgs", return_value=FakeDDGS):
-        rows = __import__("actions.web_search", fromlist=["search_results"]).search_results(
-            "desk", max_results=2, region="uz-en"
-        )
+        rows = __import__(
+            "actions.web_search", fromlist=["search_results"]
+        ).search_results("desk", max_results=2, region="uz-en")
     assert rows[0]["url"] == "https://example.test"
 
 
@@ -97,7 +110,9 @@ def test_shop_assistant_uses_structured_web_search_api():
 
 
 def test_shop_assistant_search_returns_empty_when_provider_fails():
-    with patch("actions.web_search.search_results", side_effect=ImportError("ddgs missing")):
+    with patch(
+        "actions.web_search.search_results", side_effect=ImportError("ddgs missing")
+    ):
         assert shop_assistant._search("example", "wt-wt", 4) == []
 
 
@@ -114,16 +129,22 @@ def test_web_search_structured_helper_returns_bounded_rows_and_region():
             assert region == "uz-en"
             assert max_results == 3
             return [
-                {"title": "Chair", "body": "A chair", "href": "https://shop.example/chair"},
+                {
+                    "title": "Chair",
+                    "body": "A chair",
+                    "href": "https://shop.example/chair",
+                },
                 {"title": "No URL", "body": "ignored", "href": ""},
             ]
 
     with patch("actions.web_search._get_ddgs", return_value=FakeDDGS):
-        rows = __import__("actions.web_search", fromlist=["search_results"]).search_results(
-            "desk chair", max_results=3, region="uz-en"
-        )
-    assert rows == [{
-        "title": "Chair",
-        "snippet": "A chair",
-        "url": "https://shop.example/chair",
-    }]
+        rows = __import__(
+            "actions.web_search", fromlist=["search_results"]
+        ).search_results("desk chair", max_results=3, region="uz-en")
+    assert rows == [
+        {
+            "title": "Chair",
+            "snippet": "A chair",
+            "url": "https://shop.example/chair",
+        }
+    ]

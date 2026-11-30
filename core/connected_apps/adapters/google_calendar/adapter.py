@@ -1,4 +1,5 @@
 """Google Calendar native Connected App adapter."""
+
 from __future__ import annotations
 
 import json
@@ -34,35 +35,43 @@ class GoogleCalendarAdapter(NativeAppAdapter):
         NativeTool(
             "google_calendar_list_events",
             "List events from a Google Calendar in a time range.",
-            _schema({
-                "calendar_id": {"type": "string", "maxLength": 512},
-                "time_min": {"type": "string", "maxLength": 64},
-                "time_max": {"type": "string", "maxLength": 64},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
-            }),
+            _schema(
+                {
+                    "calendar_id": {"type": "string", "maxLength": 512},
+                    "time_min": {"type": "string", "maxLength": 64},
+                    "time_max": {"type": "string", "maxLength": 64},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                }
+            ),
         ),
         NativeTool(
             "google_calendar_create_event",
             "Create a calendar event. Requires user confirmation.",
-            _schema({
-                "calendar_id": {"type": "string", "maxLength": 512},
-                "summary": {"type": "string", "minLength": 1, "maxLength": 1024},
-                "description": {"type": "string", "maxLength": 8192},
-                "start": {"type": "string", "minLength": 1, "maxLength": 128},
-                "end": {"type": "string", "minLength": 1, "maxLength": 128},
-                "timezone": {"type": "string", "maxLength": 128},
-                "location": {"type": "string", "maxLength": 1024},
-            }, ("summary", "start", "end")),
+            _schema(
+                {
+                    "calendar_id": {"type": "string", "maxLength": 512},
+                    "summary": {"type": "string", "minLength": 1, "maxLength": 1024},
+                    "description": {"type": "string", "maxLength": 8192},
+                    "start": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "end": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "timezone": {"type": "string", "maxLength": 128},
+                    "location": {"type": "string", "maxLength": 1024},
+                },
+                ("summary", "start", "end"),
+            ),
             read_only=False,
             requires_confirmation=True,
         ),
         NativeTool(
             "google_calendar_get_event",
             "Get a Google Calendar event by ID.",
-            _schema({
-                "calendar_id": {"type": "string", "maxLength": 512},
-                "event_id": {"type": "string", "minLength": 1, "maxLength": 512},
-            }, ("event_id",)),
+            _schema(
+                {
+                    "calendar_id": {"type": "string", "maxLength": 512},
+                    "event_id": {"type": "string", "minLength": 1, "maxLength": 512},
+                },
+                ("event_id",),
+            ),
         ),
     )
 
@@ -101,12 +110,18 @@ class GoogleCalendarAdapter(NativeAppAdapter):
             except Exception:
                 detail = ""
             if exc.code in (401, 403):
-                raise PermissionError(f"Google Calendar authorization failed ({exc.code}): {detail[:300]}") from None
+                raise PermissionError(
+                    f"Google Calendar authorization failed ({exc.code}): {detail[:300]}"
+                ) from None
             if exc.code == 404:
                 raise LookupError("Calendar or event was not found") from None
-            raise RuntimeError(f"Google Calendar API returned HTTP {exc.code}: {detail[:300]}") from None
+            raise RuntimeError(
+                f"Google Calendar API returned HTTP {exc.code}: {detail[:300]}"
+            ) from None
         except (urllib.error.URLError, TimeoutError) as exc:
-            raise RuntimeError(f"Google Calendar API connection failed: {type(exc).__name__}") from None
+            raise RuntimeError(
+                f"Google Calendar API connection failed: {type(exc).__name__}"
+            ) from None
 
     @staticmethod
     def _calendar_id(value):
@@ -128,10 +143,14 @@ class GoogleCalendarAdapter(NativeAppAdapter):
                 query["timeMin"] = args["time_min"]
             if args.get("time_max"):
                 query["timeMax"] = args["time_max"]
-            return self._request(connection_id, "GET", f"/calendars/{calendar_id}/events", query)
+            return self._request(
+                connection_id, "GET", f"/calendars/{calendar_id}/events", query
+            )
         if tool_name == "google_calendar_get_event":
             event_id = urllib.parse.quote(str(args["event_id"]), safe="")
-            return self._request(connection_id, "GET", f"/calendars/{calendar_id}/events/{event_id}")
+            return self._request(
+                connection_id, "GET", f"/calendars/{calendar_id}/events/{event_id}"
+            )
         if tool_name == "google_calendar_create_event":
             start = {"dateTime": args["start"]}
             end = {"dateTime": args["end"]}
@@ -147,9 +166,16 @@ class GoogleCalendarAdapter(NativeAppAdapter):
                 payload["description"] = args["description"]
             if args.get("location"):
                 payload["location"] = args["location"]
-            return self._request(connection_id, "POST", f"/calendars/{calendar_id}/events", payload=payload)
+            return self._request(
+                connection_id,
+                "POST",
+                f"/calendars/{calendar_id}/events",
+                payload=payload,
+            )
         raise ValueError(f"Unknown Google Calendar tool: {tool_name}")
 
     def health_check(self, connection_id):
-        self._request(connection_id, "GET", "/calendars/primary/events", {"maxResults": 1})
+        self._request(
+            connection_id, "GET", "/calendars/primary/events", {"maxResults": 1}
+        )
         return True

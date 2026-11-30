@@ -53,6 +53,7 @@ PLACEMENT
     it back when closed — or when anything else takes that place (a video, the
     camera, a picture). On a UI without that surface it opens as its own window.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -67,12 +68,32 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 from PyQt6 import sip
-from PyQt6.QtCore import (QEvent, QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal)
-from PyQt6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetricsF, QGuiApplication, QImage,
-                         QMatrix3x3, QOffscreenSurface, QOpenGLContext, QPainter, QPen, QPixmap,
-                         QPolygonF, QRadialGradient)
-from PyQt6.QtOpenGL import (QOpenGLFramebufferObject, QOpenGLShader, QOpenGLShaderProgram,
-                            QOpenGLTexture, QOpenGLVersionFunctionsFactory, QOpenGLVersionProfile)
+from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QFontMetricsF,
+    QGuiApplication,
+    QImage,
+    QMatrix3x3,
+    QOffscreenSurface,
+    QOpenGLContext,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QRadialGradient,
+)
+from PyQt6.QtOpenGL import (
+    QOpenGLFramebufferObject,
+    QOpenGLShader,
+    QOpenGLShaderProgram,
+    QOpenGLTexture,
+    QOpenGLVersionFunctionsFactory,
+    QOpenGLVersionProfile,
+)
 from PyQt6.QtWidgets import QWidget
 
 try:
@@ -81,12 +102,12 @@ except ImportError:  # loaded outside the package
     import _planet_view as pv  # type: ignore
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TILE_DIR = BASE_DIR / "reports" / "planet_watch" / "tiles"      # .gitignore: reports/
+TILE_DIR = BASE_DIR / "reports" / "planet_watch" / "tiles"  # .gitignore: reports/
 SAT_TEXTURE = BASE_DIR / "reports" / "planet_watch" / "earth_satellite.jpg"
 _UA = pv._UA
 
 EARTH_KM = 6371.0
-GLOBE_MIN_SPAN = 2600.0          # below this half-height (km) the globe hands over to the map
+GLOBE_MIN_SPAN = 2600.0  # below this half-height (km) the globe hands over to the map
 MIN_SPAN, MAX_SPAN = 0.25, 22000.0
 AIRCRAFT_SPAN = 450.0
 _MERC_LAT = 85.05112878
@@ -94,28 +115,48 @@ _TILE = 256
 _TILE_MEM = 900
 _TILE_DISK = 6000
 _ESRI_TILE = "https://services.arcgisonline.com/ArcGIS/rest/services/{svc}/MapServer/tile/{z}/{y}/{x}"
-_SAT_WORLD = ("https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export"
-              "?bbox=-180,-90,180,90&bboxSR=4326&imageSR=4326&size=4096,2048&format=jpg&f=image")
+_SAT_WORLD = (
+    "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export"
+    "?bbox=-180,-90,180,90&bboxSR=4326&imageSR=4326&size=4096,2048&format=jpg&f=image"
+)
 STYLES = {
-    "dark": {"base": ("Canvas/World_Dark_Gray_Base", 16, "tint"),
-             "labels": ("Canvas/World_Dark_Gray_Reference", 16, "labels")},
-    "satellite": {"base": ("World_Imagery", 18, "dim"),
-                  "labels": ("Reference/World_Boundaries_and_Places", 18, "plain")},
+    "dark": {
+        "base": ("Canvas/World_Dark_Gray_Base", 16, "tint"),
+        "labels": ("Canvas/World_Dark_Gray_Reference", 16, "labels"),
+    },
+    "satellite": {
+        "base": ("World_Imagery", 18, "dim"),
+        "labels": ("Reference/World_Boundaries_and_Places", 18, "plain"),
+    },
     "offline": {"base": ("offline", 9, "synth"), "labels": None},
 }
 # What each button does, shown when the cursor rests on it. English here; the
 # provider hands back the same keys in the user's language when it can.
 BUTTON_LABELS = {
-    "close": "Close the map", "zin": "Zoom in", "zout": "Zoom out", "home": "Go to my location",
-    "style_dark": "Satellite view", "style_satellite": "Dark map",
-    "quakes_on": "Hide earthquakes", "quakes_off": "Show earthquakes",
-    "events_on": "Hide disasters", "events_off": "Show disasters",
-    "aircraft_on": "Hide aircraft", "aircraft_off": "Show aircraft",
-    "iss_on": "Hide the ISS", "iss_off": "Show the ISS",
+    "close": "Close the map",
+    "zin": "Zoom in",
+    "zout": "Zoom out",
+    "home": "Go to my location",
+    "style_dark": "Satellite view",
+    "style_satellite": "Dark map",
+    "quakes_on": "Hide earthquakes",
+    "quakes_off": "Show earthquakes",
+    "events_on": "Hide disasters",
+    "events_off": "Show disasters",
+    "aircraft_on": "Hide aircraft",
+    "aircraft_off": "Show aircraft",
+    "iss_on": "Hide the ISS",
+    "iss_off": "Show the ISS",
     "aurora_on": "Hide the northern and southern lights",
     "aurora_off": "Show the northern and southern lights",
 }
-LAYER_BUTTONS = (("quakes", "◉"), ("events", "◆"), ("aircraft", "✈"), ("iss", "✦"), ("aurora", "✧"))
+LAYER_BUTTONS = (
+    ("quakes", "◉"),
+    ("events", "◆"),
+    ("aircraft", "✈"),
+    ("iss", "✦"),
+    ("aurora", "✧"),
+)
 
 
 def _print(text: str) -> None:
@@ -131,6 +172,7 @@ def _once(where: str, exc: BaseException) -> None:
     if key not in _reported:
         _reported.add(key)
         import traceback
+
         _print(f"live view — {where}: {type(exc).__name__}: {exc}")
         traceback.print_exc()
 
@@ -138,6 +180,7 @@ def _once(where: str, exc: BaseException) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 # Geometry
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _unit(lat: float, lon: float) -> np.ndarray:
     p, l = math.radians(lat), math.radians(lon)
@@ -156,7 +199,9 @@ def _basis(lat: float, lon: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def _merc_px(lat: float, lon: float, ws: float) -> tuple[float, float]:
     lat = max(-_MERC_LAT, min(_MERC_LAT, lat))
     s = math.sin(math.radians(lat))
-    return (lon + 180.0) / 360.0 * ws, (0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)) * ws
+    return (lon + 180.0) / 360.0 * ws, (
+        0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)
+    ) * ws
 
 
 def _merc_ll(x: float, y: float, ws: float) -> tuple[float, float]:
@@ -171,7 +216,9 @@ def _slerp(a: tuple, b: tuple, t: float) -> tuple[float, float]:
     if om < 1e-9:
         return a
     v = (math.sin((1 - t) * om) * v1 + math.sin(t * om) * v2) / math.sin(om)
-    return math.degrees(math.asin(max(-1.0, min(1.0, v[2])))), math.degrees(math.atan2(v[1], v[0]))
+    return math.degrees(math.asin(max(-1.0, min(1.0, v[2])))), math.degrees(
+        math.atan2(v[1], v[0])
+    )
 
 
 def _ease(t: float) -> float:
@@ -182,6 +229,7 @@ def _ease(t: float) -> float:
 # ─────────────────────────────────────────────────────────────────────────────
 # Tiles
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class TileStore(QObject):
     """Map tiles, fetched in parallel and kept in memory and on disk.
@@ -196,7 +244,7 @@ class TileStore(QObject):
         self.accent = accent
         self.acc = pv._rgb(accent)
         self.lock = threading.Lock()
-        self.mem: OrderedDict = OrderedDict()      # key → QImage (worker) / QPixmap (GUI)
+        self.mem: OrderedDict = OrderedDict()  # key → QImage (worker) / QPixmap (GUI)
         self.pending: set = set()
         self.failed: dict = {}
         self.wanted: set = set()
@@ -249,8 +297,12 @@ class TileStore(QObject):
         try:
             with self.lock:
                 if key not in self.wanted:
-                    return                                   # scrolled away already
-            img = self._synth(z, x, y) if kind == "synth" else self._fetch(svc, z, x, y, kind)
+                    return  # scrolled away already
+            img = (
+                self._synth(z, x, y)
+                if kind == "synth"
+                else self._fetch(svc, z, x, y, kind)
+            )
             if img is not None:
                 with self.lock:
                     self.mem[key] = img
@@ -268,7 +320,9 @@ class TileStore(QObject):
                 self.pending.discard(key)
 
     def _fetch(self, svc: str, z: int, x: int, y: int, kind: str) -> Optional[QImage]:
-        path = TILE_DIR / hashlib.sha1(svc.encode()).hexdigest()[:10] / f"{z}_{x}_{y}.img"
+        path = (
+            TILE_DIR / hashlib.sha1(svc.encode()).hexdigest()[:10] / f"{z}_{x}_{y}.img"
+        )
         raw = None
         try:
             if path.is_file():
@@ -277,8 +331,10 @@ class TileStore(QObject):
             raw = None
         if raw is None:
             try:
-                req = urllib.request.Request(_ESRI_TILE.format(svc=svc, z=z, x=x, y=y),
-                                             headers={"User-Agent": _UA})
+                req = urllib.request.Request(
+                    _ESRI_TILE.format(svc=svc, z=z, x=x, y=y),
+                    headers={"User-Agent": _UA},
+                )
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     raw = resp.read(2_000_000)
                 self.fail_streak = 0
@@ -306,7 +362,10 @@ class TileStore(QObject):
         elif kind == "dim":
             arr[..., :3] = (arr[..., :3].astype(np.float32) * 0.88).astype(np.uint8)
         elif kind == "labels":
-            rgb = arr[..., :3].astype(np.float32) * 0.75 + np.array(self.acc, np.float32) * 0.25
+            rgb = (
+                arr[..., :3].astype(np.float32) * 0.75
+                + np.array(self.acc, np.float32) * 0.25
+            )
             arr[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
         out = pv._qimage_from_array(arr)
         return out.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
@@ -314,7 +373,7 @@ class TileStore(QObject):
     def _synth(self, z: int, x: int, y: int) -> Optional[QImage]:
         """A tile drawn from the globe's own outlines — offline, and the fallback."""
         tex, _ = pv._texture(self.accent)
-        n = 2 ** z
+        n = 2**z
         ws = _TILE * n
         ys, xs = np.mgrid[0:_TILE, 0:_TILE].astype(np.float64)
         wx = x * _TILE + xs + 0.5
@@ -322,17 +381,29 @@ class TileStore(QObject):
         lon = wx / ws * 360.0 - 180.0
         lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * wy / ws))))
         col = pv._sample(tex, lat.ravel(), lon.ravel()).reshape(_TILE, _TILE, 3)
-        arr = np.dstack([np.clip(col, 0, 255).astype(np.uint8), np.full((_TILE, _TILE), 255, np.uint8)])
-        return pv._qimage_from_array(arr).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        arr = np.dstack(
+            [
+                np.clip(col, 0, 255).astype(np.uint8),
+                np.full((_TILE, _TILE), 255, np.uint8),
+            ]
+        )
+        return pv._qimage_from_array(arr).convertToFormat(
+            QImage.Format.Format_ARGB32_Premultiplied
+        )
 
     def prune_disk(self) -> None:
         def job():
             try:
-                files = sorted(TILE_DIR.glob("*/*.img"), key=lambda f: f.stat().st_mtime, reverse=True)
+                files = sorted(
+                    TILE_DIR.glob("*/*.img"),
+                    key=lambda f: f.stat().st_mtime,
+                    reverse=True,
+                )
                 for old in files[_TILE_DISK:]:
                     old.unlink(missing_ok=True)
             except Exception:
                 pass
+
         threading.Thread(target=job, daemon=True, name="planet-tile-prune").start()
 
 
@@ -398,17 +469,33 @@ void main() {
 }
 """
 
-_GL_BLEND, _GL_TRIANGLE_STRIP, _GL_DEPTH_TEST, _GL_SCISSOR_TEST = 0x0BE2, 0x0005, 0x0B71, 0x0C11
+_GL_BLEND, _GL_TRIANGLE_STRIP, _GL_DEPTH_TEST, _GL_SCISSOR_TEST = (
+    0x0BE2,
+    0x0005,
+    0x0B71,
+    0x0C11,
+)
 
 
 def _gl_texture(img: QImage, repeat: bool) -> QOpenGLTexture:
-    t = QOpenGLTexture(img.convertToFormat(QImage.Format.Format_RGBA8888),
-                       QOpenGLTexture.MipMapGeneration.DontGenerateMipMaps)
+    t = QOpenGLTexture(
+        img.convertToFormat(QImage.Format.Format_RGBA8888),
+        QOpenGLTexture.MipMapGeneration.DontGenerateMipMaps,
+    )
     t.setMinificationFilter(QOpenGLTexture.Filter.Linear)
     t.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
-    t.setWrapMode(QOpenGLTexture.CoordinateDirection.DirectionS,
-                  QOpenGLTexture.WrapMode.Repeat if repeat else QOpenGLTexture.WrapMode.ClampToEdge)
-    t.setWrapMode(QOpenGLTexture.CoordinateDirection.DirectionT, QOpenGLTexture.WrapMode.ClampToEdge)
+    t.setWrapMode(
+        QOpenGLTexture.CoordinateDirection.DirectionS,
+        (
+            QOpenGLTexture.WrapMode.Repeat
+            if repeat
+            else QOpenGLTexture.WrapMode.ClampToEdge
+        ),
+    )
+    t.setWrapMode(
+        QOpenGLTexture.CoordinateDirection.DirectionT,
+        QOpenGLTexture.WrapMode.ClampToEdge,
+    )
     return t
 
 
@@ -432,8 +519,11 @@ class _GpuGlobe:
             if self.f is None or not self.f.initializeOpenGLFunctions():
                 raise RuntimeError("OpenGL 2.0 functions are not available")
             prog = QOpenGLShaderProgram()
-            ok = (prog.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, _VS)
-                  and prog.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Fragment, _FS))
+            ok = prog.addShaderFromSourceCode(
+                QOpenGLShader.ShaderTypeBit.Vertex, _VS
+            ) and prog.addShaderFromSourceCode(
+                QOpenGLShader.ShaderTypeBit.Fragment, _FS
+            )
             prog.bindAttributeLocation("pos", 0)
             if not ok or not prog.link():
                 raise RuntimeError("shader: " + prog.log()[:300])
@@ -446,8 +536,16 @@ class _GpuGlobe:
         self.aurora = None
         self.aurora_key = None
 
-    def render(self, w: int, h: int, earth_key: str, earth_image: Callable[[], QImage],
-               aurora_key: Any, aurora_grid: Optional[np.ndarray], uniforms: dict) -> QImage:
+    def render(
+        self,
+        w: int,
+        h: int,
+        earth_key: str,
+        earth_image: Callable[[], QImage],
+        aurora_key: Any,
+        aurora_grid: Optional[np.ndarray],
+        uniforms: dict,
+    ) -> QImage:
         if not self.ctx.makeCurrent(self.surface):
             raise RuntimeError("the offscreen OpenGL context was lost")
         try:
@@ -459,10 +557,18 @@ class _GpuGlobe:
             if self.aurora is None or self.aurora_key != aurora_key:
                 if self.aurora is not None:
                     self.aurora.destroy()
-                grid = aurora_grid if aurora_grid is not None else np.zeros((181, 360), np.float32)
+                grid = (
+                    aurora_grid
+                    if aurora_grid is not None
+                    else np.zeros((181, 360), np.float32)
+                )
                 a = np.clip(grid * 255, 0, 255).astype(np.uint8)
                 self.aurora = _gl_texture(
-                    pv._qimage_from_array(np.dstack([a, a, a, np.full(a.shape, 255, np.uint8)])), repeat=True)
+                    pv._qimage_from_array(
+                        np.dstack([a, a, a, np.full(a.shape, 255, np.uint8)])
+                    ),
+                    repeat=True,
+                )
                 self.aurora_key = aurora_key
             if self.fbo is None or self.fbo.width() != w or self.fbo.height() != h:
                 self.fbo = QOpenGLFramebufferObject(w, h)
@@ -471,7 +577,7 @@ class _GpuGlobe:
             f.glViewport(0, 0, w, h)
             f.glDisable(_GL_DEPTH_TEST)
             f.glDisable(_GL_SCISSOR_TEST)
-            f.glDisable(_GL_BLEND)                   # one quad, each pixel written once
+            f.glDisable(_GL_BLEND)  # one quad, each pixel written once
             f.glClearColor(0.0, 0.0, 0.0, 0.0)
             f.glClear(0x4000)
             prog.bind()
@@ -489,7 +595,9 @@ class _GpuGlobe:
             prog.setUniformValue("bg", *uniforms["bg"])
             prog.setUniformValue("grid", uniforms["grid"])
             prog.enableAttributeArray(0)
-            prog.setAttributeArray(0, [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)])
+            prog.setAttributeArray(
+                0, [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+            )
             f.glDrawArrays(_GL_TRIANGLE_STRIP, 0, 4)
             prog.disableAttributeArray(0)
             self.aurora.release(1)
@@ -513,8 +621,18 @@ class _GpuGlobe:
             pass
 
 
-def _cpu_globe(tex: np.ndarray, basis, R: float, cx: float, cy: float, w: int, h: int,
-               sun: Optional[np.ndarray], accent, aurora: Optional[np.ndarray]) -> np.ndarray:
+def _cpu_globe(
+    tex: np.ndarray,
+    basis,
+    R: float,
+    cx: float,
+    cy: float,
+    w: int,
+    h: int,
+    sun: Optional[np.ndarray],
+    accent,
+    aurora: Optional[np.ndarray],
+) -> np.ndarray:
     """The same picture as the shader, in numpy — for machines without a GPU."""
     e, n, c = basis
     atm = 1.09
@@ -530,7 +648,9 @@ def _cpu_globe(tex: np.ndarray, basis, R: float, cx: float, cy: float, w: int, h
     region = out[y0:y1, x0:x1]
     ring = (r > 1.0) & (r < atm)
     region[ring, :3] = acc
-    region[ring, 3] = np.clip(1.0 - (r[ring] - 1.0) / (atm - 1.0), 0, 1) ** 2.4 * 0.55 * 255
+    region[ring, 3] = (
+        np.clip(1.0 - (r[ring] - 1.0) / (atm - 1.0), 0, 1) ** 2.4 * 0.55 * 255
+    )
     inside = r <= 1.0
     ix, iy = px[inside], py[inside]
     nz = np.sqrt(np.clip(1.0 - ix * ix - iy * iy, 0, 1))
@@ -561,8 +681,10 @@ def _cpu_globe(tex: np.ndarray, basis, R: float, cx: float, cy: float, w: int, h
 # The widget
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class _Bridge(QObject):
     """Results from worker threads, delivered on the GUI thread."""
+
     data = pyqtSignal(str, object)
 
 
@@ -584,7 +706,9 @@ class PlanetWidget(QWidget):
         # camera
         self.lat, self.lon, self.span = 25.0, 20.0, 6371.0
         self.fly: Optional[dict] = None
-        self.zoom_to: Optional[dict] = None          # {"span", "anchor": (sx, sy), "geo": (lat, lon)}
+        self.zoom_to: Optional[dict] = (
+            None  # {"span", "anchor": (sx, sy), "geo": (lat, lon)}
+        )
         self.vel = (0.0, 0.0)
         self.spin_rate, self.spin_until = 0.0, 0.0
         self.follow_until = 0.0
@@ -628,15 +752,20 @@ class PlanetWidget(QWidget):
         self.gl_ok = False
         self.gl_tried = False
         self.gpu: Optional[_GpuGlobe] = None
-        self.fade, self.fade_from, self.fade_to, self.fade_t0 = 0.0, 0.0, 1.0, time.time()
+        self.fade, self.fade_from, self.fade_to, self.fade_t0 = (
+            0.0,
+            0.0,
+            1.0,
+            time.time(),
+        )
         self.cpu_cache: Optional[tuple] = None
         self.frames = 0
         self.frame_ms = deque_like(120)
         self.sat_image: Optional[QImage] = None
         self.labels = dict(BUTTON_LABELS)
 
-        self.setAutoFillBackground(False)            # the HUD shows through while fading
-        self.pacer = QTimer(self)                    # the next frame, while anything moves
+        self.setAutoFillBackground(False)  # the HUD shows through while fading
+        self.pacer = QTimer(self)  # the next frame, while anything moves
         self.pacer.setSingleShot(True)
         self.pacer.setTimerType(Qt.TimerType.PreciseTimer)
         self.pacer.timeout.connect(self.update)
@@ -644,10 +773,10 @@ class PlanetWidget(QWidget):
         self.settle.setSingleShot(True)
         self.settle.setInterval(450)
         self.settle.timeout.connect(self._settled)
-        self.live = QTimer(self)                     # moving layers: aircraft, the ISS
+        self.live = QTimer(self)  # moving layers: aircraft, the ISS
         self.live.setInterval(100)
         self.live.timeout.connect(self._live_tick)
-        self.refresh = QTimer(self)                  # periodic data
+        self.refresh = QTimer(self)  # periodic data
         self.refresh.setInterval(5000)
         self.refresh.timeout.connect(self._periodic)
         self.refresh.start()
@@ -661,20 +790,37 @@ class PlanetWidget(QWidget):
     # ── public API (GUI thread) ──────────────────────────────────────────────
 
     def camera(self) -> dict:
-        return {"lat": self.lat, "lon": self.lon, "span": self.span, "style": self.style,
-                "layers": set(self.layers), "visible": self.isVisible()}
+        return {
+            "lat": self.lat,
+            "lon": self.lon,
+            "span": self.span,
+            "style": self.style,
+            "layers": set(self.layers),
+            "visible": self.isVisible(),
+        }
 
-    def fly_to(self, lat: float, lon: float, span: float, seconds: Optional[float] = None) -> None:
+    def fly_to(
+        self, lat: float, lon: float, span: float, seconds: Optional[float] = None
+    ) -> None:
         """A cinematic trip: far places are reached by rising and descending."""
         span = max(MIN_SPAN, min(MAX_SPAN, span))
-        dist = EARTH_KM * math.acos(max(-1.0, min(1.0, float(_unit(self.lat, self.lon) @ _unit(lat, lon)))))
+        dist = EARTH_KM * math.acos(
+            max(-1.0, min(1.0, float(_unit(self.lat, self.lon) @ _unit(lat, lon))))
+        )
         peak = max(self.span, span, min(9000.0, dist * 0.9))
         if seconds is None:
             octaves = abs(math.log2(peak / max(min(self.span, span), 1e-3)))
             seconds = max(0.8, min(3.0, 0.7 + 0.12 * octaves + dist / 12000.0))
         self._stop_motion()
-        self.fly = {"a": (self.lat, self.lon), "b": (lat, lon), "s0": self.span, "s1": span,
-                    "peak": peak, "t0": time.time(), "dur": max(0.3, seconds)}
+        self.fly = {
+            "a": (self.lat, self.lon),
+            "b": (lat, lon),
+            "s0": self.span,
+            "s1": span,
+            "peak": peak,
+            "t0": time.time(),
+            "dur": max(0.3, seconds),
+        }
         self._kick()
 
     def show_state(self, st: dict, fly: bool = True) -> None:
@@ -703,7 +849,13 @@ class PlanetWidget(QWidget):
             self.opening = False
             self._stop_motion()
             self.lat, self.lon = lat, lon
-            self.span = min(MAX_SPAN, max(st["span"] * 2.4, 9000.0 if st["span"] >= GLOBE_MIN_SPAN else st["span"] * 2.4))
+            self.span = min(
+                MAX_SPAN,
+                max(
+                    st["span"] * 2.4,
+                    9000.0 if st["span"] >= GLOBE_MIN_SPAN else st["span"] * 2.4,
+                ),
+            )
             self.fly_to(lat, lon, st["span"], 1.1)
         elif fly and self.isVisible():
             self.fly_to(lat, lon, st["span"])
@@ -732,17 +884,20 @@ class PlanetWidget(QWidget):
 
     def stats(self) -> dict:
         ms = sorted(self.frame_ms.items)
-        return {"frames": self.frames, "gl": self.gl_ok,
-                "frame_ms_median": ms[len(ms) // 2] if ms else None,
-                "frame_ms_p95": ms[int(len(ms) * 0.95)] if ms else None,
-                "tiles_pending": self.tiles.busy()}
+        return {
+            "frames": self.frames,
+            "gl": self.gl_ok,
+            "frame_ms_median": ms[len(ms) // 2] if ms else None,
+            "frame_ms_p95": ms[int(len(ms) * 0.95)] if ms else None,
+            "tiles_pending": self.tiles.busy(),
+        }
 
     def close_view(self, fade: bool = True) -> None:
         self._stop_motion()
         self.live.stop()
         if fade and self.isVisible():
             self.fade_from, self.fade_to, self.fade_t0 = self.fade, 0.0, time.time()
-            self.update()                              # hides itself when the fade ends
+            self.update()  # hides itself when the fade ends
         else:
             self.hide()
         self.tiles.prune_disk()
@@ -758,8 +913,12 @@ class PlanetWidget(QWidget):
 
     def _moving(self) -> bool:
         now = time.time()
-        return bool(self.fly or self.zoom_to or abs(self.vel[0]) + abs(self.vel[1]) > 1.0
-                    or self.spin_until > now)
+        return bool(
+            self.fly
+            or self.zoom_to
+            or abs(self.vel[0]) + abs(self.vel[1]) > 1.0
+            or self.spin_until > now
+        )
 
     def _kick(self) -> None:
         self.last_tick = time.time()
@@ -780,10 +939,14 @@ class PlanetWidget(QWidget):
         if t >= 1.0:
             self.fade = self.fade_to
             if self.fade_to == 0.0 and self.isVisible():
-                self.hide()                            # faded out: give the centre back
+                self.hide()  # faded out: give the centre back
 
     def fade_in(self) -> None:
-        self.fade_from, self.fade_to, self.fade_t0 = self.fade if self.isVisible() else 0.0, 1.0, time.time()
+        self.fade_from, self.fade_to, self.fade_t0 = (
+            self.fade if self.isVisible() else 0.0,
+            1.0,
+            time.time(),
+        )
         self.update()
 
     def _changed(self) -> None:
@@ -801,8 +964,12 @@ class PlanetWidget(QWidget):
             t = (now - f["t0"]) / f["dur"]
             e = _ease(t)
             self.lat, self.lon = _slerp(f["a"], f["b"], e)
-            base = math.exp(math.log(f["s0"]) + (math.log(f["s1"]) - math.log(f["s0"])) * e)
-            lift = math.sin(math.pi * e) * max(0.0, math.log(f["peak"] / max(f["s0"], f["s1"])))
+            base = math.exp(
+                math.log(f["s0"]) + (math.log(f["s1"]) - math.log(f["s0"])) * e
+            )
+            lift = math.sin(math.pi * e) * max(
+                0.0, math.log(f["peak"] / max(f["s0"], f["s1"]))
+            )
             self.span = max(MIN_SPAN, min(MAX_SPAN, base * math.exp(lift)))
             if t >= 1.0:
                 self.lat, self.lon, self.span = f["b"][0], f["b"][1], f["s1"]
@@ -811,7 +978,9 @@ class PlanetWidget(QWidget):
         if self.zoom_to:
             z = self.zoom_to
             k = 1.0 - math.exp(-dt * 16.0)
-            new = math.exp(math.log(self.span) + (math.log(z["span"]) - math.log(self.span)) * k)
+            new = math.exp(
+                math.log(self.span) + (math.log(z["span"]) - math.log(self.span)) * k
+            )
             if abs(math.log(new / z["span"])) < 0.002:
                 new = z["span"]
             self._set_span_anchored(new, z["anchor"], z["geo"])
@@ -829,7 +998,12 @@ class PlanetWidget(QWidget):
         if self.spin_until > now:
             self.lon = (self.lon + self.spin_rate * dt + 540.0) % 360.0 - 180.0
             moved = True
-        if self.follow_until > now and "iss" in self.layers and not self.drag and not self.fly:
+        if (
+            self.follow_until > now
+            and "iss" in self.layers
+            and not self.drag
+            and not self.fly
+        ):
             pos = self._iss_now()
             if pos:
                 self.lat += (pos[0] - self.lat) * min(1.0, dt * 3)
@@ -853,13 +1027,19 @@ class PlanetWidget(QWidget):
     def _ws(self) -> float:
         """World size in px for the map at this span: `span` km is half the height."""
         mpp = self.span * 1000.0 / max(1.0, self.height() / 2.0)
-        return 40_075_016.686 * math.cos(math.radians(max(-_MERC_LAT, min(_MERC_LAT, self.lat)))) / mpp
+        return (
+            40_075_016.686
+            * math.cos(math.radians(max(-_MERC_LAT, min(_MERC_LAT, self.lat))))
+            / mpp
+        )
 
     def _projector(self) -> Callable:
         w, h = self.width(), self.height()
         cx, cy = w / 2.0, h / 2.0
         if self._globe():
-            (ex, ey, ez), (nx, ny, nz), (kx, ky, kz) = (tuple(map(float, v)) for v in _basis(self.lat, self.lon))
+            (ex, ey, ez), (nx, ny, nz), (kx, ky, kz) = (
+                tuple(map(float, v)) for v in _basis(self.lat, self.lon)
+            )
             R = self._globe_R()
             rad, cos, sin = math.radians, math.cos, math.sin
 
@@ -869,7 +1049,11 @@ class PlanetWidget(QWidget):
                 vx, vy, vz = cp * cos(l), cp * sin(l), sin(p)
                 if vx * kx + vy * ky + vz * kz < 0:
                     return None
-                return cx + (vx * ex + vy * ey + vz * ez) * R, cy - (vx * nx + vy * ny + vz * nz) * R
+                return (
+                    cx + (vx * ex + vy * ey + vz * ez) * R,
+                    cy - (vx * nx + vy * ny + vz * nz) * R,
+                )
+
             return proj
         ws = self._ws()
         mx, my = _merc_px(self.lat, self.lon, ws)
@@ -878,6 +1062,7 @@ class PlanetWidget(QWidget):
             lon = self.lon + ((lon - self.lon + 540.0) % 360.0 - 180.0)
             x, y = _merc_px(lat, lon, ws)
             return x - mx + cx, y - my + cy
+
         return proj
 
     def _screen_to_geo(self, sx: float, sy: float) -> Optional[tuple[float, float]]:
@@ -890,7 +1075,9 @@ class PlanetWidget(QWidget):
                 return None
             e, n, c = _basis(self.lat, self.lon)
             v = x * e + y * n + math.sqrt(1 - r2) * c
-            return math.degrees(math.asin(max(-1, min(1, v[2])))), math.degrees(math.atan2(v[1], v[0]))
+            return math.degrees(math.asin(max(-1, min(1, v[2])))), math.degrees(
+                math.atan2(v[1], v[0])
+            )
         ws = self._ws()
         mx, my = _merc_px(self.lat, self.lon, ws)
         lat, lon = _merc_ll(mx + sx - cx, my + sy - cy, ws)
@@ -901,15 +1088,20 @@ class PlanetWidget(QWidget):
         if self._globe():
             R = self._globe_R()
             self.lat = max(-89.5, min(89.5, self.lat + math.degrees(dy / R)))
-            self.lon = (self.lon - math.degrees(dx / (R * max(0.2, math.cos(math.radians(self.lat)))))
-                        + 540.0) % 360.0 - 180.0
+            self.lon = (
+                self.lon
+                - math.degrees(dx / (R * max(0.2, math.cos(math.radians(self.lat)))))
+                + 540.0
+            ) % 360.0 - 180.0
         else:
             ws = self._ws()
             mx, my = _merc_px(self.lat, self.lon, ws)
             lat, lon = _merc_ll(mx - dx, my - dy, ws)
             self.lat, self.lon = max(-84.0, min(84.0, lat)), lon
 
-    def _set_span_anchored(self, span: float, anchor: Optional[tuple], geo: Optional[tuple]) -> None:
+    def _set_span_anchored(
+        self, span: float, anchor: Optional[tuple], geo: Optional[tuple]
+    ) -> None:
         """Zoom keeping the ground under `anchor` where it is (the cursor)."""
         self.span = max(MIN_SPAN, min(MAX_SPAN, span))
         if not anchor or not geo:
@@ -923,7 +1115,9 @@ class PlanetWidget(QWidget):
         if a and b:
             self._pan_pixels(anchor[0] - a[0], anchor[1] - a[1])
 
-    def _zoom(self, factor: float, at: Optional[QPointF] = None, animate: bool = True) -> None:
+    def _zoom(
+        self, factor: float, at: Optional[QPointF] = None, animate: bool = True
+    ) -> None:
         self.fly = None
         self.spin_until = 0.0
         base = self.zoom_to["span"] if self.zoom_to else self.span
@@ -954,14 +1148,19 @@ class PlanetWidget(QWidget):
             try:
                 self.bridge.data.emit(key, value)
             except RuntimeError:
-                pass                                   # the view was deleted meanwhile
+                pass  # the view was deleted meanwhile
+
         self.pool.submit(run)
 
     def _fetch_static(self) -> None:
         """Things that do not depend on where the view is."""
         self._submit("home", self.provider.home)
         if self.labels is BUTTON_LABELS or not self.stamps.get("labels"):
-            self._submit("labels", getattr(self.provider, "labels", lambda base: None), dict(BUTTON_LABELS))
+            self._submit(
+                "labels",
+                getattr(self.provider, "labels", lambda base: None),
+                dict(BUTTON_LABELS),
+            )
         if not self.override_events:
             self._submit("events", self.provider.events)
         self._submit("iss", self.provider.iss)
@@ -973,7 +1172,7 @@ class PlanetWidget(QWidget):
     def _settled(self) -> None:
         """The view stopped moving: ask for what belongs to this place."""
         try:
-            self._live_timer()                        # the right rate follows the zoom
+            self._live_timer()  # the right rate follows the zoom
             lat, lon, span = self.lat, self.lon, self.span
             if "quakes" in self.layers and not self.override_quakes:
                 self._submit("quakes", self.provider.quakes, lat, lon, span)
@@ -981,8 +1180,11 @@ class PlanetWidget(QWidget):
                 self._submit("aircraft", self.provider.aircraft, lat, lon, span)
             if self.card_override is None:
                 place = self.card_place
-                if place and (self._globe() or math.hypot(place["lat"] - lat, place["lon"] - lon) > span / 111.0):
-                    place = None                        # moved away from the named place
+                if place and (
+                    self._globe()
+                    or math.hypot(place["lat"] - lat, place["lon"] - lon) > span / 111.0
+                ):
+                    place = None  # moved away from the named place
                 self._submit("card", self.provider.card, lat, lon, span, place)
             self.update()
         except Exception as exc:
@@ -993,13 +1195,27 @@ class PlanetWidget(QWidget):
             if not self.isVisible():
                 return
             now = time.time()
-            if "aircraft" in self.layers and self.span <= AIRCRAFT_SPAN and now - self.stamps.get("aircraft", 0) > 10:
-                self._submit("aircraft", self.provider.aircraft, self.lat, self.lon, self.span)
-            if "quakes" in self.layers and not self.override_quakes and now - self.stamps.get("quakes", 0) > 120:
-                self._submit("quakes", self.provider.quakes, self.lat, self.lon, self.span)
+            if (
+                "aircraft" in self.layers
+                and self.span <= AIRCRAFT_SPAN
+                and now - self.stamps.get("aircraft", 0) > 10
+            ):
+                self._submit(
+                    "aircraft", self.provider.aircraft, self.lat, self.lon, self.span
+                )
+            if (
+                "quakes" in self.layers
+                and not self.override_quakes
+                and now - self.stamps.get("quakes", 0) > 120
+            ):
+                self._submit(
+                    "quakes", self.provider.quakes, self.lat, self.lon, self.span
+                )
             if now - self.stamps.get("iss", 0) > 60:
                 self._submit("iss", self.provider.iss)
-            if not self.override_events and (now - self.stamps.get("events", 0) > 300 or not self.events):
+            if not self.override_events and (
+                now - self.stamps.get("events", 0) > 300 or not self.events
+            ):
                 self._submit("events", self.provider.events)
             if now - self.stamps.get("aurora", 0) > 600 or self.aurora_grid is None:
                 self._submit("aurora", self.provider.aurora)
@@ -1027,9 +1243,11 @@ class PlanetWidget(QWidget):
             elif key == "credit":
                 self.credit = value or ""
             elif key == "labels" and isinstance(value, dict):
-                self.labels = {k: str(value.get(k) or v) for k, v in BUTTON_LABELS.items()}
+                self.labels = {
+                    k: str(value.get(k) or v) for k, v in BUTTON_LABELS.items()
+                }
             elif key == "satellite" and value is not None:
-                self.sat_image = value                # the GPU picks it up by its key
+                self.sat_image = value  # the GPU picks it up by its key
             self._live_timer()
             self.update()
         except Exception as exc:
@@ -1046,14 +1264,18 @@ class PlanetWidget(QWidget):
         if self.follow_until > time.time():
             px_per_s = max(px_per_s, 2.0)
         if "aircraft" in self.layers and self.aircraft and not self._globe():
-            fastest = max((a.get("speed_ms") or 0.0 for a in self.aircraft), default=0.0)
+            fastest = max(
+                (a.get("speed_ms") or 0.0 for a in self.aircraft), default=0.0
+            )
             m_per_px = self.span * 1000.0 / max(1.0, self.height() / 2.0)
             px_per_s = max(px_per_s, fastest / m_per_px)
         if px_per_s <= 0.05 or not self.isVisible():
             if self.live.isActive():
                 self.live.stop()
             return
-        interval = int(max(100, min(1000, 1000.0 / (px_per_s * 2.0))))   # ~half a pixel a frame
+        interval = int(
+            max(100, min(1000, 1000.0 / (px_per_s * 2.0)))
+        )  # ~half a pixel a frame
         if not self.live.isActive() or abs(self.live.interval() - interval) > 30:
             self.live.start(interval)
 
@@ -1090,7 +1312,9 @@ class PlanetWidget(QWidget):
                 self.gl_ok = True
             except Exception as exc:
                 self.gl_ok = False
-                _print(f"live view: no GPU drawing ({exc}) — the globe is drawn on the CPU")
+                _print(
+                    f"live view: no GPU drawing ({exc}) — the globe is drawn on the CPU"
+                )
         return self.gpu if self.gl_ok else None
 
     def paintEvent(self, e) -> None:
@@ -1123,7 +1347,9 @@ class PlanetWidget(QWidget):
         spent = (time.perf_counter() - started) * 1000
         self.frame_ms.add(spent)
         try:
-            if self.isVisible() and (self._moving() or self._fading() or self.fade != self.fade_to):
+            if self.isVisible() and (
+                self._moving() or self._fading() or self.fade != self.fade_to
+            ):
                 # aim at 60 frames a second: wait only what this frame left of 16 ms
                 self.pacer.start(max(0, int(15.5 - spent)))
         except Exception as exc:
@@ -1152,24 +1378,39 @@ class PlanetWidget(QWidget):
                 dpr = self.devicePixelRatioF()
                 wp, hp = max(1, int(round(w * dpr))), max(1, int(round(h * dpr)))
                 e, n, c = _basis(self.lat, self.lon)
-                m = np.column_stack([e, n, c])             # world = m · view
+                m = np.column_stack([e, n, c])  # world = m · view
                 satellite = self.style == "satellite" and self.sat_image is not None
 
                 def earth_image() -> QImage:
                     if satellite:
                         return self.sat_image
                     tex, _ = pv._texture(self.accent)
-                    return pv._qimage_from_array(np.dstack([tex, np.full(tex.shape[:2], 255, np.uint8)]))
+                    return pv._qimage_from_array(
+                        np.dstack([tex, np.full(tex.shape[:2], 255, np.uint8)])
+                    )
+
                 img = gpu.render(
-                    wp, hp, "satellite" if satellite else f"dark{self.accent}", earth_image,
-                    id(self.aurora_grid), self.aurora_grid,
-                    {"rot": QMatrix3x3([float(x) for x in m.ravel()]),
-                     "centre": (float(cx * dpr), float(cy * dpr)), "R": float(R * dpr),
-                     "sun": tuple(float(x) for x in (sun if sun is not None else (1.0, 0.0, 0.0))),
-                     "lit": 1.0 if sun is not None else 0.0,
-                     "accent": tuple(v / 255.0 for v in self.acc),
-                     "aurora_on": 1.0 if aurora_on else 0.0,
-                     "bg": (3 / 255.0, 7 / 255.0, 11 / 255.0), "grid": float(40 * dpr)})
+                    wp,
+                    hp,
+                    "satellite" if satellite else f"dark{self.accent}",
+                    earth_image,
+                    id(self.aurora_grid),
+                    self.aurora_grid,
+                    {
+                        "rot": QMatrix3x3([float(x) for x in m.ravel()]),
+                        "centre": (float(cx * dpr), float(cy * dpr)),
+                        "R": float(R * dpr),
+                        "sun": tuple(
+                            float(x)
+                            for x in (sun if sun is not None else (1.0, 0.0, 0.0))
+                        ),
+                        "lit": 1.0 if sun is not None else 0.0,
+                        "accent": tuple(v / 255.0 for v in self.acc),
+                        "aurora_on": 1.0 if aurora_on else 0.0,
+                        "bg": (3 / 255.0, 7 / 255.0, 11 / 255.0),
+                        "grid": float(40 * dpr),
+                    },
+                )
                 # Opaque, so premultiplied and plain RGB are the same bytes: reinterpreting
                 # (no copy) lets it land on the window's RGB32 backing store as a memcpy
                 # instead of a per-pixel conversion (measured 8 ms → under 1 ms).
@@ -1177,17 +1418,30 @@ class PlanetWidget(QWidget):
                 img.setDevicePixelRatio(dpr)
                 if p.opacity() >= 1.0:
                     # the picture is opaque: copy it, nothing to blend with
-                    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+                    p.setCompositionMode(
+                        QPainter.CompositionMode.CompositionMode_Source
+                    )
                 p.drawImage(QPointF(0, 0), img)
-                p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+                p.setCompositionMode(
+                    QPainter.CompositionMode.CompositionMode_SourceOver
+                )
                 return
             except Exception as exc:
                 _once("gpu globe", exc)
                 self.gl_ok = False
         # CPU: a coarse picture while moving, a sharp one when still
         scale = 0.34 if self._moving() or self.drag else 1.0
-        key = (round(self.lat, 3), round(self.lon, 3), round(self.span, 1), w, h, scale,
-               self.style, aurora_on, int(time.time() / 120))
+        key = (
+            round(self.lat, 3),
+            round(self.lon, 3),
+            round(self.span, 1),
+            w,
+            h,
+            scale,
+            self.style,
+            aurora_on,
+            int(time.time() / 120),
+        )
         if self.cpu_cache and self.cpu_cache[0] == key:
             img = self.cpu_cache[1]
         else:
@@ -1196,8 +1450,18 @@ class PlanetWidget(QWidget):
                 tex = self._sat_array()
             else:
                 tex = pv._texture(self.accent)[0]
-            arr = _cpu_globe(tex, _basis(self.lat, self.lon), R * scale, cx * scale, cy * scale, iw, ih,
-                             sun, self.acc, self.aurora_grid if aurora_on else None)
+            arr = _cpu_globe(
+                tex,
+                _basis(self.lat, self.lon),
+                R * scale,
+                cx * scale,
+                cy * scale,
+                iw,
+                ih,
+                sun,
+                self.acc,
+                self.aurora_grid if aurora_on else None,
+            )
             img = pv._qimage_from_array(arr)
             self.cpu_cache = (key, img)
         p.drawImage(QRectF(0, 0, w, h), img)
@@ -1220,45 +1484,57 @@ class PlanetWidget(QWidget):
         x0, y0 = mx - w / 2.0, my - h / 2.0
         wanted: set = set()
         offline = self.style == "offline" or self.tiles.offline()
-        layers = [spec["base"]] if offline or not spec.get("labels") else [spec["base"], spec["labels"]]
+        layers = (
+            [spec["base"]]
+            if offline or not spec.get("labels")
+            else [spec["base"], spec["labels"]]
+        )
         if offline:
             if self.style != "offline":
                 svc, maxz, kind = spec["base"]
                 zp = max(0, min(maxz, int(round(z))))
-                cxp, cyp = _merc_px(self.lat, self.lon, _TILE * 2 ** zp)
-                self.tiles.probe((svc, zp, int(cxp // _TILE) % (2 ** zp), int(cyp // _TILE), kind))
+                cxp, cyp = _merc_px(self.lat, self.lon, _TILE * 2**zp)
+                self.tiles.probe(
+                    (svc, zp, int(cxp // _TILE) % (2**zp), int(cyp // _TILE), kind)
+                )
             layers = [STYLES["offline"]["base"]]
         for i, (svc, maxz, kind) in enumerate(layers):
             is_labels = i == 1
             # base: crisp on this screen; labels: one level lower, so names stay large enough to read
             zi = int(round(z + (math.log2(dpr) if not is_labels else -0.35)))
             zi = max(0, min(maxz, zi))
-            n = 2 ** zi
-            scale = ws / (n * _TILE)                       # tile px → screen px
+            n = 2**zi
+            scale = ws / (n * _TILE)  # tile px → screen px
             size = _TILE * scale
             tx0, tx1 = int(math.floor(x0 / size)), int(math.floor((x0 + w) / size))
-            ty0, ty1 = max(0, int(math.floor(y0 / size))), min(n - 1, int(math.floor((y0 + h) / size)))
+            ty0, ty1 = max(0, int(math.floor(y0 / size))), min(
+                n - 1, int(math.floor((y0 + h) / size))
+            )
             for ty in range(ty0, ty1 + 1):
                 for tx in range(tx0, tx1 + 1):
                     key = (svc, zi, tx % n, ty, kind)
                     wanted.add(key)
-                    target = QRectF(tx * size - x0, ty * size - y0, size + 0.5, size + 0.5)
+                    target = QRectF(
+                        tx * size - x0, ty * size - y0, size + 0.5, size + 0.5
+                    )
                     pix = self.tiles.get(key)
                     if pix is not None:
-                        p.drawPixmap(target, pix, QRectF(0, 0, pix.width(), pix.height()))
+                        p.drawPixmap(
+                            target, pix, QRectF(0, 0, pix.width(), pix.height())
+                        )
                         continue
                     self.tiles.request(key)
                     if is_labels:
                         continue
-                    for k in range(1, 7):                   # a parent tile, enlarged, until it arrives
+                    for k in range(1, 7):  # a parent tile, enlarged, until it arrives
                         pz = zi - k
                         if pz < 0:
                             break
                         pkey = (svc, pz, (tx % n) >> k, ty >> k, kind)
                         ppix = self.tiles.get(pkey)
                         if ppix is not None:
-                            sub = ppix.width() / (2 ** k)
-                            sx, sy = ((tx % n) % (2 ** k)) * sub, (ty % (2 ** k)) * sub
+                            sub = ppix.width() / (2**k)
+                            sx, sy = ((tx % n) % (2**k)) * sub, (ty % (2**k)) * sub
                             p.drawPixmap(target, ppix, QRectF(sx, sy, sub, sub))
                             break
         with self.tiles.lock:
@@ -1326,19 +1602,33 @@ class PlanetWidget(QWidget):
         if self.home:
             layers["home"] = self.home
         if "quakes" in self.layers or self.override_quakes:
-            qs = [dict(q, age_s=now - q["time"], mag=q.get("mag") or 0.0) for q in self.quakes]
+            qs = [
+                dict(q, age_s=now - q["time"], mag=q.get("mag") or 0.0)
+                for q in self.quakes
+            ]
             layers["quakes"] = qs
             if self.focus_ref is not None:
-                layers["focus"] = next((c for c, q in zip(qs, self.quakes) if q is self.focus_ref), None)
+                layers["focus"] = next(
+                    (c for c, q in zip(qs, self.quakes) if q is self.focus_ref), None
+                )
         if "events" in self.layers or self.override_events:
-            layers["events"] = [e for e in self.events
-                                if not (globe and e["kind"] == "wildfire" and e.get("level") not in ("orange", "red"))]
+            layers["events"] = [
+                e
+                for e in self.events
+                if not (
+                    globe
+                    and e["kind"] == "wildfire"
+                    and e.get("level") not in ("orange", "red")
+                )
+            ]
         if "aircraft" in self.layers and not globe:
             planes = []
             for a in self.aircraft:
                 age = min(60.0, now - a.get("t0", now))
                 if a.get("speed_ms") and not a.get("on_ground") and age > 0:
-                    lat, lon = pv.destination(a["lat"], a["lon"], a.get("track") or 0.0, a["speed_ms"] * age)
+                    lat, lon = pv.destination(
+                        a["lat"], a["lon"], a.get("track") or 0.0, a["speed_ms"] * age
+                    )
                     planes.append(dict(a, lat=lat, lon=lon))
                 else:
                     planes.append(a)
@@ -1355,13 +1645,23 @@ class PlanetWidget(QWidget):
             layers["lines"] = self.lines
         if self.radius_m:
             layers["radius_m"] = self.radius_m
-        pv._draw_layers(p, layers, self.acc, lambda la, lo: where(la, lo), runs, (big, mid, small))
+        pv._draw_layers(
+            p, layers, self.acc, lambda la, lo: where(la, lo), runs, (big, mid, small)
+        )
 
         # what the cursor can point at, nearest-first on hover
         for q in layers.get("quakes") or []:
             pos = where(q["lat"], q["lon"])
             if pos:
-                hits.append((pos[0], pos[1], max(8.0, pv.quake_style(q["mag"], q["age_s"])[1]), "quake", q))
+                hits.append(
+                    (
+                        pos[0],
+                        pos[1],
+                        max(8.0, pv.quake_style(q["mag"], q["age_s"])[1]),
+                        "quake",
+                        q,
+                    )
+                )
         for e in layers.get("events") or []:
             pos = where(e["lat"], e["lon"])
             if pos:
@@ -1384,16 +1684,23 @@ class PlanetWidget(QWidget):
         # corner brackets
         p.setPen(QPen(QColor(*acc, 210), 3))
         m, L = 12, int(38 * s)
-        for (x, y, dx, dy) in ((m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)):
+        for x, y, dx, dy in (
+            (m, m, 1, 1),
+            (w - m, m, -1, 1),
+            (m, h - m, 1, -1),
+            (w - m, h - m, -1, -1),
+        ):
             p.drawLine(x, y, x + dx * L, y)
             p.drawLine(x, y, x, y + dy * L)
         # time and where the middle of the view is
         now = time.localtime()
         off = -time.altzone if now.tm_isdst > 0 else -time.timezone
-        stamp = [(big, QColor("#eaf6ff"), time.strftime("%H:%M", now) + f"  {_offset(off)}"),
-                 (small, QColor("#8ea6b8"), time.strftime("%Y-%m-%d", now)),
-                 (small, QColor("#8ea6b8"), f"◉ {self.lat:.4f}, {self.lon:.4f}"),
-                 (small, QColor("#8ea6b8"), _span_text(self.span * 2))]
+        stamp = [
+            (big, QColor("#eaf6ff"), time.strftime("%H:%M", now) + f"  {_offset(off)}"),
+            (small, QColor("#8ea6b8"), time.strftime("%Y-%m-%d", now)),
+            (small, QColor("#8ea6b8"), f"◉ {self.lat:.4f}, {self.lon:.4f}"),
+            (small, QColor("#8ea6b8"), _span_text(self.span * 2)),
+        ]
         bottom = pv._panel_text(p, 32, 26, stamp, accent=acc)
         if self.tiles.busy() or any(self.jobs.values()):
             a = (time.time() * 360) % 360
@@ -1404,8 +1711,17 @@ class PlanetWidget(QWidget):
         lines = self.card_override if self.card_override is not None else self.card
         if lines:
             size = {"big": big, "mid": mid, "small": small}
-            pv._panel_text(p, w - 32, 62 * s, [(size.get(k, small), QColor(c) if c else QColor("#8ea6b8"), t)
-                                                for k, c, t in lines], align_right=True, accent=acc)
+            pv._panel_text(
+                p,
+                w - 32,
+                62 * s,
+                [
+                    (size.get(k, small), QColor(c) if c else QColor("#8ea6b8"), t)
+                    for k, c, t in lines
+                ],
+                align_right=True,
+                accent=acc,
+            )
         # legend, bottom left
         self._legend(p, small, s)
         if not self._globe():
@@ -1421,24 +1737,36 @@ class PlanetWidget(QWidget):
                 p.setBrush(QColor(3, 8, 14, 170))
                 p.drawRoundedRect(QRectF(w - 28 - cw, h - 30 * s, cw, 18 * s), 4, 4)
                 p.setPen(QColor(200, 214, 224, 190))
-                p.drawText(QRectF(w - 28 - cw, h - 30 * s, cw, 18 * s), Qt.AlignmentFlag.AlignCenter,
-                           self.credit)
+                p.drawText(
+                    QRectF(w - 28 - cw, h - 30 * s, cw, 18 * s),
+                    Qt.AlignmentFlag.AlignCenter,
+                    self.credit,
+                )
         self._paint_buttons(p, s)
         if self.hover:
             self._tooltip(p, small, mid, s)
 
     def _legend(self, p: QPainter, small: QFont, s: float) -> None:
         seen: dict = {}
-        for _x, _y, _r, kind, data in self.hits:              # only what landed on screen
+        for _x, _y, _r, kind, data in self.hits:  # only what landed on screen
             seen.setdefault(kind, []).append(data)
-        layers = {"quakes": seen.get("quake", []), "events": seen.get("event", []),
-                  "aircraft": seen.get("plane", [])}
+        layers = {
+            "quakes": seen.get("quake", []),
+            "events": seen.get("event", []),
+            "aircraft": seen.get("plane", []),
+        }
         parts = []
         qs = [q for q in layers.get("quakes") or []]
         if qs:
             mags = [q["mag"] for q in qs if q.get("mag")]
-            parts.append(("◉", QColor(pv.AGE_COLOURS[1]), f"{len(qs)}" + (f"  M {min(mags):.1f}–{max(mags):.1f}"
-                                                                           if mags else "")))
+            parts.append(
+                (
+                    "◉",
+                    QColor(pv.AGE_COLOURS[1]),
+                    f"{len(qs)}"
+                    + (f"  M {min(mags):.1f}–{max(mags):.1f}" if mags else ""),
+                )
+            )
         ev = layers.get("events") or []
         if ev:
             parts.append(("◆", QColor(pv.EVENT_COLOURS["wildfire"]), f"{len(ev)}"))
@@ -1455,13 +1783,24 @@ class PlanetWidget(QWidget):
         x = box.left() + 12
         for (glyph, colour, text), wd in zip(parts, widths):
             p.setPen(colour)
-            p.drawText(QRectF(x, box.top(), 30, box.height()), Qt.AlignmentFlag.AlignVCenter, glyph)
+            p.drawText(
+                QRectF(x, box.top(), 30, box.height()),
+                Qt.AlignmentFlag.AlignVCenter,
+                glyph,
+            )
             p.setPen(QColor("#b9cbd8"))
-            p.drawText(QRectF(x + fm.horizontalAdvance(glyph) + 8, box.top(), wd, box.height()),
-                       Qt.AlignmentFlag.AlignVCenter, text)
+            p.drawText(
+                QRectF(
+                    x + fm.horizontalAdvance(glyph) + 8, box.top(), wd, box.height()
+                ),
+                Qt.AlignmentFlag.AlignVCenter,
+                text,
+            )
             x += wd
 
-    def _scale_bar(self, p: QPainter, right: float, y: float, mpp: float, font: QFont) -> None:
+    def _scale_bar(
+        self, p: QPainter, right: float, y: float, mpp: float, font: QFont
+    ) -> None:
         units = getattr(self.provider, "units", lambda: "metric")()
         pv._scale_bar(p, right, y, mpp, units, font, self.acc)
 
@@ -1470,8 +1809,12 @@ class PlanetWidget(QWidget):
         r = 17 * s
         items = [("close", "×", True)]
         col_x = w - 24 - r
-        buttons = [("zin", "+", False), ("zout", "−", False), ("home", "⌂", False),
-                   ("style", "◐", self.style == "satellite")]
+        buttons = [
+            ("zin", "+", False),
+            ("zout", "−", False),
+            ("home", "⌂", False),
+            ("style", "◐", self.style == "satellite"),
+        ]
         buttons += [(name, glyph, name in self.layers) for name, glyph in LAYER_BUTTONS]
         total = len(buttons) * (2 * r + 8 * s)
         y = max(130 * s, h / 2 - total / 2)
@@ -1489,11 +1832,18 @@ class PlanetWidget(QWidget):
         for name, c, rr in self.buttons:
             over = math.hypot(hover.x() - c.x(), hover.y() - c.y()) <= rr
             p.setPen(QPen(QColor(*self.acc, 200 if over else 110), 1.4))
-            p.setBrush(QColor(*self.acc, 150) if active[name] else QColor(3, 8, 14, 205 if not over else 235))
+            p.setBrush(
+                QColor(*self.acc, 150)
+                if active[name]
+                else QColor(3, 8, 14, 205 if not over else 235)
+            )
             p.drawEllipse(c, rr, rr)
             p.setPen(QColor("#03070b") if active[name] else QColor("#dbe9f3"))
-            p.drawText(QRectF(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr), Qt.AlignmentFlag.AlignCenter,
-                       glyphs[name])
+            p.drawText(
+                QRectF(c.x() - rr, c.y() - rr, 2 * rr, 2 * rr),
+                Qt.AlignmentFlag.AlignCenter,
+                glyphs[name],
+            )
             if over:
                 hovered = (name, c, rr)
         if hovered:
@@ -1506,19 +1856,25 @@ class PlanetWidget(QWidget):
             return f"{name}_{'on' if name in self.layers else 'off'}"
         return name
 
-    def _button_tip(self, p: QPainter, name: str, c: QPointF, r: float, s: float) -> None:
+    def _button_tip(
+        self, p: QPainter, name: str, c: QPointF, r: float, s: float
+    ) -> None:
         """The button's purpose in words, to its left (below it for close)."""
-        text = self.labels.get(self._button_key(name)) or BUTTON_LABELS.get(self._button_key(name), "")
+        text = self.labels.get(self._button_key(name)) or BUTTON_LABELS.get(
+            self._button_key(name), ""
+        )
         if not text:
             return
         font = QFont(QGuiApplication.font())
         font.setPixelSize(max(11, int(15 * s)))
         fm = QFontMetricsF(font)
         tw, th = fm.horizontalAdvance(text) + 22 * s, fm.height() + 12 * s
-        box = QRectF(c.x() - r - 10 * s - tw, c.y() - th / 2, tw, th)   # to its left, same row
+        box = QRectF(
+            c.x() - r - 10 * s - tw, c.y() - th / 2, tw, th
+        )  # to its left, same row
         box.moveLeft(max(6.0, box.left()))
         p.setPen(QPen(QColor(*self.acc, 110), 1.2))
-        p.setBrush(QColor(3, 8, 14, 245))                 # opaque: the card may be underneath
+        p.setBrush(QColor(3, 8, 14, 245))  # opaque: the card may be underneath
         p.drawRoundedRect(box, 8, 8)
         p.setFont(font)
         p.setPen(QColor("#eaf6ff"))
@@ -1530,25 +1886,68 @@ class PlanetWidget(QWidget):
         units = getattr(self.provider, "units", lambda: "metric")()
         lines: list = []
         if kind == "quake":
-            lines = [(mid, QColor(pv.quake_style(d["mag"], d["age_s"])[0]), f"M {d['mag']:.1f}  {d.get('magtype', '')}"),
-                     (small, QColor("#eaf6ff"), str(d.get("region") or "")[:48]),
-                     (small, QColor("#8ea6b8"), f"↓ {_dist(d.get('depth_km'), units)}   ·   "
-                                                f"{time.strftime('%H:%M', time.localtime(d['time']))}"
-                                                f"  ({_ago(d['age_s'])})")]
+            lines = [
+                (
+                    mid,
+                    QColor(pv.quake_style(d["mag"], d["age_s"])[0]),
+                    f"M {d['mag']:.1f}  {d.get('magtype', '')}",
+                ),
+                (small, QColor("#eaf6ff"), str(d.get("region") or "")[:48]),
+                (
+                    small,
+                    QColor("#8ea6b8"),
+                    f"↓ {_dist(d.get('depth_km'), units)}   ·   "
+                    f"{time.strftime('%H:%M', time.localtime(d['time']))}"
+                    f"  ({_ago(d['age_s'])})",
+                ),
+            ]
         elif kind == "event":
-            dots = {"red": "●●●", "orange": "●●", "green": "●"}.get(d.get("level") or "", "")
-            lines = [(mid, QColor(pv.EVENT_COLOURS.get(d["kind"], "#fff")), f"{d.get('name', '')[:40]}  {dots}"),
-                     (small, QColor("#eaf6ff"), " · ".join(x for x in (d.get("country"), d.get("severity")) if x)[:60])]
+            dots = {"red": "●●●", "orange": "●●", "green": "●"}.get(
+                d.get("level") or "", ""
+            )
+            lines = [
+                (
+                    mid,
+                    QColor(pv.EVENT_COLOURS.get(d["kind"], "#fff")),
+                    f"{d.get('name', '')[:40]}  {dots}",
+                ),
+                (
+                    small,
+                    QColor("#eaf6ff"),
+                    " · ".join(x for x in (d.get("country"), d.get("severity")) if x)[
+                        :60
+                    ],
+                ),
+            ]
         elif kind == "plane":
-            alt = "⏚" if d.get("on_ground") else _dist((d.get("alt_m") or 0) / 1000.0, units, alt=True)
-            spd = f"{(d.get('speed_ms') or 0) * 3.6:,.0f} km/h".replace(",", " ") if units != "imperial" \
+            alt = (
+                "⏚"
+                if d.get("on_ground")
+                else _dist((d.get("alt_m") or 0) / 1000.0, units, alt=True)
+            )
+            spd = (
+                f"{(d.get('speed_ms') or 0) * 3.6:,.0f} km/h".replace(",", " ")
+                if units != "imperial"
                 else f"{(d.get('speed_ms') or 0) * 1.94384:,.0f} kt"
-            lines = [(mid, QColor("#f2f8fc"), f"✈ {d.get('label') or '?'}"),
-                     (small, QColor("#8ea6b8"), " · ".join(x for x in (d.get("type"), alt, spd) if x))]
+            )
+            lines = [
+                (mid, QColor("#f2f8fc"), f"✈ {d.get('label') or '?'}"),
+                (
+                    small,
+                    QColor("#8ea6b8"),
+                    " · ".join(x for x in (d.get("type"), alt, spd) if x),
+                ),
+            ]
         elif kind == "iss":
-            lines = [(mid, QColor("#eaf6ff"), "✦ ISS"),
-                     (small, QColor("#8ea6b8"), f"{_dist(d.get('alt_km'), units, alt=True)}  ·  "
-                                                f"{d.get('speed_kmh', 0):,.0f} km/h".replace(",", " "))]
+            lines = [
+                (mid, QColor("#eaf6ff"), "✦ ISS"),
+                (
+                    small,
+                    QColor("#8ea6b8"),
+                    f"{_dist(d.get('alt_km'), units, alt=True)}  ·  "
+                    f"{d.get('speed_kmh', 0):,.0f} km/h".replace(",", " "),
+                ),
+            ]
         lines = [ln for ln in lines if ln[2].strip()]
         if not lines:
             return
@@ -1606,8 +2005,13 @@ class PlanetWidget(QWidget):
                     return
                 self._stop_motion()
                 self.follow_until = 0.0
-                self.drag = {"start": pos, "last": pos, "t": time.time(), "moved": 0.0,
-                             "hist": [(time.time(), pos.x(), pos.y())]}
+                self.drag = {
+                    "start": pos,
+                    "last": pos,
+                    "t": time.time(),
+                    "moved": 0.0,
+                    "hist": [(time.time(), pos.x(), pos.y())],
+                }
                 self.vel = (0.0, 0.0)
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
         except Exception as exc:
@@ -1618,23 +2022,33 @@ class PlanetWidget(QWidget):
             pos = e.position()
             if self.drag:
                 now = time.time()
-                dx, dy = pos.x() - self.drag["last"].x(), pos.y() - self.drag["last"].y()
+                dx, dy = (
+                    pos.x() - self.drag["last"].x(),
+                    pos.y() - self.drag["last"].y(),
+                )
                 dt = max(1e-3, now - self.drag["t"])
                 self._pan_pixels(dx, dy)
                 hist = self.drag["hist"]
                 hist.append((now, pos.x(), pos.y()))
                 while len(hist) > 2 and now - hist[0][0] > 0.1:
                     hist.pop(0)
-                self.drag.update(last=pos, t=now, moved=self.drag["moved"] + abs(dx) + abs(dy))
+                self.drag.update(
+                    last=pos, t=now, moved=self.drag["moved"] + abs(dx) + abs(dy)
+                )
                 self.hover = None
                 self._changed()
                 self.update()
                 return
             hit = self._hit_at(pos)
             button = self._button_at(pos)
-            self.setCursor(Qt.CursorShape.PointingHandCursor if (hit or button) else Qt.CursorShape.OpenHandCursor)
-            changed = (hit or {}).get("data") is not (self.hover or {}).get("data") \
-                or button != getattr(self, "_hover_button", None)
+            self.setCursor(
+                Qt.CursorShape.PointingHandCursor
+                if (hit or button)
+                else Qt.CursorShape.OpenHandCursor
+            )
+            changed = (hit or {}).get("data") is not (self.hover or {}).get(
+                "data"
+            ) or button != getattr(self, "_hover_button", None)
             self._hover_button = button
             if changed or hit:
                 self.hover, self.hover_pos = hit, pos
@@ -1656,13 +2070,22 @@ class PlanetWidget(QWidget):
             d = self.drag
             self.drag = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
-            if d["moved"] < 5:                            # a click, not a drag
+            if d["moved"] < 5:  # a click, not a drag
                 hit = self._hit_at(pos)
                 self.vel = (0.0, 0.0)
                 if hit:
                     data = hit["data"]
-                    span = {"quake": 150.0, "event": 250.0, "plane": 40.0, "iss": 6371.0}[hit["kind"]]
-                    self.fly_to(data["lat"], data["lon"], min(self.span, span) if hit["kind"] != "iss" else span)
+                    span = {
+                        "quake": 150.0,
+                        "event": 250.0,
+                        "plane": 40.0,
+                        "iss": 6371.0,
+                    }[hit["kind"]]
+                    self.fly_to(
+                        data["lat"],
+                        data["lon"],
+                        min(self.span, span) if hit["kind"] != "iss" else span,
+                    )
                 return
             # the fling: how fast the hand moved over its last 100 ms, not between two
             # events — a 1000 Hz mouse reports moves 1 ms apart and one of them is enough
@@ -1670,7 +2093,7 @@ class PlanetWidget(QWidget):
             hist = d["hist"]
             span_t = hist[-1][0] - hist[0][0] if len(hist) > 1 else 0.0
             if time.time() - d["t"] > 0.08 or span_t < 0.02:
-                self.vel = (0.0, 0.0)                     # held still before letting go
+                self.vel = (0.0, 0.0)  # held still before letting go
             else:
                 vx = (hist[-1][1] - hist[0][1]) / span_t
                 vy = (hist[-1][2] - hist[0][2]) / span_t
@@ -1707,12 +2130,16 @@ class PlanetWidget(QWidget):
         try:
             k = e.key()
             w, h = self.width(), self.height()
-            steps = {Qt.Key.Key_Left: (w * 0.25, 0), Qt.Key.Key_Right: (-w * 0.25, 0),
-                     Qt.Key.Key_Up: (0, h * 0.25), Qt.Key.Key_Down: (0, -h * 0.25)}
+            steps = {
+                Qt.Key.Key_Left: (w * 0.25, 0),
+                Qt.Key.Key_Right: (-w * 0.25, 0),
+                Qt.Key.Key_Up: (0, h * 0.25),
+                Qt.Key.Key_Down: (0, -h * 0.25),
+            }
             if k in steps:
                 self._stop_motion()
                 dx, dy = steps[k]
-                self.vel = (dx * 4.5, dy * 4.5)               # glide there with the fling's friction
+                self.vel = (dx * 4.5, dy * 4.5)  # glide there with the fling's friction
                 self._kick()
             elif k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
                 self._zoom(0.5)
@@ -1721,7 +2148,7 @@ class PlanetWidget(QWidget):
             elif k == Qt.Key.Key_Home:
                 self._press_button("home")
             else:
-                e.ignore()                                    # leave other keys to the app
+                e.ignore()  # leave other keys to the app
         except Exception as exc:
             _once("key", exc)
 
@@ -1730,7 +2157,9 @@ class PlanetWidget(QWidget):
             t = ev.type()
             if t == QEvent.Type.NativeGesture:
                 if ev.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
-                    self._zoom(1.0 / max(0.2, 1.0 + ev.value()), ev.position(), animate=False)
+                    self._zoom(
+                        1.0 / max(0.2, 1.0 + ev.value()), ev.position(), animate=False
+                    )
                     return True
             elif t == QEvent.Type.Gesture:
                 pinch = ev.gesture(Qt.GestureType.PinchGesture)
@@ -1793,8 +2222,16 @@ def _dist(km: Optional[float], units: str, alt: bool = False) -> str:
     if km is None:
         return "?"
     if units == "imperial":
-        return f"{km * 3280.84:,.0f} ft".replace(",", " ") if alt or km < 1 else f"{km / 1.609344:.0f} mi"
-    return f"{km * 1000:,.0f} m".replace(",", " ") if km < 1 or (alt and km < 20) else f"{km:,.0f} km".replace(",", " ")
+        return (
+            f"{km * 3280.84:,.0f} ft".replace(",", " ")
+            if alt or km < 1
+            else f"{km / 1.609344:.0f} mi"
+        )
+    return (
+        f"{km * 1000:,.0f} m".replace(",", " ")
+        if km < 1 or (alt and km < 20)
+        else f"{km:,.0f} km".replace(",", " ")
+    )
 
 
 def _ago(seconds: float) -> str:
@@ -1808,6 +2245,7 @@ def _ago(seconds: float) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Placement on the HUD
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class _HostWatch(QObject):
     """Keeps the view the size of the HUD's centre and gives the place back."""
@@ -1872,7 +2310,7 @@ def ensure_view(player, provider, accent: str) -> Optional[PlanetWidget]:
             _view.setGeometry(host.rect())
         if not _view.isVisible() or _view.fade_to == 0.0:
             _view.opening = True
-            if _view.isVisible():                     # it was fading out: turn it round
+            if _view.isVisible():  # it was fading out: turn it round
                 _view.fade_in()
         _view.show()
         _view.raise_()

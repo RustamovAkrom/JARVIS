@@ -12,8 +12,10 @@ class ShoppingListPersistenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "shopping.json"
             data = {"items": [{"name": "milk", "qty": "", "done": False}]}
-            with patch.object(shopping_list, "STATE_FILE", target), \
-                 patch.object(shopping_list, "_remember") as remember:
+            with (
+                patch.object(shopping_list, "STATE_FILE", target),
+                patch.object(shopping_list, "_remember") as remember,
+            ):
                 self.assertTrue(shopping_list._save(data))
             self.assertEqual(json.loads(target.read_text(encoding="utf-8")), data)
             remember.assert_called_once_with(data)
@@ -23,9 +25,11 @@ class ShoppingListPersistenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             target = Path(temp) / "shopping.json"
             data = {"items": [{"name": "milk", "qty": "", "done": False}]}
-            with patch.object(shopping_list, "STATE_FILE", target), \
-                 patch.object(shopping_list, "_remember") as remember, \
-                 patch("os.replace", side_effect=OSError("disk unavailable")):
+            with (
+                patch.object(shopping_list, "STATE_FILE", target),
+                patch.object(shopping_list, "_remember") as remember,
+                patch("os.replace", side_effect=OSError("disk unavailable")),
+            ):
                 self.assertFalse(shopping_list._save(data))
             remember.assert_not_called()
             self.assertFalse(target.exists())

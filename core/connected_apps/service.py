@@ -1,4 +1,5 @@
 """Connected Apps orchestration API."""
+
 from __future__ import annotations
 
 import json
@@ -8,7 +9,13 @@ import threading
 import logging
 import inspect
 from functools import wraps
-from core.connected_apps.models import AppConnection, AppDescriptor, AuthType, ConnectionStatus, TransportType
+from core.connected_apps.models import (
+    AppConnection,
+    AppDescriptor,
+    AuthType,
+    ConnectionStatus,
+    TransportType,
+)
 from core.connected_apps.registry import registry
 from core.connected_apps.store import ConnectedAppsStore
 from core.connected_apps.runtime import runtime
@@ -18,15 +25,23 @@ logger = logging.getLogger(__name__)
 
 def _serialize(row):
     return {
-        "id": row.id, "app_id": row.app_id, "display_name": row.display_name,
-        "status": row.status.value, "enabled": row.enabled,
-        "auth_type": row.auth_type.value, "scopes": list(row.scopes),
-        "created_at": row.created_at, "updated_at": row.updated_at,
-        "last_error": row.last_error, "metadata": dict(row.metadata),
+        "id": row.id,
+        "app_id": row.app_id,
+        "display_name": row.display_name,
+        "status": row.status.value,
+        "enabled": row.enabled,
+        "auth_type": row.auth_type.value,
+        "scopes": list(row.scopes),
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "last_error": row.last_error,
+        "metadata": dict(row.metadata),
     }
 
 
-def _auto_approve_read_only(metadata, *, read_only, destructive=False, requires_confirmation=False):
+def _auto_approve_read_only(
+    metadata, *, read_only, destructive=False, requires_confirmation=False
+):
     """Shared fail-closed policy for MCP and native tool execution."""
     return (
         isinstance(metadata, dict)
@@ -39,6 +54,7 @@ def _auto_approve_read_only(metadata, *, read_only, destructive=False, requires_
 
 def _safe_error(exc: Exception) -> str:
     import re
+
     text = str(exc).replace("\r", " ").replace("\n", " ")
     text = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [redacted]", text)
     text = re.sub(
@@ -49,7 +65,6 @@ def _safe_error(exc: Exception) -> str:
     text = re.sub(r"(?i)(://[^:/@]+:)[^@]+@", r"\1[redacted]@", text)
     text = re.sub(r"(?i)(https?://)[^/@\s]+@", r"\1[redacted]@", text)
     return f"{type(exc).__name__}: {text[:500]}"
-
 
 
 def _serialized_connection_operation(method):
@@ -67,6 +82,7 @@ def _serialized_connection_operation(method):
 
     return wrapped
 
+
 class ConnectedAppsService:
     def __init__(self, app_registry=None, store=None):
         self.registry = app_registry or registry
@@ -79,12 +95,18 @@ class ConnectedAppsService:
         # Native adapters are optional and must fail independently. A broken
         # provider must not prevent other native apps or the MCP subsystem from
         # being initialized.
-        self._register_native_adapter("github", "core.connected_apps.adapters.github", "GitHubAdapter")
         self._register_native_adapter(
-            "google_calendar", "core.connected_apps.adapters.google_calendar", "GoogleCalendarAdapter"
+            "github", "core.connected_apps.adapters.github", "GitHubAdapter"
         )
         self._register_native_adapter(
-            "telegram_personal", "core.connected_apps.adapters.telegram_personal", "TelegramPersonalAdapter"
+            "google_calendar",
+            "core.connected_apps.adapters.google_calendar",
+            "GoogleCalendarAdapter",
+        )
+        self._register_native_adapter(
+            "telegram_personal",
+            "core.connected_apps.adapters.telegram_personal",
+            "TelegramPersonalAdapter",
         )
 
     def _connection_lock(self, cid):
@@ -103,7 +125,9 @@ class ConnectedAppsService:
             if native_registry.get(app_id) is None:
                 native_registry.register(adapter)
         except Exception:
-            logger.exception("Failed to initialize optional native Connected App: %s", app_id)
+            logger.exception(
+                "Failed to initialize optional native Connected App: %s", app_id
+            )
 
     @staticmethod
     def normalize(name):
@@ -124,8 +148,11 @@ class ConnectedAppsService:
             direct = self._adapters.get(key)
             if direct:
                 return direct
-            matches = [a for a in self._adapters.values()
-                       if self.normalize(getattr(a, "display_name", "")) == key]
+            matches = [
+                a
+                for a in self._adapters.values()
+                if self.normalize(getattr(a, "display_name", "")) == key
+            ]
             return matches[0] if len(matches) == 1 else None
 
     def unregister(self, name):
@@ -133,14 +160,23 @@ class ConnectedAppsService:
         with self._adapter_lock:
             if key in self._adapters:
                 return self._adapters.pop(key, None) is not None
-            matches = [k for k, a in self._adapters.items()
-                       if self.normalize(getattr(a, "display_name", "")) == key]
-            return self._adapters.pop(matches[0], None) is not None if len(matches) == 1 else False
+            matches = [
+                k
+                for k, a in self._adapters.items()
+                if self.normalize(getattr(a, "display_name", "")) == key
+            ]
+            return (
+                self._adapters.pop(matches[0], None) is not None
+                if len(matches) == 1
+                else False
+            )
 
     def list_apps(self):
         with self._adapter_lock:
-            return [{"name": a.name, "display_name": getattr(a, "display_name", a.name)}
-                    for a in self._adapters.values()]
+            return [
+                {"name": a.name, "display_name": getattr(a, "display_name", a.name)}
+                for a in self._adapters.values()
+            ]
 
     def summary(self):
         return ", ".join(a["display_name"] for a in self.list_apps())
@@ -156,15 +192,27 @@ class ConnectedAppsService:
         try:
             runtime.disconnect(cid)
         except Exception:
-            logger.warning("Failed to clean up runtime after connection failure for %s", cid, exc_info=True)
+            logger.warning(
+                "Failed to clean up runtime after connection failure for %s",
+                cid,
+                exc_info=True,
+            )
 
     def _begin_connection(self, cid, descriptor, display_name, transport, metadata):
         previous = self.store.get_connection(cid)
         row = AppConnection(
-            id=cid, app_id=descriptor.id, display_name=display_name or descriptor.name,
-            status=ConnectionStatus.CONNECTING, auth_type=descriptor.auth_type,
-            scopes=list(descriptor.scopes), created_at=(previous or {}).get("created_at", time.time()),
-            metadata={**dict((previous or {}).get("metadata") or {}), "transport": transport, **metadata},
+            id=cid,
+            app_id=descriptor.id,
+            display_name=display_name or descriptor.name,
+            status=ConnectionStatus.CONNECTING,
+            auth_type=descriptor.auth_type,
+            scopes=list(descriptor.scopes),
+            created_at=(previous or {}).get("created_at", time.time()),
+            metadata={
+                **dict((previous or {}).get("metadata") or {}),
+                "transport": transport,
+                **metadata,
+            },
         )
         self.store.upsert_connection(_serialize(row))
         return row
@@ -172,10 +220,19 @@ class ConnectedAppsService:
     @_serialized_connection_operation
     def connect_stdio(self, descriptor, display_name=None, connection_id=None):
         cid = connection_id or secrets.token_urlsafe(16)
-        row = self._begin_connection(cid, descriptor, display_name, "stdio",
-                                     {"command": descriptor.command, "args": list(descriptor.args)})
+        row = self._begin_connection(
+            cid,
+            descriptor,
+            display_name,
+            "stdio",
+            {"command": descriptor.command, "args": list(descriptor.args)},
+        )
         env = dict(descriptor.env or {})
-        previous_env_keys = set((self.store.get_connection(cid) or {}).get("metadata", {}).get("env_keys", []))
+        previous_env_keys = set(
+            (self.store.get_connection(cid) or {})
+            .get("metadata", {})
+            .get("env_keys", [])
+        )
         delete_credential = getattr(self.store, "delete_credential", None)
         if callable(delete_credential):
             for stale_key in previous_env_keys - set(env):
@@ -198,17 +255,21 @@ class ConnectedAppsService:
         return data
 
     @_serialized_connection_operation
-    def connect_http(self, descriptor, display_name=None, connection_id=None, headers=None):
+    def connect_http(
+        self, descriptor, display_name=None, connection_id=None, headers=None
+    ):
         cid = connection_id or secrets.token_urlsafe(16)
         headers = dict(headers or {})
-        row = self._begin_connection(cid, descriptor, display_name, "http",
-                                     {"endpoint": descriptor.endpoint})
+        row = self._begin_connection(
+            cid, descriptor, display_name, "http", {"endpoint": descriptor.endpoint}
+        )
         authorization = headers.get("Authorization")
         if authorization:
             self.store.set_credential(cid, "authorization_header", authorization)
         else:
             delete_credential = getattr(self.store, "delete_credential", None)
-            if callable(delete_credential): delete_credential(cid, "authorization_header")
+            if callable(delete_credential):
+                delete_credential(cid, "authorization_header")
         try:
             tools = runtime.connect_http(cid, descriptor.endpoint, headers=headers)
             row.status = ConnectionStatus.CONNECTED
@@ -223,17 +284,21 @@ class ConnectedAppsService:
         return data
 
     @_serialized_connection_operation
-    def connect_sse(self, descriptor, display_name=None, connection_id=None, headers=None):
+    def connect_sse(
+        self, descriptor, display_name=None, connection_id=None, headers=None
+    ):
         cid = connection_id or secrets.token_urlsafe(16)
         headers = dict(headers or {})
-        row = self._begin_connection(cid, descriptor, display_name, "sse",
-                                     {"endpoint": descriptor.endpoint})
+        row = self._begin_connection(
+            cid, descriptor, display_name, "sse", {"endpoint": descriptor.endpoint}
+        )
         authorization = headers.get("Authorization")
         if authorization:
             self.store.set_credential(cid, "authorization_header", authorization)
         else:
             delete_credential = getattr(self.store, "delete_credential", None)
-            if callable(delete_credential): delete_credential(cid, "authorization_header")
+            if callable(delete_credential):
+                delete_credential(cid, "authorization_header")
         try:
             tools = runtime.connect_sse(cid, descriptor.endpoint, headers=headers)
             row.status = ConnectionStatus.CONNECTED
@@ -253,8 +318,11 @@ class ConnectedAppsService:
         if not row:
             return None
         if not row.get("enabled", True):
-            return {**row, "status": ConnectionStatus.DISCONNECTED.value,
-                    "last_error": "Connection is disabled"}
+            return {
+                **row,
+                "status": ConnectionStatus.DISCONNECTED.value,
+                "last_error": "Connection is disabled",
+            }
         meta = row.get("metadata", {})
         if meta.get("native"):
             adapter = self._native_adapters.get(str(row.get("app_id") or "").casefold())
@@ -279,26 +347,47 @@ class ConnectedAppsService:
             self.store.upsert_connection(row)
             return row
         descriptor = AppDescriptor(
-            id=row["app_id"], name=row["display_name"], source="stored",
-            transport=(TransportType.SSE if meta.get("transport") == "sse" else TransportType.HTTP if meta.get("transport") == "http" else TransportType.STDIO),
-            endpoint=meta.get("endpoint", ""), command=meta.get("command", ""),
+            id=row["app_id"],
+            name=row["display_name"],
+            source="stored",
+            transport=(
+                TransportType.SSE
+                if meta.get("transport") == "sse"
+                else (
+                    TransportType.HTTP
+                    if meta.get("transport") == "http"
+                    else TransportType.STDIO
+                )
+            ),
+            endpoint=meta.get("endpoint", ""),
+            command=meta.get("command", ""),
             args=meta.get("args", []),
-            env={key: self.store.get_credential(cid, f"stdio_env:{key}") for key in meta.get("env_keys", [])},
+            env={
+                key: self.store.get_credential(cid, f"stdio_env:{key}")
+                for key in meta.get("env_keys", [])
+            },
         )
         attempts = max(1, min(int(attempts), 5))
         last_result = None
         for attempt in range(attempts):
             if descriptor.transport == TransportType.SSE:
-                last_result = self.connect_sse(descriptor, connection_id=cid, headers=self._saved_http_headers(cid))
+                last_result = self.connect_sse(
+                    descriptor, connection_id=cid, headers=self._saved_http_headers(cid)
+                )
             elif descriptor.transport == TransportType.HTTP:
-                last_result = self.connect_http(descriptor, connection_id=cid, headers=self._saved_http_headers(cid))
+                last_result = self.connect_http(
+                    descriptor, connection_id=cid, headers=self._saved_http_headers(cid)
+                )
             else:
                 last_result = self.connect_stdio(descriptor, connection_id=cid)
-            if last_result and last_result.get("status") == ConnectionStatus.CONNECTED.value:
+            if (
+                last_result
+                and last_result.get("status") == ConnectionStatus.CONNECTED.value
+            ):
                 return last_result
             if attempt + 1 < attempts:
                 self._cleanup_failed_runtime_connection(cid)
-                time.sleep(max(0.0, float(backoff)) * (2 ** attempt))
+                time.sleep(max(0.0, float(backoff)) * (2**attempt))
         return last_result
 
     def _saved_http_headers(self, cid):
@@ -306,6 +395,7 @@ class ConnectedAppsService:
         mcp_metadata = self.store.get_credential(cid, "oauth_metadata")
         if provider or mcp_metadata:
             from core.connected_apps.auth_service import OAuthService
+
             token = OAuthService(self.store).get_access_token(cid)
             token_type = self.store.get_credential(cid, "token_type") or "Bearer"
             return {"Authorization": f"{token_type} {token}"}
@@ -323,20 +413,40 @@ class ConnectedAppsService:
                 continue
             try:
                 result = self.reconnect(cid)
-                results.append({"id": cid, "name": row.get("display_name", ""),
-                    "status": result.get("status", "error") if result else "missing",
-                    "error": result.get("last_error", "") if result else "Connection record disappeared"})
+                results.append(
+                    {
+                        "id": cid,
+                        "name": row.get("display_name", ""),
+                        "status": (
+                            result.get("status", "error") if result else "missing"
+                        ),
+                        "error": (
+                            result.get("last_error", "")
+                            if result
+                            else "Connection record disappeared"
+                        ),
+                    }
+                )
             except Exception as exc:
-                results.append({"id": cid, "name": row.get("display_name", ""),
-                               "status": "error", "error": _safe_error(exc)})
+                results.append(
+                    {
+                        "id": cid,
+                        "name": row.get("display_name", ""),
+                        "status": "error",
+                        "error": _safe_error(exc),
+                    }
+                )
         return results
 
     def native_catalog(self):
         from core.connected_apps.native import native_registry
+
         return [adapter.descriptor for adapter in native_registry.adapters()]
 
     @_serialized_connection_operation
-    def connect_native(self, app_id, *, display_name=None, access_token="", connection_id=None):
+    def connect_native(
+        self, app_id, *, display_name=None, access_token="", connection_id=None
+    ):
         adapter = self._native_adapters.get(str(app_id or "").casefold())
         if adapter is None:
             raise ValueError(f"Unknown native Connected App: {app_id}")
@@ -345,15 +455,19 @@ class ConnectedAppsService:
         cid = connection_id or secrets.token_urlsafe(16)
         previous = self.store.get_connection(cid)
         row = AppConnection(
-            id=cid, app_id=adapter.descriptor.id,
+            id=cid,
+            app_id=adapter.descriptor.id,
             display_name=display_name or adapter.descriptor.name,
             status=ConnectionStatus.CONNECTING,
             auth_type=AuthType.OAUTH2,
             scopes=list(adapter.descriptor.scopes),
             created_at=(previous or {}).get("created_at", time.time()),
-            metadata={**dict((previous or {}).get("metadata") or {}),
-                      "native": True, "native_adapter": adapter.descriptor.id,
-                      "health": "pending"},
+            metadata={
+                **dict((previous or {}).get("metadata") or {}),
+                "native": True,
+                "native_adapter": adapter.descriptor.id,
+                "health": "pending",
+            },
         )
         data = _serialize(row)
         self.store.upsert_connection(data)
@@ -364,7 +478,9 @@ class ConnectedAppsService:
         try:
             healthy = bool(adapter.health_check(cid))
             if not healthy:
-                raise RuntimeError(f"{adapter.descriptor.name} authorization health check failed")
+                raise RuntimeError(
+                    f"{adapter.descriptor.name} authorization health check failed"
+                )
             row.metadata["health"] = "healthy"
             row.last_error = ""
             row.status = ConnectionStatus.CONNECTED
@@ -378,8 +494,14 @@ class ConnectedAppsService:
 
     @_serialized_connection_operation
     def reauthorize_native_oauth(
-        self, app_id, provider_id, *, client_id, client_secret="",
-        connection_id=None, scopes=None,
+        self,
+        app_id,
+        provider_id,
+        *,
+        client_id,
+        client_secret="",
+        connection_id=None,
+        scopes=None,
     ):
         """Run a fresh provider OAuth flow without reusing an existing bearer token."""
         normalized_app = str(app_id or "").casefold()
@@ -387,7 +509,10 @@ class ConnectedAppsService:
         adapter = self._native_adapters.get(normalized_app)
         if adapter is None:
             raise RuntimeError(f"{app_id} native adapter is unavailable")
-        if str(adapter.descriptor.auth_provider or "").casefold() != normalized_provider:
+        if (
+            str(adapter.descriptor.auth_provider or "").casefold()
+            != normalized_provider
+        ):
             raise ValueError("OAuth provider does not match the native Connected App")
         if not str(client_id or "").strip():
             raise ValueError("OAuth Client ID is required")
@@ -401,7 +526,13 @@ class ConnectedAppsService:
         # scopes so users can reconnect without re-entering their app settings.
         delete_credential = getattr(self.store, "delete_credential", None)
         set_credential = getattr(self.store, "set_credential", None)
-        for key in ("access_token", "refresh_token", "id_token", "expires_at", "token_type"):
+        for key in (
+            "access_token",
+            "refresh_token",
+            "id_token",
+            "expires_at",
+            "token_type",
+        ):
             if callable(delete_credential):
                 delete_credential(cid, key)
             elif callable(set_credential):
@@ -421,13 +552,17 @@ class ConnectedAppsService:
 
             selected_scopes = list(scopes or adapter.descriptor.scopes)
             OAuthService(self.store).authorize_connection(
-                cid, normalized_provider, str(client_id).strip(),
+                cid,
+                normalized_provider,
+                str(client_id).strip(),
                 scopes=selected_scopes,
                 client_secret=str(client_secret or ""),
             )
             fresh_token = self.store.get_credential(cid, "access_token")
             if not fresh_token:
-                raise RuntimeError(f"{adapter.descriptor.name} OAuth completed without an access token")
+                raise RuntimeError(
+                    f"{adapter.descriptor.name} OAuth completed without an access token"
+                )
             return self.connect_native(
                 normalized_app, access_token=fresh_token, connection_id=cid
             )
@@ -444,10 +579,13 @@ class ConnectedAppsService:
             raise
 
     @_serialized_connection_operation
-    def reauthorize_github(self, *, client_id, client_secret="", connection_id="github-native"):
+    def reauthorize_github(
+        self, *, client_id, client_secret="", connection_id="github-native"
+    ):
         """Compatibility wrapper for the GitHub OAuth card action."""
         return self.reauthorize_native_oauth(
-            "github", "github",
+            "github",
+            "github",
             client_id=client_id,
             client_secret=client_secret,
             connection_id=connection_id,
@@ -460,7 +598,16 @@ class ConnectedAppsService:
             raise RuntimeError("Telegram Personal adapter is unavailable")
         return adapter.begin_login(api_id, api_hash, phone)
 
-    def finish_telegram_login(self, *, phone, code, password=None, permissions=None, allowed_chats=None, display_name=None):
+    def finish_telegram_login(
+        self,
+        *,
+        phone,
+        code,
+        password=None,
+        permissions=None,
+        allowed_chats=None,
+        display_name=None,
+    ):
         adapter = self._native_adapters.get("telegram_personal")
         if adapter is None:
             raise RuntimeError("Telegram Personal adapter is unavailable")
@@ -471,18 +618,32 @@ class ConnectedAppsService:
             api_id=auth["api_id"],
             api_hash=auth["api_hash"],
             session_string=auth["session_string"],
-            permissions=permissions, allowed_chats=allowed_chats,
-            display_name=display_name or auth.get("user", {}).get("username") or "Telegram Personal",
+            permissions=permissions,
+            allowed_chats=allowed_chats,
+            display_name=display_name
+            or auth.get("user", {}).get("username")
+            or "Telegram Personal",
         )
-        return {"two_factor_required": False, "connection": connection, "user": auth.get("user")}
+        return {
+            "two_factor_required": False,
+            "connection": connection,
+            "user": auth.get("user"),
+        }
 
     def cancel_telegram_login(self, phone):
         adapter = self._native_adapters.get("telegram_personal")
         return bool(adapter and adapter.cancel_login(phone))
 
     def connect_telegram_personal(
-        self, *, api_id, api_hash, session_string, permissions=None,
-        allowed_chats=None, display_name="Telegram Personal", connection_id=None,
+        self,
+        *,
+        api_id,
+        api_hash,
+        session_string,
+        permissions=None,
+        allowed_chats=None,
+        display_name="Telegram Personal",
+        connection_id=None,
     ):
         """Connect Telegram Personal using a user-created MTProto session.
 
@@ -495,6 +656,7 @@ class ConnectedAppsService:
         if not session_string or not api_hash or not api_id:
             raise ValueError("api_id, api_hash and session_string are required")
         from core.connected_apps.adapters.telegram_personal import DEFAULT_PERMISSIONS
+
         perms = dict(DEFAULT_PERMISSIONS)
         if permissions:
             for key, value in permissions.items():
@@ -509,23 +671,34 @@ class ConnectedAppsService:
         cid = connection_id or secrets.token_urlsafe(16)
         previous = self.store.get_connection(cid)
         row = AppConnection(
-            id=cid, app_id="telegram_personal", display_name=display_name,
-            status=ConnectionStatus.CONNECTING, auth_type=AuthType.CUSTOM,
+            id=cid,
+            app_id="telegram_personal",
+            display_name=display_name,
+            status=ConnectionStatus.CONNECTING,
+            auth_type=AuthType.CUSTOM,
             scopes=["local-mtproto-session"],
             created_at=(previous or {}).get("created_at", time.time()),
             metadata={
                 **dict((previous or {}).get("metadata") or {}),
-                "native": True, "native_adapter": "telegram_personal",
+                "native": True,
+                "native_adapter": "telegram_personal",
                 "telegram_permissions": perms,
-                "telegram_allowed_chats": sorted({str(x) for x in (allowed_chats or [])}),
+                "telegram_allowed_chats": sorted(
+                    {str(x) for x in (allowed_chats or [])}
+                ),
                 "health": "pending",
             },
         )
         self.store.upsert_connection(_serialize(row))
-        self.store.set_credentials(cid, {
-            "mtproto_session": session_string,
-            "telegram_api_config": json.dumps({"api_id": int(api_id), "api_hash": str(api_hash)}),
-        })
+        self.store.set_credentials(
+            cid,
+            {
+                "mtproto_session": session_string,
+                "telegram_api_config": json.dumps(
+                    {"api_id": int(api_id), "api_hash": str(api_hash)}
+                ),
+            },
+        )
         try:
             if not adapter.health_check(cid):
                 raise RuntimeError("Telegram session health check failed")
@@ -544,6 +717,7 @@ class ConnectedAppsService:
         if not row or row.get("app_id") != "telegram_personal":
             raise ValueError("Telegram Personal connection not found")
         from core.connected_apps.adapters.telegram_personal import DEFAULT_PERMISSIONS
+
         metadata = dict(row.get("metadata") or {})
         current = dict(DEFAULT_PERMISSIONS)
         current.update(metadata.get("telegram_permissions") or {})
@@ -563,17 +737,28 @@ class ConnectedAppsService:
 
     def native_tools(self, cid):
         row = self.store.get_connection(cid)
-        if not row or not row.get("enabled", True) or not row.get("metadata", {}).get("native"):
+        if (
+            not row
+            or not row.get("enabled", True)
+            or not row.get("metadata", {}).get("native")
+        ):
             return []
         adapter = self._native_adapters.get(str(row.get("app_id") or "").casefold())
         if not adapter:
             return []
-        return [{
-            "name": tool.name, "description": tool.description,
-            "input_schema": tool.input_schema,
-            "annotations": {"readOnlyHint": tool.read_only, "destructiveHint": tool.destructive},
-            "native": True,
-        } for tool in adapter.tools]
+        return [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "annotations": {
+                    "readOnlyHint": tool.read_only,
+                    "destructiveHint": tool.destructive,
+                },
+                "native": True,
+            }
+            for tool in adapter.tools
+        ]
 
     @_serialized_connection_operation
     def call_native_tool(self, cid, tool_name, arguments=None):
@@ -591,6 +776,7 @@ class ConnectedAppsService:
         if tool_name in set((row.get("metadata") or {}).get("blocked_tools") or []):
             raise PermissionError("This tool is blocked by Connected Apps permissions")
         from core.connected_apps.agent import _validate_arguments
+
         args = {} if arguments is None else arguments
         _validate_arguments(tool.input_schema, args)
         # Native tools follow the same fail-closed policy as MCP tools:
@@ -605,6 +791,7 @@ class ConnectedAppsService:
         )
         if not auto_approve:
             from core import confirm
+
             return confirm.request(
                 key=f"connected_apps:{cid}:{tool_name}",
                 title=f"Connected App — {tool_name}",
@@ -670,7 +857,13 @@ class ConnectedAppsService:
                     # the OAuth client configuration for a later fresh login.
                     delete_credential = getattr(self.store, "delete_credential", None)
                     set_credential = getattr(self.store, "set_credential", None)
-                    for key in ("access_token", "refresh_token", "id_token", "expires_at", "token_type"):
+                    for key in (
+                        "access_token",
+                        "refresh_token",
+                        "id_token",
+                        "expires_at",
+                        "token_type",
+                    ):
                         if callable(delete_credential):
                             delete_credential(cid, key)
                         elif callable(set_credential):
@@ -701,7 +894,9 @@ class ConnectedAppsService:
         if row:
             metadata = row.get("metadata") or {}
             if metadata.get("native"):
-                adapter = self._native_adapters.get(str(row.get("app_id") or "").casefold())
+                adapter = self._native_adapters.get(
+                    str(row.get("app_id") or "").casefold()
+                )
                 disconnect = getattr(adapter, "disconnect", None)
                 if callable(disconnect):
                     disconnect(cid)
@@ -715,8 +910,12 @@ class ConnectedAppsService:
         if not row:
             return {"id": cid, "status": "missing", "healthy": False}
         if row.get("status") != ConnectionStatus.CONNECTED.value:
-            return {"id": cid, "status": row.get("status", "disconnected"),
-                    "healthy": False, "error": "Connection is not currently connected"}
+            return {
+                "id": cid,
+                "status": row.get("status", "disconnected"),
+                "healthy": False,
+                "error": "Connection is not currently connected",
+            }
         checked_at = time.time()
         metadata = dict(row.get("metadata") or {})
         if metadata.get("native"):
@@ -730,13 +929,21 @@ class ConnectedAppsService:
                 # Keep the connection usable while exposing health separately.
                 row["status"] = (
                     ConnectionStatus.CONNECTED.value
-                    if healthy else ConnectionStatus.ERROR.value
+                    if healthy
+                    else ConnectionStatus.ERROR.value
                 )
-                row["last_error"] = "" if healthy else "Native adapter health check failed"
+                row["last_error"] = (
+                    "" if healthy else "Native adapter health check failed"
+                )
                 row["updated_at"] = checked_at
                 self.store.upsert_connection(row)
-                return {"id": cid, "status": row["status"], "healthy": healthy,
-                        "checked_at": checked_at, "error": row["last_error"]}
+                return {
+                    "id": cid,
+                    "status": row["status"],
+                    "healthy": healthy,
+                    "checked_at": checked_at,
+                    "error": row["last_error"],
+                }
             except Exception as exc:
                 metadata["health"] = "unhealthy"
                 metadata["last_health_check"] = checked_at
@@ -745,8 +952,13 @@ class ConnectedAppsService:
                 row["last_error"] = _safe_error(exc)
                 row["updated_at"] = checked_at
                 self.store.upsert_connection(row)
-                return {"id": cid, "status": row["status"], "healthy": False,
-                        "checked_at": checked_at, "error": row["last_error"]}
+                return {
+                    "id": cid,
+                    "status": row["status"],
+                    "healthy": False,
+                    "checked_at": checked_at,
+                    "error": row["last_error"],
+                }
         try:
             healthy = bool(runtime.health(cid))
             metadata["health"] = "healthy" if healthy else "unavailable"
@@ -760,8 +972,13 @@ class ConnectedAppsService:
                 row["last_error"] = "MCP session is not active"
             row["updated_at"] = checked_at
             self.store.upsert_connection(row)
-            return {"id": cid, "status": row["status"], "healthy": healthy,
-                    "checked_at": checked_at, "error": row["last_error"]}
+            return {
+                "id": cid,
+                "status": row["status"],
+                "healthy": healthy,
+                "checked_at": checked_at,
+                "error": row["last_error"],
+            }
         except Exception as exc:
             metadata["health"] = "unhealthy"
             metadata["last_health_check"] = checked_at
@@ -771,13 +988,21 @@ class ConnectedAppsService:
             row["updated_at"] = checked_at
             self.store.upsert_connection(row)
             runtime.disconnect(cid)
-            return {"id": cid, "status": row["status"], "healthy": False,
-                    "checked_at": checked_at, "error": row["last_error"]}
+            return {
+                "id": cid,
+                "status": row["status"],
+                "healthy": False,
+                "checked_at": checked_at,
+                "error": row["last_error"],
+            }
 
     def health_check_all(self):
         results = []
         for row in self.connections():
-            if not row.get("enabled", True) or row.get("status") != ConnectionStatus.CONNECTED.value:
+            if (
+                not row.get("enabled", True)
+                or row.get("status") != ConnectionStatus.CONNECTED.value
+            ):
                 continue
             results.append(self.health_check(row.get("id", "")))
         return results
@@ -819,13 +1044,18 @@ class ConnectedAppsService:
 
         metadata = dict(row.get("metadata") or {})
         if tool in set(metadata.get("blocked_tools") or []):
-            raise PermissionError("This MCP tool is blocked by Connected Apps permissions")
+            raise PermissionError(
+                "This MCP tool is blocked by Connected Apps permissions"
+            )
 
         available_tools = runtime.tools(cid)
-        tool_descriptor = next((item for item in available_tools if item.get("name") == tool), None)
+        tool_descriptor = next(
+            (item for item in available_tools if item.get("name") == tool), None
+        )
         if tool_descriptor is None:
             raise ValueError("Tool is not available on this connection")
         from core.connected_apps.agent import _validate_arguments
+
         args = {} if arguments is None else arguments
         _validate_arguments(tool_descriptor.get("input_schema") or {}, args)
 
@@ -838,15 +1068,15 @@ class ConnectedAppsService:
         else:
             read_only_hint = getattr(annotations, "readOnlyHint", False) is True
             destructive_hint = getattr(annotations, "destructiveHint", None)
-            requires_confirmation = getattr(annotations, "requiresConfirmation", False) is True
-
-        auto_approve = (
-            _auto_approve_read_only(
-                metadata,
-                read_only=read_only_hint,
-                destructive=destructive_hint is not False,
-                requires_confirmation=requires_confirmation,
+            requires_confirmation = (
+                getattr(annotations, "requiresConfirmation", False) is True
             )
+
+        auto_approve = _auto_approve_read_only(
+            metadata,
+            read_only=read_only_hint,
+            destructive=destructive_hint is not False,
+            requires_confirmation=requires_confirmation,
         )
         if not auto_approve:
             from core import confirm
@@ -863,14 +1093,21 @@ class ConnectedAppsService:
                         raise RuntimeError("Connected app is no longer connected")
                     current_metadata = dict(current.get("metadata") or {})
                     if tool in set(current_metadata.get("blocked_tools") or []):
-                        raise PermissionError("This MCP tool is blocked by Connected Apps permissions")
+                        raise PermissionError(
+                            "This MCP tool is blocked by Connected Apps permissions"
+                        )
                     current_tools = runtime.tools(cid)
                     current_descriptor = next(
-                        (item for item in current_tools if item.get("name") == tool), None
+                        (item for item in current_tools if item.get("name") == tool),
+                        None,
                     )
                     if current_descriptor is None:
-                        raise ValueError("Tool is no longer available on this connection")
-                    _validate_arguments(current_descriptor.get("input_schema") or {}, args)
+                        raise ValueError(
+                            "Tool is no longer available on this connection"
+                        )
+                    _validate_arguments(
+                        current_descriptor.get("input_schema") or {}, args
+                    )
                     call_started = time.time()
                     try:
                         result = runtime.call(cid, tool, args)
@@ -878,7 +1115,9 @@ class ConnectedAppsService:
                         current_metadata["last_tool_activity"] = call_started
                         current_metadata["last_tool_name"] = str(tool)[:200]
                         current_metadata["last_tool_error"] = _safe_error(exc)
-                        current_metadata["tool_call_count"] = int(current_metadata.get("tool_call_count", 0)) + 1
+                        current_metadata["tool_call_count"] = (
+                            int(current_metadata.get("tool_call_count", 0)) + 1
+                        )
                         current["metadata"] = current_metadata
                         current["updated_at"] = time.time()
                         self.store.upsert_connection(current)
@@ -886,8 +1125,12 @@ class ConnectedAppsService:
                     current_metadata["last_tool_activity"] = call_started
                     current_metadata["last_tool_name"] = str(tool)[:200]
                     current_metadata["last_tool_error"] = ""
-                    current_metadata["tool_call_count"] = int(current_metadata.get("tool_call_count", 0)) + 1
-                    current_metadata["last_tool_duration_ms"] = round((time.time() - call_started) * 1000, 2)
+                    current_metadata["tool_call_count"] = (
+                        int(current_metadata.get("tool_call_count", 0)) + 1
+                    )
+                    current_metadata["last_tool_duration_ms"] = round(
+                        (time.time() - call_started) * 1000, 2
+                    )
                     current["metadata"] = current_metadata
                     current["updated_at"] = time.time()
                     self.store.upsert_connection(current)
@@ -936,27 +1179,50 @@ def test_service_call_tool_enforces_connection_and_permissions(monkeypatch):
     class Store:
         def __init__(self, row):
             self.row = dict(row)
+
         def get_connection(self, cid):
             return dict(self.row) if cid == self.row["id"] else None
+
         def upsert_connection(self, row):
             self.row = dict(row)
+
         def list_connections(self):
             return [dict(self.row)]
 
     base = {
-        "id": "c1", "app_id": "demo", "display_name": "Demo",
-        "status": "connected", "enabled": True,
-        "metadata": {"blocked_tools": [], "auto_approve_read_only": True}, "last_error": "", "updated_at": 0,
+        "id": "c1",
+        "app_id": "demo",
+        "display_name": "Demo",
+        "status": "connected",
+        "enabled": True,
+        "metadata": {"blocked_tools": [], "auto_approve_read_only": True},
+        "last_error": "",
+        "updated_at": 0,
     }
     store = Store(base)
     svc = ConnectedAppsService(store=store)
-    monkeypatch.setattr(service_module.runtime, "tools", lambda cid: [
-        {"name": "read", "annotations": {"readOnlyHint": True, "destructiveHint": False}, "input_schema": {"type": "object", "properties": {
-            "limit": {"type": "integer", "minimum": 1}
-        }, "required": ["limit"], "additionalProperties": False}}
-    ])
+    monkeypatch.setattr(
+        service_module.runtime,
+        "tools",
+        lambda cid: [
+            {
+                "name": "read",
+                "annotations": {"readOnlyHint": True, "destructiveHint": False},
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"limit": {"type": "integer", "minimum": 1}},
+                    "required": ["limit"],
+                    "additionalProperties": False,
+                },
+            }
+        ],
+    )
     calls = []
-    monkeypatch.setattr(service_module.runtime, "call", lambda cid, tool, args: calls.append((cid, tool, args)) or "ok")
+    monkeypatch.setattr(
+        service_module.runtime,
+        "call",
+        lambda cid, tool, args: calls.append((cid, tool, args)) or "ok",
+    )
 
     assert svc.call_tool("c1", "read", {"limit": 1}) == "ok"
     assert len(calls) == 1
@@ -983,22 +1249,31 @@ def test_service_call_tool_enforces_connection_and_permissions(monkeypatch):
     assert len(calls) == 1
 
 
-def test_service_call_tool_requires_confirmation_without_explicit_safe_annotations(monkeypatch):
+def test_service_call_tool_requires_confirmation_without_explicit_safe_annotations(
+    monkeypatch,
+):
     from core.connected_apps.service import ConnectedAppsService
     from core.connected_apps import service as service_module
 
     class Store:
         def __init__(self):
             self.row = {
-                "id": "c2", "app_id": "demo", "display_name": "Demo",
-                "status": "connected", "enabled": True,
+                "id": "c2",
+                "app_id": "demo",
+                "display_name": "Demo",
+                "status": "connected",
+                "enabled": True,
                 "metadata": {"blocked_tools": [], "auto_approve_read_only": True},
-                "last_error": "", "updated_at": 0,
+                "last_error": "",
+                "updated_at": 0,
             }
+
         def get_connection(self, cid):
             return dict(self.row) if cid == self.row["id"] else None
+
         def upsert_connection(self, row):
             self.row = dict(row)
+
         def list_connections(self):
             return [dict(self.row)]
 
@@ -1006,17 +1281,31 @@ def test_service_call_tool_requires_confirmation_without_explicit_safe_annotatio
     svc = ConnectedAppsService(store=store)
     descriptors = [
         {"name": "missing_destructive_hint", "annotations": {"readOnlyHint": True}},
-        {"name": "destructive", "annotations": {"readOnlyHint": True, "destructiveHint": True}},
-        {"name": "not_read_only", "annotations": {"readOnlyHint": False, "destructiveHint": False}},
+        {
+            "name": "destructive",
+            "annotations": {"readOnlyHint": True, "destructiveHint": True},
+        },
+        {
+            "name": "not_read_only",
+            "annotations": {"readOnlyHint": False, "destructiveHint": False},
+        },
     ]
     current = {"tool": descriptors[0]}
     monkeypatch.setattr(service_module.runtime, "tools", lambda cid: [current["tool"]])
     calls = []
-    monkeypatch.setattr(service_module.runtime, "call", lambda *args: calls.append(args) or "executed")
+    monkeypatch.setattr(
+        service_module.runtime, "call", lambda *args: calls.append(args) or "executed"
+    )
 
     confirmation_requests = []
     from core import confirm
-    monkeypatch.setattr(confirm, "request", lambda **kwargs: confirmation_requests.append(kwargs) or "confirmation_required")
+
+    monkeypatch.setattr(
+        confirm,
+        "request",
+        lambda **kwargs: confirmation_requests.append(kwargs)
+        or "confirmation_required",
+    )
 
     for descriptor in descriptors:
         current["tool"] = descriptor
@@ -1026,22 +1315,31 @@ def test_service_call_tool_requires_confirmation_without_explicit_safe_annotatio
     assert calls == []
 
 
-def test_service_call_tool_safe_auto_approval_requires_user_opt_in_and_explicit_hints(monkeypatch):
+def test_service_call_tool_safe_auto_approval_requires_user_opt_in_and_explicit_hints(
+    monkeypatch,
+):
     from core.connected_apps.service import ConnectedAppsService
     from core.connected_apps import service as service_module
 
     class Store:
         def __init__(self):
             self.row = {
-                "id": "c3", "app_id": "demo", "display_name": "Demo",
-                "status": "connected", "enabled": True,
+                "id": "c3",
+                "app_id": "demo",
+                "display_name": "Demo",
+                "status": "connected",
+                "enabled": True,
                 "metadata": {"blocked_tools": [], "auto_approve_read_only": True},
-                "last_error": "", "updated_at": 0,
+                "last_error": "",
+                "updated_at": 0,
             }
+
         def get_connection(self, cid):
             return dict(self.row) if cid == self.row["id"] else None
+
         def upsert_connection(self, row):
             self.row = dict(row)
+
         def list_connections(self):
             return [dict(self.row)]
 
@@ -1054,15 +1352,24 @@ def test_service_call_tool_safe_auto_approval_requires_user_opt_in_and_explicit_
     }
     monkeypatch.setattr(service_module.runtime, "tools", lambda cid: [descriptor])
     calls = []
-    monkeypatch.setattr(service_module.runtime, "call", lambda cid, tool, args: calls.append((cid, tool, args)) or "ok")
+    monkeypatch.setattr(
+        service_module.runtime,
+        "call",
+        lambda cid, tool, args: calls.append((cid, tool, args)) or "ok",
+    )
 
     assert svc.call_tool("c3", "read", {}) == "ok"
     assert calls == [("c3", "read", {})]
 
     store.row["metadata"]["auto_approve_read_only"] = False
     from core import confirm
+
     prompts = []
-    monkeypatch.setattr(confirm, "request", lambda **kwargs: prompts.append(kwargs) or "confirmation_required")
+    monkeypatch.setattr(
+        confirm,
+        "request",
+        lambda **kwargs: prompts.append(kwargs) or "confirmation_required",
+    )
     assert svc.call_tool("c3", "read", {}) == "confirmation_required"
     assert len(prompts) == 1
     assert len(calls) == 1
@@ -1077,14 +1384,22 @@ def test_service_call_tool_revalidates_state_when_confirmation_is_approved(monke
     class Store:
         def __init__(self):
             self.row = {
-                "id": "c4", "app_id": "demo", "display_name": "Demo",
-                "status": "connected", "enabled": True,
-                "metadata": {"blocked_tools": []}, "last_error": "", "updated_at": 0,
+                "id": "c4",
+                "app_id": "demo",
+                "display_name": "Demo",
+                "status": "connected",
+                "enabled": True,
+                "metadata": {"blocked_tools": []},
+                "last_error": "",
+                "updated_at": 0,
             }
+
         def get_connection(self, cid):
             return dict(self.row) if cid == self.row["id"] else None
+
         def upsert_connection(self, row):
             self.row = dict(row)
+
         def list_connections(self):
             return [dict(self.row)]
 
@@ -1093,11 +1408,18 @@ def test_service_call_tool_revalidates_state_when_confirmation_is_approved(monke
     descriptor = {"name": "write", "input_schema": {"type": "object"}}
     monkeypatch.setattr(service_module.runtime, "tools", lambda cid: [descriptor])
     calls = []
-    monkeypatch.setattr(service_module.runtime, "call", lambda *args: calls.append(args) or "ok")
+    monkeypatch.setattr(
+        service_module.runtime, "call", lambda *args: calls.append(args) or "ok"
+    )
 
     from core import confirm
+
     pending = []
-    monkeypatch.setattr(confirm, "request", lambda **kwargs: pending.append(kwargs) or "confirmation_required")
+    monkeypatch.setattr(
+        confirm,
+        "request",
+        lambda **kwargs: pending.append(kwargs) or "confirmation_required",
+    )
 
     assert svc.call_tool("c4", "write", {}) == "confirmation_required"
     store.row["status"] = ConnectionStatus.DISCONNECTED.value

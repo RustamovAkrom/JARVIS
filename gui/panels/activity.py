@@ -64,7 +64,9 @@ class ActivityPanel(QWidget):
         ):
             self.filter_box.addItem(label, value)
         self.filter_box.setMinimumWidth(0)
-        self.filter_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.filter_box.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.filter_box.setStyleSheet(
             f"QComboBox {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:1px solid {C.BORDER}; border-radius:5px; padding:4px 7px; }}"
@@ -78,7 +80,9 @@ class ActivityPanel(QWidget):
         self.search_input.setPlaceholderText("Search activity")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setMinimumWidth(0)
-        self.search_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.search_input.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.search_input.setStyleSheet(
             f"QLineEdit {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:1px solid {C.BORDER}; border-radius:5px; padding:5px 7px; }}"
@@ -114,8 +118,12 @@ class ActivityPanel(QWidget):
         self.event_list.setObjectName("activity_events")
         self.event_list.setWordWrap(True)
         self.event_list.setUniformItemSizes(False)
-        self.event_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.event_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.event_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.event_list.setVerticalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel
+        )
         self.event_list.setHorizontalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.event_list.setFrameShape(QFrame.Shape.NoFrame)
         self.event_list.setSizePolicy(
@@ -125,9 +133,7 @@ class ActivityPanel(QWidget):
         # Styling only QListWidget leaves the native Windows scrollbar gutter
         # and horizontal scrollbar with the platform's default dark palette.
         self.event_list.viewport().setAutoFillBackground(True)
-        self.event_list.viewport().setStyleSheet(
-            f"background:{C.PANEL2}; border:0;"
-        )
+        self.event_list.viewport().setStyleSheet(f"background:{C.PANEL2}; border:0;")
         self.event_list.setStyleSheet(
             f"QListWidget {{ background:{C.PANEL2}; color:{C.TEXT}; "
             f"border:1px solid {C.BORDER}; border-radius:7px; padding:3px; outline:0; }}"
@@ -195,7 +201,8 @@ class ActivityPanel(QWidget):
         text = str(message or "").strip()
         lowered = text.lower()
         if lowered.startswith(("err:", "error:", "[stderr]", "traceback")) or any(
-            token in lowered for token in ("exception", "failed", "failure", "could not")
+            token in lowered
+            for token in ("exception", "failed", "failure", "could not")
         ):
             return "errors"
         if lowered.startswith(("warn:", "warning:")) or "warning" in lowered:
@@ -204,7 +211,14 @@ class ActivityPanel(QWidget):
             return "conversations"
         if any(
             token in lowered
-            for token in ("tool", "plugin", "command", "executing", "operation", "action:")
+            for token in (
+                "tool",
+                "plugin",
+                "command",
+                "executing",
+                "operation",
+                "action:",
+            )
         ):
             return "actions"
         return "system"

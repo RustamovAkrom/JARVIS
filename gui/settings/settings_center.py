@@ -38,9 +38,15 @@ def _center_style(glass_opacity: int = 100) -> str:
     # Settings text must remain readable over the dashboard. Windows 11 gets
     # a native Acrylic backdrop where supported; other platforms use a denser
     # glass surface rather than exposing the entire workspace through it.
-    dialog_surface = glass_rgba(C.BG, glass_opacity, minimum_alpha=245, maximum_alpha=255)
-    panel_surface = glass_rgba(C.PANEL, glass_opacity, minimum_alpha=225, maximum_alpha=255)
-    title_surface = glass_rgba(C.DARK, glass_opacity, minimum_alpha=220, maximum_alpha=255)
+    dialog_surface = glass_rgba(
+        C.BG, glass_opacity, minimum_alpha=245, maximum_alpha=255
+    )
+    panel_surface = glass_rgba(
+        C.PANEL, glass_opacity, minimum_alpha=225, maximum_alpha=255
+    )
+    title_surface = glass_rgba(
+        C.DARK, glass_opacity, minimum_alpha=220, maximum_alpha=255
+    )
     return f"""
         QDialog#SettingsCenter, QWidget#SettingsCenter {{ background:{dialog_surface}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:{Radius.MD}px; }}
         QWidget#SettingsContent {{ background:transparent; }}
@@ -91,7 +97,10 @@ class _SettingsTitleBar(QFrame):
         self._drag_offset = None
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and not self._owner.isMaximized():
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and not self._owner.isMaximized()
+        ):
             self._drag_offset = (
                 event.globalPosition().toPoint() - self._owner.frameGeometry().topLeft()
             )
@@ -100,7 +109,10 @@ class _SettingsTitleBar(QFrame):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+        if (
+            self._drag_offset is not None
+            and event.buttons() & Qt.MouseButton.LeftButton
+        ):
             self._owner.move(event.globalPosition().toPoint() - self._drag_offset)
             event.accept()
             return
@@ -194,7 +206,9 @@ class SettingsCenter(QDialog):
         sidebar.setObjectName("SettingsSidebar")
         sidebar.setMinimumWidth(160)
         sidebar.setMaximumWidth(230)
-        sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        sidebar.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding
+        )
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(Space.MD, Space.MD, Space.MD, Space.MD)
         side.setSpacing(Space.SM)
@@ -204,7 +218,9 @@ class SettingsCenter(QDialog):
         self.search = QLineEdit()
         self.search.setPlaceholderText(self._tr("Search settings"))
         self.search.setClearButtonEnabled(True)
-        self.search.setToolTip(self._tr("Search by setting, category, description, or keyword"))
+        self.search.setToolTip(
+            self._tr("Search by setting, category, description, or keyword")
+        )
         self.search.setAccessibleName(self._tr("Search settings"))
         side.addWidget(self.search)
         self.navigation = QListWidget()
@@ -213,7 +229,9 @@ class SettingsCenter(QDialog):
         content_layout.addWidget(sidebar)
 
         self.pages = QStackedWidget()
-        self.pages.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.pages.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         content_layout.addWidget(self.pages, 1)
 
         grip_row = QHBoxLayout()
@@ -239,9 +257,15 @@ class SettingsCenter(QDialog):
 
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
         QShortcut(QKeySequence("Escape"), self, activated=self._escape_search)
-        QShortcut(QKeySequence("Down"), self.search, activated=self._move_search_selection)
-        QShortcut(QKeySequence("Up"), self.search, activated=self._move_search_selection_up)
-        QShortcut(QKeySequence("Return"), self.search, activated=self._activate_selected)
+        QShortcut(
+            QKeySequence("Down"), self.search, activated=self._move_search_selection
+        )
+        QShortcut(
+            QKeySequence("Up"), self.search, activated=self._move_search_selection_up
+        )
+        QShortcut(
+            QKeySequence("Return"), self.search, activated=self._activate_selected
+        )
 
         if CATEGORIES:
             self.navigation.setCurrentRow(0)
@@ -273,7 +297,7 @@ class SettingsCenter(QDialog):
                 ctypes.sizeof(backdrop),
             )
             self._native_backdrop_enabled = result == 0
-        except (AttributeError, OSError, TypeError, ValueError):
+        except AttributeError, OSError, TypeError, ValueError:
             self._native_backdrop_enabled = False
 
     def _make_category_pages(self):
@@ -311,7 +335,9 @@ class SettingsCenter(QDialog):
                     button = QPushButton(label)
                     button.setCursor(Qt.CursorShape.PointingHandCursor)
                     button.clicked.connect(
-                        lambda checked=False, key=action_id: self.action_requested.emit(key)
+                        lambda checked=False, key=action_id: self.action_requested.emit(
+                            key
+                        )
                     )
                     section.add_row(
                         SettingRow(
@@ -322,7 +348,9 @@ class SettingsCenter(QDialog):
                     )
                 page_layout.addWidget(section)
                 if not entries_by_category.get(category.id):
-                    note = QLabel("No editable settings are currently registered in this category.")
+                    note = QLabel(
+                        "No editable settings are currently registered in this category."
+                    )
                     note.setWordWrap(True)
                     note.setStyleSheet(f"color:{C.TEXT_MED};")
                     page_layout.addWidget(note)
@@ -461,7 +489,8 @@ class SettingsCenter(QDialog):
         if host_layout is None:
             return
         provider_panels = [
-            child for child in content.findChildren(QWidget)
+            child
+            for child in content.findChildren(QWidget)
             if child.__class__.__name__ == "ProvidersOverlay"
         ]
 
@@ -478,10 +507,12 @@ class SettingsCenter(QDialog):
         labels = QVBoxLayout()
         heading = QLabel(self._tr("Runtime mode"))
         heading.setFont(ui_font(TypeScale.BODY, QFont.Weight.DemiBold))
-        detail = QLabel(self._tr(
-            "Auto prefers Online and falls back to Offline only when the local "
-            "AI model and its configured dependencies are ready."
-        ))
+        detail = QLabel(
+            self._tr(
+                "Auto prefers Online and falls back to Offline only when the local "
+                "AI model and its configured dependencies are ready."
+            )
+        )
         detail.setWordWrap(True)
         detail.setStyleSheet(f"color:{C.TEXT_MED};")
         labels.addWidget(heading)
@@ -515,6 +546,7 @@ class SettingsCenter(QDialog):
         profile_tabs = [
             tab for tab in content.findChildren(QTabBar) if tab is not selector
         ]
+
         def apply_policy(index: int, *, persist: bool = True) -> None:
             selection = ("online", "offline", "auto")[index]
             if persist:
@@ -539,16 +571,17 @@ class SettingsCenter(QDialog):
             )
             self._fit_provider_content(content)
 
-        selector.currentChanged.connect(
-            lambda index: apply_policy(index, persist=True)
-        )
+        selector.currentChanged.connect(lambda index: apply_policy(index, persist=True))
         for tab in profile_tabs:
-            tab.currentChanged.connect(lambda _index: self._fit_provider_content(content))
+            tab.currentChanged.connect(
+                lambda _index: self._fit_provider_content(content)
+            )
         apply_policy(selector.currentIndex(), persist=False)
 
     @staticmethod
     def _fit_provider_content(content: QWidget) -> None:
         """Let the Settings page own scrolling instead of nesting scrollbars."""
+
         def fit() -> None:
             for area in content.findChildren(QScrollArea):
                 area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -561,6 +594,7 @@ class SettingsCenter(QDialog):
                 if body is not None:
                     body.adjustSize()
                     area.setMinimumHeight(body.sizeHint().height() + 12)
+
         QTimer.singleShot(0, fit)
 
     @staticmethod
@@ -587,7 +621,9 @@ class SettingsCenter(QDialog):
     def _move_search_selection(self):
         if self.navigation.count():
             self.navigation.setFocus()
-            self.navigation.setCurrentRow(min(self.navigation.currentRow() + 1, self.navigation.count() - 1))
+            self.navigation.setCurrentRow(
+                min(self.navigation.currentRow() + 1, self.navigation.count() - 1)
+            )
 
     def _move_search_selection_up(self):
         if self.navigation.count():

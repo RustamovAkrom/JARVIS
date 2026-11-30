@@ -25,7 +25,9 @@ class SensorRegistryTests(unittest.TestCase):
 
     def test_stop_callback_and_error_state(self):
         called = []
-        self.registry.register(SensorSpec("screen", "screen"), stop=lambda: called.append(True))
+        self.registry.register(
+            SensorSpec("screen", "screen"), stop=lambda: called.append(True)
+        )
         self.registry.transition("screen", SensorState.STARTING)
         self.registry.transition("screen", SensorState.ACTIVE)
         self.assertTrue(self.registry.request_stop("screen"))
@@ -35,6 +37,7 @@ class SensorRegistryTests(unittest.TestCase):
     def test_stop_callback_failure_marks_error(self):
         def fail():
             raise RuntimeError("device failure")
+
         self.registry.register(SensorSpec("camera", "camera"), stop=fail)
         self.registry.transition("camera", SensorState.STARTING)
         self.registry.transition("camera", SensorState.ACTIVE)
@@ -57,7 +60,9 @@ class SensorRegistryTests(unittest.TestCase):
             self.registry.unregister("sensor")
 
     def test_listener_failure_does_not_break_registry(self):
-        self.registry.subscribe(lambda _snapshot: (_ for _ in ()).throw(RuntimeError("observer")))
+        self.registry.subscribe(
+            lambda _snapshot: (_ for _ in ()).throw(RuntimeError("observer"))
+        )
         self.registry.register(SensorSpec("sensor", "camera"))
         self.assertIsNotNone(self.registry.get("sensor"))
 

@@ -59,7 +59,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             _live_panels.close_all()
             return "Weather dashboard closed."
         except Exception as exc:
-            return f"I couldn't close the weather dashboard: {type(exc).__name__}: {exc}"
+            return (
+                f"I couldn't close the weather dashboard: {type(exc).__name__}: {exc}"
+            )
 
     if action not in {"open", "refresh"}:
         return "Weather dashboard action must be open, refresh, or close."
@@ -90,7 +92,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
         opened = _live_panels.show_weather(player, place, forecast)
         if not opened:
-            return f"I retrieved the forecast for {city}, but couldn't open the dashboard."
+            return (
+                f"I retrieved the forecast for {city}, but couldn't open the dashboard."
+            )
 
         temperature = round(float(current.get("temperature_2m", 0)))
         condition = _live_panels._WMO.get(

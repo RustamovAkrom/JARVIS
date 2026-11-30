@@ -29,6 +29,7 @@ PANELS ON WHAT COVERS THE SCREEN (host / show_panel)
     model was not enough; now a plugin that shows a panel asks show_panel
     first, and whatever covers the screen shows it there.
 """
+
 from __future__ import annotations
 
 import threading

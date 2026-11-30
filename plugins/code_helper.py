@@ -6,26 +6,28 @@ import time
 from pathlib import Path
 from core.paths import APP_ID
 
-
 try:
     from core.paths import data_dir as _data_dir
-except ImportError:          # a core older than core/paths.py
+except ImportError:  # a core older than core/paths.py
     _data_dir = lambda: Path(__file__).resolve().parent.parent
 
 
 def get_base_dir() -> Path:
     return _data_dir()
 
-BASE_DIR           = get_base_dir()
-API_CONFIG_PATH    = BASE_DIR / "config" / "api_keys.json"
+
+BASE_DIR = get_base_dir()
+API_CONFIG_PATH = BASE_DIR / "config" / "api_keys.json"
 from core.user_dirs import folder as _user_folder
-DESKTOP            = _user_folder("desktop")   # the real one: OneDrive, a translated name (core/user_dirs)
+
+DESKTOP = _user_folder(
+    "desktop"
+)  # the real one: OneDrive, a translated name (core/user_dirs)
 MAX_BUILD_ATTEMPTS = 3
 # Model choice lives in core/gemini.py, and so does the timeout and the
 # fallback ladder. Writing a model name here is what left this file hanging
 # forever whenever that one alias was unwell.
 from core import gemini
-
 
 # ── Plugin settings (⚙ SETUP → PLUGIN SETTINGS) ─────────────────────────────
 _NS = "code_helper"
@@ -34,11 +36,19 @@ PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "⌨️  CODE HELPER",
     "fields": [
-        {"key": "save_dir", "label": "Where to save code", "type": "text",
-         "placeholder": str(DESKTOP)},
-        {"key": "build_attempts",
-         "label": "Build: how many times to try fixing its own errors",
-         "type": "choice", "options": ["1", "2", "3", "5", "8"], "default": "3"},
+        {
+            "key": "save_dir",
+            "label": "Where to save code",
+            "type": "text",
+            "placeholder": str(DESKTOP),
+        },
+        {
+            "key": "build_attempts",
+            "label": "Build: how many times to try fixing its own errors",
+            "type": "choice",
+            "options": ["1", "2", "3", "5", "8"],
+            "default": "3",
+        },
     ],
 }
 
@@ -48,6 +58,7 @@ def _setting(key: str, default=""):
     its own config still has to run."""
     try:
         from memory.config_manager import get_plugin_setting
+
         val = get_plugin_setting(_NS, key, default)
     except Exception:
         return default
@@ -66,7 +77,9 @@ def _save_dir() -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
     except Exception as e:
-        print("[Code] Configured save directory is unavailable; using the default folder.")
+        print(
+            "[Code] Configured save directory is unavailable; using the default folder."
+        )
         return DESKTOP
 
 
@@ -80,12 +93,14 @@ def _max_build_attempts() -> int:
 def _get_api_key() -> str:
     """The Gemini credential: the user's key, or a relay licence (core/gemini.py)."""
     from core import gemini
+
     return gemini.api_key()
 
 
 def _get_gemini(tier: str = gemini.SMART):
     """Writing and fixing code is the reasoning tier; a 60s deadline because a
     whole file can come back."""
+
     class _W:
         def generate_content(self, contents):
             resp = gemini.call(contents, tier=tier, timeout_ms=60000)
@@ -105,13 +120,24 @@ def _clean_code(text: str) -> str:
 
 def _resolve_save_path(output_path: str, language: str) -> Path:
     ext_map = {
-        "python": ".py", "py": ".py",
-        "javascript": ".js", "js": ".js",
-        "typescript": ".ts", "ts": ".ts",
-        "html": ".html", "css": ".css",
-        "java": ".java", "cpp": ".cpp", "c": ".c",
-        "bash": ".sh", "shell": ".sh", "powershell": ".ps1",
-        "sql": ".sql", "json": ".json", "rust": ".rs", "go": ".go",
+        "python": ".py",
+        "py": ".py",
+        "javascript": ".js",
+        "js": ".js",
+        "typescript": ".ts",
+        "ts": ".ts",
+        "html": ".html",
+        "css": ".css",
+        "java": ".java",
+        "cpp": ".cpp",
+        "c": ".c",
+        "bash": ".sh",
+        "shell": ".sh",
+        "powershell": ".ps1",
+        "sql": ".sql",
+        "json": ".json",
+        "rust": ".rs",
+        "go": ".go",
     }
     base = _save_dir()
     if output_path:
@@ -144,14 +170,25 @@ def _save_file(path: Path, content: str) -> str:
 
 def _preview(code: str, lines: int = 10) -> str:
     all_lines = code.splitlines()
-    preview   = "\n".join(all_lines[:lines])
-    suffix    = f"\n... ({len(all_lines) - lines} more lines)" if len(all_lines) > lines else ""
+    preview = "\n".join(all_lines[:lines])
+    suffix = (
+        f"\n... ({len(all_lines) - lines} more lines)" if len(all_lines) > lines else ""
+    )
     return preview + suffix
 
 
 def _has_error(output: str) -> bool:
-    error_signals = ["error", "exception", "traceback", "syntaxerror",
-                     "nameerror", "typeerror", "stderr", "failed", "crash"]
+    error_signals = [
+        "error",
+        "exception",
+        "traceback",
+        "syntaxerror",
+        "nameerror",
+        "typeerror",
+        "stderr",
+        "failed",
+        "crash",
+    ]
     return any(s in output.lower() for s in error_signals)
 
 
@@ -161,6 +198,7 @@ def _take_screenshot() -> bytes | None:
     try:
         import io
         import pyautogui
+
         buf = io.BytesIO()
         pyautogui.screenshot().save(buf, format="PNG")
         print("[Code] 📸 Screenshot taken (in memory)")
@@ -170,7 +208,15 @@ def _take_screenshot() -> bytes | None:
         return None
 
 
-_VALID_INTENTS = {"write", "edit", "explain", "run", "build", "screen_debug", "optimize"}
+_VALID_INTENTS = {
+    "write",
+    "edit",
+    "explain",
+    "run",
+    "build",
+    "screen_debug",
+    "optimize",
+}
 
 
 def _detect_intent(description: str, file_path: str, code: str) -> str:
@@ -180,7 +226,7 @@ def _detect_intent(description: str, file_path: str, code: str) -> str:
     Gemini. If the API is unreachable, it falls back to language-agnostic
     structural hints (does the file exist on disk, was code provided).
     """
-    desc        = (description or "").strip()
+    desc = (description or "").strip()
     file_exists = bool(file_path) and Path(file_path).exists()
 
     if desc:
@@ -219,8 +265,11 @@ def _detect_intent(description: str, file_path: str, code: str) -> str:
         return "explain"
     return "write"
 
-def _write(description: str, language: str, output_path: str, player=None) -> tuple[str, Path]:
-    lang  = language or "python"
+
+def _write(
+    description: str, language: str, output_path: str, player=None
+) -> tuple[str, Path]:
+    lang = language or "python"
     model = _get_gemini()
 
     prompt = f"""You are an expert {lang} developer.
@@ -237,14 +286,14 @@ Description: {description}
 Code:"""
 
     response = model.generate_content(prompt)
-    code     = _clean_code(response.text)
-    path     = _resolve_save_path(output_path, lang)
+    code = _clean_code(response.text)
+    path = _resolve_save_path(output_path, lang)
     _save_file(path, code)
     return code, path
 
 
 def _fix_code(code: str, error_output: str, description: str) -> str:
-    model  = _get_gemini()
+    model = _get_gemini()
     prompt = f"""You are an expert debugger.
 The code below failed with the following error. Fix it.
 Return ONLY the corrected code — no explanation, no markdown, no backticks.
@@ -271,7 +320,7 @@ def _user_python():
     """
     try:
         from core.paths import user_python
-    except ImportError:          # a core older than core.paths.user_python
+    except ImportError:  # a core older than core.paths.user_python
         return sys.executable
     return user_python()
 
@@ -279,14 +328,16 @@ def _user_python():
 def _run_file(path: Path, args: list, timeout: int) -> str:
     python = _user_python()
     if path.suffix.lower() == ".py" and not python:
-        return "Python is not installed on this computer (python.org), so this cannot run."
+        return (
+            "Python is not installed on this computer (python.org), so this cannot run."
+        )
     interpreters = {
-        ".py":  [python],
-        ".js":  ["node"],
-        ".ts":  ["ts-node"],
-        ".sh":  ["bash"],
+        ".py": [python],
+        ".js": ["node"],
+        ".ts": ["ts-node"],
+        ".sh": ["bash"],
         ".ps1": ["powershell", "-File"],
-        ".rb":  ["ruby"],
+        ".rb": ["ruby"],
         ".php": ["php"],
     }
     interp = interpreters.get(path.suffix.lower())
@@ -296,15 +347,20 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
     try:
         result = subprocess.run(
             interp + [str(path)] + (args or []),
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=timeout, cwd=str(path.parent)
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            cwd=str(path.parent),
         )
         output = result.stdout.strip()
-        error  = result.stderr.strip()
-        parts  = []
-        if output: parts.append(f"Output:\n{output}")
-        if error:  parts.append(f"Stderr:\n{error}")
+        error = result.stderr.strip()
+        parts = []
+        if output:
+            parts.append(f"Output:\n{output}")
+        if error:
+            parts.append(f"Stderr:\n{error}")
         return "\n\n".join(parts) if parts else "Executed with no output."
 
     except subprocess.TimeoutExpired:
@@ -315,7 +371,9 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
         return f"Execution error: {e}"
 
 
-def _build(description, language, output_path, args, timeout, speak=None, player=None) -> str:
+def _build(
+    description, language, output_path, args, timeout, speak=None, player=None
+) -> str:
     if not description:
         return "Please describe what you want me to build."
 
@@ -329,7 +387,8 @@ def _build(description, language, output_path, args, timeout, speak=None, player
         print(f"[Code] ✅ Written: {path}")
     except Exception as e:
         msg = f"Could not write initial code: {e}"
-        if speak: speak(msg)
+        if speak:
+            speak(msg)
         return msg
 
     last_output = ""
@@ -347,7 +406,8 @@ def _build(description, language, output_path, args, timeout, speak=None, player
                 f"The code is working after {attempt} attempt{'s' if attempt > 1 else ''}. "
                 f"Saved to {path}."
             )
-            if speak: speak(msg)
+            if speak:
+                speak(msg)
             return f"{msg}\n\nOutput:\n{last_output}"
 
         print(f"[Code] ⚠️ Error on attempt {attempt}, fixing...")
@@ -359,15 +419,18 @@ def _build(description, language, output_path, args, timeout, speak=None, player
             _save_file(path, code)
         except Exception as e:
             msg = f"Could not fix code on attempt {attempt}: {e}"
-            if speak: speak(msg)
+            if speak:
+                speak(msg)
             return msg
 
     msg = (
         f"I was unable to build a working version after {budget} attempts. "
         f"The last error was: {last_output[:200]}"
     )
-    if speak: speak(msg)
+    if speak:
+        speak(msg)
     return f"{msg}\n\nLast code saved to: {path}"
+
 
 def _write_action(description, language, output_path, player) -> str:
     if not description:
@@ -395,7 +458,7 @@ def _edit_action(file_path, instruction, player) -> str:
     if player:
         player.write_log("[Code] Editing file...")
 
-    model  = _get_gemini()
+    model = _get_gemini()
     prompt = f"""You are an expert code editor.
 Apply the following change to the code below.
 Return ONLY the complete updated code — no explanation, no markdown, no backticks.
@@ -409,7 +472,7 @@ Updated code:"""
 
     try:
         response = model.generate_content(prompt)
-        edited   = _clean_code(response.text)
+        edited = _clean_code(response.text)
     except Exception as e:
         return f"Could not edit code: {e}"
 
@@ -429,7 +492,7 @@ def _explain_action(file_path, code, player) -> str:
     if player:
         player.write_log("[Code] Analyzing code...")
 
-    model  = _get_gemini()
+    model = _get_gemini()
     prompt = f"""Explain what this code does in simple, clear language.
 Focus on: what it does, how it works, and any important details.
 Be concise — 3 to 6 sentences maximum.
@@ -469,7 +532,7 @@ def _optimize_action(file_path, code, language, output_path, player) -> str:
     if player:
         player.write_log("[Code] Optimizing code...")
 
-    lang  = language or "python"
+    lang = language or "python"
     model = _get_gemini()
 
     prompt = f"""You are an expert {lang} developer and code reviewer.
@@ -487,7 +550,7 @@ Original code:
 Optimized code:"""
 
     try:
-        response  = model.generate_content(prompt)
+        response = model.generate_content(prompt)
         optimized = _clean_code(response.text)
     except Exception as e:
         return f"Could not optimize code: {e}"
@@ -501,7 +564,7 @@ Optimized code:"""
     status = _save_file(save_path, optimized)
     print(f"[Code] ✅ Optimized: {save_path}")
 
-    original_lines  = len(code.splitlines())
+    original_lines = len(code.splitlines())
     optimized_lines = len(optimized.splitlines())
     diff = original_lines - optimized_lines
 
@@ -520,11 +583,9 @@ def _screen_debug_action(description, file_path, player, speak=None) -> str:
 
     print("[Code] 📸 Capturing screen for debug...")
 
-
     image_bytes = _take_screenshot()
     if not image_bytes:
         return "Could not take screenshot. Please make sure PyAutoGUI is installed."
-
 
     file_content = ""
     if file_path:
@@ -535,8 +596,10 @@ def _screen_debug_action(description, file_path, player, speak=None) -> str:
     try:
         from google.genai import types
 
-
-        user_question = description or "What error or problem do you see on the screen? How can it be fixed?"
+        user_question = (
+            description
+            or "What error or problem do you see on the screen? How can it be fixed?"
+        )
 
         context = ""
         if file_content:
@@ -571,7 +634,7 @@ Be specific and actionable. If you see an error message, quote it exactly."""
             code_match = re.search(r"```[a-zA-Z]*\n(.*?)```", analysis, re.DOTALL)
             if code_match:
                 fixed_code = code_match.group(1).strip()
-                save_path  = Path(file_path)
+                save_path = Path(file_path)
                 _save_file(save_path, fixed_code)
                 analysis += f"\n\n✅ Fixed code has been saved to: {file_path}"
                 print(f"[Code] ✅ Fixed code saved: {file_path}")
@@ -583,11 +646,7 @@ Be specific and actionable. If you see an error message, quote it exactly."""
 
 
 def code_helper(
-    parameters: dict,
-    response=None,
-    player=None,
-    session_memory=None,
-    speak=None
+    parameters: dict, response=None, player=None, session_memory=None, speak=None
 ) -> str:
     """
     Called from main.py.
@@ -602,15 +661,15 @@ def code_helper(
         args        : CLI argument list for run/build
         timeout     : Execution timeout in seconds (default: 30)
     """
-    p           = parameters or {}
-    action      = p.get("action", "auto").lower().strip()
+    p = parameters or {}
+    action = p.get("action", "auto").lower().strip()
     description = p.get("description", "").strip()
-    language    = p.get("language", "python").strip()
+    language = p.get("language", "python").strip()
     output_path = p.get("output_path", "").strip()
-    file_path   = p.get("file_path", "").strip()
-    code        = p.get("code", "").strip()
-    args        = p.get("args", [])
-    timeout     = int(p.get("timeout", 30))
+    file_path = p.get("file_path", "").strip()
+    code = p.get("code", "").strip()
+    args = p.get("args", [])
+    timeout = int(p.get("timeout", 30))
 
     if action == "auto":
         action = _detect_intent(description, file_path, code)
@@ -620,11 +679,7 @@ def code_helper(
         return _write_action(description, language, output_path, player)
 
     elif action == "edit":
-        return _edit_action(
-            file_path,
-            description or p.get("instruction", ""),
-            player
-        )
+        return _edit_action(file_path, description or p.get("instruction", ""), player)
 
     elif action == "explain":
         return _explain_action(file_path, code, player)
@@ -646,6 +701,7 @@ def code_helper(
 
 
 # ── Plugin entry point (auto-discovered by core/plugin_loader.py) ────────────
+
 
 def _speaker(player):
     """The `speak` channel, plugin-side.
@@ -678,15 +734,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     action = str(p.get("action") or "auto").lower().strip()
     if action == "auto":
         # Decided here, once, so the gate knows whether this call RUNS code.
-        action = _detect_intent(str(p.get("description") or "").strip(),
-                                str(p.get("file_path") or "").strip(),
-                                str(p.get("code") or "").strip())
+        action = _detect_intent(
+            str(p.get("description") or "").strip(),
+            str(p.get("file_path") or "").strip(),
+            str(p.get("code") or "").strip(),
+        )
         p["action"] = action
     # Code execution and filesystem mutation are human-confirmed. The model
     # may request an action, but it cannot forge the UI confirmation token.
     if action in ("run", "build", "write", "edit", "optimize"):
         from core import confirm
         from core.i18n import t
+
         where = str(p.get("file_path") or p.get("output_path") or "").strip()
         titles = {
             "run": t("confirm.run_code", name=Path(where).name or where),
@@ -695,12 +754,17 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             "edit": "EDIT CODE FILE",
             "optimize": "OPTIMIZE CODE FILE",
         }
-        detail = str(p.get("description") or p.get("instruction") or "").strip() or where
+        detail = (
+            str(p.get("description") or p.get("instruction") or "").strip() or where
+        )
         if action in ("edit", "optimize"):
             detail = f"File: {where}\n\n{detail}"
         return confirm.request(
-            key=f"code_helper.{action}", title=titles[action], detail=detail[:600],
-            run=lambda: code_helper(p, player=player, speak=_speaker(player)))
+            key=f"code_helper.{action}",
+            title=titles[action],
+            detail=detail[:600],
+            run=lambda: code_helper(p, player=player, speak=_speaker(player)),
+        )
     return code_helper(p, player=player, speak=_speaker(player))
 
 
@@ -711,7 +775,7 @@ PLUGIN = {
     "label": "Code helper",
     "summary": "Writes, explains and runs code for you.",
     "setup": [
-        "Say: \"Write a Python script that renames my photos by date\" — it writes it, runs it and fixes its own errors.",
+        'Say: "Write a Python script that renames my photos by date" — it writes it, runs it and fixes its own errors.',
         "In these settings choose where the code is saved.",
     ],
     "name": "code_helper",
@@ -721,39 +785,28 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "write | edit | explain | run | build | auto (default: auto)"
+                "description": "write | edit | explain | run | build | auto (default: auto)",
             },
             "description": {
                 "type": "STRING",
-                "description": "What the code should do or what change to make"
+                "description": "What the code should do or what change to make",
             },
             "language": {
                 "type": "STRING",
-                "description": "Programming language (default: python)"
+                "description": "Programming language (default: python)",
             },
-            "output_path": {
-                "type": "STRING",
-                "description": "Where to save the file"
-            },
+            "output_path": {"type": "STRING", "description": "Where to save the file"},
             "file_path": {
                 "type": "STRING",
-                "description": "Path to existing file for edit/explain/run/build"
+                "description": "Path to existing file for edit/explain/run/build",
             },
-            "code": {
-                "type": "STRING",
-                "description": "Raw code string for explain"
-            },
-            "args": {
-                "type": "STRING",
-                "description": "CLI arguments for run/build"
-            },
+            "code": {"type": "STRING", "description": "Raw code string for explain"},
+            "args": {"type": "STRING", "description": "CLI arguments for run/build"},
             "timeout": {
                 "type": "INTEGER",
-                "description": "Execution timeout in seconds (default: 30)"
-            }
+                "description": "Execution timeout in seconds (default: 30)",
+            },
         },
-        "required": [
-            "action"
-        ]
+        "required": ["action"],
     },
 }

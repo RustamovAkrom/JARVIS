@@ -46,6 +46,7 @@ FRAMES A SECOND (open_fast)
     format asked of it (MJPG asked without the transforms hands over the
     compressed bytes) - it picks the fast one itself.
 """
+
 from __future__ import annotations
 
 import os
@@ -65,6 +66,7 @@ _active_cameras: set = set()
 
 
 # ── Windows: DirectShow's list ───────────────────────────────────────────────
+
 
 def _directshow_names() -> list[str] | None:
     """Video input devices in DirectShow's order, or None when it cannot be read."""
@@ -86,41 +88,72 @@ def _directshow_names() -> list[str] | None:
             COMMETHOD([], HRESULT, "GetClassID", (["out"], POINTER(GUID), "pClassID")),
             COMMETHOD([], HRESULT, "IsDirty"),
             COMMETHOD([], HRESULT, "Load", (["in"], c_void_p, "pStm")),
-            COMMETHOD([], HRESULT, "Save", (["in"], c_void_p, "pStm"), (["in"], c_ulong, "fClearDirty")),
+            COMMETHOD(
+                [],
+                HRESULT,
+                "Save",
+                (["in"], c_void_p, "pStm"),
+                (["in"], c_ulong, "fClearDirty"),
+            ),
             COMMETHOD([], HRESULT, "GetSizeMax", (["out"], c_void_p, "pcbSize")),
-            COMMETHOD([], HRESULT, "BindToObject", (["in"], c_void_p, "pbc"), (["in"], c_void_p, "pmkToLeft"),
-                      (["in"], POINTER(GUID), "riidResult"), (["out"], POINTER(c_void_p), "ppvResult")),
-            COMMETHOD([], HRESULT, "BindToStorage", (["in"], c_void_p, "pbc"), (["in"], c_void_p, "pmkToLeft"),
-                      (["in"], POINTER(GUID), "riid"), (["out"], POINTER(POINTER(IPropertyBag)), "ppvObj")),
+            COMMETHOD(
+                [],
+                HRESULT,
+                "BindToObject",
+                (["in"], c_void_p, "pbc"),
+                (["in"], c_void_p, "pmkToLeft"),
+                (["in"], POINTER(GUID), "riidResult"),
+                (["out"], POINTER(c_void_p), "ppvResult"),
+            ),
+            COMMETHOD(
+                [],
+                HRESULT,
+                "BindToStorage",
+                (["in"], c_void_p, "pbc"),
+                (["in"], c_void_p, "pmkToLeft"),
+                (["in"], POINTER(GUID), "riid"),
+                (["out"], POINTER(POINTER(IPropertyBag)), "ppvObj"),
+            ),
         ]
 
     class IEnumMoniker(IUnknown):
         _iid_ = GUID("{00000102-0000-0000-C000-000000000046}")
         _methods_ = [
-            COMMETHOD([], HRESULT, "Next", (["in"], c_ulong, "celt"),
-                      (["out"], POINTER(POINTER(IMoniker)), "rgelt"),
-                      (["out"], POINTER(c_ulong), "pceltFetched")),
+            COMMETHOD(
+                [],
+                HRESULT,
+                "Next",
+                (["in"], c_ulong, "celt"),
+                (["out"], POINTER(POINTER(IMoniker)), "rgelt"),
+                (["out"], POINTER(c_ulong), "pceltFetched"),
+            ),
         ]
 
     class ICreateDevEnum(IUnknown):
         _iid_ = GUID("{29840822-5B84-11D0-BD3B-00A0C911CE86}")
         _methods_ = [
-            COMMETHOD([], HRESULT, "CreateClassEnumerator", (["in"], POINTER(GUID), "clsidDeviceClass"),
-                      (["out"], POINTER(POINTER(IEnumMoniker)), "ppEnumMoniker"),
-                      (["in"], c_ulong, "dwFlags")),
+            COMMETHOD(
+                [],
+                HRESULT,
+                "CreateClassEnumerator",
+                (["in"], POINTER(GUID), "clsidDeviceClass"),
+                (["out"], POINTER(POINTER(IEnumMoniker)), "ppEnumMoniker"),
+                (["in"], c_ulong, "dwFlags"),
+            ),
         ]
 
     names: list[str] = []
     try:
         comtypes.CoInitialize()
     except OSError:
-        pass                                   # already initialised on this thread
+        pass  # already initialised on this thread
     try:
         dev_enum = comtypes.client.CreateObject(
-            GUID("{62BE5D10-60EB-11d0-BD3B-00A0C911CE86}"), interface=ICreateDevEnum)
+            GUID("{62BE5D10-60EB-11d0-BD3B-00A0C911CE86}"), interface=ICreateDevEnum
+        )
         video = GUID("{860BB310-5D01-11d0-BD3B-00A0C911CE86}")
         enum = dev_enum.CreateClassEnumerator(byref(video), 0)
-        if not enum:                           # S_FALSE: no device in the category
+        if not enum:  # S_FALSE: no device in the category
             return []
         while True:
             try:
@@ -145,6 +178,7 @@ def _directshow_names() -> list[str] | None:
 
 # ── Windows: Media Foundation's list ─────────────────────────────────────────
 
+
 def _media_foundation_names() -> list[str] | None:
     """Video capture devices in Media Foundation's order (OpenCV's MSMF
     numbering), or None when it cannot be read. Plain ctypes: MFStartup,
@@ -154,11 +188,23 @@ def _media_foundation_names() -> list[str] | None:
         return None
     import ctypes
     import uuid
-    from ctypes import POINTER, WINFUNCTYPE, HRESULT, byref, c_uint32, c_void_p, c_wchar_p
+    from ctypes import (
+        POINTER,
+        WINFUNCTYPE,
+        HRESULT,
+        byref,
+        c_uint32,
+        c_void_p,
+        c_wchar_p,
+    )
 
     class _GUID(ctypes.Structure):
-        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16), ("Data3", ctypes.c_uint16),
-                    ("Data4", ctypes.c_ubyte * 8)]
+        _fields_ = [
+            ("Data1", ctypes.c_uint32),
+            ("Data2", ctypes.c_uint16),
+            ("Data3", ctypes.c_uint16),
+            ("Data4", ctypes.c_ubyte * 8),
+        ]
 
     def guid(text):
         u, g = uuid.UUID(text), _GUID()
@@ -175,7 +221,11 @@ def _media_foundation_names() -> list[str] | None:
     VIDEO_CAPTURE = "8ac3587a-4ae7-42d8-99e0-0a6013eef90f"
     FRIENDLY_NAME = "60d0e559-52f8-4fa2-bbce-acdb34a8ec01"
     try:
-        mfplat, mf, ole = ctypes.WinDLL("mfplat"), ctypes.WinDLL("mf"), ctypes.WinDLL("ole32")
+        mfplat, mf, ole = (
+            ctypes.WinDLL("mfplat"),
+            ctypes.WinDLL("mf"),
+            ctypes.WinDLL("ole32"),
+        )
         if mfplat.MFStartup(0x00020070, 0) < 0:
             return None
         attrs = c_void_p()
@@ -183,8 +233,9 @@ def _media_foundation_names() -> list[str] | None:
             return None
         names: list[str] = []
         try:
-            method(attrs, 24, POINTER(_GUID), POINTER(_GUID))(attrs, byref(guid(SOURCE_TYPE)),
-                                                             byref(guid(VIDEO_CAPTURE)))
+            method(attrs, 24, POINTER(_GUID), POINTER(_GUID))(
+                attrs, byref(guid(SOURCE_TYPE)), byref(guid(VIDEO_CAPTURE))
+            )
             devices, count = POINTER(c_void_p)(), c_uint32()
             if mf.MFEnumDeviceSources(attrs, byref(devices), byref(count)) < 0:
                 return None
@@ -192,8 +243,9 @@ def _media_foundation_names() -> list[str] | None:
                 dev = devices[i]
                 text, n = c_wchar_p(), c_uint32()
                 try:
-                    method(dev, 13, POINTER(_GUID), POINTER(c_wchar_p), POINTER(c_uint32))(
-                        dev, byref(guid(FRIENDLY_NAME)), byref(text), byref(n))
+                    method(
+                        dev, 13, POINTER(_GUID), POINTER(c_wchar_p), POINTER(c_uint32)
+                    )(dev, byref(guid(FRIENDLY_NAME)), byref(text), byref(n))
                     names.append(str(text.value or "").strip())
                     ole.CoTaskMemFree(text)
                 except OSError:
@@ -210,6 +262,7 @@ def _media_foundation_names() -> list[str] | None:
 
 # ── Linux: video4linux ───────────────────────────────────────────────────────
 
+
 def _v4l_cameras(root: Path = Path("/sys/class/video4linux")) -> list[dict] | None:
     if not root.is_dir():
         return None
@@ -221,7 +274,7 @@ def _v4l_cameras(root: Path = Path("/sys/class/video4linux")) -> list[dict] | No
             continue
         try:
             if (node / "index").read_text().strip() not in ("", "0"):
-                continue                       # a second node of one device: metadata
+                continue  # a second node of one device: metadata
         except OSError:
             pass
         try:
@@ -234,9 +287,11 @@ def _v4l_cameras(root: Path = Path("/sys/class/video4linux")) -> list[dict] | No
 
 # ── everywhere ───────────────────────────────────────────────────────────────
 
+
 def backend() -> int:
     """The OpenCV backend the list belongs to."""
     import cv2
+
     if sys.platform == "win32":
         return cv2.CAP_DSHOW
     if sys.platform.startswith("linux"):
@@ -247,6 +302,7 @@ def backend() -> int:
 def open_index(index: int):
     """The camera at `index` of list_cameras(), opened the same way, or None."""
     import cv2
+
     cap = cv2.VideoCapture(int(index), backend())
     if not cap.isOpened():
         cap.release()
@@ -266,15 +322,16 @@ def open_fast(index: int, want: tuple[int, int, int] | None = None):
     if sys.platform != "win32":
         return None
     import cv2
+
     try:
         cams = list_cameras()
         name = next(c["name"] for c in cams if c["index"] == int(index))
-    except (StopIteration, Exception):
+    except StopIteration, Exception:
         return None
     mf = _media_foundation_names()
     if not mf:
         return None
-    base, nth = name, 1                       # list_cameras() writes a second "X" as "X (2)"
+    base, nth = name, 1  # list_cameras() writes a second "X" as "X (2)"
     if name.endswith(")") and " (" in name:
         head, _, tail = name.rpartition(" (")
         if tail[:-1].isdigit():
@@ -284,8 +341,14 @@ def open_fast(index: int, want: tuple[int, int, int] | None = None):
         return None
     params = []
     if want:
-        params = [cv2.CAP_PROP_FRAME_WIDTH, int(want[0]), cv2.CAP_PROP_FRAME_HEIGHT, int(want[1]),
-                  cv2.CAP_PROP_FPS, int(want[2])]
+        params = [
+            cv2.CAP_PROP_FRAME_WIDTH,
+            int(want[0]),
+            cv2.CAP_PROP_FRAME_HEIGHT,
+            int(want[1]),
+            cv2.CAP_PROP_FPS,
+            int(want[2]),
+        ]
     cap = cv2.VideoCapture(hits[nth - 1], cv2.CAP_MSMF, params)
     if not cap.isOpened():
         cap.release()
@@ -321,8 +384,14 @@ def list_cameras() -> list[dict]:
     with _lock:
         if sys.platform == "win32":
             names = _directshow_names()
-            cams = ([{"index": i, "name": n or f"Camera {i + 1}"} for i, n in enumerate(names)]
-                    if names is not None else _numbered())
+            cams = (
+                [
+                    {"index": i, "name": n or f"Camera {i + 1}"}
+                    for i, n in enumerate(names)
+                ]
+                if names is not None
+                else _numbered()
+            )
         else:
             cams = _v4l_cameras()
             if cams is None:
@@ -341,6 +410,7 @@ def chosen(cams: list[dict] | None = None) -> int | None:
     not connected."""
     try:
         from memory.config_manager import load_api_keys
+
         cfg = load_api_keys()
     except Exception:
         return None
@@ -353,7 +423,7 @@ def chosen(cams: list[dict] | None = None) -> int | None:
     idx = cfg.get("camera_index")
     try:
         return None if idx is None else int(idx)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -362,6 +432,7 @@ def save_choice(index: int | None, name: str = "") -> None:
     films, found in the background and saved as camera_index, the number the
     other camera features read (they must never read an empty one)."""
     from memory.config_manager import update_config
+
     if index is not None:
         update_config(camera_name=str(name or ""), camera_index=int(index))
         return
@@ -372,16 +443,20 @@ def save_choice(index: int | None, name: str = "") -> None:
         if cam.open():
             update_config(camera_index=int(cam.index))
             cam.release()
+
     threading.Thread(target=_find, daemon=True, name="camera-auto").start()
 
 
 # ── is it filming ────────────────────────────────────────────────────────────
 
+
 def _crop(frame: np.ndarray) -> np.ndarray:
     """The middle of the picture, pixels as they are: not scaled, so a real
     sensor's noise stays in it."""
     h, w = frame.shape[:2]
-    return frame[h // 2 - h // 6:h // 2 + h // 6, w // 2 - w // 6:w // 2 + w // 6].astype(np.int16)
+    return frame[
+        h // 2 - h // 6 : h // 2 + h // 6, w // 2 - w // 6 : w // 2 + w // 6
+    ].astype(np.int16)
 
 
 def _changes(a: np.ndarray, b: np.ndarray) -> bool:
@@ -410,11 +485,11 @@ def films(cap) -> bool:
     return False
 
 
-STILL_DIFF = 0.05            # mean pixel change between frames of a live camera
-STILL_SECONDS = 2.5          # a picture unchanged this long: the camera froze
-SKIP_SECONDS = 30.0          # a camera found frozen or empty is passed over this long
-PATIENCE = 4.0               # the chosen camera may be busy this long (a restart)
-WARM_UP = 3.0                # s Media Foundation may take to send its first frame (open_fast)
+STILL_DIFF = 0.05  # mean pixel change between frames of a live camera
+STILL_SECONDS = 2.5  # a picture unchanged this long: the camera froze
+SKIP_SECONDS = 30.0  # a camera found frozen or empty is passed over this long
+PATIENCE = 4.0  # the chosen camera may be busy this long (a restart)
+WARM_UP = 3.0  # s Media Foundation may take to send its first frame (open_fast)
 
 
 class Camera:
@@ -427,13 +502,18 @@ class Camera:
     program took the device, a virtual camera's app closed - and the next one
     is found, the chosen camera first again."""
 
-    def __init__(self, preferred: int | None = None, count: int = 6, fast: bool = False,
-                 want: tuple[int, int, int] | None = None):
+    def __init__(
+        self,
+        preferred: int | None = None,
+        count: int = 6,
+        fast: bool = False,
+        want: tuple[int, int, int] | None = None,
+    ):
         self.preferred = preferred
         self.count = count
-        self.fast = fast                       # open_fast first (hand tracking: frames matter)
-        self.want = want                       # (width, height, fps) for open_fast
-        self.how = ""                          # "fast" | "" - how the open camera was opened
+        self.fast = fast  # open_fast first (hand tracking: frames matter)
+        self.want = want  # (width, height, fps) for open_fast
+        self.how = ""  # "fast" | "" - how the open camera was opened
         self._known: list[int] | None = None
         self.cap = None
         self.index: int | None = None
@@ -450,8 +530,11 @@ class Camera:
                 self._known = [c["index"] for c in list_cameras()]
             except Exception:
                 self._known = list(range(self.count))
-        return [i for i in dict.fromkeys(first + self._known)
-                if self._skip.get(i, 0.0) <= now]
+        return [
+            i
+            for i in dict.fromkeys(first + self._known)
+            if self._skip.get(i, 0.0) <= now
+        ]
 
     def _open(self, index: int):
         """A camera that films, opened the fast way when asked and possible."""
@@ -478,15 +561,24 @@ class Camera:
         self.cap, self.index = cap, index
         self._prev, self._still_since = None, None
         if index != self.preferred:
-            print(f"[Cameras] using camera {index}"
-                  + (f" (camera {self.preferred} shows no live picture now)"
-                     if self.preferred is not None else ""), flush=True)
+            print(
+                f"[Cameras] using camera {index}"
+                + (
+                    f" (camera {self.preferred} shows no live picture now)"
+                    if self.preferred is not None
+                    else ""
+                ),
+                flush=True,
+            )
         return True
 
     def open(self) -> bool:
         if self.cap is not None:
             return True
-        if self.preferred is not None and self._skip.get(self.preferred, 0.0) <= time.monotonic():
+        if (
+            self.preferred is not None
+            and self._skip.get(self.preferred, 0.0) <= time.monotonic()
+        ):
             deadline = time.monotonic() + PATIENCE
             while True:
                 cap = self._open(self.preferred)
@@ -506,7 +598,7 @@ class Camera:
             return None
         try:
             ok, frame = self.cap.read()
-        except Exception as e:                 # a driver handing over a frame OpenCV cannot take
+        except Exception as e:  # a driver handing over a frame OpenCV cannot take
             ok, frame = False, None
             print(f"[Cameras] camera {self.index}: {type(e).__name__}: {str(e)[:120]}")
         if not ok or frame is None:
@@ -560,8 +652,9 @@ def open_live(cams: list[dict] | None = None):
 
 # ── who holds it ─────────────────────────────────────────────────────────────
 
+
 def _friendly(app_id: str) -> str:
-    """"Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera";
+    """ "Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera";
     "C:#Program Files#obs-studio#bin#64bit#obs64.exe" -> "obs64"."""
     app_id = str(app_id or "")
     if "#" in app_id or app_id.lower().endswith(".exe"):
@@ -575,6 +668,7 @@ def _windows_holders() -> list[str]:
     camera (Settings > Privacy > Camera reads the same): a stop of 0 means
     using it now."""
     import winreg
+
     base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
     own = {Path(sys.executable).name.lower()}
     out: list[str] = []
@@ -605,6 +699,7 @@ def _windows_holders() -> list[str]:
                     exe = sub.replace("#", "\\").split("\\")[-1].lower()
                     if exe not in own:
                         out.append(_friendly(sub))
+
     walk(base)
     return out
 
@@ -612,6 +707,7 @@ def _windows_holders() -> list[str]:
 def _linux_holders() -> list[str]:
     """Programs with a /dev/video device open (their own /proc entries)."""
     import os
+
     out: list[str] = []
     me = os.getpid()
     for pid_dir in Path("/proc").iterdir():

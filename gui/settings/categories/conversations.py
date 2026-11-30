@@ -1,4 +1,5 @@
 """Privacy controls for local conversation recall and chat history."""
+
 from __future__ import annotations
 
 import json
@@ -127,7 +128,9 @@ class ConversationMemoryPage(QWidget):
             return
 
         self.refresh()
-        self.status.setText(f"Deleted {deleted} local history file(s). Chat archive is unchanged.")
+        self.status.setText(
+            f"Deleted {deleted} local history file(s). Chat archive is unchanged."
+        )
 
     def refresh(self) -> None:
         stats = conversations.stats()

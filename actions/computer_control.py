@@ -327,6 +327,7 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
     _require_pyautogui()
     x, y = _prepare_pointer_coordinates(x, y)
     from core import screenview
+
     screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x, y, duration=duration)
     _verify_pointer_position(x, y)
@@ -338,6 +339,7 @@ def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     x1, y1 = _prepare_pointer_coordinates(x1, y1)
     x2, y2 = _prepare_pointer_coordinates(x2, y2)
     from core import screenview
+
     screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x1, y1, duration=0.2)
     _verify_pointer_position(x1, y1)
@@ -591,6 +593,7 @@ def _screen_find(description: str) -> tuple[int, int] | None:
 
         _require_pyautogui()
         from core import screenview
+
         screenview.ensure_per_monitor_dpi()
         rect = screenview.virtual_rect()
         left, top = int(rect["left"]), int(rect["top"])
@@ -642,6 +645,7 @@ def _screen_find(description: str) -> tuple[int, int] | None:
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
+
         print(f"[ComputerControl] ⚠️ screen_find failed: {redact_sensitive_text(e)}")
 
     return None
@@ -699,9 +703,7 @@ def computer_control(
     params = parameters or {}
     from core.computer_permissions import normalize_computer_action
 
-    action = normalize_computer_action(
-        "computer_control", params.get("action", "")
-    )
+    action = normalize_computer_action("computer_control", params.get("action", ""))
 
     if not action:
         return "No action specified for computer_control."
@@ -743,21 +745,40 @@ def computer_control(
             )
 
     from memory.config_manager import get_computer_safety_settings
+
     safety = get_computer_safety_settings()
     application_actions = {
-        "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "center", "scroll", "drag", "click", "left_click", "double_click",
-        "right_click", "type", "smart_type", "hotkey", "press",
-        "clear_field", "close_app",
+        "screenshot",
+        "screen_find",
+        "screen_click",
+        "focus_window",
+        "move",
+        "center",
+        "scroll",
+        "drag",
+        "click",
+        "left_click",
+        "double_click",
+        "right_click",
+        "type",
+        "smart_type",
+        "hotkey",
+        "press",
+        "clear_field",
+        "close_app",
     }
     if safety["application_rules_enabled"] and action in application_actions:
         from core.computer_permissions import application_rule_decision
+
         if action == "close_app":
-            target_application = str(params.get("app_name") or params.get("text") or "").strip()
+            target_application = str(
+                params.get("app_name") or params.get("text") or ""
+            ).strip()
         elif action == "focus_window":
             target_application = str(params.get("title") or "").strip()
         else:
             from core.appidentity import foreground_application
+
             target_application = foreground_application()
         allowed, reason = application_rule_decision(target_application, safety)
         if not allowed:
@@ -766,13 +787,31 @@ def computer_control(
     microphone_locked = False
     input_lock = None
     microphone_gated_actions = {
-        "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "center", "scroll", "drag", "click", "left_click", "double_click",
-        "right_click", "type", "smart_type", "hotkey", "press", "clear_field",
+        "screenshot",
+        "screen_find",
+        "screen_click",
+        "focus_window",
+        "move",
+        "center",
+        "scroll",
+        "drag",
+        "click",
+        "left_click",
+        "double_click",
+        "right_click",
+        "type",
+        "smart_type",
+        "hotkey",
+        "press",
+        "clear_field",
     }
-    if safety["microphone_during_screen_actions"] and action in microphone_gated_actions:
+    if (
+        safety["microphone_during_screen_actions"]
+        and action in microphone_gated_actions
+    ):
         try:
             from core import inputlock as input_lock
+
             microphone_locked = input_lock.hold(
                 "computer-screen-action",
                 title="SCREEN ACTION",
@@ -781,7 +820,9 @@ def computer_control(
                 tone="busy",
             )
             if not microphone_locked:
-                return "Screen action paused: microphone protection could not be acquired."
+                return (
+                    "Screen action paused: microphone protection could not be acquired."
+                )
         except Exception as exc:
             return f"Screen action paused: microphone protection could not start ({type(exc).__name__})."
 
@@ -886,6 +927,7 @@ def computer_control(
             dt = params.get("type", "name")
             result = _random_data(dt)
             from core.security_logging import redact_sensitive_text
+
             print("[ComputerControl] Random data generated.")
             return result
 
@@ -895,13 +937,16 @@ def computer_control(
             value = profile.get(field, "")
             if not value:
                 value = _random_data(field)
-                print("[ComputerControl] User data was unavailable; a generated value was used.")
+                print(
+                    "[ComputerControl] User data was unavailable; a generated value was used."
+                )
             return value
 
         return f"Unknown action: '{action}'"
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
+
         print(f"[ComputerControl] ❌ {action}: {redact_sensitive_text(e)}")
         return f"computer_control '{action}' failed: {type(e).__name__}"
     finally:

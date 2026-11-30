@@ -1,4 +1,3 @@
-
 """Tests for the optional plugin runtime boundary."""
 
 from core.plugin_runtime import DisabledPluginRegistry, safe_discover_plugins
@@ -43,9 +42,11 @@ def test_shutdown_optional_plugin_services_stops_bundled_services(monkeypatch):
     calls = []
     logs = []
     gesture = SimpleNamespace(stop=lambda: calls.append("gesture"))
-    hands = SimpleNamespace(SERVICE=SimpleNamespace(
-        shutdown=lambda timeout: calls.append(("hands", timeout)) or True,
-    ))
+    hands = SimpleNamespace(
+        SERVICE=SimpleNamespace(
+            shutdown=lambda timeout: calls.append(("hands", timeout)) or True,
+        )
+    )
     monkeypatch.setattr(config, "get_plugins_system_enabled", lambda: True)
     original_import = importlib.import_module
 
@@ -61,4 +62,3 @@ def test_shutdown_optional_plugin_services_stops_bundled_services(monkeypatch):
 
     assert calls == ["gesture", ("hands", 1.25)]
     assert logs == []
-

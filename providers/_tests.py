@@ -1256,9 +1256,11 @@ def test_panel_settings_survive():
         )
 
         ov = UI.ProvidersOverlay()
-        check("the panel has exactly Online and Offline modes",
-              [ov._category_tabs.tabText(i) for i in range(ov._category_tabs.count())]
-              == ["Online", "Offline"])
+        check(
+            "the panel has exactly Online and Offline modes",
+            [ov._category_tabs.tabText(i) for i in range(ov._category_tabs.count())]
+            == ["Online", "Offline"],
+        )
         check("existing setup opens in Online mode", ov._environment == "online")
 
         # Online background requests may use cloud models, never a local Ollama
@@ -1266,14 +1268,16 @@ def test_panel_settings_survive():
         box = ov._sidecar_combo
         cloud_index = next(
             (
-                i for i in range(box.count())
+                i
+                for i in range(box.count())
                 if box.itemData(i) == ("openai_compat", "groq")
             ),
             -1,
         )
         local_index = next(
             (
-                i for i in range(box.count())
+                i
+                for i in range(box.count())
                 if box.itemData(i) == ("openai_compat", "ollama")
             ),
             -1,
@@ -1291,7 +1295,10 @@ def test_panel_settings_survive():
             )
             check(
                 "cloud endpoint is filled from its preset",
-                urlparse(get_provider_config("openai_compat").get("base_url", "")).hostname == "api.groq.com",
+                urlparse(
+                    get_provider_config("openai_compat").get("base_url", "")
+                ).hostname
+                == "api.groq.com",
                 str(get_provider_config("openai_compat")),
             )
 
@@ -1308,23 +1315,15 @@ def test_panel_settings_survive():
 
         # Build a cloud pipeline draft first.
         ov._set_mode("pipeline")
-        ov._pipe.update(
-            {"stt": "whisper", "llm": "openai_compat", "tts": "elevenlabs"}
-        )
-        ov._picked.update(
-            {"stt": "groq", "llm": "groq", "tts": "elevenlabs"}
-        )
+        ov._pipe.update({"stt": "whisper", "llm": "openai_compat", "tts": "elevenlabs"})
+        ov._picked.update({"stt": "groq", "llm": "groq", "tts": "elevenlabs"})
         ov._rebuild_body()
 
         # Switching tabs saves this draft locally; the new tab only shows local
         # models. These are config choices, so no local service must be running.
         ov._set_provider_category("offline")
-        ov._pipe.update(
-            {"stt": "whisper", "llm": "openai_compat", "tts": "piper"}
-        )
-        ov._picked.update(
-            {"stt": "local", "llm": "ollama", "tts": "piper"}
-        )
+        ov._pipe.update({"stt": "whisper", "llm": "openai_compat", "tts": "piper"})
+        ov._picked.update({"stt": "local", "llm": "ollama", "tts": "piper"})
         ov._rebuild_body()
 
         # The apply operation writes one configuration transaction.
@@ -1345,10 +1344,16 @@ def test_panel_settings_survive():
             pathlib.Path.write_text = real
 
         check("APPLY writes config once", writes[0] == 1, str(writes[0]))
-        check("Offline environment is active",
-              get_provider_environment() == "offline", get_provider_environment())
-        check("Offline uses the provider pipeline",
-              get_provider_mode() == "pipeline", get_provider_mode())
+        check(
+            "Offline environment is active",
+            get_provider_environment() == "offline",
+            get_provider_environment(),
+        )
+        check(
+            "Offline uses the provider pipeline",
+            get_provider_mode() == "pipeline",
+            get_provider_mode(),
+        )
         check(
             "all Offline slots were stored",
             all(get_pipeline("offline").get(k) for k in ("stt", "llm", "tts")),
@@ -1363,9 +1368,11 @@ def test_panel_settings_survive():
 
         ov2 = UI.ProvidersOverlay()
         check("reopening restores Offline mode", ov2._environment == "offline")
-        check("Ollama is remembered in Offline",
-              ov2._current_entry("llm", "openai_compat") == "ollama",
-              ov2._current_entry("llm", "openai_compat"))
+        check(
+            "Ollama is remembered in Offline",
+            ov2._current_entry("llm", "openai_compat") == "ollama",
+            ov2._current_entry("llm", "openai_compat"),
+        )
         check(
             "all three Offline slots are selected",
             all(ov2._pipe.get(slot) for slot in ("stt", "llm", "tts")),

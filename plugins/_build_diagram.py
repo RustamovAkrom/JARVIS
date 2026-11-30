@@ -46,6 +46,7 @@ THREADS
     and waits for it. It takes a fraction of a second, and it is the one choice
     that behaves the same on every platform's font engine.
 """
+
 from __future__ import annotations
 
 import threading
@@ -56,12 +57,12 @@ from typing import Callable, Optional
 
 MARGIN = 36
 TITLE_H = 56
-HEADER = 48          # part name + detail line
-ROW = 30             # one pin row
+HEADER = 48  # part name + detail line
+ROW = 30  # one pin row
 BOX_PAD = 12
-VGAP = 34            # between parts stacked in one column
-LANE = 13            # spacing between parallel routed wires
-GAP_MIN = 110        # between columns
+VGAP = 34  # between parts stacked in one column
+LANE = 13  # spacing between parallel routed wires
+GAP_MIN = 110  # between columns
 BOX_MIN_W = 150
 BOX_MAX_W = 320
 BADGE_R = 10
@@ -80,8 +81,17 @@ PIN_TEXT = "#d4e1ea"
 POWER = "#ff4d4d"
 GROUND = "#a7b1b8"
 MECHANICAL = "#c9b38f"
-SIGNALS = ("#ffd23f", "#3fd0ff", "#7dff6a", "#ff9f40", "#c58bff",
-           "#ff6ad5", "#40ffc8", "#f5f57a", "#8fb4ff")
+SIGNALS = (
+    "#ffd23f",
+    "#3fd0ff",
+    "#7dff6a",
+    "#ff9f40",
+    "#c58bff",
+    "#ff6ad5",
+    "#40ffc8",
+    "#f5f57a",
+    "#8fb4ff",
+)
 OK = "#3ddc84"
 WRONG = "#ff4d4d"
 UNCLEAR = "#ffb020"
@@ -104,6 +114,7 @@ def kind_color(kind: str, index: int) -> str:
 # Layout — pure Python, no Qt, so it can be tested and reasoned about alone
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
     """Place every part, pin and wire.
 
@@ -116,8 +127,11 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
     """
     comps = [c for c in plan.get("components", []) if c.get("id")]
     by_id = {c["id"]: c for c in comps}
-    conns = [w for w in plan.get("connections", [])
-             if w["a"][0] in by_id and w["b"][0] in by_id]
+    conns = [
+        w
+        for w in plan.get("connections", [])
+        if w["a"][0] in by_id and w["b"][0] in by_id
+    ]
 
     # Only parts that carry a wire are drawn: a part named in the answer but
     # not wired (a battery "you will need later") is in the text, not the map.
@@ -137,8 +151,10 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
     col: dict[str, str] = {hub: "C"}
     load = {"L": 0, "R": 0}
     count = {"L": 0, "R": 0}
-    for c in sorted((c for c in drawn if c["id"] != hub),
-                    key=lambda c: (-degree[c["id"]], order[c["id"]])):
+    for c in sorted(
+        (c for c in drawn if c["id"] != hub),
+        key=lambda c: (-degree[c["id"]], order[c["id"]]),
+    ):
         side = min(("L", "R"), key=lambda s: (load[s], count[s], s != "L"))
         col[c["id"]] = side
         load[side] += degree[c["id"]]
@@ -158,13 +174,13 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
             s = "R" if col[ua] == "C" else outer(ua)
             routes.append((w, (ua, pa, s), (ub, pb, s), "loop"))
         elif col[ua] == "C" or col[ub] == "C":
-            if col[ua] == "C":           # keep the side part first
+            if col[ua] == "C":  # keep the side part first
                 (ua, pa), (ub, pb) = (ub, pb), (ua, pa)
             routes.append((w, (ua, pa, inner(ua)), (ub, pb, col[ua]), "direct"))
         elif col[ua] == col[ub]:
             routes.append((w, (ua, pa, outer(ua)), (ub, pb, outer(ub)), "outer"))
         else:
-            if col[ua] == "R":           # keep the left part first
+            if col[ua] == "R":  # keep the left part first
                 (ua, pa), (ub, pb) = (ub, pb), (ua, pa)
             routes.append((w, (ua, pa, inner(ua)), (ub, pb, inner(ub)), "bottom"))
 
@@ -206,16 +222,25 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
     width: dict[str, float] = {}
     for c in drawn:
         cid = c["id"]
-        left = max((measure(label(cid, p), "pin") for p in edge_pins(cid, "L")), default=0)
-        right = max((measure(label(cid, p), "pin") for p in edge_pins(cid, "R")), default=0)
+        left = max(
+            (measure(label(cid, p), "pin") for p in edge_pins(cid, "L")), default=0
+        )
+        right = max(
+            (measure(label(cid, p), "pin") for p in edge_pins(cid, "R")), default=0
+        )
         pins_w = left + right + (56 if left and right else 34)
-        head_w = max(measure(c.get("name", ""), "name"),
-                     measure(c.get("detail", ""), "detail")) + 30
+        head_w = (
+            max(
+                measure(c.get("name", ""), "name"),
+                measure(c.get("detail", ""), "detail"),
+            )
+            + 30
+        )
         width[cid] = max(BOX_MIN_W, min(BOX_MAX_W, max(pins_w, head_w)))
 
     # ── vertical: side columns stack, the centre follows its wires ───────────
     top0 = MARGIN + TITLE_H
-    box: dict[str, list[float]] = {}          # cid -> [x, y, w, h]
+    box: dict[str, list[float]] = {}  # cid -> [x, y, w, h]
     pin_y: dict[tuple[str, str, str], float] = {}
 
     for side in ("L", "R"):
@@ -240,7 +265,9 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
         fallback = top0 + HEADER + ROW * 0.5
         for pid in pins:
             ys = desired.get(pid)
-            placed.append((sum(ys) / len(ys) if ys else float("inf"), pin_index(hub, pid), pid))
+            placed.append(
+                (sum(ys) / len(ys) if ys else float("inf"), pin_index(hub, pid), pid)
+            )
         placed.sort()
         last = None
         for d, _i, pid in placed:
@@ -251,8 +278,11 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
             last = y
     hub_pin_ys = [y for (cid, _p, _s), y in pin_y.items() if cid == hub]
     hub_top = top0
-    hub_bottom = (max(hub_pin_ys) + ROW * 0.5 + BOX_PAD) if hub_pin_ys \
+    hub_bottom = (
+        (max(hub_pin_ys) + ROW * 0.5 + BOX_PAD)
+        if hub_pin_ys
         else top0 + HEADER + ROW + BOX_PAD
+    )
     box[hub] = [0.0, hub_top, width[hub], hub_bottom - hub_top]
 
     content_bottom = max(b[1] + b[3] for b in box.values())
@@ -287,12 +317,15 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
     hub_x = xl_inner + gap_l if has_l else x
     box[hub][0] = hub_x
     hub_right = hub_x + width[hub]
-    gap_r = max(GAP_MIN, lane_span(len(lanes["gap_R"])) + 60) \
-        if (has_r or lanes["gap_R"]) else 0
+    gap_r = (
+        max(GAP_MIN, lane_span(len(lanes["gap_R"])) + 60)
+        if (has_r or lanes["gap_R"])
+        else 0
+    )
     xr = hub_right + gap_r
     for cid, v in col.items():
         if v == "L":
-            box[cid][0] = xl_inner - width[cid]      # inner edges line up
+            box[cid][0] = xl_inner - width[cid]  # inner edges line up
         elif v == "R":
             box[cid][0] = xr
     right_edge = (xr + wr) if has_r else hub_right + gap_r
@@ -339,8 +372,17 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
         color = kind_color(w.get("kind", "signal"), signal_i)
         if w.get("kind", "signal") in _SIGNAL_KINDS:
             signal_i += 1
-        wires.append({"id": w["id"], "n": w["n"], "kind": w.get("kind", "signal"),
-                      "color": color, "points": pts, "start": a, "end": b})
+        wires.append(
+            {
+                "id": w["id"],
+                "n": w["n"],
+                "kind": w.get("kind", "signal"),
+                "color": color,
+                "points": pts,
+                "start": a,
+                "end": b,
+            }
+        )
 
     # Badges beside the part each wire leaves, pushed outward when several
     # wires leave the same pin, so no two ever sit on top of each other.
@@ -354,16 +396,23 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
         direction = 1 if nx >= px else -1
         wire["badge"] = (px + direction * (BADGE_R + 8 + k * (BADGE_R * 2 + 4)), py)
 
-    bottom = content_bottom + (22 + len(lanes["bottom"]) * LANE if lanes["bottom"] else 0)
+    bottom = content_bottom + (
+        22 + len(lanes["bottom"]) * LANE if lanes["bottom"] else 0
+    )
     canvas_h = bottom + 26 + LEGEND_H + MARGIN
     pins_out = {}
     for (cid, pid, s), y in pin_y.items():
         pins_out[(cid, pid, s)] = (pin_point((cid, pid, s)), label(cid, pid))
 
     return {
-        "empty": False, "width": canvas_w, "height": canvas_h,
+        "empty": False,
+        "width": canvas_w,
+        "height": canvas_h,
         "boxes": {cid: tuple(v) for cid, v in box.items()},
-        "hub": hub, "columns": col, "pins": pins_out, "wires": wires,
+        "hub": hub,
+        "columns": col,
+        "pins": pins_out,
+        "wires": wires,
         "legend_y": bottom + 26,
     }
 
@@ -372,9 +421,16 @@ def layout(plan: dict, measure: Callable[[str, str], float]) -> dict:
 # Drawing
 # ─────────────────────────────────────────────────────────────────────────────
 
-def render(plan: dict, out_path: str | Path, *, accent: str = "#38d6ff",
-           highlight: Optional[set] = None, status: Optional[dict] = None,
-           legend: Optional[dict] = None) -> Optional[dict]:
+
+def render(
+    plan: dict,
+    out_path: str | Path,
+    *,
+    accent: str = "#38d6ff",
+    highlight: Optional[set] = None,
+    status: Optional[dict] = None,
+    legend: Optional[dict] = None,
+) -> Optional[dict]:
     """Draw the plan's connections to a PNG.
 
     `highlight` — wire ids to emphasise; the rest are dimmed.
@@ -393,8 +449,9 @@ def render(plan: dict, out_path: str | Path, *, accent: str = "#38d6ff",
     if QGuiApplication.instance() is None:
         return None
 
-    job = lambda: _render_now(plan, Path(out_path), accent, highlight or set(),
-                              status or {}, legend or {})
+    job = lambda: _render_now(
+        plan, Path(out_path), accent, highlight or set(), status or {}, legend or {}
+    )
     if QGuiApplication.instance().thread() is QThread.currentThread():
         return _safe(job)
     return _on_gui_thread(lambda: _safe(job))
@@ -405,7 +462,9 @@ def _safe(job):
         return job()
     except Exception as exc:
         try:
-            print(f"[build_guide] diagram could not be drawn: {type(exc).__name__}: {exc}")
+            print(
+                f"[build_guide] diagram could not be drawn: {type(exc).__name__}: {exc}"
+            )
         except Exception:
             pass
         return None
@@ -442,13 +501,29 @@ def _on_gui_thread(job, timeout: float = 20.0):
 
 def _render_now(plan, out_path: Path, accent, highlight, status, legend):
     from PyQt6.QtCore import QPointF, QRectF, Qt
-    from PyQt6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QGuiApplication,
-                             QImage, QPainter, QPainterPath, QPen, QPolygonF)
+    from PyQt6.QtGui import (
+        QBrush,
+        QColor,
+        QFont,
+        QFontMetricsF,
+        QGuiApplication,
+        QImage,
+        QPainter,
+        QPainterPath,
+        QPen,
+        QPolygonF,
+    )
 
     base = QGuiApplication.font()
     fonts = {}
-    for role, px, bold in (("title", 22, True), ("name", 15, True), ("detail", 12, False),
-                           ("pin", 13, False), ("badge", 11, True), ("legend", 13, False)):
+    for role, px, bold in (
+        ("title", 22, True),
+        ("name", 15, True),
+        ("detail", 12, False),
+        ("pin", 13, False),
+        ("badge", 11, True),
+        ("legend", 13, False),
+    ):
         f = QFont(base)
         f.setPixelSize(px)
         f.setBold(bold)
@@ -466,8 +541,11 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
     width = max(geo["width"], measure(title, "title") + 2 * MARGIN, 420)
     height = geo["height"]
     scale = min(2.0, MAX_PHYSICAL / max(width, height))
-    img = QImage(int(width * scale), int(height * scale),
-                 QImage.Format.Format_ARGB32_Premultiplied)
+    img = QImage(
+        int(width * scale),
+        int(height * scale),
+        QImage.Format.Format_ARGB32_Premultiplied,
+    )
     img.fill(QColor(BG))
 
     p = QPainter(img)
@@ -488,13 +566,18 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
         # title
         p.setFont(fonts["title"])
         p.setPen(QColor(TEXT))
-        p.drawText(QRectF(MARGIN, MARGIN - 6, width - 2 * MARGIN, TITLE_H - 16),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   metrics["title"].elidedText(title, Qt.TextElideMode.ElideRight,
-                                               width - 2 * MARGIN))
+        p.drawText(
+            QRectF(MARGIN, MARGIN - 6, width - 2 * MARGIN, TITLE_H - 16),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            metrics["title"].elidedText(
+                title, Qt.TextElideMode.ElideRight, width - 2 * MARGIN
+            ),
+        )
         p.setPen(QPen(accent_c, 2))
-        p.drawLine(QPointF(MARGIN, MARGIN + TITLE_H - 18),
-                   QPointF(MARGIN + 64, MARGIN + TITLE_H - 18))
+        p.drawLine(
+            QPointF(MARGIN, MARGIN + TITLE_H - 18),
+            QPointF(MARGIN + 64, MARGIN + TITLE_H - 18),
+        )
 
         # wires, under the boxes — what the user must notice drawn last, on top
         def _weight(wire):
@@ -503,6 +586,7 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
             if highlight and wire["id"] in highlight:
                 return 2
             return 0 if (highlight and wire["id"] not in highlight) else 1
+
         for wire in sorted(geo["wires"], key=_weight):
             st = status.get(wire["id"], "")
             dim = bool(highlight) and wire["id"] not in highlight
@@ -554,22 +638,27 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
                 name += " ?"
             p.setFont(fonts["name"])
             p.setPen(QColor(TEXT))
-            p.drawText(QRectF(bx + 12, by + 5, bw - 24, 22),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       metrics["name"].elidedText(name, Qt.TextElideMode.ElideRight, bw - 24))
+            p.drawText(
+                QRectF(bx + 12, by + 5, bw - 24, 22),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                metrics["name"].elidedText(name, Qt.TextElideMode.ElideRight, bw - 24),
+            )
             detail = str(comp.get("detail") or "")
             if detail:
                 p.setFont(fonts["detail"])
                 p.setPen(QColor(TEXT_DIM))
-                p.drawText(QRectF(bx + 12, by + 25, bw - 24, 16),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                           metrics["detail"].elidedText(detail, Qt.TextElideMode.ElideRight,
-                                                        bw - 24))
+                p.drawText(
+                    QRectF(bx + 12, by + 25, bw - 24, 16),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    metrics["detail"].elidedText(
+                        detail, Qt.TextElideMode.ElideRight, bw - 24
+                    ),
+                )
 
         # pins
         p.setFont(fonts["pin"])
         sides_used = {}
-        for (cid, _pid, side) in geo["pins"]:
+        for cid, _pid, side in geo["pins"]:
             sides_used.setdefault(cid, set()).add(side)
         for (cid, _pid, side), ((px, py), text) in geo["pins"].items():
             bx, _by, bw, _bh = geo["boxes"][cid]
@@ -578,11 +667,17 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
             p.setPen(QColor(PIN_TEXT))
             text_e = metrics["pin"].elidedText(text, Qt.TextElideMode.ElideRight, half)
             if side == "L":
-                p.drawText(QRectF(bx + 12, py - 10, half, 20),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text_e)
+                p.drawText(
+                    QRectF(bx + 12, py - 10, half, 20),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    text_e,
+                )
             else:
-                p.drawText(QRectF(bx + bw - 12 - half, py - 10, half, 20),
-                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text_e)
+                p.drawText(
+                    QRectF(bx + bw - 12 - half, py - 10, half, 20),
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                    text_e,
+                )
             p.setPen(QPen(QColor(BG), 1.5))
             p.setBrush(QColor(TEXT))
             p.drawEllipse(QPointF(px, py), 4.6, 4.6)
@@ -593,15 +688,20 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
             st = status.get(wire["id"], "")
             dim = bool(highlight) and wire["id"] not in highlight
             cx, cy = wire["badge"]
-            fill = QColor({"ok": OK, "wrong": WRONG, "unclear": UNCLEAR}.get(st, wire["color"]))
+            fill = QColor(
+                {"ok": OK, "wrong": WRONG, "unclear": UNCLEAR}.get(st, wire["color"])
+            )
             if dim:
                 fill.setAlpha(90)
             p.setPen(QPen(QColor(BG), 2))
             p.setBrush(QBrush(fill))
             p.drawEllipse(QPointF(cx, cy), BADGE_R, BADGE_R)
             p.setPen(QColor("#061018"))
-            p.drawText(QRectF(cx - BADGE_R, cy - BADGE_R, BADGE_R * 2, BADGE_R * 2),
-                       Qt.AlignmentFlag.AlignCenter, str(wire["n"]))
+            p.drawText(
+                QRectF(cx - BADGE_R, cy - BADGE_R, BADGE_R * 2, BADGE_R * 2),
+                Qt.AlignmentFlag.AlignCenter,
+                str(wire["n"]),
+            )
             if st in ("ok", "wrong", "unclear"):
                 mx, my = cx + BADGE_R + 1, cy - BADGE_R + 1
                 p.setPen(Qt.PenStyle.NoPen)
@@ -611,8 +711,15 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
                 mark.setCapStyle(Qt.PenCapStyle.RoundCap)
                 p.setPen(mark)
                 if st == "ok":
-                    p.drawPolyline(QPolygonF([QPointF(mx - 3.4, my), QPointF(mx - 1, my + 2.6),
-                                              QPointF(mx + 3.6, my - 2.8)]))
+                    p.drawPolyline(
+                        QPolygonF(
+                            [
+                                QPointF(mx - 3.4, my),
+                                QPointF(mx - 1, my + 2.6),
+                                QPointF(mx + 3.6, my - 2.8),
+                            ]
+                        )
+                    )
                 elif st == "wrong":
                     p.drawLine(QPointF(mx - 3, my - 3), QPointF(mx + 3, my + 3))
                     p.drawLine(QPointF(mx - 3, my + 3), QPointF(mx + 3, my - 3))
@@ -623,7 +730,11 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
         # legend — only the kinds on the picture, only in words we were given
         present = []
         for wire in geo["wires"]:
-            kind = wire["kind"] if wire["kind"] in ("power", "ground", "mechanical") else "signal"
+            kind = (
+                wire["kind"]
+                if wire["kind"] in ("power", "ground", "mechanical")
+                else "signal"
+            )
             if kind not in present:
                 present.append(kind)
         lx, ly = MARGIN, geo["legend_y"] + LEGEND_H / 2
@@ -637,7 +748,9 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
                     sp = QPen(QColor(SIGNALS[j]), 4)
                     sp.setCapStyle(Qt.PenCapStyle.RoundCap)
                     p.setPen(sp)
-                    p.drawLine(QPointF(lx + j * 10, ly + 6), QPointF(lx + j * 10 + 7, ly - 6))
+                    p.drawLine(
+                        QPointF(lx + j * 10, ly + 6), QPointF(lx + j * 10 + 7, ly - 6)
+                    )
                 sw = 30
             else:
                 pen = QPen(QColor(kind_color(kind, 0)), 4)
@@ -649,8 +762,11 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
                 sw = 30
             p.setPen(QColor(TEXT_DIM))
             tw = measure(word, "legend")
-            p.drawText(QRectF(lx + sw + 4, ly - 10, tw + 4, 20),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, word)
+            p.drawText(
+                QRectF(lx + sw + 4, ly - 10, tw + 4, 20),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                word,
+            )
             lx += sw + tw + 28
     finally:
         p.end()
@@ -658,8 +774,12 @@ def _render_now(plan, out_path: Path, accent, highlight, status, legend):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not img.save(str(out_path), "PNG"):
         return None
-    return {"path": str(out_path), "width": img.width(), "height": img.height(),
-            "wires": len(geo["wires"])}
+    return {
+        "path": str(out_path),
+        "width": img.width(),
+        "height": img.height(),
+        "wires": len(geo["wires"]),
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -682,8 +802,15 @@ PROBLEM = "#ff4d4d"
 FINE = "#3ddc84"
 
 
-def annotate(jpeg: bytes, out_path: str | Path, *, parts: list, marks: list,
-             accent: str = "#38d6ff", emphasis: Optional[set] = None) -> Optional[dict]:
+def annotate(
+    jpeg: bytes,
+    out_path: str | Path,
+    *,
+    parts: list,
+    marks: list,
+    accent: str = "#38d6ff",
+    emphasis: Optional[set] = None,
+) -> Optional[dict]:
     """Draw part boxes and marked points onto the photo.
 
     parts — [{"id", "name", "box": [ymin, xmin, ymax, xmax] (0-1000)}]
@@ -699,8 +826,9 @@ def annotate(jpeg: bytes, out_path: str | Path, *, parts: list, marks: list,
         return None
     if QGuiApplication.instance() is None or not jpeg:
         return None
-    job = lambda: _annotate_now(jpeg, Path(out_path), parts or [], marks or [],
-                                accent, emphasis or set())
+    job = lambda: _annotate_now(
+        jpeg, Path(out_path), parts or [], marks or [], accent, emphasis or set()
+    )
     if QGuiApplication.instance().thread() is QThread.currentThread():
         return _safe(job)
     return _on_gui_thread(lambda: _safe(job))
@@ -708,22 +836,36 @@ def annotate(jpeg: bytes, out_path: str | Path, *, parts: list, marks: list,
 
 def _annotate_now(jpeg: bytes, out_path: Path, parts, marks, accent, emphasis):
     from PyQt6.QtCore import QPointF, QRectF, Qt
-    from PyQt6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage,
-                             QPainter, QPainterPath, QPen)
+    from PyQt6.QtGui import (
+        QColor,
+        QFont,
+        QFontMetricsF,
+        QGuiApplication,
+        QImage,
+        QPainter,
+        QPainterPath,
+        QPen,
+    )
 
     photo = QImage.fromData(jpeg)
     if photo.isNull():
         return None
     longest = 1600
     if max(photo.width(), photo.height()) > longest:
-        photo = photo.scaled(longest, longest, Qt.AspectRatioMode.KeepAspectRatio,
-                             Qt.TransformationMode.SmoothTransformation)
+        photo = photo.scaled(
+            longest,
+            longest,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
     w, h = photo.width(), photo.height()
     img = photo.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
 
     def box_rect(box):
         y0, x0, y1, x1 = box
-        return QRectF(x0 / 1000 * w, y0 / 1000 * h, (x1 - x0) / 1000 * w, (y1 - y0) / 1000 * h)
+        return QRectF(
+            x0 / 1000 * w, y0 / 1000 * h, (x1 - x0) / 1000 * w, (y1 - y0) / 1000 * h
+        )
 
     px = max(13, min(30, int(w / 52)))
     font = QFont(QGuiApplication.font())
@@ -764,19 +906,37 @@ def _annotate_now(jpeg: bytes, out_path: Path, parts, marks, accent, emphasis):
         if number in (None, ""):
             # A part is named, not numbered: numbers belong to the marked
             # points, and two "1"s on one photo would say two different things.
-            p.drawRoundedRect(QRectF(centre.x() - badge * 0.3, centre.y() - badge * 0.3,
-                                     badge * 0.6, badge * 0.6), 3, 3)
+            p.drawRoundedRect(
+                QRectF(
+                    centre.x() - badge * 0.3,
+                    centre.y() - badge * 0.3,
+                    badge * 0.6,
+                    badge * 0.6,
+                ),
+                3,
+                3,
+            )
         else:
             p.drawEllipse(centre, badge / 2, badge / 2)
             p.setPen(QColor("#061018"))
-            p.drawText(QRectF(centre.x() - badge / 2, centre.y() - badge / 2, badge, badge),
-                       Qt.AlignmentFlag.AlignCenter, str(number))
+            p.drawText(
+                QRectF(centre.x() - badge / 2, centre.y() - badge / 2, badge, badge),
+                Qt.AlignmentFlag.AlignCenter,
+                str(number),
+            )
         if text:
             p.setPen(QColor(TEXT))
-            p.drawText(QRectF(rect.left() + pad * 2 + badge, rect.top(), cw, ch),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            p.drawText(
+                QRectF(rect.left() + pad * 2 + badge, rect.top(), cw, ch),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                text,
+            )
 
-    boxed = [pt for pt in parts if isinstance(pt.get("box"), (list, tuple)) and len(pt["box"]) == 4]
+    boxed = [
+        pt
+        for pt in parts
+        if isinstance(pt.get("box"), (list, tuple)) and len(pt["box"]) == 4
+    ]
     p = QPainter(img)
     try:
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -799,20 +959,30 @@ def _annotate_now(jpeg: bytes, out_path: Path, parts, marks, accent, emphasis):
             color = QColor(accent_c)
             if faint:
                 color.setAlpha(110)
-            pen = QPen(color, max(2.0, w / 420) * (1.6 if (emphasis and not faint) else 1.0))
+            pen = QPen(
+                color, max(2.0, w / 420) * (1.6 if (emphasis and not faint) else 1.0)
+            )
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush)
             rect = box_rect(pt["box"])
             p.drawRoundedRect(rect, 10, 10)
-            chip(p, QPointF(rect.left(), rect.top()), None, pt.get("name", ""),
-                 color, above=rect.top() > px * 2)
+            chip(
+                p,
+                QPointF(rect.left(), rect.top()),
+                None,
+                pt.get("name", ""),
+                color,
+                above=rect.top() > px * 2,
+            )
 
         ring = max(9.0, w / 75)
         for mk in marks:
             point = mk.get("point")
             if not (isinstance(point, (list, tuple)) and len(point) == 2):
                 continue
-            color = QColor({"problem": PROBLEM, "ok": FINE}.get(mk.get("kind"), UNCLEAR))
+            color = QColor(
+                {"problem": PROBLEM, "ok": FINE}.get(mk.get("kind"), UNCLEAR)
+            )
             c = QPointF(point[1] / 1000 * w, point[0] / 1000 * h)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(0, 0, 0, 170), ring * 0.55))
@@ -823,7 +993,9 @@ def _annotate_now(jpeg: bytes, out_path: Path, parts, marks, accent, emphasis):
             p.setBrush(color)
             p.drawEllipse(c, ring * 0.22, ring * 0.22)
             right = c.x() < w * 0.62
-            anchor = QPointF(c.x() + ring * 1.5 if right else c.x() - ring * 1.5, c.y() + ring * 0.2)
+            anchor = QPointF(
+                c.x() + ring * 1.5 if right else c.x() - ring * 1.5, c.y() + ring * 0.2
+            )
             label = str(mk.get("label") or "")
             if not right:
                 est = px * 1.25 + px * 1.35 + fm.horizontalAdvance(label)

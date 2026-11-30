@@ -139,7 +139,9 @@ def _panel(player, title: str, text: str) -> None:
 
 def _winrt_dt_to_ts(dt) -> float:
     try:
-        return (_WINRT_EPOCH + timedelta(microseconds=dt.universal_time / 10)).timestamp()
+        return (
+            _WINRT_EPOCH + timedelta(microseconds=dt.universal_time / 10)
+        ).timestamp()
     except Exception:
         return time.time()
 
@@ -167,7 +169,8 @@ def _run_async(coro):
 
 async def _get_notifications():
     from winrt.windows.ui.notifications.management import (
-        UserNotificationListener, UserNotificationListenerAccessStatus,
+        UserNotificationListener,
+        UserNotificationListenerAccessStatus,
     )
     from winrt.windows.ui.notifications import NotificationKinds
 
@@ -196,13 +199,15 @@ async def _get_notifications():
 
             title = lines[0] if lines else "(notification)"
             body = " — ".join(lines[1:]) if len(lines) > 1 else ""
-            items.append({
-                "id": n.id,
-                "app": app_name,
-                "title": title,
-                "body": body,
-                "ts": _winrt_dt_to_ts(n.creation_time),
-            })
+            items.append(
+                {
+                    "id": n.id,
+                    "app": app_name,
+                    "title": title,
+                    "body": body,
+                    "ts": _winrt_dt_to_ts(n.creation_time),
+                }
+            )
         except Exception:
             continue
 
@@ -233,8 +238,11 @@ def _watch_worker(player, stop: threading.Event) -> None:
                             for w in _watches:
                                 if w["app"] and w["app"] not in it["app"].lower():
                                     continue
-                                if w["pattern"] and w["pattern"] not in (
-                                        it["title"] + " " + it["body"]).lower():
+                                if (
+                                    w["pattern"]
+                                    and w["pattern"]
+                                    not in (it["title"] + " " + it["body"]).lower()
+                                ):
                                     continue
                                 matched = w
                                 break
@@ -243,14 +251,20 @@ def _watch_worker(player, stop: threading.Event) -> None:
                             with _watch_seen_lock:
                                 _watch_seen_ids.add(it["id"])
                             text = f"{it['app']}: {it['title']}" + (
-                                f" — {it['body']}" if it["body"] else "")
-                            _log(player, f"JARVIS: Watched notification matched -> {text}")
+                                f" — {it['body']}" if it["body"] else ""
+                            )
+                            _log(
+                                player,
+                                f"JARVIS: Watched notification matched -> {text}",
+                            )
                             _panel(player, "🔔 MATCH", text)
-                            _say(player,
-                                 "Tell the user, briefly and naturally, that a "
-                                 "notification just came in matching something "
-                                 f"they asked to be alerted about: \"{text}\". "
-                                 "One short sentence, in their language.")
+                            _say(
+                                player,
+                                "Tell the user, briefly and naturally, that a "
+                                "notification just came in matching something "
+                                f'they asked to be alerted about: "{text}". '
+                                "One short sentence, in their language.",
+                            )
 
             if stop.wait(_WATCH_POLL_SECONDS):
                 break
@@ -264,8 +278,12 @@ def _ensure_watch_thread(player) -> None:
         if _watch_state["running"]:
             return
         stop = threading.Event()
-        thread = threading.Thread(target=_watch_worker, args=(player, stop),
-                                  daemon=True, name="notification-watcher")
+        thread = threading.Thread(
+            target=_watch_worker,
+            args=(player, stop),
+            daemon=True,
+            name="notification-watcher",
+        )
         _watch_state.update({"running": True, "thread": thread, "stop": stop})
         thread.start()
 
@@ -299,9 +317,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 _watches.clear()
             else:
                 before = len(_watches)
-                _watches[:] = [w for w in _watches if not (
-                    (not pattern or w["pattern"] == pattern) and
-                    (not app_filter or w["app"] == app_filter))]
+                _watches[:] = [
+                    w
+                    for w in _watches
+                    if not (
+                        (not pattern or w["pattern"] == pattern)
+                        and (not app_filter or w["app"] == app_filter)
+                    )
+                ]
                 removed = before - len(_watches)
             remaining = len(_watches)
         if remaining == 0:
@@ -310,8 +333,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                     _watch_state["stop"].set()
         if removed == 0:
             return "I couldn't find a matching watch to remove."
-        return ("Stopped watching for that." if remaining
-                else "Stopped watching for that. No watches left.")
+        return (
+            "Stopped watching for that."
+            if remaining
+            else "Stopped watching for that. No watches left."
+        )
 
     if action == "watch":
         if not pattern and not app_filter:
@@ -320,10 +346,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         with _watches_lock:
             _watches.append({"id": wid, "pattern": pattern, "app": app_filter})
         _ensure_watch_thread(player)
-        desc = " and ".join(filter(None, [
-            f"app matches '{app_filter}'" if app_filter else "",
-            f"text contains '{pattern}'" if pattern else "",
-        ]))
+        desc = " and ".join(
+            filter(
+                None,
+                [
+                    f"app matches '{app_filter}'" if app_filter else "",
+                    f"text contains '{pattern}'" if pattern else "",
+                ],
+            )
+        )
         return f"Watching for notifications where {desc} — I'll let you know the moment one shows up."
 
     try:
@@ -341,14 +372,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action == "status":
         if status_name == "ALLOWED":
             return "Notification access is granted — I can read your Windows notifications."
-        return (f"Notification access is {status_name.lower()}. Check Windows "
-                "Settings > Privacy & security > Notifications and allow "
-                "access for this app, then ask me again.")
+        return (
+            f"Notification access is {status_name.lower()}. Check Windows "
+            "Settings > Privacy & security > Notifications and allow "
+            "access for this app, then ask me again."
+        )
 
     if status_name != "ALLOWED":
-        return ("I don't have permission to read notifications yet. Windows "
-                "should prompt you — otherwise check Settings > Privacy & "
-                "security > Notifications and allow access, then ask again.")
+        return (
+            "I don't have permission to read notifications yet. Windows "
+            "should prompt you — otherwise check Settings > Privacy & "
+            "security > Notifications and allow access, then ask again."
+        )
 
     if app_filter:
         items = [it for it in items if app_filter in it["app"].lower()]
@@ -363,10 +398,20 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     who = f" from {parameters.get('app')}" if app_filter else ""
     if not relevant:
-        return f"No new notifications{who}." if action == "check" else f"Nothing{who} right now."
+        return (
+            f"No new notifications{who}."
+            if action == "check"
+            else f"Nothing{who} right now."
+        )
 
-    lines = [f"[{it['app']}] {it['title']}: {it['body']}" if it["body"]
-             else f"[{it['app']}] {it['title']}" for it in relevant]
+    lines = [
+        (
+            f"[{it['app']}] {it['title']}: {it['body']}"
+            if it["body"]
+            else f"[{it['app']}] {it['title']}"
+        )
+        for it in relevant
+    ]
 
     if player:
         try:
@@ -376,9 +421,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     if len(relevant) == 1:
         one = relevant[0]
-        return f"{one['app']}: {one['title']}" + (f" — {one['body']}" if one["body"] else "")
+        return f"{one['app']}: {one['title']}" + (
+            f" — {one['body']}" if one["body"] else ""
+        )
 
     apps_involved = sorted({it["app"] for it in relevant})
-    return (f"You've got {len(relevant)} new notification"
-            f"{'s' if len(relevant) != 1 else ''} across {', '.join(apps_involved)}"
-            f" — most recent: {lines[-1]}")
+    return (
+        f"You've got {len(relevant)} new notification"
+        f"{'s' if len(relevant) != 1 else ''} across {', '.join(apps_involved)}"
+        f" — most recent: {lines[-1]}"
+    )

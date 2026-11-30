@@ -1,4 +1,5 @@
 """Application descriptor registry and catalog search."""
+
 from __future__ import annotations
 
 import threading
@@ -36,8 +37,9 @@ class AppRegistry:
             exact = self._apps.get(key)
             if exact:
                 return exact
-            matches = [app for app in self._apps.values()
-                       if self.normalize(app.name) == key]
+            matches = [
+                app for app in self._apps.values() if self.normalize(app.name) == key
+            ]
             return matches[0] if len(matches) == 1 else None
 
     def remove(self, app_id: str) -> bool:
@@ -55,8 +57,12 @@ class AppRegistry:
             rows = [app for app in rows if self.normalize(app.category) == cat]
         if not q:
             return rows
-        return [app for app in rows if q in self.normalize(
-            f"{app.id} {app.name} {app.description} {app.category}")]
+        return [
+            app
+            for app in rows
+            if q
+            in self.normalize(f"{app.id} {app.name} {app.description} {app.category}")
+        ]
 
     def as_dicts(self) -> list[dict]:
         return [asdict(app) for app in self.list()]

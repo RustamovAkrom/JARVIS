@@ -23,22 +23,28 @@ def test_clap_launcher_defaults(monkeypatch):
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ({"claps": 1, "sensitivity": "high", "level": 0.42, "greet": False}, {
-            "claps": 1,
-            "sensitivity": "high",
-            "level": 0.42,
-            "notify_heard": False,
-            "preload": False,
-            "greet": False,
-        }),
-        ({"claps": 99, "sensitivity": "invalid", "level": 2.0}, {
-            "claps": 2,
-            "sensitivity": "normal",
-            "level": None,
-            "notify_heard": False,
-            "preload": False,
-            "greet": True,
-        }),
+        (
+            {"claps": 1, "sensitivity": "high", "level": 0.42, "greet": False},
+            {
+                "claps": 1,
+                "sensitivity": "high",
+                "level": 0.42,
+                "notify_heard": False,
+                "preload": False,
+                "greet": False,
+            },
+        ),
+        (
+            {"claps": 99, "sensitivity": "invalid", "level": 2.0},
+            {
+                "claps": 2,
+                "sensitivity": "normal",
+                "level": None,
+                "notify_heard": False,
+                "preload": False,
+                "greet": True,
+            },
+        ),
     ],
 )
 def test_clap_launcher_validates_loaded_settings(monkeypatch, raw, expected):
@@ -49,9 +55,13 @@ def test_clap_launcher_validates_loaded_settings(monkeypatch, raw, expected):
 def test_save_clap_launcher_updates_only_clap_settings(monkeypatch):
     persisted = {}
     monkeypatch.setattr(config, "load_api_keys", lambda: {})
-    monkeypatch.setattr(config, "_patch_config", lambda **fields: persisted.update(fields))
+    monkeypatch.setattr(
+        config, "_patch_config", lambda **fields: persisted.update(fields)
+    )
 
-    result = config.save_clap_launcher(claps=1, sensitivity="high", level=0.35, greet=False)
+    result = config.save_clap_launcher(
+        claps=1, sensitivity="high", level=0.35, greet=False
+    )
 
     assert result["claps"] == 1
     assert result["sensitivity"] == "high"

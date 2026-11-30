@@ -21,9 +21,14 @@ def test_startup_allows_alternative_online_pipeline_without_gemini_key():
         _write_config(path)
         with (
             patch("gui.app.main_window.API_FILE", path),
-            patch("memory.config_manager.get_provider_environment", return_value="online"),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
             patch("memory.config_manager.get_provider_mode", return_value="pipeline"),
-            patch("memory.config_manager.get_pipeline", return_value={"llm": "openai_compatible"}),
+            patch(
+                "memory.config_manager.get_pipeline",
+                return_value={"llm": "openai_compatible"},
+            ),
         ):
             assert MainWindow._check_config(None) is True
 
@@ -34,7 +39,9 @@ def test_startup_allows_offline_pipeline_without_gemini_key():
         _write_config(path)
         with (
             patch("gui.app.main_window.API_FILE", path),
-            patch("memory.config_manager.get_provider_environment", return_value="offline"),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="offline"
+            ),
             patch("memory.config_manager.get_provider_mode", return_value="pipeline"),
             patch("memory.config_manager.get_pipeline", return_value={"llm": "ollama"}),
         ):
@@ -47,7 +54,9 @@ def test_startup_still_requires_gemini_key_when_gemini_is_selected():
         _write_config(path)
         with (
             patch("gui.app.main_window.API_FILE", path),
-            patch("memory.config_manager.get_provider_environment", return_value="online"),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
             patch("memory.config_manager.get_provider_mode", return_value="gemini"),
             patch("memory.config_manager.get_pipeline", return_value={}),
         ):

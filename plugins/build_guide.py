@@ -65,6 +65,7 @@ PRIVACY
     memory for follow-ups and dropped on exit; nothing is written to disk unless
     "Keep photos" is switched on.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -104,15 +105,15 @@ KEEP_FILES = 30
 
 _FPS = 20
 _MAX_UPLOAD_W = 1600
-_SCAN_MAX_SECONDS = 15        # the HUD scan stops here even if the model has not answered
-_HEDGE_SECONDS = 4.0          # a fast model starts beside the strong one after this
-_STRUGGLING_SECONDS = 600     # ...or at once, when a strong model failed this recently
+_SCAN_MAX_SECONDS = 15  # the HUD scan stops here even if the model has not answered
+_HEDGE_SECONDS = 4.0  # a fast model starts beside the strong one after this
+_STRUGGLING_SECONDS = 600  # ...or at once, when a strong model failed this recently
 _last_strong_failure = 0.0
-_PHOTO_TTL = 45 * 60          # a follow-up older than this does not reuse the photo
+_PHOTO_TTL = 45 * 60  # a follow-up older than this does not reuse the photo
 
 _busy = threading.Lock()
 _photo_lock = threading.Lock()
-_last_photo: dict = {}        # {"jpeg": bytes, "time": float} — memory only
+_last_photo: dict = {}  # {"jpeg": bytes, "time": float} — memory only
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -123,18 +124,45 @@ PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "🔧  BUILD GUIDE",
     "fields": [
-        {"key": "preview_seconds", "label": "Seconds to hold the parts up before the photo",
-         "type": "choice", "options": ["2", "3", "5", "8"], "default": "3"},
-        {"key": "quality", "label": "Answers: careful (slower, fewer wrong wires) or quick",
-         "type": "choice", "options": ["careful", "quick"], "default": "careful"},
-        {"key": "max_wait", "label": "Longest wait for an answer (seconds)",
-         "type": "choice", "options": ["30", "45", "60", "90"], "default": "45"},
-        {"key": "model", "label": "Preferred model (empty: automatic)",
-         "type": "text", "placeholder": "e.g. gemini-3.5-flash — optional"},
-        {"key": "online_reference", "label": "Allow looking up reference pictures online",
-         "type": "toggle", "default": True},
-        {"key": "keep_photos", "label": "Keep the photos it takes on disk",
-         "type": "toggle", "default": False},
+        {
+            "key": "preview_seconds",
+            "label": "Seconds to hold the parts up before the photo",
+            "type": "choice",
+            "options": ["2", "3", "5", "8"],
+            "default": "3",
+        },
+        {
+            "key": "quality",
+            "label": "Answers: careful (slower, fewer wrong wires) or quick",
+            "type": "choice",
+            "options": ["careful", "quick"],
+            "default": "careful",
+        },
+        {
+            "key": "max_wait",
+            "label": "Longest wait for an answer (seconds)",
+            "type": "choice",
+            "options": ["30", "45", "60", "90"],
+            "default": "45",
+        },
+        {
+            "key": "model",
+            "label": "Preferred model (empty: automatic)",
+            "type": "text",
+            "placeholder": "e.g. gemini-3.5-flash — optional",
+        },
+        {
+            "key": "online_reference",
+            "label": "Allow looking up reference pictures online",
+            "type": "toggle",
+            "default": True,
+        },
+        {
+            "key": "keep_photos",
+            "label": "Keep the photos it takes on disk",
+            "type": "toggle",
+            "default": False,
+        },
     ],
 }
 
@@ -142,6 +170,7 @@ PLUGIN_SETTINGS = {
 def _setting(key: str, default: Any = "") -> Any:
     try:
         from memory.config_manager import get_plugin_setting
+
         value = get_plugin_setting(_NS, key, default)
     except Exception:
         return default
@@ -158,7 +187,7 @@ def _setting_bool(key: str, default: bool) -> bool:
 def _setting_float(key: str, default: float) -> float:
     try:
         return float(_setting(key, default))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -177,6 +206,7 @@ def _accent() -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Small helpers
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _print(text: str) -> None:
     # A cp1254 / cp1251 / cp932 console cannot encode every title a model
@@ -199,6 +229,7 @@ def _log(player, text: str) -> None:
 def _outcome():
     try:
         from core import outcome
+
         return outcome
     except Exception:
         return None
@@ -206,18 +237,29 @@ def _outcome():
 
 def _done(**facts) -> str:
     o = _outcome()
-    return o.done("build_guide", **facts) if o else json.dumps({"status": "done", **facts},
-                                                                ensure_ascii=False)
+    return (
+        o.done("build_guide", **facts)
+        if o
+        else json.dumps({"status": "done", **facts}, ensure_ascii=False)
+    )
 
 
 def _failed(reason: str, **facts) -> str:
     o = _outcome()
-    return o.failed("build_guide", reason, **facts) if o else f"status=failed reason={reason}"
+    return (
+        o.failed("build_guide", reason, **facts)
+        if o
+        else f"status=failed reason={reason}"
+    )
 
 
 def _ask(question: str, **facts) -> str:
     o = _outcome()
-    return o.ask("build_guide", question, **facts) if o else f"status=ask question={question}"
+    return (
+        o.ask("build_guide", question, **facts)
+        if o
+        else f"status=ask question={question}"
+    )
 
 
 def _untrusted(content: str) -> str:
@@ -230,18 +272,22 @@ def _text(value: Any, limit: int = 400) -> str:
     if value is None or isinstance(value, (dict, list, tuple)):
         return ""
     value = str(value)
-    value = "".join(ch for ch in value if unicodedata.category(ch)[0] != "C" or ch in "\n\t")
+    value = "".join(
+        ch for ch in value if unicodedata.category(ch)[0] != "C" or ch in "\n\t"
+    )
     return re.sub(r"[ \t]+", " ", value).strip()[:limit]
 
 
 def _fold(value: Any) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
+    return re.sub(
+        r"\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()
+    ).strip()
 
 
 def _num(value: Any, default: float) -> float:
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
@@ -262,7 +308,7 @@ def _coords(value: Any, size: int) -> Optional[list]:
         return None
     try:
         nums = [max(0.0, min(1000.0, float(v))) for v in value]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if size == 4 and (nums[2] - nums[0] < 4 or nums[3] - nums[1] < 4):
         return None
@@ -272,6 +318,7 @@ def _coords(value: Any, size: int) -> Optional[list]:
 # ─────────────────────────────────────────────────────────────────────────────
 # Pictures in
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _open_camera():
     """Acquire the configured webcam through the shared camera manager.
@@ -296,7 +343,9 @@ def _sharpness(frame) -> float:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         h, w = gray.shape[:2]
         if w > 640:
-            gray = cv2.resize(gray, (640, max(1, int(h * 640 / w))), interpolation=cv2.INTER_AREA)
+            gray = cv2.resize(
+                gray, (640, max(1, int(h * 640 / w))), interpolation=cv2.INTER_AREA
+            )
         return float(cv2.Laplacian(gray, cv2.CV_64F).var())
     except Exception:
         return 0.0
@@ -332,11 +381,11 @@ def frame_problem(frame) -> str:
 
 _FRAME_ADVICE = {
     "too_dark": "the camera picture is too dark to read — ask the user to turn on a light "
-                "or bring the parts into light, then try again",
+    "or bring the parts into light, then try again",
     "nothing_in_view": "the camera sees nothing (covered lens or empty view) — ask the user "
-                       "to uncover the camera and hold the parts in front of it",
+    "to uncover the camera and hold the parts in front of it",
     "washed_out": "the camera picture is washed out by glare — ask the user to move away "
-                  "from the bright light and try again",
+    "from the bright light and try again",
 }
 
 
@@ -407,11 +456,16 @@ class _CameraView:
             while not self._stop.wait(1.0 / _FPS):
                 if time.time() - t0 > _SCAN_MAX_SECONDS:
                     self.close()
-                    _log(player, "Build guide: still analysing — the result will appear when ready.")
+                    _log(
+                        player,
+                        "Build guide: still analysing — the result will appear when ready.",
+                    )
                     return
                 _emit(self.frame_sig, _scan_overlay(still, (time.time() - t0) * 0.9))
 
-        self._thread = threading.Thread(target=loop, daemon=True, name="build-guide-scan")
+        self._thread = threading.Thread(
+            target=loop, daemon=True, name="build-guide-scan"
+        )
         self._thread.start()
 
     def close(self) -> None:
@@ -428,10 +482,16 @@ class _CameraView:
 def _grab_camera(player, view: _CameraView) -> tuple[Optional[np.ndarray], str]:
     """(BGR frame, problem). A live preview first, then the sharpest usable frame."""
     if not _HAS_CV2:
-        return None, "OpenCV is not installed, so the camera cannot be read (pip install opencv-python)"
+        return (
+            None,
+            "OpenCV is not installed, so the camera cannot be read (pip install opencv-python)",
+        )
     cap = _open_camera()
     if cap is None:
-        return None, "the camera could not be opened — another application may be using it"
+        return (
+            None,
+            "the camera could not be opened — another application may be using it",
+        )
 
     seconds = max(1.0, min(15.0, _setting_float("preview_seconds", 3.0)))
     best, best_score, extended = None, -1.0, False
@@ -449,7 +509,12 @@ def _grab_camera(player, view: _CameraView) -> tuple[Optional[np.ndarray], str]:
                         best, best_score = frame, score
             # Hands shake at the moment of "now": one short extension when the
             # best frame so far is soft gives them a second to settle.
-            if time.time() >= end and not extended and best is not None and best_score < 25:
+            if (
+                time.time() >= end
+                and not extended
+                and best is not None
+                and best_score < 25
+            ):
                 end += 1.5
                 extended = True
             time.sleep(1.0 / _FPS)
@@ -470,12 +535,14 @@ def _grab_camera(player, view: _CameraView) -> tuple[Optional[np.ndarray], str]:
 def _grab_screen() -> tuple[Optional[np.ndarray], str]:
     try:
         from core import screenview
+
         image, _mon, _ratio = screenview.capture()
         rgb = np.array(image.convert("RGB"))
         return rgb[:, :, ::-1].copy(), ""
     except Exception as exc:
         try:
             import mss
+
             with mss.mss() as sct:
                 shot = np.array(sct.grab(sct.monitors[1]))
             return shot[:, :, :3].copy(), ""
@@ -502,8 +569,11 @@ def _read_file(path: str) -> tuple[Optional[np.ndarray], str]:
 def _jpeg(frame) -> bytes:
     h, w = frame.shape[:2]
     if w > _MAX_UPLOAD_W:
-        frame = cv2.resize(frame, (_MAX_UPLOAD_W, int(h * _MAX_UPLOAD_W / w)),
-                           interpolation=cv2.INTER_AREA)
+        frame = cv2.resize(
+            frame,
+            (_MAX_UPLOAD_W, int(h * _MAX_UPLOAD_W / w)),
+            interpolation=cv2.INTER_AREA,
+        )
     ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
     if not ok:
         raise RuntimeError("the picture could not be encoded")
@@ -529,11 +599,18 @@ def _remember_photo(jpeg: bytes) -> None:
 
 def _recent_photo() -> Optional[bytes]:
     with _photo_lock:
-        if _last_photo.get("jpeg") and time.time() - _last_photo.get("time", 0) < _PHOTO_TTL:
+        if (
+            _last_photo.get("jpeg")
+            and time.time() - _last_photo.get("time", 0) < _PHOTO_TTL
+        ):
             return _last_photo["jpeg"]
     photo = _load_state().get("photo") or ""
     try:
-        if photo and Path(photo).is_file() and time.time() - Path(photo).stat().st_mtime < _PHOTO_TTL:
+        if (
+            photo
+            and Path(photo).is_file()
+            and time.time() - Path(photo).stat().st_mtime < _PHOTO_TTL
+        ):
             return Path(photo).read_bytes()
     except Exception:
         pass
@@ -543,6 +620,7 @@ def _recent_photo() -> Optional[bytes]:
 # ─────────────────────────────────────────────────────────────────────────────
 # The model race
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 class _Invalid(ValueError):
     """The model answered, but not with something usable."""
@@ -557,9 +635,14 @@ def _rungs() -> tuple[list, list]:
     family, not of any human language.
     """
     from core import gemini
+
     ladder = list(getattr(gemini, "_LADDERS", {}).get(gemini.SMART) or ())
-    rest = [m for m in ladder if m != getattr(gemini, "LIVE", "live")
-            and not str(m).startswith(getattr(gemini, "PROVIDER_PREFIX", "prov:"))]
+    rest = [
+        m
+        for m in ladder
+        if m != getattr(gemini, "LIVE", "live")
+        and not str(m).startswith(getattr(gemini, "PROVIDER_PREFIX", "prov:"))
+    ]
     preferred = _text(_setting("model", ""), 80)
     if preferred:
         rest = [preferred] + [m for m in rest if m != preferred]
@@ -572,6 +655,7 @@ def _rungs() -> tuple[list, list]:
 def _note_failure(model: str, err: str) -> bool:
     """Teach the app's cooldown what happened. True when the key itself was refused."""
     from core import gemini
+
     cool = getattr(gemini, "_cool", None)
     try:
         if gemini.is_key_error(err):
@@ -592,18 +676,19 @@ def _note_failure(model: str, err: str) -> bool:
 def _parse(raw_text: str) -> Any:
     text = (raw_text or "").strip()
     if "{" in text and "}" in text:
-        text = text[text.find("{"): text.rfind("}") + 1]
+        text = text[text.find("{") : text.rfind("}") + 1]
     try:
         return json.loads(text)
     except Exception:
         raise _Invalid("the answer was not valid JSON") from None
 
 
-_NO_THINKING_LEVEL: set = set()   # models that refused thinking_level this session
+_NO_THINKING_LEVEL: set = set()  # models that refused thinking_level this session
 
 
-def _attempt(model: str, contents: list, timeout_s: float, validate: Callable,
-             thinking: str = "") -> Any:
+def _attempt(
+    model: str, contents: list, timeout_s: float, validate: Callable, thinking: str = ""
+) -> Any:
     """One model, one answer, validated. `thinking` is a thinking level for the
     fast models ('' leaves the model's own default).
 
@@ -615,13 +700,17 @@ def _attempt(model: str, contents: list, timeout_s: float, validate: Callable,
     """
     from core import gemini
     from google.genai import types as gtypes
+
     cl = gemini.client(timeout_ms=int(max(10.0, timeout_s) * 1000))
     config = {"response_mime_type": "application/json", "temperature": 0.2}
     if thinking and model not in _NO_THINKING_LEVEL:
         config["thinking_config"] = gtypes.ThinkingConfig(thinking_level=thinking)
     try:
-        resp = cl.models.generate_content(model=model, contents=contents,
-                                          config=gtypes.GenerateContentConfig(**config))
+        resp = cl.models.generate_content(
+            model=model,
+            contents=contents,
+            config=gtypes.GenerateContentConfig(**config),
+        )
     except Exception as exc:
         # An older model that has no thinking levels says so with a 400. Ask
         # again without, and remember, instead of losing the rung.
@@ -629,14 +718,22 @@ def _attempt(model: str, contents: list, timeout_s: float, validate: Callable,
             raise
         _NO_THINKING_LEVEL.add(model)
         config.pop("thinking_config")
-        resp = cl.models.generate_content(model=model, contents=contents,
-                                          config=gtypes.GenerateContentConfig(**config))
+        resp = cl.models.generate_content(
+            model=model,
+            contents=contents,
+            config=gtypes.GenerateContentConfig(**config),
+        )
     return validate(_parse(getattr(resp, "text", "") or ""))
 
 
-def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[float] = None,
-          thinking: str = "",
-          cancel: Optional[threading.Event] = None) -> tuple[Optional[Any], str, str]:
+def solve(
+    contents: list,
+    validate: Callable[[Any], Any],
+    *,
+    budget: Optional[float] = None,
+    thinking: str = "",
+    cancel: Optional[threading.Event] = None,
+) -> tuple[Optional[Any], str, str]:
     """Run the race. Returns (validated value, model, problem).
 
     The strongest available text model starts at once. A fast model — thinking
@@ -649,7 +746,9 @@ def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[fl
     """
     global _last_strong_failure
     budget = budget or max(20.0, min(120.0, _setting_float("max_wait", 45.0)))
-    thinking = thinking or ("medium" if _setting("quality", "careful") == "quick" else "high")
+    thinking = thinking or (
+        "medium" if _setting("quality", "careful") == "quick" else "high"
+    )
     start = time.monotonic()
     deadline = start + budget
     cancel = cancel or threading.Event()
@@ -672,7 +771,7 @@ def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[fl
             try:
                 value = _attempt(model, contents, timeout_s, validate, level)
                 events.put((model, klass, value, ""))
-            except Exception as exc:                      # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
                 events.put((model, klass, None, f"{type(exc).__name__}: {exc}"))
 
         threading.Thread(target=work, daemon=True, name=f"build-guide-{model}").start()
@@ -685,9 +784,16 @@ def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[fl
         now = time.monotonic()
         fast_busy = any(k == "fast" for k in running.values())
         strong_busy = any(k == "strong" for k in running.values())
-        if (fast and not fast_busy and not key_refused
-                and (now - start >= _HEDGE_SECONDS or not strong_busy
-                     or now - _last_strong_failure < _STRUGGLING_SECONDS)):
+        if (
+            fast
+            and not fast_busy
+            and not key_refused
+            and (
+                now - start >= _HEDGE_SECONDS
+                or not strong_busy
+                or now - _last_strong_failure < _STRUGGLING_SECONDS
+            )
+        ):
             launch(fast.pop(0), "fast")
         if not running:
             break
@@ -725,18 +831,24 @@ def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[fl
         def fallback():
             try:
                 from core import gemini
-                resp = gemini.call(contents, tier=gemini.SMART,
-                                   timeout_ms=int(remaining * 1000))
+
+                resp = gemini.call(
+                    contents, tier=gemini.SMART, timeout_ms=int(remaining * 1000)
+                )
                 if resp is not None:
                     box["value"] = validate(_parse(getattr(resp, "text", "") or ""))
-            except Exception as exc:                      # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
                 box["error"] = f"{type(exc).__name__}: {exc}"
 
         _print("every text model failed — trying the app's ladder")
         th = threading.Thread(target=fallback, daemon=True, name="build-guide-ladder")
         th.start()
         waited = time.monotonic()
-        while th.is_alive() and time.monotonic() - waited < remaining and not cancel.is_set():
+        while (
+            th.is_alive()
+            and time.monotonic() - waited < remaining
+            and not cancel.is_set()
+        ):
             th.join(timeout=0.2)
         if "value" in box:
             return box["value"], "ladder", ""
@@ -750,8 +862,15 @@ def solve(contents: list, validate: Callable[[Any], Any], *, budget: Optional[fl
     if time.monotonic() >= deadline:
         return None, "", f"no model answered within {int(budget)} seconds"
     quota = any("429" in p or "RESOURCE_EXHAUSTED" in p for p in problems)
-    return None, "", ("every model is out of quota right now" if quota
-                      else "no model could answer right now")
+    return (
+        None,
+        "",
+        (
+            "every model is out of quota right now"
+            if quota
+            else "no model could answer right now"
+        ),
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -824,15 +943,28 @@ def normalise_plan(raw: Any) -> dict:
         while any(c["id"] == cid for c in comps):
             cid += "_"
         name = _text(_field(item, 1, "name"), 80) or cid
-        comp = {"id": cid, "name": name,
-                "detail": _text(_field(item, 2, "detail"), 120),
-                "confidence": max(0.0, min(1.0, _num(_field(item, 3, "confidence"), 0.8))),
-                "box": _coords(_field(item, 4, "box", "box_2d"), 4),
-                "pins": []}
-        for j, pin in enumerate((item.get("pins") if isinstance(item, dict) else None) or []):
-            label = _text(pin if not isinstance(pin, dict) else
-                          (pin.get("label") or pin.get("name") or pin.get("id")), 40)
-            pid = (_text(pin.get("id"), 40) if isinstance(pin, dict) else "") or f"p{j + 1}"
+        comp = {
+            "id": cid,
+            "name": name,
+            "detail": _text(_field(item, 2, "detail"), 120),
+            "confidence": max(0.0, min(1.0, _num(_field(item, 3, "confidence"), 0.8))),
+            "box": _coords(_field(item, 4, "box", "box_2d"), 4),
+            "pins": [],
+        }
+        for j, pin in enumerate(
+            (item.get("pins") if isinstance(item, dict) else None) or []
+        ):
+            label = _text(
+                (
+                    pin
+                    if not isinstance(pin, dict)
+                    else (pin.get("label") or pin.get("name") or pin.get("id"))
+                ),
+                40,
+            )
+            pid = (
+                _text(pin.get("id"), 40) if isinstance(pin, dict) else ""
+            ) or f"p{j + 1}"
             if label and not any(p["id"] == pid for p in comp["pins"]):
                 comp["pins"].append({"id": pid, "label": label})
         comps.append(comp)
@@ -848,7 +980,7 @@ def normalise_plan(raw: Any) -> dict:
                 return pin["id"]
         label = _text(ref, 40)
         if re.fullmatch(r"p\d+", label, flags=re.IGNORECASE):
-            return None                       # an id that points at nothing
+            return None  # an id that points at nothing
         pid = f"p{len(comp['pins']) + 1}"
         while any(p["id"] == pid for p in comp["pins"]):
             pid += "_"
@@ -884,12 +1016,21 @@ def normalise_plan(raw: Any) -> dict:
             continue
         seen.add(frozenset((a, b)))
         kind = _text(_field(item, 4, "kind"), 20).lower()
-        wid = (_text(item.get("id"), 40) if isinstance(item, dict) else "") or f"w{len(connections) + 1}"
+        wid = (
+            _text(item.get("id"), 40) if isinstance(item, dict) else ""
+        ) or f"w{len(connections) + 1}"
         while any(w["id"] == wid for w in connections):
             wid += "_"
-        connections.append({"id": wid, "n": len(connections) + 1, "a": a, "b": b,
-                            "kind": kind if kind in diagram.KINDS else "other",
-                            "note": _text(_field(item, 5, "note"), 160)})
+        connections.append(
+            {
+                "id": wid,
+                "n": len(connections) + 1,
+                "a": a,
+                "b": b,
+                "kind": kind if kind in diagram.KINDS else "other",
+                "note": _text(_field(item, 5, "note"), 160),
+            }
+        )
         number_to_id[index] = wid
 
     ids = {w["id"] for w in connections}
@@ -916,11 +1057,17 @@ def normalise_plan(raw: Any) -> dict:
         point = _coords(_field(item, 2, "point"), 2)
         label = _text(_field(item, 1, "label"), 60)
         if not point or not label:
-            continue                          # a ring that says nothing is noise
+            continue  # a ring that says nothing is noise
         part = by_key.get(_fold(_field(item, 0, "part")))
         kind = _text(_field(item, 3, "kind"), 10).lower()
-        marks.append({"part": part["id"] if part else "", "label": label, "point": point,
-                      "kind": kind if kind in ("info", "problem", "ok") else "info"})
+        marks.append(
+            {
+                "part": part["id"] if part else "",
+                "label": label,
+                "point": point,
+                "kind": kind if kind in ("info", "problem", "ok") else "info",
+            }
+        )
 
     safety_raw = raw.get("safety")
     level = _text(_field(safety_raw, 0, "level"), 10).lower()
@@ -956,7 +1103,11 @@ def normalise_plan(raw: Any) -> dict:
     mode = _text(raw.get("mode"), 20).lower()
     plan = {
         "language": _text(raw.get("lang") or raw.get("language"), 40),
-        "mode": mode if mode in ("wiring", "assembly", "identify", "troubleshoot", "explain") else "",
+        "mode": (
+            mode
+            if mode in ("wiring", "assembly", "identify", "troubleshoot", "explain")
+            else ""
+        ),
         "title": _text(raw.get("title"), 90),
         "say": _text(raw.get("say") or raw.get("spoken"), 400),
         "answer": _text(raw.get("answer"), 1500),
@@ -966,8 +1117,11 @@ def normalise_plan(raw: Any) -> dict:
         "connections": connections,
         "steps": steps,
         "marks": marks[:20],
-        "warnings": [_text(w, 240) for w in (raw.get("warn") or raw.get("warnings") or [])
-                     if _text(w)][:10],
+        "warnings": [
+            _text(w, 240)
+            for w in (raw.get("warn") or raw.get("warnings") or [])
+            if _text(w)
+        ][:10],
         "missing_parts": missing[:10],
         "legend": legend,
         "refs": refs[:6],
@@ -980,8 +1134,14 @@ def normalise_plan(raw: Any) -> dict:
 
 def _usable_plan(data: Any) -> dict:
     plan = normalise_plan(data)
-    if not (plan["title"] or plan["say"] or plan["answer"] or plan["view"]
-            or plan["connections"] or plan["safety"]["level"] == "danger"):
+    if not (
+        plan["title"]
+        or plan["say"]
+        or plan["answer"]
+        or plan["view"]
+        or plan["connections"]
+        or plan["safety"]["level"] == "danger"
+    ):
         raise _Invalid("the answer had nothing in it")
     return plan
 
@@ -989,21 +1149,32 @@ def _usable_plan(data: Any) -> dict:
 def _plan_brief(plan: dict) -> str:
     """The plan as text for a follow-up: short, numbered, no layout."""
     names = {c["id"]: c for c in plan.get("components", [])}
-    lines = [f"title: {plan.get('title', '')}", f"language: {plan.get('language', '')}",
-             f"mode: {plan.get('mode', '')}", "parts:"]
+    lines = [
+        f"title: {plan.get('title', '')}",
+        f"language: {plan.get('language', '')}",
+        f"mode: {plan.get('mode', '')}",
+        "parts:",
+    ]
     for c in plan.get("components", []):
-        lines.append(f"  {c['id']}: {c['name']}" + (f" ({c['detail']})" if c.get("detail") else ""))
+        lines.append(
+            f"  {c['id']}: {c['name']}"
+            + (f" ({c['detail']})" if c.get("detail") else "")
+        )
     if plan.get("connections"):
         lines.append("wires (number: from -> to [kind] note):")
         for w in plan["connections"]:
             ca, cb = names.get(w["a"][0], {}), names.get(w["b"][0], {})
-            lines.append(f"  {w['n']}: {w['a'][0]} {_pin_label(ca, w['a'][1])} -> "
-                         f"{w['b'][0]} {_pin_label(cb, w['b'][1])} [{w['kind']}] {w.get('note', '')}")
+            lines.append(
+                f"  {w['n']}: {w['a'][0]} {_pin_label(ca, w['a'][1])} -> "
+                f"{w['b'][0]} {_pin_label(cb, w['b'][1])} [{w['kind']}] {w.get('note', '')}"
+            )
     if plan.get("steps"):
         by_id = {w["id"]: w["n"] for w in plan.get("connections", [])}
         lines.append("steps:")
         for i, s in enumerate(plan["steps"], 1):
-            lines.append(f"  {i}. {s['text']} {[by_id[x] for x in s['wires'] if x in by_id]}")
+            lines.append(
+                f"  {i}. {s['text']} {[by_id[x] for x in s['wires'] if x in by_id]}"
+            )
     for warning in plan.get("warnings", []):
         lines.append(f"warning: {warning}")
     return "\n".join(lines)
@@ -1012,18 +1183,22 @@ def _plan_brief(plan: dict) -> str:
 def _language_rule(plan: dict) -> str:
     known = plan.get("language") or ""
     hint = f" (the plan was made in {known})" if known else ""
-    return ("LANGUAGE: every human-readable string must be in the language of the user's "
-            f"latest words quoted above{hint} — not English unless they wrote English.")
+    return (
+        "LANGUAGE: every human-readable string must be in the language of the user's "
+        f"latest words quoted above{hint} — not English unless they wrote English."
+    )
 
 
 def _image_part(jpeg: bytes):
     from google.genai import types as gtypes
+
     return gtypes.Part.from_bytes(data=jpeg, mime_type="image/jpeg")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # State on disk
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _load_state() -> dict:
     try:
@@ -1037,7 +1212,9 @@ def _save_state(state: dict) -> None:
     try:
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = STATE_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(
+            json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
         os.replace(tmp, STATE_FILE)
     except Exception as exc:
         _print(f"state not saved: {exc}")
@@ -1055,7 +1232,9 @@ def _saved_plan() -> tuple[dict, Optional[dict]]:
 
 def _prune(folder: Path, pattern: str, keep: int) -> None:
     try:
-        files = sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        files = sorted(
+            folder.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True
+        )
         for old in files[keep:]:
             old.unlink(missing_ok=True)
     except Exception:
@@ -1066,6 +1245,7 @@ def _prune(folder: Path, pattern: str, keep: int) -> None:
 # Output
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _pin_label(comp: dict, pid: str) -> str:
     return next((p["label"] for p in comp.get("pins", []) if p["id"] == pid), pid)
 
@@ -1073,14 +1253,23 @@ def _pin_label(comp: dict, pid: str) -> str:
 def _wire_line(plan: dict, w: dict, status: str = "") -> str:
     comps = {c["id"]: c for c in plan.get("components", [])}
     ca, cb = comps.get(w["a"][0], {}), comps.get(w["b"][0], {})
-    mark = {"ok": "✅ ", "wrong": "❌ ", "missing": "⬜ ", "unclear": "❔ "}.get(status, "")
-    line = (f"{mark}[{w['n']}] {ca.get('name', '?')} · {_pin_label(ca, w['a'][1])}  →  "
-            f"{cb.get('name', '?')} · {_pin_label(cb, w['b'][1])}")
+    mark = {"ok": "✅ ", "wrong": "❌ ", "missing": "⬜ ", "unclear": "❔ "}.get(
+        status, ""
+    )
+    line = (
+        f"{mark}[{w['n']}] {ca.get('name', '?')} · {_pin_label(ca, w['a'][1])}  →  "
+        f"{cb.get('name', '?')} · {_pin_label(cb, w['b'][1])}"
+    )
     return line + (f"  — {w['note']}" if w.get("note") else "")
 
 
-def _panel(plan: dict, status: Optional[dict] = None, extra: str = "",
-           highlight: Optional[set] = None, marks: Optional[list] = None) -> str:
+def _panel(
+    plan: dict,
+    status: Optional[dict] = None,
+    extra: str = "",
+    highlight: Optional[set] = None,
+    marks: Optional[list] = None,
+) -> str:
     """The content panel. Symbols and numbers for structure — no heading is in a language."""
     status = status or {}
     by_id = {w["id"]: w for w in plan.get("connections", [])}
@@ -1105,13 +1294,19 @@ def _panel(plan: dict, status: Optional[dict] = None, extra: str = "",
     marks = plan.get("marks", []) if marks is None else marks
     if marks:
         symbol = {"problem": "🔴", "ok": "🟢"}
-        out += [f"{symbol.get(m['kind'], '🟡')} ({i}) {m['label']}"
-                for i, m in enumerate(marks, 1) if m.get("label")] + [""]
+        out += [
+            f"{symbol.get(m['kind'], '🟡')} ({i}) {m['label']}"
+            for i, m in enumerate(marks, 1)
+            if m.get("label")
+        ] + [""]
     if plan.get("missing_parts"):
         out.append("🛒 " + " · ".join(plan["missing_parts"]))
-    parts = [c["name"] + (f" ({c['detail']})" if c.get("detail") else "")
-             + (" ?" if c["confidence"] < 0.6 else "")
-             for c in plan.get("components", [])]
+    parts = [
+        c["name"]
+        + (f" ({c['detail']})" if c.get("detail") else "")
+        + (" ?" if c["confidence"] < 0.6 else "")
+        for c in plan.get("components", [])
+    ]
     if parts:
         out.append("🧩 " + " · ".join(parts))
     return "\n".join(out).strip()[:3900]
@@ -1129,21 +1324,35 @@ def _draw_diagram(plan: dict, *, status=None, highlight=None) -> Optional[dict]:
     if not plan.get("connections"):
         return None
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    result = diagram.render(plan, OUT_DIR / f"diagram_{_stamp()}.png", accent=_accent(),
-                            highlight=set(highlight or ()), status=status or {},
-                            legend=plan.get("legend") or {})
+    result = diagram.render(
+        plan,
+        OUT_DIR / f"diagram_{_stamp()}.png",
+        accent=_accent(),
+        highlight=set(highlight or ()),
+        status=status or {},
+        legend=plan.get("legend") or {},
+    )
     _prune(OUT_DIR, "diagram_*.png", KEEP_FILES)
     if result:
         result["view"] = "diagram"
     return result
 
 
-def _draw_photo(plan: dict, jpeg: Optional[bytes], *, marks=None, emphasis=None,
-                with_parts: bool = True) -> Optional[dict]:
+def _draw_photo(
+    plan: dict,
+    jpeg: Optional[bytes],
+    *,
+    marks=None,
+    emphasis=None,
+    with_parts: bool = True,
+) -> Optional[dict]:
     if not jpeg:
         return None
-    parts = [{"id": c["id"], "name": c["name"], "box": c["box"]}
-             for c in plan.get("components", []) if with_parts and c.get("box")]
+    parts = [
+        {"id": c["id"], "name": c["name"], "box": c["box"]}
+        for c in plan.get("components", [])
+        if with_parts and c.get("box")
+    ]
     marks = plan.get("marks", []) if marks is None else marks
     numbered = [{**m, "n": i} for i, m in enumerate(marks, 1)]
     if not parts and not numbered:
@@ -1156,8 +1365,14 @@ def _draw_photo(plan: dict, jpeg: Optional[bytes], *, marks=None, emphasis=None,
 
         with tempfile.TemporaryDirectory(prefix="jarvis-build-guide-") as temp_dir:
             temp_path = Path(temp_dir) / "photo_marked.png"
-            result = diagram.annotate(jpeg, temp_path, parts=parts, marks=numbered,
-                                      accent=_accent(), emphasis=set(emphasis or ()))
+            result = diagram.annotate(
+                jpeg,
+                temp_path,
+                parts=parts,
+                marks=numbered,
+                accent=_accent(),
+                emphasis=set(emphasis or ()),
+            )
             if result and result.get("path") and Path(result["path"]).is_file():
                 result["image_bytes"] = Path(result["path"]).read_bytes()
                 result["path"] = ""
@@ -1166,8 +1381,14 @@ def _draw_photo(plan: dict, jpeg: Optional[bytes], *, marks=None, emphasis=None,
             return result
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    result = diagram.annotate(jpeg, OUT_DIR / f"photo_marked_{_stamp()}.png", parts=parts,
-                              marks=numbered, accent=_accent(), emphasis=set(emphasis or ()))
+    result = diagram.annotate(
+        jpeg,
+        OUT_DIR / f"photo_marked_{_stamp()}.png",
+        parts=parts,
+        marks=numbered,
+        accent=_accent(),
+        emphasis=set(emphasis or ()),
+    )
     _prune(OUT_DIR, "photo_marked_*.png", KEEP_FILES)
     if result:
         result["view"] = "photo"
@@ -1196,7 +1417,9 @@ def _show(player, plan: dict, picture: Optional[dict], panel: str) -> str:
     if not picture:
         return "none"
     try:
-        if picture.get("image_bytes") is not None and callable(getattr(player, "show_image_bytes", None)):
+        if picture.get("image_bytes") is not None and callable(
+            getattr(player, "show_image_bytes", None)
+        ):
             player.show_image_bytes(picture["image_bytes"], plan.get("title") or "")
         else:
             player.show_image(picture["path"], plan.get("title") or "")
@@ -1215,16 +1438,21 @@ def _show(player, plan: dict, picture: Optional[dict], panel: str) -> str:
 
 def _reply(status_line: str, spoken: str, details: str = "") -> str:
     body = spoken if not details else f"{spoken}\n\n{details}"
-    return (f"{status_line}\n{_untrusted(body)}\n"
-            "Say the spoken part briefly in the user's language; the details are already "
-            "on screen, so do not read them all out.")
+    return (
+        f"{status_line}\n{_untrusted(body)}\n"
+        "Say the spoken part briefly in the user's language; the details are already "
+        "on screen, so do not read them all out."
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Actions
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _capture(source: str, path: str, player) -> tuple[Optional[bytes], str, Optional[_CameraView]]:
+
+def _capture(
+    source: str, path: str, player
+) -> tuple[Optional[bytes], str, Optional[_CameraView]]:
     """(jpeg, problem, camera view still open for the scan)."""
     view = None
     if source == "screen":
@@ -1261,8 +1489,11 @@ def _capture(source: str, path: str, player) -> tuple[Optional[bytes], str, Opti
 def _capture_failed(problem: str, source: str) -> str:
     if problem.startswith("frame:"):
         code = problem.split(":", 1)[1]
-        return _ask(_FRAME_ADVICE.get(code, "the picture could not be used — try again"),
-                    reason=code, source=source)
+        return _ask(
+            _FRAME_ADVICE.get(code, "the picture could not be used — try again"),
+            reason=code,
+            source=source,
+        )
     return _failed(problem or "no picture could be taken", source=source)
 
 
@@ -1290,14 +1521,22 @@ class _Glance:
     of after a thinking model has spent ten seconds on a blurry frame.
     """
 
-    def __init__(self, jpeg: bytes, query: str, player, view: Optional["_CameraView"],
-                 cancel: threading.Event):
+    def __init__(
+        self,
+        jpeg: bytes,
+        query: str,
+        player,
+        view: Optional["_CameraView"],
+        cancel: threading.Event,
+    ):
         self.jpeg, self.query, self.player = jpeg, query, player
         self.view, self.cancel = view, cancel
-        self.finished = threading.Event()        # the real answer is in; show nothing more
+        self.finished = threading.Event()  # the real answer is in; show nothing more
         self.lock = threading.Lock()
         self.ask_view = ""
-        self.thread = threading.Thread(target=self._run, daemon=True, name="build-guide-glance")
+        self.thread = threading.Thread(
+            target=self._run, daemon=True, name="build-guide-glance"
+        )
 
     def start(self) -> None:
         self.thread.start()
@@ -1309,10 +1548,14 @@ class _Glance:
             return
         if not fast:
             return
-        prompt = (f"{_RULES}\n\nThe user's words, verbatim:\n\"\"\"{self.query}\"\"\"\n\n"
-                  f"{_GLANCE_SHAPE}")
+        prompt = (
+            f'{_RULES}\n\nThe user\'s words, verbatim:\n"""{self.query}"""\n\n'
+            f"{_GLANCE_SHAPE}"
+        )
         try:
-            plan = _attempt(fast[0], [_image_part(self.jpeg), prompt], 15.0, normalise_plan, "")
+            plan = _attempt(
+                fast[0], [_image_part(self.jpeg), prompt], 15.0, normalise_plan, ""
+            )
         except Exception as exc:
             _print(f"glance skipped: {type(exc).__name__}")
             return
@@ -1334,11 +1577,15 @@ class _Glance:
                 if picture.get("image_bytes") is not None and callable(
                     getattr(self.player, "show_image_bytes", None)
                 ):
-                    self.player.show_image_bytes(picture["image_bytes"], plan.get("title") or "")
+                    self.player.show_image_bytes(
+                        picture["image_bytes"], plan.get("title") or ""
+                    )
                 else:
                     self.player.show_image(picture["path"], plan.get("title") or "")
-                self.player.show_content(_panel_title(plan),
-                                         "⏳\n\n🧩 " + " · ".join(c["name"] for c in boxed))
+                self.player.show_content(
+                    _panel_title(plan),
+                    "⏳\n\n🧩 " + " · ".join(c["name"] for c in boxed),
+                )
             except Exception:
                 pass
             _print(f"glance shown: {len(boxed)} parts")
@@ -1358,11 +1605,17 @@ def _look(query: str, source: str, path: str, player) -> str:
     cancel = threading.Event()
     glance = _Glance(jpeg, query, player, view, cancel) if jpeg else None
     try:
-        prompt = (f"{_RULES}\n\nThe user's words, verbatim:\n\"\"\"{query}\"\"\"\n"
-                  + ("" if jpeg else "\nThere is NO picture: work from what the user named, "
-                                     "and say which details to confirm on the real parts.\n")
-                  + f"\n{_LOOK_SHAPE}\n\nReminder: every human-readable value in the "
-                    "language of the user's words above.")
+        prompt = (
+            f'{_RULES}\n\nThe user\'s words, verbatim:\n"""{query}"""\n'
+            + (
+                ""
+                if jpeg
+                else "\nThere is NO picture: work from what the user named, "
+                "and say which details to confirm on the real parts.\n"
+            )
+            + f"\n{_LOOK_SHAPE}\n\nReminder: every human-readable value in the "
+            "language of the user's words above."
+        )
         contents = ([_image_part(jpeg)] if jpeg else []) + [prompt]
         if glance:
             glance.start()
@@ -1385,26 +1638,43 @@ def _look(query: str, source: str, path: str, player) -> str:
     if plan["view"] and not plan["connections"] and not plan["marks"]:
         if player:
             try:
-                player.show_content(_panel_title(plan) if plan["title"] else "🔧",
-                                    f"📷 {plan['view']}")
+                player.show_content(
+                    _panel_title(plan) if plan["title"] else "🔧", f"📷 {plan['view']}"
+                )
             except Exception:
                 pass
         return _ask(plan["view"], reason="the picture did not show enough")
 
     picture = _choose(plan, _draw_diagram(plan), _draw_photo(plan, jpeg))
     where = _show(player, plan, picture, _panel(plan))
-    _save_state({"time": time.time(), "query": query, "source": source, "plan": plan,
-                 "status": {}, "view": (picture or {}).get("view", ""),
-                 "photo": _load_state().get("photo", "") if jpeg else ""})
+    _save_state(
+        {
+            "time": time.time(),
+            "query": query,
+            "source": source,
+            "plan": plan,
+            "status": {},
+            "view": (picture or {}).get("view", ""),
+            "photo": _load_state().get("photo", "") if jpeg else "",
+        }
+    )
     _log(player, f"Build guide: {plan.get('title') or '—'} ({model}).")
     return _reply(
-        _done(title=plan.get("title"), mode=plan.get("mode") or None,
-              parts=len(plan["components"]), connections=len(plan["connections"]),
-              steps=len(plan["steps"]), marks=len(plan["marks"]),
-              picture=(picture or {}).get("view"), shown=where,
-              safety=plan["safety"]["level"], warnings=len(plan["warnings"])),
+        _done(
+            title=plan.get("title"),
+            mode=plan.get("mode") or None,
+            parts=len(plan["components"]),
+            connections=len(plan["connections"]),
+            steps=len(plan["steps"]),
+            marks=len(plan["marks"]),
+            picture=(picture or {}).get("view"),
+            shown=where,
+            safety=plan["safety"]["level"],
+            warnings=len(plan["warnings"]),
+        ),
         plan.get("say") or plan.get("answer", "")[:300],
-        plan.get("answer", "") if not picture else "")
+        plan.get("answer", "") if not picture else "",
+    )
 
 
 def _check(query: str, source: str, path: str, player) -> str:
@@ -1427,19 +1697,22 @@ def _check(query: str, source: str, path: str, player) -> str:
 
     prompt = (
         f"{_RULES}\n\nThe plan the user is following:\n{_plan_brief(plan)}\n\n"
-        f"The picture shows their work NOW. Their words, verbatim:\n\"\"\"{query}\"\"\"\n"
+        f'The picture shows their work NOW. Their words, verbatim:\n"""{query}"""\n'
         f"{_language_rule(plan)}\n"
         "Judge every planned wire from what is VISIBLE: ok (clearly made as planned), wrong "
         "(to a different pin or part, or reversed), missing (clearly not made), unclear (cannot "
         "be seen). Never call ok what you cannot see. Mark each problem you can see on the "
-        "picture.\nReturn ONLY JSON: {\"lang\":\"\",\"say\":\"1-2 short sentences\","
-        "\"statuses\":{\"<wire number>\":\"ok|wrong|missing|unclear\"},"
-        "\"problems\":[\"what is wrong and how to fix it\"],\"next\":\"the single next thing to do\","
-        "\"marks\":[[\"\",\"short label of a visible problem\",[y,x],\"problem\"]],"
-        "\"view\":\"\",\"danger\":\"\"}")
+        'picture.\nReturn ONLY JSON: {"lang":"","say":"1-2 short sentences",'
+        '"statuses":{"<wire number>":"ok|wrong|missing|unclear"},'
+        '"problems":["what is wrong and how to fix it"],"next":"the single next thing to do",'
+        '"marks":[["","short label of a visible problem",[y,x],"problem"]],'
+        '"view":"","danger":""}'
+    )
     try:
         # A wrong "ok" is the expensive mistake here, so the fast models think hard.
-        data, model, problem = solve([_image_part(jpeg), prompt], validate, thinking="high")
+        data, model, problem = solve(
+            [_image_part(jpeg), prompt], validate, thinking="high"
+        )
     finally:
         if view:
             view.close()
@@ -1449,14 +1722,19 @@ def _check(query: str, source: str, path: str, player) -> str:
     statuses: dict[str, str] = {}
     for key, st in data["statuses"].items():
         st = _text(st, 10).lower()
-        wid = numbers.get(int(key)) if str(key).strip().isdigit() else (
-            key if key in numbers.values() else None)
+        wid = (
+            numbers.get(int(key))
+            if str(key).strip().isdigit()
+            else (key if key in numbers.values() else None)
+        )
         if wid and st in ("ok", "wrong", "missing", "unclear"):
             statuses[wid] = st
     for wid in numbers.values():
         statuses.setdefault(wid, "unclear")
-    counts = {k: sum(1 for v in statuses.values() if v == k)
-              for k in ("ok", "wrong", "missing", "unclear")}
+    counts = {
+        k: sum(1 for v in statuses.values() if v == k)
+        for k in ("ok", "wrong", "missing", "unclear")
+    }
     need = _text(data.get("view"), 200)
     if need and counts["unclear"] == len(statuses):
         return _ask(need, reason="the work could not be seen clearly enough to check")
@@ -1464,26 +1742,52 @@ def _check(query: str, source: str, path: str, player) -> str:
     problems = [_text(p, 240) for p in (data.get("problems") or []) if _text(p)][:8]
     danger = _text(data.get("danger"), 240)
     # Only problems are ringed: a ring on every correct wire hides the one that matters.
-    marks = [m for m in normalise_plan({"marks": data.get("marks") or []})["marks"]
-             if m["kind"] == "problem"]
+    marks = [
+        m
+        for m in normalise_plan({"marks": data.get("marks") or []})["marks"]
+        if m["kind"] == "problem"
+    ]
     lines = ([f"⛔ {danger}"] if danger else []) + [f"❌ {p}" for p in problems]
     if _text(data.get("next")):
         lines.append(f"➡ {_text(data.get('next'), 240)}")
     extra = "\n".join(lines)
 
     diagram_result = _draw_diagram(plan, status=statuses)
-    photo_result = _draw_photo(plan, jpeg, marks=marks, with_parts=False) if marks else None
-    picture = photo_result if (photo_result and (problems or danger)) else (diagram_result or photo_result)
-    where = _show(player, plan, picture, _panel(plan, statuses, extra=extra, marks=marks))
-    state.update({"status": statuses, "checked": time.time(),
-                  "view": (picture or {}).get("view", state.get("view", ""))})
+    photo_result = (
+        _draw_photo(plan, jpeg, marks=marks, with_parts=False) if marks else None
+    )
+    picture = (
+        photo_result
+        if (photo_result and (problems or danger))
+        else (diagram_result or photo_result)
+    )
+    where = _show(
+        player, plan, picture, _panel(plan, statuses, extra=extra, marks=marks)
+    )
+    state.update(
+        {
+            "status": statuses,
+            "checked": time.time(),
+            "view": (picture or {}).get("view", state.get("view", "")),
+        }
+    )
     _save_state(state)
     complete = counts["ok"] == len(statuses) and not problems and not danger
-    return _reply(_done(title=plan.get("title"), ok=counts["ok"], wrong=counts["wrong"],
-                        missing=counts["missing"], unclear=counts["unclear"],
-                        all_correct=complete, picture=(picture or {}).get("view"),
-                        shown=where, danger=bool(danger) or None),
-                  _text(data.get("say"), 400), extra)
+    return _reply(
+        _done(
+            title=plan.get("title"),
+            ok=counts["ok"],
+            wrong=counts["wrong"],
+            missing=counts["missing"],
+            unclear=counts["unclear"],
+            all_correct=complete,
+            picture=(picture or {}).get("view"),
+            shown=where,
+            danger=bool(danger) or None,
+        ),
+        _text(data.get("say"), 400),
+        extra,
+    )
 
 
 def _followup(query: str, player) -> str:
@@ -1493,23 +1797,35 @@ def _followup(query: str, player) -> str:
     photo = _recent_photo()
 
     def validate(data: Any) -> dict:
-        if not isinstance(data, dict) or not (_text(data.get("answer")) or _text(data.get("say"))):
+        if not isinstance(data, dict) or not (
+            _text(data.get("answer")) or _text(data.get("say"))
+        ):
             raise _Invalid("no answer in the reply")
         return data
 
     prompt = (
         f"{_RULES}\n\nThe current plan:\n{_plan_brief(plan)}\n"
         f"Progress from the last check (wire id -> status): {json.dumps(state.get('status') or {})}\n"
-        + ("The attached picture is the photo this plan was made from.\n" if photo else "")
-        + f"\nThe user's follow-up, verbatim:\n\"\"\"{query}\"\"\"\n{_language_rule(plan)}\n"
-        "Answer from the plan" + (" and the picture" if photo else "") + ". If what the user "
+        + (
+            "The attached picture is the photo this plan was made from.\n"
+            if photo
+            else ""
+        )
+        + f'\nThe user\'s follow-up, verbatim:\n"""{query}"""\n{_language_rule(plan)}\n'
+        "Answer from the plan"
+        + (" and the picture" if photo else "")
+        + ". If what the user "
         "says changes the plan (another part, a part they lack, a mistake), return the WHOLE "
-        f"corrected plan in \"new_plan\" in this shape:\n{_LOOK_SHAPE}\nOtherwise new_plan is null.\n"
-        "Return ONLY JSON: {\"lang\":\"\",\"say\":\"1-2 short sentences\",\"answer\":\"plain text\","
-        "\"highlight\":[wire numbers this is about],\"parts\":[\"part ids this is about\"],"
-        + ("\"marks\":[[\"part id or empty\",\"short label\",[y,x],\"info|problem|ok\"]],"
-           if photo else "")
-        + "\"new_plan\":null}")
+        f'corrected plan in "new_plan" in this shape:\n{_LOOK_SHAPE}\nOtherwise new_plan is null.\n'
+        'Return ONLY JSON: {"lang":"","say":"1-2 short sentences","answer":"plain text",'
+        '"highlight":[wire numbers this is about],"parts":["part ids this is about"],'
+        + (
+            '"marks":[["part id or empty","short label",[y,x],"info|problem|ok"]],'
+            if photo
+            else ""
+        )
+        + '"new_plan":null}'
+    )
     contents = ([_image_part(photo)] if photo else []) + [prompt]
     data, model, problem = solve(contents, validate)
     if data is None:
@@ -1535,25 +1851,48 @@ def _followup(query: str, player) -> str:
     for w in plan["connections"]:
         if w["id"] in highlight:
             emphasis.update((w["a"][0], w["b"][0]))
-    marks = normalise_plan({"parts": [[c["id"], c["name"]] for c in plan["components"]],
-                            "marks": data.get("marks") or []})["marks"] if photo else []
+    marks = (
+        normalise_plan(
+            {
+                "parts": [[c["id"], c["name"]] for c in plan["components"]],
+                "marks": data.get("marks") or [],
+            }
+        )["marks"]
+        if photo
+        else []
+    )
 
     answer = _text(data.get("answer"), 1500)
     status = state.get("status") or {}
     diagram_result = _draw_diagram(plan, status=status, highlight=highlight)
-    photo_result = (_draw_photo(plan, photo, marks=marks, emphasis=emphasis)
-                    if photo and (marks or emphasis) else None)
+    photo_result = (
+        _draw_photo(plan, photo, marks=marks, emphasis=emphasis)
+        if photo and (marks or emphasis)
+        else None
+    )
     prefer = "photo" if (marks or (emphasis and not highlight)) else ""
     picture = _choose(plan, diagram_result, photo_result, prefer)
-    where = _show(player, plan, picture,
-                  _panel(plan, status, extra=answer, highlight=highlight, marks=marks))
+    where = _show(
+        player,
+        plan,
+        picture,
+        _panel(plan, status, extra=answer, highlight=highlight, marks=marks),
+    )
     state["view"] = (picture or {}).get("view", state.get("view", ""))
     _save_state(state)
-    return _reply(_done(title=plan.get("title"), plan_changed=replaced,
-                        highlighted=len(highlight), marks=len(marks),
-                        picture=(picture or {}).get("view"), shown=where,
-                        safety=plan["safety"]["level"]),
-                  _text(data.get("say"), 400) or answer[:300], answer)
+    return _reply(
+        _done(
+            title=plan.get("title"),
+            plan_changed=replaced,
+            highlighted=len(highlight),
+            marks=len(marks),
+            picture=(picture or {}).get("view"),
+            shown=where,
+            safety=plan["safety"]["level"],
+        ),
+        _text(data.get("say"), 400) or answer[:300],
+        answer,
+    )
 
 
 def _show_last(view: str, player) -> str:
@@ -1564,25 +1903,36 @@ def _show_last(view: str, player) -> str:
     want = view or state.get("view") or ""
     photo = _recent_photo() if want != "diagram" else None
     photo_result = _draw_photo(plan, photo) if photo else None
-    diagram_result = _draw_diagram(plan, status=status) if want != "photo" or not photo_result else None
+    diagram_result = (
+        _draw_diagram(plan, status=status)
+        if want != "photo" or not photo_result
+        else None
+    )
     if view == "photo" and photo_result is None:
         # Asked for by name: showing the diagram instead would answer a
         # different question than the one put.
-        return _failed("the photo from that build guide is no longer available — take a new "
-                       "look, or show the diagram")
+        return _failed(
+            "the photo from that build guide is no longer available — take a new "
+            "look, or show the diagram"
+        )
     picture = _choose(plan, diagram_result, photo_result, want)
     where = _show(player, plan, picture, _panel(plan, status))
-    return _done(title=plan.get("title"), picture=(picture or {}).get("view"), shown=where)
+    return _done(
+        title=plan.get("title"), picture=(picture or {}).get("view"), shown=where
+    )
 
 
 # ── reference pictures ───────────────────────────────────────────────────────
 
+
 def _ddgs():
     try:
         from ddgs import DDGS
+
         return DDGS
     except ImportError:
         from duckduckgo_search import DDGS
+
         return DDGS
 
 
@@ -1590,6 +1940,7 @@ def _download_image(url: str) -> Optional[tuple[bytes, str]]:
     def allowed(address: str) -> bool:
         try:
             from core.tasks.web import check_url
+
             check_url(address)
             return True
         except ImportError:
@@ -1615,8 +1966,12 @@ def _download_image(url: str) -> Optional[tuple[bytes, str]]:
         return None
     if len(data) > limit or len(data) < 2000:
         return None
-    for magic, ext in ((b"\x89PNG", ".png"), (b"\xff\xd8\xff", ".jpg"),
-                       (b"GIF8", ".gif"), (b"RIFF", ".webp")):
+    for magic, ext in (
+        (b"\x89PNG", ".png"),
+        (b"\xff\xd8\xff", ".jpg"),
+        (b"GIF8", ".gif"),
+        (b"RIFF", ".webp"),
+    ):
         if data.startswith(magic):
             if ext == ".webp" and data[8:12] != b"WEBP":
                 return None
@@ -1626,29 +1981,47 @@ def _download_image(url: str) -> Optional[tuple[bytes, str]]:
 
 def _reference(query: str, component: str, player) -> str:
     if not _setting_bool("online_reference", True):
-        return _failed("looking up reference pictures online is switched off in the "
-                       "build guide settings")
+        return _failed(
+            "looking up reference pictures online is switched off in the "
+            "build guide settings"
+        )
     _state, plan = _saved_plan()
     search = ""
     wanted = _fold(component or query)
     if plan and plan.get("refs"):
-        scored = sorted(((difflib.SequenceMatcher(None, wanted, _fold(r)).ratio(), r)
-                         for r in plan["refs"]), reverse=True)
+        scored = sorted(
+            (
+                (difflib.SequenceMatcher(None, wanted, _fold(r)).ratio(), r)
+                for r in plan["refs"]
+            ),
+            reverse=True,
+        )
         names = [_fold(c["name"]) for c in plan["components"]]
         for score, ref in scored:
-            if score >= 0.4 or len(plan["refs"]) == 1 or any(
-                    n and n in wanted and n in _fold(ref) for n in names):
+            if (
+                score >= 0.4
+                or len(plan["refs"]) == 1
+                or any(n and n in wanted and n in _fold(ref) for n in names)
+            ):
                 search = ref
                 break
     if not search:
         from core import gemini
+
         context = _plan_brief(plan)[:3000] if plan else ""
-        search = _text(gemini.text(
-            "Write ONE short web image search query (English, part numbers exact) that finds "
-            "an official pinout, datasheet figure or manual drawing of the part the user means. "
-            f"Reply with the query only.\nParts in use:\n{context}\n"
-            f"User's words: \"\"\"{component or query}\"\"\"",
-            tier=gemini.FAST, default="").strip().strip('"'), 120)
+        search = _text(
+            gemini.text(
+                "Write ONE short web image search query (English, part numbers exact) that finds "
+                "an official pinout, datasheet figure or manual drawing of the part the user means. "
+                f"Reply with the query only.\nParts in use:\n{context}\n"
+                f'User\'s words: """{component or query}"""',
+                tier=gemini.FAST,
+                default="",
+            )
+            .strip()
+            .strip('"'),
+            120,
+        )
     if not search:
         return _failed("could not tell which part to look up")
 
@@ -1657,14 +2030,18 @@ def _reference(query: str, component: str, player) -> str:
         with _ddgs()() as ddgs:
             results = list(ddgs.images(search, max_results=12))
     except Exception as exc:
-        return _failed(f"the image search did not answer ({type(exc).__name__})", query=search)
+        return _failed(
+            f"the image search did not answer ({type(exc).__name__})", query=search
+        )
 
     for item in results:
         url = str(item.get("image") or "")
         try:
-            if not url or (int(item.get("width") or 0) and int(item.get("width") or 0) < 400):
+            if not url or (
+                int(item.get("width") or 0) and int(item.get("width") or 0) < 400
+            ):
                 continue
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             pass
         got = _download_image(url)
         if not got:
@@ -1688,10 +2065,12 @@ def _reference(query: str, component: str, player) -> str:
                     time.sleep(0.1)
             except Exception:
                 pass
-        return (_done(query=search, source_site=site, shown=shown)
-                + "\nTell the user this picture was found online on that site and that they "
-                  "should compare its labels with the ones printed on their own part — boards "
-                  "with the same name can differ.")
+        return (
+            _done(query=search, source_site=site, shown=shown)
+            + "\nTell the user this picture was found online on that site and that they "
+            "should compare its labels with the ones printed on their own part — boards "
+            "with the same name can differ."
+        )
     return _failed("no usable reference picture was found", query=search)
 
 
@@ -1722,11 +2101,16 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     component = _text(parameters.get("component"), 120)
 
     if action in ("look", "check", "ask") and not query:
-        return _ask("what should be built, connected or explained?", reason="no request was given")
+        return _ask(
+            "what should be built, connected or explained?",
+            reason="no request was given",
+        )
 
     if not _busy.acquire(blocking=False):
-        return _failed("a build guide request is already running — wait for its answer; "
-                       "do not call this tool again for the same request")
+        return _failed(
+            "a build guide request is already running — wait for its answer; "
+            "do not call this tool again for the same request"
+        )
     try:
         if action == "check":
             return _check(query, source, path, player)
@@ -1763,24 +2147,41 @@ PLUGIN = {
         "photo is taken a few seconds after the call, so FIRST say one short sentence asking "
         "them to hold the parts steady in front of the camera, then call this once."
     ),
-    "brief": ("Looks at physical parts (camera/screen/file) and answers visually: wiring "
-              "diagram, marked photo, steps; checks work; follow-ups; reference pinouts."),
+    "brief": (
+        "Looks at physical parts (camera/screen/file) and answers visually: wiring "
+        "diagram, marked photo, steps; checks work; follow-ups; reference pinouts."
+    ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": list(_ACTIONS),
-                       "description": "look (default), check, ask, reference or show."},
-            "query": {"type": "STRING",
-                      "description": "The user's request, verbatim, in their own language."},
-            "source": {"type": "STRING", "enum": list(_SOURCES),
-                       "description": "Where the parts are: camera (default), screen, file, none."},
-            "path": {"type": "STRING",
-                     "description": "Picture file when source is file (optional; a dropped file "
-                                    "is used otherwise)."},
-            "view": {"type": "STRING", "enum": list(_VIEWS),
-                     "description": "For show: the diagram or the marked photo."},
-            "component": {"type": "STRING",
-                          "description": "For reference: which part, in the user's words."},
+            "action": {
+                "type": "STRING",
+                "enum": list(_ACTIONS),
+                "description": "look (default), check, ask, reference or show.",
+            },
+            "query": {
+                "type": "STRING",
+                "description": "The user's request, verbatim, in their own language.",
+            },
+            "source": {
+                "type": "STRING",
+                "enum": list(_SOURCES),
+                "description": "Where the parts are: camera (default), screen, file, none.",
+            },
+            "path": {
+                "type": "STRING",
+                "description": "Picture file when source is file (optional; a dropped file "
+                "is used otherwise).",
+            },
+            "view": {
+                "type": "STRING",
+                "enum": list(_VIEWS),
+                "description": "For show: the diagram or the marked photo.",
+            },
+            "component": {
+                "type": "STRING",
+                "description": "For reference: which part, in the user's words.",
+            },
         },
         "required": ["query"],
     },

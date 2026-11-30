@@ -1,4 +1,5 @@
 """Persistent metadata and protected credentials for Connected Apps."""
+
 from __future__ import annotations
 
 import json
@@ -34,19 +35,28 @@ class ConnectedAppsStore:
             credentials = data.get("credentials", {})
             if not isinstance(connections, list) or not isinstance(credentials, dict):
                 raise ValueError("Invalid Connected Apps store structure")
-            return {"schema_version": _SCHEMA_VERSION, "connections": connections,
-                    "credentials": credentials}
+            return {
+                "schema_version": _SCHEMA_VERSION,
+                "connections": connections,
+                "credentials": credentials,
+            }
         except FileNotFoundError:
-            return {"schema_version": _SCHEMA_VERSION, "connections": [], "credentials": {}}
+            return {
+                "schema_version": _SCHEMA_VERSION,
+                "connections": [],
+                "credentials": {},
+            }
         except RuntimeError:
             raise
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        except OSError, ValueError, TypeError, json.JSONDecodeError:
             # A corrupt store is not silently treated as empty and overwritten.
             raise RuntimeError(f"Connected Apps store is unreadable: {self.path}")
 
     def _write(self, data):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".connected-apps-", suffix=".tmp", dir=self.path.parent)
+        fd, tmp = tempfile.mkstemp(
+            prefix=".connected-apps-", suffix=".tmp", dir=self.path.parent
+        )
         try:
             try:
                 os.chmod(tmp, 0o600)
@@ -73,7 +83,10 @@ class ConnectedAppsStore:
 
     def get_connection(self, cid):
         with self._lock:
-            return next((dict(x) for x in self._read()["connections"] if x.get("id") == cid), None)
+            return next(
+                (dict(x) for x in self._read()["connections"] if x.get("id") == cid),
+                None,
+            )
 
     def upsert_connection(self, connection):
         row = dict(connection)

@@ -11,6 +11,7 @@ Visuals rely on MainWindow's camera signals (_cam_stream_sig /
 _cam_frame_sig, present since Mark LI). If they're ever missing the
 plugin still works — just without the camera view.
 """
+
 from __future__ import annotations
 
 
@@ -198,7 +199,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         cap = _open_camera()
     except ImportError:
-        return "Calorie Counter requires OpenCV (opencv-python). Install it, then retry."
+        return (
+            "Calorie Counter requires OpenCV (opencv-python). Install it, then retry."
+        )
     if cap is None:
         return (
             "I couldn't access the camera — it may be in use by another "

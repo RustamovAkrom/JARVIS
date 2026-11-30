@@ -24,7 +24,9 @@ class TaskRuntimeTests(unittest.TestCase):
                 kwargs["agents_dirs"],
                 [resource_root / "core" / "tasks" / "agents", user_agents],
             )
-            self.assertEqual(kwargs["workspaces_dir"], data_root / "tasks" / "workspaces")
+            self.assertEqual(
+                kwargs["workspaces_dir"], data_root / "tasks" / "workspaces"
+            )
             self.assertEqual(kwargs["max_parallel"], 3)
             self.assertTrue(kwargs["autostart"])
             self.assertIs(runtime.engine, engine_cls.return_value)

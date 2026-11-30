@@ -4,7 +4,13 @@ import colorsys
 
 from PyQt6.QtCore import QSettings
 
-from gui.themes.tokens import C, DEFAULT_UI_COLOR, apply_ui_accent, apply_ui_theme, current_theme_mode
+from gui.themes.tokens import (
+    C,
+    DEFAULT_UI_COLOR,
+    apply_ui_accent,
+    apply_ui_theme,
+    current_theme_mode,
+)
 
 
 def test_dark_theme_uses_near_black_surfaces_and_original_accent_language():
@@ -58,7 +64,7 @@ def test_custom_colour_tints_interface_but_preserves_semantic_status_colors():
     assert apply_ui_accent("#ff3355")
 
     def hue(value):
-        rgb = tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        rgb = tuple(int(value[i : i + 2], 16) / 255 for i in (1, 3, 5))
         return colorsys.rgb_to_hsv(*rgb)[0]
 
     selected_hue = hue(C.PRI)

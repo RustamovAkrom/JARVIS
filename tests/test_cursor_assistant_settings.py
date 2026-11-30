@@ -72,7 +72,12 @@ class CursorAssistantSettingsTests(unittest.TestCase):
         config_manager.save_proactive_audio_enabled(False)
         config_manager.save_media_resolution("high")
         config_manager.save_turn_tuning(
-            {"enabled": True, "silence_ms": 700, "prefix_ms": 200, "end_sensitivity": "low"}
+            {
+                "enabled": True,
+                "silence_ms": 700,
+                "prefix_ms": 200,
+                "end_sensitivity": "low",
+            }
         )
         self.assertTrue(config_manager.get_thinking_enabled())
         self.assertFalse(config_manager.get_proactive_audio_enabled())

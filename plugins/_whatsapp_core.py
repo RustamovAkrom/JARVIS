@@ -47,6 +47,7 @@ EVERY LANGUAGE, STILL
     header-hint stripping all moved here untouched, because they are not
     Windows-specific: the web transport reads the same words out of aria-labels.
 """
+
 from __future__ import annotations
 
 import platform
@@ -60,7 +61,7 @@ from memory.config_manager import get_plugin_config
 
 try:
     from core.paths import data_dir as _data_dir
-except ImportError:          # a core older than core/paths.py
+except ImportError:  # a core older than core/paths.py
     _data_dir = lambda: Path(__file__).resolve().parent.parent
 
 BASE_DIR = _data_dir()
@@ -81,7 +82,7 @@ IS_LINUX = _SYSTEM.startswith("linux")
 # Settings
 # ─────────────────────────────────────────────────────────────────────────────
 DEFAULTS = {
-    "transport": "auto",          # auto | desktop | web
+    "transport": "auto",  # auto | desktop | web
     "app_name": "WhatsApp",
     "verify_contact": True,
     "launch_wait": 8.0,
@@ -101,12 +102,15 @@ def cfg() -> dict:
         if raw in (None, ""):
             continue
         if isinstance(default, bool):
-            out[key] = raw if isinstance(raw, bool) else \
-                str(raw).strip().lower() in ("1", "true", "on", "yes")
+            out[key] = (
+                raw
+                if isinstance(raw, bool)
+                else str(raw).strip().lower() in ("1", "true", "on", "yes")
+            )
         elif isinstance(default, float):
             try:
                 out[key] = max(0.5, min(60.0, float(str(raw).strip())))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
         else:
             out[key] = str(raw).strip()
@@ -150,8 +154,7 @@ def _invisible(ch: str) -> bool:
 
 def fold(s: str) -> str:
     s = unicodedata.normalize("NFKD", str(s or ""))
-    s = "".join(ch for ch in s
-                if not unicodedata.combining(ch) and not _invisible(ch))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch) and not _invisible(ch))
     return _PUNCT.sub("", s).casefold()
 
 
@@ -163,8 +166,7 @@ def fold_words(s: str) -> str:
     gaps there is no way to tell a whole name from the middle of a longer one.
     """
     s = unicodedata.normalize("NFKD", str(s or ""))
-    s = "".join(ch for ch in s
-                if not unicodedata.combining(ch) and not _invisible(ch))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch) and not _invisible(ch))
     return _PUNCT.sub(" ", s).strip().casefold()
 
 
@@ -196,7 +198,7 @@ def name_in_phrase(name: str, phrase: str) -> bool:
     at = phrase_folded.find(n)
     while at >= 0:
         before = phrase_folded[at - 1] if at else ""
-        after = phrase_folded[at + len(n):at + len(n) + 1]
+        after = phrase_folded[at + len(n) : at + len(n) + 1]
         if not (before and before.isalnum()) and not (after and after.isalnum()):
             return True
         at = phrase_folded.find(n, at + 1)
@@ -276,17 +278,20 @@ _RESOLVE_PROMPT = (
 
 def _api_key() -> str:
     from core import gemini
+
     return gemini.api_key()
 
 
 def _cache_key(labels: tuple[str, ...]) -> str:
     import hashlib
+
     return hashlib.sha1("\n".join(labels).encode("utf-8")).hexdigest()[:16]
 
 
 def _cache_load() -> dict:
     try:
         import json
+
         return json.loads(_CONTROL_CACHE.read_text(encoding="utf-8"))
     except Exception:
         return {}
@@ -295,9 +300,11 @@ def _cache_load() -> dict:
 def _cache_save(store: dict) -> None:
     try:
         import json
+
         _CONTROL_CACHE.parent.mkdir(parents=True, exist_ok=True)
-        _CONTROL_CACHE.write_text(json.dumps(store, ensure_ascii=False),
-                                  encoding="utf-8")
+        _CONTROL_CACHE.write_text(
+            json.dumps(store, ensure_ascii=False), encoding="utf-8"
+        )
     except Exception:
         pass
 
@@ -480,8 +487,7 @@ def learned_hint() -> str:
     if spaced:
         # It has to start where a word starts, in every title, or it is a
         # fragment of somebody's name rather than an appended phrase.
-        if any(not t[: -len(best)].endswith((" ", "\t", " "))
-               for t in _seen_titles):
+        if any(not t[: -len(best)].endswith((" ", "\t", " ")) for t in _seen_titles):
             return ""
         # And a hint is a sentence ("click here for contact info"); a shared
         # surname is two words at most.
@@ -543,9 +549,12 @@ def names_match(wanted: str, shown: str) -> bool:
 @dataclass
 class Chat:
     """One open conversation, as the transport currently sees it."""
-    raw_title: str = ""                       # exactly what the tree published
-    controls: list = field(default_factory=list)   # [(name, handle), ...] in visual order
-    handle: object = None                     # transport-private (hwnd, page, AXRef…)
+
+    raw_title: str = ""  # exactly what the tree published
+    controls: list = field(
+        default_factory=list
+    )  # [(name, handle), ...] in visual order
+    handle: object = None  # transport-private (hwnd, page, AXRef…)
     # What the message box called itself when this conversation was opened.
     # Kept so the typing step can tell "the conversation changed under me" from
     # "the box never named the contact in the first place" — which it often
@@ -580,12 +589,15 @@ class Incoming:
     user is told who is ringing, which is most of the value — and every button
     press is refused with an explanation instead of guessed at.
     """
+
     caller: str = ""
-    call_type: str = "voice"                  # 'voice' | 'video'
-    handle: object = None                     # transport-private; None when unidentified
-    key: str = ""                             # stable id, so one ring is announced once
-    identified: bool = False                  # were accept/decline actually recognised?
-    controls: list = field(default_factory=list)   # what WAS published, for the probe hint
+    call_type: str = "voice"  # 'voice' | 'video'
+    handle: object = None  # transport-private; None when unidentified
+    key: str = ""  # stable id, so one ring is announced once
+    identified: bool = False  # were accept/decline actually recognised?
+    controls: list = field(
+        default_factory=list
+    )  # what WAS published, for the probe hint
 
 
 class Unsupported(RuntimeError):
@@ -626,6 +638,7 @@ class Transport:
     def open_chat(self, contact: str, conf: dict, before: str = "") -> Chat | None:
         """Search for `contact` and return the conversation that opened."""
         raise Unsupported("this transport cannot open a conversation")
+
     def open_chat_for_message(self, contact: str, conf: dict, before: str = ""):
         """Open `contact`'s conversation so a message can be TYPED into it.
 
@@ -657,8 +670,9 @@ class Transport:
     def send_text(self, chat: Chat, text: str) -> bool:
         raise Unsupported("this transport cannot send messages")
 
-    def send_message_to(self, contact: str, text: str,
-                        conf: dict | None = None) -> tuple[bool, str]:
+    def send_message_to(
+        self, contact: str, text: str, conf: dict | None = None
+    ) -> tuple[bool, str]:
         """Open `contact`'s conversation and send `text`. -> (sent, why-not).
 
         THE ONE PLACE THAT DECIDES WHAT "SENT" MEANS.
@@ -692,12 +706,15 @@ class Transport:
             return False, f"{e}, so NOTHING was sent"
         except Exception as e:
             print(f"[WhatsApp] opening {contact!r} failed: {type(e).__name__}: {e}")
-            return False, (f"{contact}'s conversation could not be opened "
-                           f"({e}), so NOTHING was sent")
+            return False, (
+                f"{contact}'s conversation could not be opened "
+                f"({e}), so NOTHING was sent"
+            )
 
         if not chat:
-            return False, (f"{contact}'s conversation could not be opened, so "
-                           f"NOTHING was sent")
+            return False, (
+                f"{contact}'s conversation could not be opened, so " f"NOTHING was sent"
+            )
 
         # The same refusal the calling path makes, for the same reason: a
         # message in the wrong conversation is worse than no message at all,
@@ -708,22 +725,28 @@ class Transport:
         # title, and 'A Annem' is a substring of 'a annemm'. It is the stricter
         # of the two on a sentence and identical to it on a title.
         if not name_in_phrase(contact, chat.raw_title):
-            return False, (f"the conversation that opened was "
-                           f"'{chat.name(contact)}' rather than '{contact}', "
-                           f"so NOTHING was sent")
+            return False, (
+                f"the conversation that opened was "
+                f"'{chat.name(contact)}' rather than '{contact}', "
+                f"so NOTHING was sent"
+            )
 
         try:
             ok = self.send_text(chat, text)
         except Unsupported as e:
             return False, f"{e}, so NOTHING was sent"
         except Exception as e:
-            print(f"[WhatsApp] send_text to {contact!r} failed: "
-                  f"{type(e).__name__}: {e}")
+            print(
+                f"[WhatsApp] send_text to {contact!r} failed: "
+                f"{type(e).__name__}: {e}"
+            )
             return False, f"typing the message failed ({e}), so NOTHING was sent"
 
         if not ok:
-            return False, (f"the message could not be typed into {contact}'s "
-                           f"chat, so NOTHING was sent")
+            return False, (
+                f"the message could not be typed into {contact}'s "
+                f"chat, so NOTHING was sent"
+            )
         return True, ""
 
     # -- incoming -----------------------------------------------------------
@@ -813,7 +836,7 @@ def choose(conf: dict | None = None) -> tuple[type[Transport] | None, str]:
     def _try(getter):
         try:
             cls = getter()
-        except Exception as e:                    # a missing helper file, say
+        except Exception as e:  # a missing helper file, say
             return None, f"could not load that transport: {e}"
         if cls is None:
             return None, ""
@@ -826,8 +849,10 @@ def choose(conf: dict | None = None) -> tuple[type[Transport] | None, str]:
 
     if want == "desktop":
         if _desktop_class() is None:
-            return None, ("there is no WhatsApp desktop app for this system — "
-                          "switch the WhatsApp transport to 'web' in settings")
+            return None, (
+                "there is no WhatsApp desktop app for this system — "
+                "switch the WhatsApp transport to 'web' in settings"
+            )
         cls, why = _try(_desktop_class)
         return cls, why or "the desktop transport is unavailable"
 
@@ -896,14 +921,14 @@ def transports_for_diagnosis(conf: dict) -> list[type[Transport]]:
 #  refuse to dial when the conversation on screen is not the one that was asked
 #  for. Only the packaging is new.
 # ═════════════════════════════════════════════════════════════════════════════
-import concurrent.futures    # noqa: E402  (kept beside the code that uses it)
-import ctypes                # noqa: E402
-import os                    # noqa: E402
-import queue                 # noqa: E402
-import subprocess            # noqa: E402
-import time                  # noqa: E402
+import concurrent.futures  # noqa: E402  (kept beside the code that uses it)
+import ctypes  # noqa: E402
+import os  # noqa: E402
+import queue  # noqa: E402
+import subprocess  # noqa: E402
+import time  # noqa: E402
 
-from core.lazyimport import LazyModule, installed   # noqa: E402
+from core.lazyimport import LazyModule, installed  # noqa: E402
 
 # Imported on first USE, not at launch — see core/lazyimport.py. This driver is
 # loaded by plugin discovery at every start, and pyautogui alone is 394 ms of
@@ -914,8 +939,8 @@ HAVE_PYPERCLIP = installed("pyperclip")
 
 
 def _configure_pyautogui(module) -> None:
-    module.FAILSAFE = True     # mouse to the top-left corner = hard abort
-    module.PAUSE = 0.0         # we do our own settling
+    module.FAILSAFE = True  # mouse to the top-left corner = hard abort
+    module.PAUSE = 0.0  # we do our own settling
 
 
 pyautogui = LazyModule("pyautogui", _configure_pyautogui)
@@ -923,6 +948,7 @@ pyperclip = LazyModule("pyperclip")
 
 if IS_WINDOWS:
     from ctypes import wintypes
+
     _user32 = ctypes.windll.user32
 else:
     wintypes = None
@@ -934,11 +960,11 @@ else:
 _WA_TITLE = re.compile(r"^\s*(\(\d+\)\s*)?whatsapp\b", re.I)
 _WA_ANY = re.compile(r"whatsapp", re.I)
 
-_CT_PROP = 30003          # UIA_ControlTypePropertyId
-_CT_BUTTON = 50000        # UIA_ButtonControlTypeId
-_CT_EDIT = 50004          # UIA_EditControlTypeId
-_CT_TEXT = 50020          # UIA_TextControlTypeId
-_TREE_SUBTREE = 7         # TreeScope_Subtree
+_CT_PROP = 30003  # UIA_ControlTypePropertyId
+_CT_BUTTON = 50000  # UIA_ButtonControlTypeId
+_CT_EDIT = 50004  # UIA_EditControlTypeId
+_CT_TEXT = 50020  # UIA_TextControlTypeId
+_TREE_SUBTREE = 7  # TreeScope_Subtree
 _SCAN_BUDGET = 8.0
 
 
@@ -964,9 +990,15 @@ def _visible_windows() -> list[dict]:
             _user32.GetWindowRect(hwnd, ctypes.byref(rect))
             pid = wintypes.DWORD()
             _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            out.append({"hwnd": int(hwnd), "title": buf.value, "class": cls.value,
-                        "pid": int(pid.value),
-                        "rect": (rect.left, rect.top, rect.right, rect.bottom)})
+            out.append(
+                {
+                    "hwnd": int(hwnd),
+                    "title": buf.value,
+                    "class": cls.value,
+                    "pid": int(pid.value),
+                    "rect": (rect.left, rect.top, rect.right, rect.bottom),
+                }
+            )
         except Exception:
             pass
         return True
@@ -1016,6 +1048,7 @@ def _whatsapp_pids() -> set[int]:
     pids: set[int] = set()
     try:
         import psutil
+
         children: dict[int, list[int]] = {}
         roots: set[int] = set()
         for proc in psutil.process_iter(["name", "ppid"]):
@@ -1095,10 +1128,14 @@ def _virtual_screen() -> tuple | None:
     if not IS_WINDOWS:
         return None
     try:
-        x, y = (_user32.GetSystemMetrics(_SM_VIRTUAL[0]),
-                _user32.GetSystemMetrics(_SM_VIRTUAL[1]))
-        w, h = (_user32.GetSystemMetrics(_SM_VIRTUAL[2]),
-                _user32.GetSystemMetrics(_SM_VIRTUAL[3]))
+        x, y = (
+            _user32.GetSystemMetrics(_SM_VIRTUAL[0]),
+            _user32.GetSystemMetrics(_SM_VIRTUAL[1]),
+        )
+        w, h = (
+            _user32.GetSystemMetrics(_SM_VIRTUAL[2]),
+            _user32.GetSystemMetrics(_SM_VIRTUAL[3]),
+        )
         if w <= 0 or h <= 0:
             return None
         return (x, y, x + w, y + h)
@@ -1124,7 +1161,7 @@ def _on_screen(rect: tuple | None) -> bool:
         return False
     screen = _virtual_screen()
     if not screen:
-        return True          # cannot tell — do not invent a reason to refuse
+        return True  # cannot tell — do not invent a reason to refuse
     return _overlap(rect, screen) > 0.0
 
 
@@ -1169,8 +1206,10 @@ def _pick_windows() -> tuple[int, int] | tuple[None, None]:
         # then skipped that window as "the main one" and never saw the call it
         # was watching for. Size settles it without a constant: the conversation
         # window is the whole app, a call popup is a panel.
-        shell = max(shells, key=lambda w: (w["rect"][2] - w["rect"][0])
-                    * (w["rect"][3] - w["rect"][1]))
+        shell = max(
+            shells,
+            key=lambda w: (w["rect"][2] - w["rect"][0]) * (w["rect"][3] - w["rect"][1]),
+        )
         for v in views:
             if _overlap(shell["rect"], v["rect"]) > 0.8:
                 return shell["hwnd"], v["hwnd"]
@@ -1240,8 +1279,7 @@ def _raise_above_fullscreen(hwnd: int) -> None:
     """
     for flag in (_HWND_TOPMOST, _HWND_NOTOPMOST):
         try:
-            _user32.SetWindowPos(hwnd, flag, 0, 0, 0, 0,
-                                 _SWP_NOMOVE_NOSIZE_NOACTIVATE)
+            _user32.SetWindowPos(hwnd, flag, 0, 0, 0, 0, _SWP_NOMOVE_NOSIZE_NOACTIVATE)
         except Exception:
             return
 
@@ -1294,8 +1332,10 @@ def _focus(hwnd: int) -> bool:
     def attach_and_ask():
         me = ctypes.windll.kernel32.GetCurrentThreadId()
         fg = _user32.GetForegroundWindow()
-        threads = {_user32.GetWindowThreadProcessId(fg, None),
-                   _user32.GetWindowThreadProcessId(hwnd, None)} - {0, me}
+        threads = {
+            _user32.GetWindowThreadProcessId(fg, None),
+            _user32.GetWindowThreadProcessId(hwnd, None),
+        } - {0, me}
         for t in threads:
             _user32.AttachThreadInput(me, t, True)
         try:
@@ -1407,7 +1447,7 @@ def _await_window(seconds: float) -> tuple[int, int] | tuple[None, None]:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         if _pick_windows()[0]:
-            time.sleep(1.5)                       # let the interface paint
+            time.sleep(1.5)  # let the interface paint
             return _pick_windows()
         time.sleep(0.4)
     return None, None
@@ -1417,9 +1457,12 @@ def _launch(app_name: str, wait: float) -> tuple[int, int] | tuple[None, None]:
     """Two ways in: the whatsapp: protocol handler the app registers, and — if
     that is not registered — the Start menu, the way send_message opens apps."""
     try:
-        subprocess.Popen(["cmd", "/c", "start", "", "whatsapp:"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=0x08000000)
+        subprocess.Popen(
+            ["cmd", "/c", "start", "", "whatsapp:"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=0x08000000,
+        )
         found = _await_window(wait)
         if found[0]:
             return found
@@ -1458,6 +1501,7 @@ _uia_lock = threading.Lock()
 def _com_ready() -> None:
     try:
         import comtypes
+
         comtypes.CoInitialize()
     except Exception:
         pass
@@ -1474,7 +1518,7 @@ def _uia_loop(jobs: "queue.Queue") -> None:
             continue
         try:
             fut.set_result(fn())
-        except BaseException as exc:       # noqa: BLE001 - carried to the caller
+        except BaseException as exc:  # noqa: BLE001 - carried to the caller
             fut.set_exception(exc)
 
 
@@ -1483,8 +1527,9 @@ def _submit(fn) -> concurrent.futures.Future:
     with _uia_lock:
         if _uia_thread is None or not _uia_thread.is_alive():
             _uia_queue = queue.Queue()
-            _uia_thread = threading.Thread(target=_uia_loop, args=(_uia_queue,),
-                                           daemon=True, name="whatsapp-uia")
+            _uia_thread = threading.Thread(
+                target=_uia_loop, args=(_uia_queue,), daemon=True, name="whatsapp-uia"
+            )
             _uia_thread.start()
         fut: concurrent.futures.Future = concurrent.futures.Future()
         _uia_queue.put((fn, fut))
@@ -1540,10 +1585,10 @@ def _budget(fn, seconds: float, default=None):
 # to the element itself. A walk happens when the elements are gone, and even
 # that is answered by asking them rather than by walking.
 # ──────────────────────────────────────────────────────────────────────────────
-_P_RECT = 30001           # UIA_BoundingRectanglePropertyId
-_P_NAME = 30005           # UIA_NamePropertyId
-_P_FOCUS = 30008          # UIA_HasKeyboardFocusPropertyId
-_P_OFFSCREEN = 30022      # UIA_IsOffscreenPropertyId
+_P_RECT = 30001  # UIA_BoundingRectanglePropertyId
+_P_NAME = 30005  # UIA_NamePropertyId
+_P_FOCUS = 30008  # UIA_HasKeyboardFocusPropertyId
+_P_OFFSCREEN = 30022  # UIA_IsOffscreenPropertyId
 
 _no_cache_warned = {"done": False}
 
@@ -1563,6 +1608,7 @@ def _uia_root(hwnd: int):
         return None, None
     from pywinauto.uia_defines import IUIA
     from pywinauto.uia_element_info import UIAElementInfo
+
     iuia = IUIA().iuia
     root = UIAElementInfo(hwnd).element
     if int(getattr(root, "CurrentNativeWindowHandle", 0) or 0) != int(hwnd):
@@ -1595,8 +1641,10 @@ def _find_all(iuia, root, *control_types):
     except Exception as e:
         if not _no_cache_warned["done"]:
             _no_cache_warned["done"] = True
-            print(f"[WhatsApp] this window will not cache its properties ({e}) "
-                  f"— reading them one at a time instead.")
+            print(
+                f"[WhatsApp] this window will not cache its properties ({e}) "
+                f"— reading them one at a time instead."
+            )
         found, cached = root.FindAll(_TREE_SUBTREE, cond), False
 
     out = []
@@ -1619,8 +1667,15 @@ def _find_all(iuia, root, *control_types):
                 focus = bool(el.CurrentHasKeyboardFocus)
             if rect.right <= rect.left or rect.bottom <= rect.top:
                 continue
-            out.append((el, int(ctype), name,
-                        (rect.left, rect.top, rect.right, rect.bottom), focus))
+            out.append(
+                (
+                    el,
+                    int(ctype),
+                    name,
+                    (rect.left, rect.top, rect.right, rect.bottom),
+                    focus,
+                )
+            )
         except Exception:
             continue
     return out
@@ -1637,7 +1692,7 @@ def _each_button(hwnd: int):
     rr = root.CurrentBoundingRectangle
     if rr.right <= rr.left or rr.bottom <= rr.top:
         raise RuntimeError("the WhatsApp window has no usable rectangle")
-    yield (rr.left, rr.top, rr.right, rr.bottom)                # first item: the window rect
+    yield (rr.left, rr.top, rr.right, rr.bottom)  # first item: the window rect
     for el, _ct, name, rect, _focus in _find_all(iuia, root, _CT_BUTTON):
         yield el, name, rect
 
@@ -1660,12 +1715,15 @@ def _scan_call_window(hwnd: int):
     the same tree for the same journey, which measured 2.4 s + 2.6 s on the app
     window; one OR condition asks for both and pays the walk once.
     """
+
     def work():
         if not hwnd or not _user32.IsWindow(hwnd):
             raise RuntimeError("the WhatsApp window is gone")
         iuia, root = _uia_root(hwnd)
         if root is None:
-            raise RuntimeError("UI Automation resolved something other than that window")
+            raise RuntimeError(
+                "UI Automation resolved something other than that window"
+            )
         rr = root.CurrentBoundingRectangle
         if rr.right <= rr.left or rr.bottom <= rr.top:
             raise RuntimeError("the window has no usable rectangle")
@@ -1673,7 +1731,8 @@ def _scan_call_window(hwnd: int):
 
         buttons, texts = [], []
         for _el, ctype, name, rect, _focus in _find_all(
-                iuia, root, _CT_BUTTON, _CT_TEXT):
+            iuia, root, _CT_BUTTON, _CT_TEXT
+        ):
             (buttons if ctype == _CT_BUTTON else texts).append((name.strip(), rect))
         texts = sorted(((r[1], n) for n, r in texts if n))
         return win_rect, buttons, texts
@@ -1726,10 +1785,10 @@ def _caller_name(texts: list, win_rect: tuple, buttons: list, app_title: str) ->
         folded = fold(name)
         if not folded:
             continue
-        if folded in button_names:      # a caption repeating a control
+        if folded in button_names:  # a caption repeating a control
             continue
         if (app and folded == app) or _WA_ANY.search(name):
-            continue                    # the app naming itself, not a person
+            continue  # the app naming itself, not a person
         return name
     return ""
 
@@ -1755,7 +1814,7 @@ def _header(win_rect, buttons) -> dict | None:
         cy = (r[1] + r[3]) // 2
         if not (wt + 25 <= cy <= wt + 115):
             continue
-        if (r[3] - r[1]) > 200:            # the full-height panel resize handle
+        if (r[3] - r[1]) > 200:  # the full-height panel resize handle
             continue
         band.append((name, r))
     if not band:
@@ -1763,16 +1822,18 @@ def _header(win_rect, buttons) -> dict | None:
 
     title_name, title_rect = max(band, key=lambda nr: nr[1][2] - nr[1][0])
     if (title_rect[2] - title_rect[0]) < 120:
-        return None                        # no conversation open yet
+        return None  # no conversation open yet
 
-    cluster = sorted([nr for nr in band if nr[1][0] >= title_rect[2]],
-                     key=lambda nr: nr[1][0])
+    cluster = sorted(
+        [nr for nr in band if nr[1][0] >= title_rect[2]], key=lambda nr: nr[1][0]
+    )
     return {"title": title_name, "cluster": cluster}
 
 
 def _read_header(scan_hwnd: int) -> dict | None:
     def work():
         return _header(*_scan(scan_hwnd))
+
     return _budget(work, _SCAN_BUDGET)
 
 
@@ -1855,8 +1916,10 @@ def _invoke(scan_hwnd: int, want_name: str, want_rect: tuple) -> bool:
     exact first and by rectangle second — a header can repaint between reading
     it and pressing it, and the position is the more stable half.
     """
+
     def work():
         from pywinauto.uia_defines import get_elem_interface
+
         iuia, root = _uia_root(scan_hwnd)
         if root is None:
             return False
@@ -1879,9 +1942,13 @@ def _invoke(scan_hwnd: int, want_name: str, want_rect: tuple) -> bool:
         # lands on the right one or falls through to the walk below.
         if want_name:
             try:
-                hit = root.FindFirst(_TREE_SUBTREE, iuia.CreateAndCondition(
-                    iuia.CreatePropertyCondition(_CT_PROP, _CT_BUTTON),
-                    iuia.CreatePropertyCondition(_P_NAME, want_name)))
+                hit = root.FindFirst(
+                    _TREE_SUBTREE,
+                    iuia.CreateAndCondition(
+                        iuia.CreatePropertyCondition(_CT_PROP, _CT_BUTTON),
+                        iuia.CreatePropertyCondition(_P_NAME, want_name),
+                    ),
+                )
                 if hit is not None:
                     r = hit.CurrentBoundingRectangle
                     if (r.left, r.top, r.right, r.bottom) == want_rect:
@@ -1889,15 +1956,20 @@ def _invoke(scan_hwnd: int, want_name: str, want_rect: tuple) -> bool:
             except Exception:
                 pass
 
-        found = [(el, name, rect) for el, _ct, name, rect, _f
-                 in _find_all(iuia, root, _CT_BUTTON)]
-        for match in (lambda n, r: r == want_rect and n == want_name,
-                      lambda n, r: r == want_rect,
-                      lambda n, r: bool(want_name) and n == want_name):
+        found = [
+            (el, name, rect)
+            for el, _ct, name, rect, _f in _find_all(iuia, root, _CT_BUTTON)
+        ]
+        for match in (
+            lambda n, r: r == want_rect and n == want_name,
+            lambda n, r: r == want_rect,
+            lambda n, r: bool(want_name) and n == want_name,
+        ):
             for el, name, rect in found:
                 if match(name, rect):
                     return press(el, rect)
         return False
+
     return bool(_budget(work, _SCAN_BUDGET, default=False))
 
 
@@ -1907,7 +1979,7 @@ def _scale() -> float:
     try:
         dc = _user32.GetDC(0)
         try:
-            physical = ctypes.windll.gdi32.GetDeviceCaps(dc, 118)   # DESKTOPHORZRES
+            physical = ctypes.windll.gdi32.GetDeviceCaps(dc, 118)  # DESKTOPHORZRES
         finally:
             _user32.ReleaseDC(0, dc)
         logical = pyautogui.size()[0] if HAVE_PYAUTOGUI else physical
@@ -1938,8 +2010,10 @@ def _click(rect: tuple) -> bool:
         y = int(round((rect[1] + rect[3]) / 2 * s))
         screen = _virtual_screen()
         if screen and not (screen[0] <= x < screen[2] and screen[1] <= y < screen[3]):
-            print(f"[WhatsApp] refusing to click ({x}, {y}) — that is not on "
-                  f"any screen, so the window it belongs to is not visible.")
+            print(
+                f"[WhatsApp] refusing to click ({x}, {y}) — that is not on "
+                f"any screen, so the window it belongs to is not visible."
+            )
             return False
         pyautogui.click(x, y)
         return True
@@ -1951,13 +2025,18 @@ def _click(rect: tuple) -> bool:
 # The shape Windows wants for a synthetic keystroke. Declared once, and only
 # on the system that has the API.
 if IS_WINDOWS:
-    _ULONG_PTR = (ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8
-                  else ctypes.c_ulong)
+    _ULONG_PTR = (
+        ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
+    )
 
     class _KEYBDINPUT(ctypes.Structure):
-        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
-                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
-                    ("dwExtraInfo", _ULONG_PTR)]
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", _ULONG_PTR),
+        ]
 
     class _INPUT_UNION(ctypes.Union):
         # Padded to the size of the largest member (MOUSEINPUT) so the struct
@@ -1967,6 +2046,7 @@ if IS_WINDOWS:
     class _INPUT(ctypes.Structure):
         _anonymous_ = ("u",)
         _fields_ = [("type", wintypes.DWORD), ("u", _INPUT_UNION)]
+
 
 _INPUT_KEYBOARD = 1
 _KEYEVENTF_KEYUP = 0x0002
@@ -1989,8 +2069,11 @@ def _send_unicode(text: str) -> bool:
     events = []
     for ch in text:
         cp = ord(ch)
-        units = ([cp] if cp < 0x10000 else
-                 [0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF)])
+        units = (
+            [cp]
+            if cp < 0x10000
+            else [0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF)]
+        )
         for unit in units:
             for up in (0, _KEYEVENTF_KEYUP):
                 item = _INPUT(type=_INPUT_KEYBOARD)
@@ -1998,7 +2081,7 @@ def _send_unicode(text: str) -> bool:
                 events.append(item)
     try:
         for start in range(0, len(events), _INPUT_CHUNK):
-            batch = events[start:start + _INPUT_CHUNK]
+            batch = events[start : start + _INPUT_CHUNK]
             arr = (_INPUT * len(batch))(*batch)
             sent = _user32.SendInput(len(batch), arr, ctypes.sizeof(_INPUT))
             if sent != len(batch):
@@ -2111,6 +2194,7 @@ class _Boxes:
     UI Automation elements. Either may be None: a window with no conversation
     open has no composer at all, which is the ordinary state right after a
     call."""
+
     hwnd: int
     search: object = None
     composer: object = None
@@ -2212,9 +2296,11 @@ def _read_boxes(hwnd: int):
         # Note this is about the box and its OWN window, not about the desktop:
         # a window hanging over the bottom edge of the screen is unusual but
         # not broken, and its boxes are still its boxes.
-        edits = [(el, rect) for el, _ct, _n, rect, _f
-                 in _find_all(iuia, root, _CT_EDIT)
-                 if _overlap(rect, window) > 0.0]
+        edits = [
+            (el, rect)
+            for el, _ct, _n, rect, _f in _find_all(iuia, root, _CT_EDIT)
+            if _overlap(rect, window) > 0.0
+        ]
         above = [(el, rect) for el, rect in edits if rect[1] <= midline]
         below = [(el, rect) for el, rect in edits if rect[1] > midline]
         return _Boxes(
@@ -2223,6 +2309,7 @@ def _read_boxes(hwnd: int):
             composer=max(below, key=lambda er: er[1][1])[0] if below else None,
             at=time.monotonic(),
         )
+
     return _budget(work, _SCAN_BUDGET)
 
 
@@ -2258,8 +2345,7 @@ def _boxes(hwnd: int, need_composer: bool = False, fresh: bool = False):
             # impossible. A box belongs to its window, so a box outside it is
             # a stale answer and the tree is walked again.
             win = _win_rect(hwnd)
-            for el, needed in ((held.search, True),
-                               (held.composer, need_composer)):
+            for el, needed in ((held.search, True), (held.composer, need_composer)):
                 if not needed:
                     continue
                 rect = _el_rect(el)
@@ -2388,6 +2474,7 @@ def _edit_state(hwnd: int, which: str):
 
     def work():
         from pywinauto.uia_defines import get_elem_interface
+
         try:
             text = get_elem_interface(el, "Value").CurrentValue or ""
         except Exception:
@@ -2453,13 +2540,18 @@ def _invoke_named(hwnd: int, matches, exact=None) -> str:
     This is also the one mechanism here that has never needed the keyboard or
     the foreground, which is why the message path reaches for it first.
     """
+
     def work():
         from pywinauto.uia_defines import get_elem_interface
+
         iuia, root = _uia_root(hwnd)
         if root is None:
             return ""
-        hits = [(el, name, rect) for el, _ct, name, rect, _f
-                in _find_all(iuia, root, _CT_BUTTON) if name and matches(name)]
+        hits = [
+            (el, name, rect)
+            for el, _ct, name, rect, _f in _find_all(iuia, root, _CT_BUTTON)
+            if name and matches(name)
+        ]
         if not hits:
             return ""
 
@@ -2475,8 +2567,7 @@ def _invoke_named(hwnd: int, matches, exact=None) -> str:
         # "Mum ❤" — and generous means "Ali" also matches "Alican". When one
         # row IS the name and the others merely contain it, that row wins
         # whatever the x order says, and only then does position decide.
-        hits.sort(key=lambda enr: (0 if (exact and exact(enr[1])) else 1,
-                                   enr[2][0]))
+        hits.sort(key=lambda enr: (0 if (exact and exact(enr[1])) else 1, enr[2][0]))
         el, name, rect = hits[0]
         try:
             get_elem_interface(el, "Invoke").Invoke()
@@ -2509,6 +2600,7 @@ def _set_edit_value(hwnd: int, which: str, text: str) -> bool:
 
     def work():
         from pywinauto.uia_defines import get_elem_interface
+
         try:
             get_elem_interface(el, "Value").SetValue(text)
             return True
@@ -2594,19 +2686,26 @@ class WindowsDesktop(Transport):
             except Exception:
                 missing.append(mod)
         if missing:
-            return False, ("missing " + ", ".join(missing) +
-                           " — run: pip install " + " ".join(missing))
+            return False, (
+                "missing "
+                + ", ".join(missing)
+                + " — run: pip install "
+                + " ".join(missing)
+            )
         return True, ""
 
     # -- lifecycle ----------------------------------------------------------
     def ensure_ready(self, conf: dict) -> tuple[bool, str]:
         self._focus_hwnd, self._scan_hwnd = _pick_windows()
         if not self._scan_hwnd:
-            self._focus_hwnd, self._scan_hwnd = _launch(conf["app_name"],
-                                                        conf["launch_wait"])
+            self._focus_hwnd, self._scan_hwnd = _launch(
+                conf["app_name"], conf["launch_wait"]
+            )
         if not self._scan_hwnd:
-            return False, ("WhatsApp would not open — it should be started by "
-                           "hand once and then asked again")
+            return False, (
+                "WhatsApp would not open — it should be started by "
+                "hand once and then asked again"
+            )
         self._remember_pids()
         return True, ""
 
@@ -2647,7 +2746,7 @@ class WindowsDesktop(Transport):
             # console process to do one thing that Windows will do directly,
             # and that is a few hundred milliseconds on the one path where the
             # user is waiting for WhatsApp to appear.
-            os.startfile("whatsapp:")            # noqa: S606 - a URI, not a path
+            os.startfile("whatsapp:")  # noqa: S606 - a URI, not a path
         except Exception as e:
             print(f"[WhatsApp] could not ask Windows to open WhatsApp: {e}")
         # And raise whatever window it already has, which is what restores a
@@ -2655,7 +2754,7 @@ class WindowsDesktop(Transport):
         for w in _whatsapp_family(self._pids):
             if _user32.IsIconic(w["hwnd"]):
                 try:
-                    _user32.ShowWindow(w["hwnd"], 9)      # SW_RESTORE
+                    _user32.ShowWindow(w["hwnd"], 9)  # SW_RESTORE
                 except Exception:
                     pass
         fh, _sh = _pick_windows()
@@ -2726,9 +2825,14 @@ class WindowsDesktop(Transport):
                 continue
             # Keystrokes go to the top-level window, so focus the shell that
             # owns this one when there is one.
-            owner = next((sh["hwnd"] for sh in shells
-                          if sh["pid"] == w["pid"] or _overlap(sh["rect"], w["rect"]) > 0.8),
-                         w["hwnd"])
+            owner = next(
+                (
+                    sh["hwnd"]
+                    for sh in shells
+                    if sh["pid"] == w["pid"] or _overlap(sh["rect"], w["rect"]) > 0.8
+                ),
+                w["hwnd"],
+            )
             return owner, w["hwnd"]
         return None
 
@@ -2762,8 +2866,9 @@ class WindowsDesktop(Transport):
         just been declined leaves behind."""
         return self._usable_window(need_composer=False)
 
-    def _await_conversation(self, conf: dict, limit: float = 20.0,
-                            need_composer: bool = True):
+    def _await_conversation(
+        self, conf: dict, limit: float = 20.0, need_composer: bool = True
+    ):
         """A WhatsApp window we can work in, opening WhatsApp if there is not
         one. `need_composer` says whether a conversation has to be open."""
         look = self._conversation_window if need_composer else self._chat_list_window
@@ -2800,9 +2905,11 @@ class WindowsDesktop(Transport):
             elif not self._window_up():
                 time.sleep(0.2)
 
-        print("[WhatsApp] WhatsApp never presented a window with "
-              + ("a message box" if need_composer else "its chat list")
-              + " — nothing could be done there.")
+        print(
+            "[WhatsApp] WhatsApp never presented a window with "
+            + ("a message box" if need_composer else "its chat list")
+            + " — nothing could be done there."
+        )
         return None
 
     def _message_chat(self, contact: str, allow_header: bool = True):
@@ -2823,14 +2930,15 @@ class WindowsDesktop(Transport):
         """
         state = _composer_state(self._scan_hwnd)
         if not state:
-            return None                      # no conversation open at all
+            return None  # no conversation open at all
         _text, placeholder = state
         # name_in_phrase, not names_match: the placeholder is a SENTENCE, and
         # a substring of a sentence is not an identity. See its docstring for
         # the conversation this opened by mistake.
         if placeholder and name_in_phrase(contact, placeholder):
-            return Chat(raw_title=placeholder, placeholder=placeholder,
-                        handle=self._scan_hwnd)
+            return Chat(
+                raw_title=placeholder, placeholder=placeholder, handle=self._scan_hwnd
+            )
         if not allow_header:
             return None
 
@@ -2851,8 +2959,12 @@ class WindowsDesktop(Transport):
         header = _read_header(self._scan_hwnd)
         if header and name_in_phrase(contact, header["title"]):
             note_title(header["title"])
-            return Chat(raw_title=header["title"], controls=header["cluster"],
-                        placeholder=placeholder, handle=self._scan_hwnd)
+            return Chat(
+                raw_title=header["title"],
+                controls=header["cluster"],
+                placeholder=placeholder,
+                handle=self._scan_hwnd,
+            )
         return None
 
     def _await_message_chat(self, contact: str, limit: float):
@@ -2880,8 +2992,11 @@ class WindowsDesktop(Transport):
             state = _composer_state(self._scan_hwnd)
             placeholder = state[1] if state else ""
             if placeholder and name_in_phrase(contact, placeholder):
-                return Chat(raw_title=placeholder, placeholder=placeholder,
-                            handle=self._scan_hwnd)
+                return Chat(
+                    raw_title=placeholder,
+                    placeholder=placeholder,
+                    handle=self._scan_hwnd,
+                )
             if placeholder and placeholder != asked_about:
                 asked_about = placeholder
                 got = self._message_chat(contact)
@@ -2911,6 +3026,7 @@ class WindowsDesktop(Transport):
         never succeeds, and the single header read at the end is exactly what
         this function used to do on its first poll.
         """
+
         def opened():
             fh, sh = _pick_windows()
             if sh and sh != self._scan_hwnd:
@@ -2946,8 +3062,11 @@ class WindowsDesktop(Transport):
         if not header:
             return None
         note_title(header["title"])
-        return Chat(raw_title=header["title"], controls=header["cluster"],
-                    handle=self._scan_hwnd)
+        return Chat(
+            raw_title=header["title"],
+            controls=header["cluster"],
+            handle=self._scan_hwnd,
+        )
 
     def open_chat(self, contact: str, conf: dict, before: str = "") -> Chat | None:
         """Open WhatsApp, Ctrl+F, type the name, open the chat. That is all.
@@ -2983,8 +3102,10 @@ class WindowsDesktop(Transport):
             return already
 
         if not _await_foreground(self._focus_hwnd, pids=self._pids):
-            print("[WhatsApp] WhatsApp would not come to the front — refusing "
-                  "to type, the keystrokes would land somewhere else.")
+            print(
+                "[WhatsApp] WhatsApp would not come to the front — refusing "
+                "to type, the keystrokes would land somewhere else."
+            )
             return None
 
         pyautogui.hotkey("ctrl", "f")
@@ -3005,24 +3126,31 @@ class WindowsDesktop(Transport):
         pyautogui.hotkey("ctrl", "a")
         pyautogui.press("delete")
         # Wait for it to BE empty rather than assuming the delete landed.
-        _wait_until(lambda: (_edit_state(self._scan_hwnd, "search") or ("x",))[0] == "",
-                    1.5)
+        _wait_until(
+            lambda: (_edit_state(self._scan_hwnd, "search") or ("x",))[0] == "", 1.5
+        )
 
         _type(contact)
         # Wait for the box to hold what was typed. This is the "let the result
         # list settle" pause, except it settles when it settles: on a fast
         # machine that is immediate, and on a slow one it is not cut short.
         if not _wait_until(
-                lambda: fold(contact) in fold(
-                    (_edit_state(self._scan_hwnd, "search") or ("",))[0]), 3.0):
+            lambda: fold(contact)
+            in fold((_edit_state(self._scan_hwnd, "search") or ("",))[0]),
+            3.0,
+        ):
             got = (_edit_state(self._scan_hwnd, "search") or ("",))[0]
-            print(f"[WhatsApp] {contact!r} did not go into the search box "
-                  f"(it holds {got!r}) — not pressing Enter.")
+            print(
+                f"[WhatsApp] {contact!r} did not go into the search box "
+                f"(it holds {got!r}) — not pressing Enter."
+            )
             return None
 
         if not _whatsapp_has_keyboard(self._pids):
-            print("[WhatsApp] focus left WhatsApp while searching — not "
-                  "pressing Enter.")
+            print(
+                "[WhatsApp] focus left WhatsApp while searching — not "
+                "pressing Enter."
+            )
             return None
         pyautogui.press("enter")
 
@@ -3030,13 +3158,15 @@ class WindowsDesktop(Transport):
         if chat:
             return chat
         now = self.current_chat()
-        print(f"[WhatsApp] searched for {contact!r} but the conversation on "
-              f"screen is {(now.raw_title if now else None)!r}.")
+        print(
+            f"[WhatsApp] searched for {contact!r} but the conversation on "
+            f"screen is {(now.raw_title if now else None)!r}."
+        )
         return None
 
-
-    def open_chat_for_message(self, contact: str, conf: dict,
-                              before: str = "") -> Chat | None:
+    def open_chat_for_message(
+        self, contact: str, conf: dict, before: str = ""
+    ) -> Chat | None:
         """Open a conversation to TYPE in it, without needing the keyboard.
 
         WHY THIS IS NOT open_chat().
@@ -3088,7 +3218,6 @@ class WindowsDesktop(Transport):
         if already:
             return already
 
-
         wait = max(2.5, float(conf.get("search_wait", 4.0) or 4.0))
 
         wait = max(2.5, float(conf.get("search_wait", 4.0) or 4.0))
@@ -3118,8 +3247,10 @@ class WindowsDesktop(Transport):
             if chat:
                 return chat
         else:
-            print("[WhatsApp] WhatsApp would not come to the front — trying the "
-                  "route that needs no keyboard instead.")
+            print(
+                "[WhatsApp] WhatsApp would not come to the front — trying the "
+                "route that needs no keyboard instead."
+            )
 
         # -- route 2: press the row in the chat list. -------------------------
         #
@@ -3143,8 +3274,10 @@ class WindowsDesktop(Transport):
             chat = self._await_message_chat(contact, wait)
             if chat:
                 return chat
-            print(f"[WhatsApp] pressed the row {pressed!r} but the message box "
-                  f"does not belong to {contact!r}.")
+            print(
+                f"[WhatsApp] pressed the row {pressed!r} but the message box "
+                f"does not belong to {contact!r}."
+            )
         return None
 
     def _search_for_message(self, contact: str, conf: dict):
@@ -3214,8 +3347,10 @@ class WindowsDesktop(Transport):
                 _set_edit_value(self._scan_hwnd, "search", "")
                 if not _wait_until(empty, 1.0):
                     still = (_edit_state(self._scan_hwnd, "search") or ("",))[0]
-                    print(f"[WhatsApp] the chat search would not empty (it "
-                          f"holds {still!r}) — not typing on top of it.")
+                    print(
+                        f"[WhatsApp] the chat search would not empty (it "
+                        f"holds {still!r}) — not typing on top of it."
+                    )
                     return None
 
         if not _type(contact):
@@ -3225,21 +3360,28 @@ class WindowsDesktop(Transport):
         # on a fast machine that is immediate, on a slow one it is not cut
         # short, and either way nothing is sent to a half-typed search.
         if not _wait_until(
-                lambda: fold(contact) in fold(
-                    (_edit_state(self._scan_hwnd, "search") or ("",))[0]), 3.0):
+            lambda: fold(contact)
+            in fold((_edit_state(self._scan_hwnd, "search") or ("",))[0]),
+            3.0,
+        ):
             got = (_edit_state(self._scan_hwnd, "search") or ("",))[0]
-            print(f"[WhatsApp] {contact!r} did not go into the search box "
-                  f"(it holds {got!r}) — not pressing Enter.")
+            print(
+                f"[WhatsApp] {contact!r} did not go into the search box "
+                f"(it holds {got!r}) — not pressing Enter."
+            )
             return None
 
         if not _whatsapp_has_keyboard(self._pids):
-            print("[WhatsApp] focus left WhatsApp while searching — not "
-                  "pressing Enter.")
+            print(
+                "[WhatsApp] focus left WhatsApp while searching — not "
+                "pressing Enter."
+            )
             return None
         pyautogui.press("enter")
 
         return self._await_message_chat(
-            contact, max(2.5, float(conf.get("search_wait", 4.0) or 4.0)))
+            contact, max(2.5, float(conf.get("search_wait", 4.0) or 4.0))
+        )
 
     def focus(self) -> None:
         _focus(self._focus_hwnd)
@@ -3301,14 +3443,18 @@ class WindowsDesktop(Transport):
             self._remember_pids()
 
             if not _await_foreground(self._focus_hwnd, pids=self._pids):
-                print("[WhatsApp] WhatsApp would not come to the front — the "
-                      "message was not typed anywhere.")
+                print(
+                    "[WhatsApp] WhatsApp would not come to the front — the "
+                    "message was not typed anywhere."
+                )
                 return False
 
             state = _composer_state(self._scan_hwnd)
             if state is None:
-                print("[WhatsApp] no message box in the open conversation — "
-                      "nothing was typed.")
+                print(
+                    "[WhatsApp] no message box in the open conversation — "
+                    "nothing was typed."
+                )
                 return False
             _before, placeholder = state
 
@@ -3334,15 +3480,19 @@ class WindowsDesktop(Transport):
                 # "+90 544 134 35 72" as "+905441343572" and back, and a
                 # refusal over that is a message not sent for no reason.
                 if placeholder and fold(placeholder) != fold(was):
-                    print(f"[WhatsApp] the message box now says {placeholder!r} "
-                          f"and it said {was!r} when the conversation was "
-                          f"opened — refusing to send.")
+                    print(
+                        f"[WhatsApp] the message box now says {placeholder!r} "
+                        f"and it said {was!r} when the conversation was "
+                        f"opened — refusing to send."
+                    )
                     return False
             else:
                 wanted = (chat.raw_title or "").strip()
                 if wanted and placeholder and not name_in_phrase(wanted, placeholder):
-                    print(f"[WhatsApp] the open conversation is {placeholder!r}, "
-                          f"not {wanted!r} — refusing to send.")
+                    print(
+                        f"[WhatsApp] the open conversation is {placeholder!r}, "
+                        f"not {wanted!r} — refusing to send."
+                    )
                     return False
 
             # CLICK the box. A real click is what puts the caret in it.
@@ -3362,8 +3512,10 @@ class WindowsDesktop(Transport):
 
             def caret_in_box():
                 _s, _c, focused = _text_boxes(self._scan_hwnd)
-                return bool(focused and (focused == composer
-                                         or _overlap(focused, composer) > 0.15))
+                return bool(
+                    focused
+                    and (focused == composer or _overlap(focused, composer) > 0.15)
+                )
 
             def put_caret_in() -> bool:
                 if caret_in_box():
@@ -3371,7 +3523,7 @@ class WindowsDesktop(Transport):
                 _click(composer)
                 if _wait_until(caret_in_box, 1.5):
                     return True
-                _focus_edit(self._scan_hwnd, "composer")      # last nudge
+                _focus_edit(self._scan_hwnd, "composer")  # last nudge
                 return bool(_wait_until(caret_in_box, 1.0))
 
             def empty_the_box() -> bool:
@@ -3389,9 +3541,11 @@ class WindowsDesktop(Transport):
                 leftover = (_composer_state(self._scan_hwnd) or ("",))[0]
                 if not leftover:
                     return True
-                print(f"[WhatsApp] the message box already held an unsent draft "
-                      f"({leftover!r}) — clearing it so it is not sent along "
-                      f"with the reply.")
+                print(
+                    f"[WhatsApp] the message box already held an unsent draft "
+                    f"({leftover!r}) — clearing it so it is not sent along "
+                    f"with the reply."
+                )
                 pyautogui.hotkey("ctrl", "a")
                 pyautogui.press("delete")
 
@@ -3419,7 +3573,9 @@ class WindowsDesktop(Transport):
                 "<leftover>I'm busy right now." — so the one check standing
                 between a draft and somebody else's phone waved it through.
                 """
-                return fold((_composer_state(self._scan_hwnd) or ("",))[0]) == fold(text)
+                return fold((_composer_state(self._scan_hwnd) or ("",))[0]) == fold(
+                    text
+                )
 
             # TYPE IT, AND IF IT DID NOT LAND, TRY AGAIN.
             #
@@ -3441,13 +3597,16 @@ class WindowsDesktop(Transport):
             landed = False
             for attempt in range(3):
                 if attempt:
-                    print(f"[WhatsApp] the message did not reach the box — "
-                          f"attempt {attempt + 1} of 3.")
+                    print(
+                        f"[WhatsApp] the message did not reach the box — "
+                        f"attempt {attempt + 1} of 3."
+                    )
                     time.sleep(0.4)
                     _await_foreground(self._focus_hwnd, limit=3.0, pids=self._pids)
                     _forget_boxes(self._scan_hwnd)
-                    _s2, composer, _f2 = _text_boxes(self._scan_hwnd,
-                                                     need_composer=True)
+                    _s2, composer, _f2 = _text_boxes(
+                        self._scan_hwnd, need_composer=True
+                    )
                     if composer is None:
                         break
 
@@ -3457,8 +3616,10 @@ class WindowsDesktop(Transport):
                     # Refusing here rather than retrying: a box that will not
                     # empty still holds the user's draft, and another attempt
                     # would type on top of it.
-                    print("[WhatsApp] the box would not empty — refusing to "
-                          "type, because the draft would go out with it.")
+                    print(
+                        "[WhatsApp] the box would not empty — refusing to "
+                        "type, because the draft would go out with it."
+                    )
                     return False
                 if not _type(text):
                     continue
@@ -3469,29 +3630,35 @@ class WindowsDesktop(Transport):
             if not landed:
                 after = _composer_state(self._scan_hwnd)
                 got = after[0] if after else None
-                print(f"[WhatsApp] the box does not hold the message and only "
-                      f"the message (it holds {got!r}) — not pressing Enter.")
+                print(
+                    f"[WhatsApp] the box does not hold the message and only "
+                    f"the message (it holds {got!r}) — not pressing Enter."
+                )
                 return False
 
-            if not _await_foreground(self._focus_hwnd, limit=1.5,
-                                     pids=self._pids):
-                print("[WhatsApp] the keyboard left WhatsApp with the message "
-                      "typed but unsent.")
+            if not _await_foreground(self._focus_hwnd, limit=1.5, pids=self._pids):
+                print(
+                    "[WhatsApp] the keyboard left WhatsApp with the message "
+                    "typed but unsent."
+                )
                 return False
             pyautogui.press("enter")
             # Sent means the box emptied. Wait for that, do not assume it.
             sent = _wait_until(
-                lambda: fold(text)[:40] not in fold(
-                    (_composer_state(self._scan_hwnd) or ("",))[0]), 3.0)
+                lambda: fold(text)[:40]
+                not in fold((_composer_state(self._scan_hwnd) or ("",))[0]),
+                3.0,
+            )
             if not sent:
-                print("[WhatsApp] Enter did not send it — the message is "
-                      "still sitting in the box.")
+                print(
+                    "[WhatsApp] Enter did not send it — the message is "
+                    "still sitting in the box."
+                )
                 return False
             return True
         except Exception as e:
             print(f"[WhatsApp] send_text failed: {e}")
             return False
-
 
     # -- incoming -----------------------------------------------------------
     def incoming(self, blocking: bool = False) -> Incoming | None:
@@ -3530,7 +3697,7 @@ class WindowsDesktop(Transport):
             self._remember_pids()
         main = {h for h in (self._focus_hwnd, self._scan_hwnd) if h}
         if not main:
-            return None          # nothing attached: scanning blind is worse
+            return None  # nothing attached: scanning blind is worse
         for win in _whatsapp_family(self._pids):
             scan = win["hwnd"]
             if scan in main:
@@ -3570,7 +3737,7 @@ class WindowsDesktop(Transport):
             caller = _caller_name(texts, win_rect, buttons, win["title"] or "")
             names = [n for n, _r in buttons if n]
             if not blocking:
-                resolve_async(names)          # fills the cache behind us
+                resolve_async(names)  # fills the cache behind us
             roles = resolve_controls(names, cached_only=not blocking)
             if _in_call(roles):
                 continue
@@ -3648,11 +3815,13 @@ class WindowsDesktop(Transport):
             names = [n for n, _r in buttons if n]
             out.append(
                 f'[{win["title"] or "untitled"}] top={win_rect[1]} '
-                + "buttons: " + (", ".join(f"'{n}'" for n in names[:30]) or "none")
-                + "  |  texts(y): " + (", ".join(f"{y}:'{t}'" for y, t in texts[:20])
-                                       or "none")
+                + "buttons: "
+                + (", ".join(f"'{n}'" for n in names[:30]) or "none")
+                + "  |  texts(y): "
+                + (", ".join(f"{y}:'{t}'" for y, t in texts[:20]) or "none")
                 + "  |  caller-> "
-                + repr(_caller_name(texts, win_rect, buttons, win["title"] or "")))
+                + repr(_caller_name(texts, win_rect, buttons, win["title"] or ""))
+            )
         return out
 
     # -- the ⚙ CHECK button -------------------------------------------------
@@ -3688,14 +3857,18 @@ class WindowsDesktop(Transport):
         shells = [w for w in windows if "chrome_widgetwin" not in w["class"].lower()]
         views = [w for w in windows if "chrome_widgetwin" in w["class"].lower()]
         if not windows:
-            bad("WhatsApp is not running — open the desktop app, click a chat, "
-                "then press CHECK again")
+            bad(
+                "WhatsApp is not running — open the desktop app, click a chat, "
+                "then press CHECK again"
+            )
             return ok, lines
         if not shells and views:
             # A browser tab titled "WhatsApp" looks exactly like this. It may
             # work, but it is a different tree and a much slower one.
-            bad("only a browser window called WhatsApp was found. Install the "
-                "WhatsApp DESKTOP app, or set the transport to 'web'")
+            bad(
+                "only a browser window called WhatsApp was found. Install the "
+                "WhatsApp DESKTOP app, or set the transport to 'web'"
+            )
         else:
             good("WhatsApp desktop app found")
 
@@ -3706,8 +3879,10 @@ class WindowsDesktop(Transport):
 
         chat = self.current_chat()
         if not chat:
-            bad("no conversation is open (or the header could not be read) — "
-                "click any normal chat and press CHECK again")
+            bad(
+                "no conversation is open (or the header could not be read) — "
+                "click any normal chat and press CHECK again"
+            )
             return ok, lines
         good(f"chat open: {chat.name()}")
 
@@ -3715,9 +3890,11 @@ class WindowsDesktop(Transport):
         video, _how = _pick_call_button(chat.controls, "video")
         if not (voice and video):
             found = ", ".join(n for n, _r in chat.controls) or "none"
-            bad(f"no call buttons in this chat (header offers: {found}). "
+            bad(
+                f"no call buttons in this chat (header offers: {found}). "
                 f"Channels and the notes-to-self chat look like this — try a "
-                f"normal chat")
+                f"normal chat"
+            )
         else:
             how = "by name" if how_v == "name" else "by position — unfamiliar language"
             good(f"call buttons: '{video[0]}' / '{voice[0]}' ({how})")
@@ -3757,13 +3934,24 @@ WEB_URL = "https://web.whatsapp.com/"
 # distribution's packages before a Snap: a Snap browser may not open a profile
 # in a hidden folder (where WEB_PROFILE lives). Firefox is not one of them:
 # Playwright drives only its own patched build of it.
-_CHROMIUM_COMMANDS = ("google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable",
-                      "brave-browser", "brave", "vivaldi-stable", "vivaldi", "chromium", "chromium-browser")
+_CHROMIUM_COMMANDS = (
+    "google-chrome",
+    "google-chrome-stable",
+    "microsoft-edge",
+    "microsoft-edge-stable",
+    "brave-browser",
+    "brave",
+    "vivaldi-stable",
+    "vivaldi",
+    "chromium",
+    "chromium-browser",
+)
 
 
 def _installed_chromium() -> str | None:
     """The path of a Chromium-family browser installed here, or None."""
     import shutil
+
     found = [p for p in (shutil.which(c) for c in _CHROMIUM_COMMANDS) if p]
     unsnapped = [p for p in found if not _is_snap(p)]
     return (unsnapped or found or [None])[0]
@@ -3773,6 +3961,8 @@ def _is_snap(path: str) -> bool:
     """A command that runs a Snap (/snap/bin/x, or a link to snap itself)."""
     real = os.path.realpath(path)
     return real.startswith("/snap/") or os.path.basename(real) == "snap"
+
+
 _WEB_BUDGET = 20.0
 
 # Returns the header exactly as _scan()/_header() do on Windows: a title and a
@@ -3881,14 +4071,15 @@ class _PlaywrightWorker:
                 continue
             try:
                 fut.set_result(fn())
-            except BaseException as exc:      # noqa: BLE001 - carried to caller
+            except BaseException as exc:  # noqa: BLE001 - carried to caller
                 fut.set_exception(exc)
 
     def submit(self, fn, seconds: float = _WEB_BUDGET, default=None):
         with self._lock:
             if self._thread is None or not self._thread.is_alive():
-                self._thread = threading.Thread(target=self._loop, daemon=True,
-                                                name="whatsapp-web")
+                self._thread = threading.Thread(
+                    target=self._loop, daemon=True, name="whatsapp-web"
+                )
                 self._thread.start()
             fut: concurrent.futures.Future = concurrent.futures.Future()
             self._jobs.put((fn, fut))
@@ -3923,8 +4114,10 @@ class _PlaywrightWorker:
         # install" in it), so without one this never started.
         exe = _installed_chromium()
         if exe is None:
-            raise RuntimeError("WhatsApp Web needs Google Chrome, Chromium, Microsoft Edge, "
-                               "Brave or Vivaldi installed on this computer")
+            raise RuntimeError(
+                "WhatsApp Web needs Google Chrome, Chromium, Microsoft Edge, "
+                "Brave or Vivaldi installed on this computer"
+            )
         # A real audio path matters here: this browser is where a call is
         # answered, so the microphone and camera are granted up front rather
         # than through a permission prompt nobody is watching for.
@@ -3934,11 +4127,14 @@ class _PlaywrightWorker:
             headless=headless,
             viewport={"width": 1280, "height": 860},
             permissions=["microphone", "camera"],
-            args=["--disable-blink-features=AutomationControlled",
-                  "--autoplay-policy=no-user-gesture-required"],
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--autoplay-policy=no-user-gesture-required",
+            ],
         )
-        self._page = self._context.pages[0] if self._context.pages \
-            else self._context.new_page()
+        self._page = (
+            self._context.pages[0] if self._context.pages else self._context.new_page()
+        )
         if WEB_URL.rstrip("/") not in (self._page.url or ""):
             self._page.goto(WEB_URL, wait_until="domcontentloaded", timeout=60000)
         self._started = True
@@ -3951,7 +4147,10 @@ class _PlaywrightWorker:
                 return True, ""
             except Exception as e:
                 return False, f"the WhatsApp Web browser would not start: {e}"
-        return self.submit(work, 90.0, default=(False, "the browser took too long to start"))
+
+        return self.submit(
+            work, 90.0, default=(False, "the browser took too long to start")
+        )
 
     def logged_in(self) -> bool:
         def work():
@@ -3961,6 +4160,7 @@ class _PlaywrightWorker:
                 return bool(self._page.query_selector("#pane-side"))
             except Exception:
                 return False
+
         return bool(self.submit(work, 10.0, default=False))
 
     def eval(self, script: str, seconds: float = _WEB_BUDGET, default=None):
@@ -3968,18 +4168,20 @@ class _PlaywrightWorker:
             if not self._page:
                 return default
             return self._page.evaluate(script)
+
         return self.submit(work, seconds, default=default)
 
     def click_rect(self, rect) -> bool:
         """Click the middle of a rectangle the page itself reported. Going
         through coordinates rather than a stored handle is deliberate: a handle
         goes stale when WhatsApp re-renders, a position does not."""
+
         def work():
             if not self._page:
                 return False
-            self._page.mouse.click((rect[0] + rect[2]) / 2,
-                                   (rect[1] + rect[3]) / 2)
+            self._page.mouse.click((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2)
             return True
+
         return bool(self.submit(work, 10.0, default=False))
 
     def close(self) -> None:
@@ -3992,6 +4194,7 @@ class _PlaywrightWorker:
             self._context = self._page = self._pw = None
             self._started = False
             return True
+
         try:
             self.submit(work, 15.0)
         except Exception:
@@ -4029,9 +4232,11 @@ class WebTransport(Transport):
         if not ok:
             return False, why
         if not self._w.logged_in():
-            return False, ("WhatsApp Web is not linked yet — a browser window is "
-                           "open with a QR code; scan it from the phone "
-                           "(WhatsApp → Settings → Linked devices) and ask again")
+            return False, (
+                "WhatsApp Web is not linked yet — a browser window is "
+                "open with a QR code; scan it from the phone "
+                "(WhatsApp → Settings → Linked devices) and ask again"
+            )
         return True, ""
 
     def close(self) -> None:
@@ -4043,9 +4248,11 @@ class WebTransport(Transport):
         if not data or not data.get("title"):
             return None
         note_title(data["title"])
-        return Chat(raw_title=data["title"],
-                    controls=[(n, tuple(r)) for n, r in data.get("buttons", [])],
-                    handle="web")
+        return Chat(
+            raw_title=data["title"],
+            controls=[(n, tuple(r)) for n, r in data.get("buttons", [])],
+            handle="web",
+        )
 
     def open_chat(self, contact: str, conf: dict, before: str = "") -> Chat | None:
         """Type into the chat-list search box and open the first result.
@@ -4055,14 +4262,17 @@ class WebTransport(Transport):
         reorders while it filters, so pressing Enter early opens the wrong chat
         here too.
         """
+
         def work():
             page = self._w.page
             if not page:
                 return False
             box = None
-            for sel in ('div[contenteditable="true"][data-tab="3"]',
-                        '#side div[contenteditable="true"]',
-                        'div[role="textbox"][aria-label]'):
+            for sel in (
+                'div[contenteditable="true"][data-tab="3"]',
+                '#side div[contenteditable="true"]',
+                'div[role="textbox"][aria-label]',
+            ):
                 box = page.query_selector(sel)
                 if box:
                     break
@@ -4077,6 +4287,7 @@ class WebTransport(Transport):
             page.wait_for_timeout(700)
             page.keyboard.press("Enter")
             return True
+
         if not self._w.submit(work, 25.0, default=False):
             return None
 
@@ -4085,8 +4296,9 @@ class WebTransport(Transport):
         while time.monotonic() < deadline:
             time.sleep(0.2)
             chat = self.current_chat()
-            if chat and (names_match(contact, chat.raw_title)
-                         or chat.raw_title != before):
+            if chat and (
+                names_match(contact, chat.raw_title) or chat.raw_title != before
+            ):
                 return chat
         return chat
 
@@ -4095,6 +4307,7 @@ class WebTransport(Transport):
             if self._w.page:
                 self._w.page.bring_to_front()
             return True
+
         self._w.submit(work, 8.0)
 
     # -- outgoing -----------------------------------------------------------
@@ -4118,9 +4331,11 @@ class WebTransport(Transport):
             if not page:
                 return False
             box = None
-            for sel in ('#main div[contenteditable="true"][data-tab="10"]',
-                        '#main footer div[contenteditable="true"]',
-                        '#main div[role="textbox"]'):
+            for sel in (
+                '#main div[contenteditable="true"][data-tab="10"]',
+                '#main footer div[contenteditable="true"]',
+                '#main div[role="textbox"]',
+            ):
                 box = page.query_selector(sel)
                 if box:
                     break
@@ -4130,6 +4345,7 @@ class WebTransport(Transport):
             box.type(text, delay=15)
             page.keyboard.press("Enter")
             return True
+
         return bool(self._w.submit(work, 25.0, default=False))
 
     # -- incoming -----------------------------------------------------------
@@ -4153,11 +4369,14 @@ class WebTransport(Transport):
         accept, _ai = _find_role(buttons, "accept", cached_only=True)
         decline, _di = _find_role(buttons, "decline", cached_only=True)
         identified = bool(accept and decline)
-        return Incoming(caller=caller, call_type=ctype,
-                        handle=(accept, decline) if identified else None,
-                        key=f"web:{caller}:{ctype}",
-                        identified=identified,
-                        controls=[n for n, _r in buttons if n])
+        return Incoming(
+            caller=caller,
+            call_type=ctype,
+            handle=(accept, decline) if identified else None,
+            key=f"web:{caller}:{ctype}",
+            identified=identified,
+            controls=[n for n, _r in buttons if n],
+        )
 
     def accept(self, call: Incoming) -> bool:
         if not call.identified or not call.handle:
@@ -4186,8 +4405,9 @@ class WebTransport(Transport):
         if not data:
             return []
         names = [n for n, _r in data.get("buttons", []) if n]
-        out = ["[page] " + (", ".join(f"'{n}'" for n in names[:40])
-                            or "no named buttons")]
+        out = [
+            "[page] " + (", ".join(f"'{n}'" for n in names[:40]) or "no named buttons")
+        ]
         if data.get("text"):
             out.append("[panel text] " + data["text"])
         return out
@@ -4218,16 +4438,20 @@ class WebTransport(Transport):
         good(f"browser profile: {WEB_PROFILE}")
 
         if not self._w.logged_in():
-            bad("not linked yet — scan the QR code in the browser window that "
+            bad(
+                "not linked yet — scan the QR code in the browser window that "
                 "just opened (phone → WhatsApp → Settings → Linked devices), "
-                "then press CHECK again")
+                "then press CHECK again"
+            )
             return ok, lines
         good("linked to your WhatsApp account")
 
         chat = self.current_chat()
         if not chat:
-            bad("no conversation is open — click any normal chat in that "
-                "browser window and press CHECK again")
+            bad(
+                "no conversation is open — click any normal chat in that "
+                "browser window and press CHECK again"
+            )
             return ok, lines
         good(f"chat open: {chat.name()}")
 
@@ -4243,8 +4467,10 @@ class WebTransport(Transport):
         # The diagnostic dump. This is what makes an unfamiliar WhatsApp build
         # fixable without guessing: it prints what the page actually published,
         # so a user whose header reads differently can send that line back.
-        lines.append("  · header controls: " +
-                     (", ".join(f"'{n}'" for n, _r in chat.controls) or "none"))
+        lines.append(
+            "  · header controls: "
+            + (", ".join(f"'{n}'" for n, _r in chat.controls) or "none")
+        )
         return ok, lines
 
 
@@ -4275,20 +4501,27 @@ _AX_BUDGET = 8.0
 def _ax_mods():
     """The pyobjc symbols, imported at the point of use so importing this file
     costs nothing on Windows and Linux."""
-    from ApplicationServices import (              # type: ignore
-        AXUIElementCreateApplication, AXUIElementCopyAttributeValue,
-        AXUIElementPerformAction, AXIsProcessTrustedWithOptions,
-        AXValueGetValue, kAXValueCGPointType, kAXValueCGSizeType,
+    from ApplicationServices import (  # type: ignore
+        AXUIElementCreateApplication,
+        AXUIElementCopyAttributeValue,
+        AXUIElementPerformAction,
+        AXIsProcessTrustedWithOptions,
+        AXValueGetValue,
+        kAXValueCGPointType,
+        kAXValueCGSizeType,
     )
-    from AppKit import NSWorkspace                 # type: ignore
-    return dict(create=AXUIElementCreateApplication,
-                attr=AXUIElementCopyAttributeValue,
-                press=AXUIElementPerformAction,
-                trusted=AXIsProcessTrustedWithOptions,
-                value_get=AXValueGetValue,
-                point_t=kAXValueCGPointType,
-                size_t=kAXValueCGSizeType,
-                workspace=NSWorkspace)
+    from AppKit import NSWorkspace  # type: ignore
+
+    return dict(
+        create=AXUIElementCreateApplication,
+        attr=AXUIElementCopyAttributeValue,
+        press=AXUIElementPerformAction,
+        trusted=AXIsProcessTrustedWithOptions,
+        value_get=AXValueGetValue,
+        point_t=kAXValueCGPointType,
+        size_t=kAXValueCGSizeType,
+        workspace=NSWorkspace,
+    )
 
 
 def _ax_get(ax, el, name):
@@ -4307,6 +4540,7 @@ def _ax_rect(ax, el) -> tuple | None:
         return None
     try:
         import AppKit  # noqa: F401
+
         ok_p, p = ax["value_get"](pos, ax["point_t"], None)
         ok_s, s = ax["value_get"](size, ax["size_t"], None)
         if not (ok_p and ok_s):
@@ -4336,7 +4570,7 @@ def _ax_walk(ax, el, out: list, depth: int = 0, limit: int = 4000) -> None:
         name = _ax_name(ax, el)
         if rect and name and rect[2] > rect[0] and rect[3] > rect[1]:
             out.append((el, name, rect))
-    for child in (_ax_get(ax, el, "AXChildren") or []):
+    for child in _ax_get(ax, el, "AXChildren") or []:
         _ax_walk(ax, child, out, depth + 1, limit)
 
 
@@ -4357,18 +4591,22 @@ class MacDesktop(Transport):
         try:
             _ax_mods()
         except Exception:
-            return False, ("pyobjc is not installed — run: pip install "
-                           "pyobjc-framework-ApplicationServices "
-                           "pyobjc-framework-Cocoa")
+            return False, (
+                "pyobjc is not installed — run: pip install "
+                "pyobjc-framework-ApplicationServices "
+                "pyobjc-framework-Cocoa"
+            )
         if not HAVE_PYAUTOGUI:
             return False, "missing pyautogui — run: pip install pyautogui"
         try:
             ax = _ax_mods()
             if not ax["trusted"]({}):
-                return False, ("The assistant does not have Accessibility permission — "
-                               "System Settings → Privacy & Security → "
-                               "Accessibility, add the app that runs the assistant, "
-                               "then restart it")
+                return False, (
+                    "The assistant does not have Accessibility permission — "
+                    "System Settings → Privacy & Security → "
+                    "Accessibility, add the app that runs the assistant, "
+                    "then restart it"
+                )
         except Exception:
             pass
         return True, ""
@@ -4392,8 +4630,7 @@ class MacDesktop(Transport):
         if self._pid:
             return True, ""
         try:
-            subprocess.run(["open", "-a", app_name], capture_output=True,
-                           timeout=15)
+            subprocess.run(["open", "-a", app_name], capture_output=True, timeout=15)
         except Exception as e:
             return False, f"could not open WhatsApp: {e}"
         deadline = time.monotonic() + conf.get("launch_wait", 8.0)
@@ -4401,10 +4638,12 @@ class MacDesktop(Transport):
             time.sleep(0.5)
             self._pid = self._find_pid(app_name)
             if self._pid:
-                time.sleep(1.5)               # let the interface paint
+                time.sleep(1.5)  # let the interface paint
                 return True, ""
-        return False, ("WhatsApp would not open — it should be started by hand "
-                       "once and then asked again")
+        return False, (
+            "WhatsApp would not open — it should be started by hand "
+            "once and then asked again"
+        )
 
     def close(self) -> None:
         self._pid = None
@@ -4448,15 +4687,17 @@ class MacDesktop(Transport):
         note_title(header["title"])
         by_rect = {r: el for el, _n, r in found}
         controls = [(n, r) for n, r in header["cluster"]]
-        return Chat(raw_title=header["title"], controls=controls,
-                    handle=by_rect)
+        return Chat(raw_title=header["title"], controls=controls, handle=by_rect)
 
     def open_chat(self, contact: str, conf: dict, before: str = "") -> Chat | None:
         if not HAVE_PYAUTOGUI:
             return None
         try:
-            subprocess.run(["open", "-a", conf.get("app_name") or "WhatsApp"],
-                           capture_output=True, timeout=10)
+            subprocess.run(
+                ["open", "-a", conf.get("app_name") or "WhatsApp"],
+                capture_output=True,
+                timeout=10,
+            )
             time.sleep(0.4)
             pyautogui.hotkey("command", "f")
             time.sleep(0.45)
@@ -4481,15 +4722,19 @@ class MacDesktop(Transport):
         while time.monotonic() < deadline:
             time.sleep(0.2)
             chat = self.current_chat()
-            if chat and (names_match(contact, chat.raw_title)
-                         or chat.raw_title != before):
+            if chat and (
+                names_match(contact, chat.raw_title) or chat.raw_title != before
+            ):
                 return chat
         return chat
 
     def focus(self) -> None:
         try:
-            subprocess.run(["open", "-a", cfg().get("app_name") or "WhatsApp"],
-                           capture_output=True, timeout=10)
+            subprocess.run(
+                ["open", "-a", cfg().get("app_name") or "WhatsApp"],
+                capture_output=True,
+                timeout=10,
+            )
         except Exception:
             pass
 
@@ -4555,11 +4800,14 @@ class MacDesktop(Transport):
                     break
         except Exception:
             pass
-        return Incoming(caller=display_name(caller), call_type=ctype,
-                        handle=(found[ai][0], found[di][0]) if identified else None,
-                        key=f"mac:{caller}:{ctype}",
-                        identified=identified,
-                        controls=[n for _el, n, _r in found if n])
+        return Incoming(
+            caller=display_name(caller),
+            call_type=ctype,
+            handle=(found[ai][0], found[di][0]) if identified else None,
+            key=f"mac:{caller}:{ctype}",
+            identified=identified,
+            controls=[n for _el, n, _r in found if n],
+        )
 
     def accept(self, call: Incoming) -> bool:
         if not call.identified or not call.handle:
@@ -4584,8 +4832,10 @@ class MacDesktop(Transport):
     def probe(self) -> list[str]:
         _rect, found = self._buttons()
         names = [n for _el, n, _r in found if n]
-        return ["[front window] " + (", ".join(f"'{n}'" for n in names[:40])
-                                     or "no named buttons")]
+        return [
+            "[front window] "
+            + (", ".join(f"'{n}'" for n in names[:40]) or "no named buttons")
+        ]
 
     # -- the ⚙ CHECK button -------------------------------------------------
     def diagnose(self, conf: dict) -> tuple[bool, list[str]]:
@@ -4617,8 +4867,10 @@ class MacDesktop(Transport):
         chat = self.current_chat()
         if not chat:
             _rect, found = self._buttons()
-            bad("no conversation header could be read — click any normal chat "
-                "and press CHECK again")
+            bad(
+                "no conversation header could be read — click any normal chat "
+                "and press CHECK again"
+            )
             # The dump matters more here than anywhere: this backend has never
             # been run on real hardware, so the first person to try it should be
             # able to send back exactly what their tree published.
@@ -4635,6 +4887,8 @@ class MacDesktop(Transport):
         else:
             how = "by name" if how_v == "name" else "by position — unfamiliar language"
             good(f"call buttons: '{video[0]}' / '{voice[0]}' ({how})")
-        lines.append("  · header controls: " +
-                     (", ".join(f"'{n}'" for n, _r in chat.controls) or "none"))
+        lines.append(
+            "  · header controls: "
+            + (", ".join(f"'{n}'" for n, _r in chat.controls) or "none")
+        )
         return ok, lines

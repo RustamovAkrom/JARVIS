@@ -28,7 +28,9 @@ class ChatStore:
     ) -> None:
         self.path = Path(path)
         self._legacy_chat_path = Path(legacy_chat_path) if legacy_chat_path else None
-        self._legacy_history_path = Path(legacy_history_path) if legacy_history_path else None
+        self._legacy_history_path = (
+            Path(legacy_history_path) if legacy_history_path else None
+        )
         self._lock = RLock()
         self._ensure_store()
 
@@ -42,10 +44,14 @@ class ChatStore:
             return []
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, TypeError):
+        except OSError, ValueError, TypeError:
             return []
         rows = value.get("turns", []) if isinstance(value, dict) else []
-        return [dict(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+        return (
+            [dict(row) for row in rows if isinstance(row, dict)]
+            if isinstance(rows, list)
+            else []
+        )
 
     @staticmethod
     def _context_from_turns(turns: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -64,7 +70,7 @@ class ChatStore:
         for turn in turns:
             request = str(turn.get("request") or "").strip()
             if request:
-                return (request[:52].rstrip() + ("…" if len(request) > 52 else ""))
+                return request[:52].rstrip() + ("…" if len(request) > 52 else "")
         return fallback
 
     def _read(self) -> dict[str, Any]:
@@ -73,9 +79,13 @@ class ChatStore:
         except FileNotFoundError:
             return {"version": 1, "active_chat_id": "", "chats": []}
         except (OSError, ValueError, TypeError) as exc:
-            raise RuntimeError(f"Could not read chat database {self.path.name}: {exc}") from exc
+            raise RuntimeError(
+                f"Could not read chat database {self.path.name}: {exc}"
+            ) from exc
         if not isinstance(value, dict) or not isinstance(value.get("chats"), list):
-            raise RuntimeError(f"Chat database {self.path.name} has an invalid structure")
+            raise RuntimeError(
+                f"Chat database {self.path.name} has an invalid structure"
+            )
         value.setdefault("version", 1)
         value.setdefault("active_chat_id", "")
         value["chats"] = [
@@ -88,20 +98,35 @@ class ChatStore:
     @staticmethod
     def _normalise_chat(chat: dict[str, Any]) -> dict[str, Any]:
         turns = chat.get("turns", [])
-        turns = [dict(turn) for turn in turns if isinstance(turn, dict)] if isinstance(turns, list) else []
+        turns = (
+            [dict(turn) for turn in turns if isinstance(turn, dict)]
+            if isinstance(turns, list)
+            else []
+        )
         context = chat.get("context", [])
-        context = [
-            {"role": str(item.get("role") or "user"), "text": str(item.get("text") or "")}
-            for item in context
-            if isinstance(item, dict) and str(item.get("text") or "").strip()
-        ] if isinstance(context, list) else []
+        context = (
+            [
+                {
+                    "role": str(item.get("role") or "user"),
+                    "text": str(item.get("text") or ""),
+                }
+                for item in context
+                if isinstance(item, dict) and str(item.get("text") or "").strip()
+            ]
+            if isinstance(context, list)
+            else []
+        )
         if not context:
             context = ChatStore._context_from_turns(turns)
         return {
             "id": str(chat.get("id") or uuid.uuid4().hex),
             "title": str(chat.get("title") or ChatStore._title(turns)),
             "created_at": str(chat.get("created_at") or ChatStore._timestamp()),
-            "updated_at": str(chat.get("updated_at") or chat.get("created_at") or ChatStore._timestamp()),
+            "updated_at": str(
+                chat.get("updated_at")
+                or chat.get("created_at")
+                or ChatStore._timestamp()
+            ),
             "turns": turns[-ChatStore.MAX_TURNS :],
             "context": context[-ChatStore.MAX_CONTEXT_MESSAGES :],
             "resume_handle": str(chat.get("resume_handle") or ""),
@@ -113,29 +138,44 @@ class ChatStore:
             "active_chat_id": str(data.get("active_chat_id") or ""),
             "chats": [self._normalise_chat(chat) for chat in data.get("chats", [])],
         }
+
         def replace(current: dict) -> None:
             current.clear()
             current.update(payload)
+
         update_json(self.path, replace)
 
     def _legacy_chats(self) -> list[dict[str, Any]]:
         active = self._read_legacy(self._legacy_chat_path)
         archive = self._read_legacy(self._legacy_history_path)
         active_ids = {str(row.get("id")) for row in active if row.get("id")}
-        archive = [row for row in archive if not row.get("id") or str(row.get("id")) not in active_ids]
+        archive = [
+            row
+            for row in archive
+            if not row.get("id") or str(row.get("id")) not in active_ids
+        ]
         chats: list[dict[str, Any]] = []
-        for title, turns in (("Previous conversation", active), ("Earlier conversations", archive)):
+        for title, turns in (
+            ("Previous conversation", active),
+            ("Earlier conversations", archive),
+        ):
             if not turns:
                 continue
             created = str(turns[0].get("time") or self._timestamp())
-            chats.append({
-                "id": uuid.uuid4().hex,
-                "title": self._title(turns, title),
-                "created_at": created,
-                "updated_at": str(turns[-1].get("response_time") or turns[-1].get("time") or created),
-                "turns": turns[-self.MAX_TURNS :],
-                "context": self._context_from_turns(turns),
-            })
+            chats.append(
+                {
+                    "id": uuid.uuid4().hex,
+                    "title": self._title(turns, title),
+                    "created_at": created,
+                    "updated_at": str(
+                        turns[-1].get("response_time")
+                        or turns[-1].get("time")
+                        or created
+                    ),
+                    "turns": turns[-self.MAX_TURNS :],
+                    "context": self._context_from_turns(turns),
+                }
+            )
         return chats
 
     def _ensure_store(self) -> None:
@@ -149,7 +189,11 @@ class ChatStore:
                         self._write(data)
                     return
             else:
-                data = {"version": 1, "active_chat_id": "", "chats": self._legacy_chats()}
+                data = {
+                    "version": 1,
+                    "active_chat_id": "",
+                    "chats": self._legacy_chats(),
+                }
             if not data["chats"]:
                 chat = self._new_chat_record()
                 data["chats"] = [chat]
@@ -171,7 +215,9 @@ class ChatStore:
     def list_chats(self) -> list[dict[str, Any]]:
         with self._lock:
             chats = self._read()["chats"]
-            return sorted(chats, key=lambda chat: chat.get("updated_at", ""), reverse=True)
+            return sorted(
+                chats, key=lambda chat: chat.get("updated_at", ""), reverse=True
+            )
 
     def get_chat(self, chat_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
@@ -251,7 +297,9 @@ class ChatStore:
     def set_active(self, chat_id: str) -> dict[str, Any] | None:
         with self._lock:
             data = self._read()
-            selected = next((chat for chat in data["chats"] if chat["id"] == str(chat_id)), None)
+            selected = next(
+                (chat for chat in data["chats"] if chat["id"] == str(chat_id)), None
+            )
             if selected is None:
                 return None
             data["active_chat_id"] = selected["id"]

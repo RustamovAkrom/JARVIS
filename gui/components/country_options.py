@@ -17,21 +17,37 @@ def country_options() -> list[tuple[str, str]]:
             if "_" not in locale_name:
                 continue
             code = locale_name.rsplit("_", 1)[-1].upper()
-        except (TypeError, ValueError, RuntimeError):
+        except TypeError, ValueError, RuntimeError:
             continue
         if name and len(code) == 2 and code.isalpha():
             options[code] = name
     if not options:
         options = {
-            "AU": "Australia", "BR": "Brazil", "CA": "Canada",
-            "CN": "China", "FR": "France", "DE": "Germany",
-            "IN": "India", "ID": "Indonesia", "IT": "Italy",
-            "JP": "Japan", "KZ": "Kazakhstan", "KR": "South Korea",
-            "MY": "Malaysia", "NL": "Netherlands", "PK": "Pakistan",
-            "RU": "Russia", "SA": "Saudi Arabia", "SG": "Singapore",
-            "ZA": "South Africa", "ES": "Spain", "TR": "Türkiye",
-            "AE": "United Arab Emirates", "GB": "United Kingdom",
-            "US": "United States", "UZ": "Uzbekistan",
+            "AU": "Australia",
+            "BR": "Brazil",
+            "CA": "Canada",
+            "CN": "China",
+            "FR": "France",
+            "DE": "Germany",
+            "IN": "India",
+            "ID": "Indonesia",
+            "IT": "Italy",
+            "JP": "Japan",
+            "KZ": "Kazakhstan",
+            "KR": "South Korea",
+            "MY": "Malaysia",
+            "NL": "Netherlands",
+            "PK": "Pakistan",
+            "RU": "Russia",
+            "SA": "Saudi Arabia",
+            "SG": "Singapore",
+            "ZA": "South Africa",
+            "ES": "Spain",
+            "TR": "Türkiye",
+            "AE": "United Arab Emirates",
+            "GB": "United Kingdom",
+            "US": "United States",
+            "UZ": "Uzbekistan",
         }
     return sorted(options.items(), key=lambda item: item[1].casefold())
 
