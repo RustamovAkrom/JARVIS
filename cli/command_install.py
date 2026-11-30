@@ -186,10 +186,6 @@ def install_cli_command(
             raise FileExistsError(f"Refusing to overwrite an unrelated command: {command_path}")
         _write_atomic(command_path, content)
         changed = _register_windows_path(bin_dir)
-        current_path, _ = _merge_path(
-            os.environ.get("PATH", ""), str(bin_dir), separator=os.pathsep
-        )
-        os.environ["PATH"] = current_path
         return InstallResult(command_path, bin_dir, changed)
 
     bin_dir = user_home / ".local" / "bin"
@@ -217,8 +213,4 @@ def install_cli_command(
         block = _shell_block()
 
     changed_files = tuple(path for path in shell_files if _ensure_shell_block(path, block))
-    current_path, _ = _merge_path(
-        os.environ.get("PATH", ""), str(bin_dir), separator=os.pathsep
-    )
-    os.environ["PATH"] = current_path
     return InstallResult(command_path, bin_dir, bool(changed_files), changed_files)
