@@ -9,7 +9,7 @@ The first source installation runs `setup.py`, which creates a per-user command 
 - **Windows:** `%LOCALAPPDATA%\\Programs\\JARVIS\\bin\\jarvis.cmd` and the current user's Environment Path.
 - **macOS / Linux:** `~/.local/bin/jarvis` and a managed PATH block in the detected shell startup files (Bash, Zsh or Fish).
 
-A packaged Windows build creates the same launcher on first launch. The launcher points to the installed application executable, so it does not depend on the current working directory or a separately installed Python interpreter.
+A packaged Windows build creates the same launcher on first launch. The launcher points to the installed application executable, so it does not depend on the current working directory or a separately installed Python interpreter. Existing users can repair or register the launcher at any time with `jarvis cli install`; before a launcher exists, use `python main.py cli install` from the repository (or the matching Python executable inside `.venv`).
 
 Open a **new terminal** after the first installation so the updated PATH is loaded. The installer does not replace an unrelated existing `jarvis` command; it reports a conflict rather than overwriting it.
 
@@ -21,9 +21,11 @@ jarvis
 
 # List available commands and check the installed version.
 jarvis --help
-jarvis --version
+# Reinstall or repair the per-user command launcher.
+jarvis cli install
 
 # Check dependencies, microphone access, CLI registration and platform limits.
+jarvis doctor, microphone access, CLI registration and platform limits.
 jarvis doctor
 jarvis doctor --json
 ```
