@@ -17,8 +17,50 @@ for _stream in ("stdout", "stderr"):
     except Exception:
         pass  # pythonw / redirected pipes / anything exotic — never fatal
 
-# Velopack must run before Qt or the rest of the application is imported. It is
-# used only by its installed bundle; source and portable runs never self-replace.
+# CLI dispatch must happen before the packaged updater. Otherwise Velopack may
+# consume/restart an invocation before commands such as "jarvis clap status"
+# reach the parser. The updater still runs before Qt and the desktop runtime.
+if __name__ == "__main__":
+    from cli.app import (
+        _attach_parent_console,
+        dispatch as _dispatch_cli,
+        migrate_legacy_autostart,
+    )
+
+    if _sys.argv[1:]:
+        _attach_parent_console()
+
+    # Frozen installations create a per-user "jarvis" command shim on first
+    # launch. Source installs do this in setup.py, using the active venv.
+    if getattr(_sys, "frozen", False):
+        try:
+            from core.runtime_paths import PATHS
+            from cli.command_install import install_cli_command
+
+            _install_result = install_cli_command(
+                app_root=PATHS.app_root,
+                python_executable=_sys.executable,
+                frozen=True,
+            )
+            if _install_result.path_updated and _sys.stdout is not None:
+                print(
+                    f"[CLI] Installed 'jarvis' command at {_install_result.command_path}. "
+                    "Open a new terminal to use it."
+                )
+        except Exception as _cli_install_error:
+            if _sys.stderr is not None:
+                print(f"[CLI] Could not install the 'jarvis' command: {_cli_install_error}")
+
+    _cli_result = _dispatch_cli(_sys.argv[1:])
+    if _cli_result is not None:
+        raise SystemExit(_cli_result)
+
+    try:
+        migrate_legacy_autostart()
+    except Exception as _autostart_error:
+        if _sys.stdout is not None:
+            print(f"[CLI] Could not migrate legacy listener startup: {_autostart_error}")
+
 if __name__ == "__main__" and getattr(_sys, "frozen", False):
     from core.runtime_paths import PATHS, initialize_user_data
 
