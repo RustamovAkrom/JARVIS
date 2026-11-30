@@ -23,14 +23,14 @@ class PerMonitorDpiTests(unittest.TestCase):
 
     def test_thread_per_monitor_context_success_is_cached(self):
         user32 = Mock()
-        user32.SetThreadDpiAwarenessContext.return_value = 123
+        user32.SetThreadDpiAwarenessContext.side_effect = [None, 123]
         with (
             patch.object(screenview, "_OS", "windows"),
             patch("ctypes.WinDLL", return_value=user32, create=True),
         ):
             self.assertTrue(screenview.ensure_per_monitor_dpi())
             self.assertTrue(screenview.ensure_per_monitor_dpi())
-        user32.SetThreadDpiAwarenessContext.assert_called_once()
+        self.assertEqual(user32.SetThreadDpiAwarenessContext.call_count, 2)
 
     def test_windows_logical_screen_uses_virtual_desktop_bounds(self):
         with (
@@ -73,7 +73,6 @@ class PerMonitorDpiTests(unittest.TestCase):
         ):
             self.assertFalse(screenview.ensure_per_monitor_dpi())
             self.assertFalse(screenview.ensure_per_monitor_dpi())
-        user32.SetThreadDpiAwarenessContext.assert_any_call(unittest.mock.ANY)
         self.assertEqual(user32.SetThreadDpiAwarenessContext.call_count, 2)
 
 

@@ -47,8 +47,10 @@ class PointerCoordinateTests(unittest.TestCase):
         virtual_rect.assert_not_called()
 
     def test_prepare_pointer_coordinates_rejects_out_of_desktop_coordinates(self):
-        with patch(
-            "core.screenview.virtual_rect",
+        with (
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
+            patch(
+                "core.screenview.virtual_rect",
             return_value={
                 "left": 0,
                 "top": 0,
@@ -60,8 +62,10 @@ class PointerCoordinateTests(unittest.TestCase):
                 module._prepare_pointer_coordinates(960, 1500)
 
     def test_prepare_pointer_coordinates_respects_negative_virtual_origin(self):
-        with patch(
-            "core.screenview.virtual_rect",
+        with (
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
+            patch(
+                "core.screenview.virtual_rect",
             return_value={
                 "left": -1920,
                 "top": 0,
