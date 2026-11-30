@@ -26,7 +26,7 @@ def _version() -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="JARVIS",
+        prog="jarvis",
         description="JARVIS desktop assistant and local automation CLI.",
     )
     parser.add_argument("--version", action="version", version=f"JARVIS {_version()}")
@@ -50,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     commands = parser.add_subparsers(dest="command")
+
+    doctor = commands.add_parser(
+        "doctor",
+        help="Check platform capabilities, runtime dependencies and microphone access.",
+    )
+    doctor.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
     clap = commands.add_parser(
         "clap",
         help="Manage the built-in double-clap listener.",
@@ -136,18 +143,6 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return None
 
     _attach_parent_console()
-    supported = {
-        "clap",
-        "--clap-listener",
-        "--clap-smoke-test",
-        "--smoke-test",
-        "--help",
-        "-h",
-        "--version",
-    }
-    if arguments[0] not in supported:
-        return None
-
     parser = build_parser()
     args = parser.parse_args(arguments)
 
@@ -186,6 +181,11 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             raise SystemExit("Packaged resources missing: " + ", ".join(missing))
         print(f"JARVIS smoke test passed ({PATHS.mode}, {PATHS.user_data_root}).")
         return 0
+
+    if args.command == "doctor":
+        from cli.commands.doctor import run_doctor
+
+        return run_doctor(as_json=args.json)
 
     if args.clap_smoke_test:
         from core.clap import ClapDetector
