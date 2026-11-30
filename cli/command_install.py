@@ -58,19 +58,22 @@ def _write_atomic(path: Path, content: str, *, executable: bool = False) -> None
         temporary.unlink(missing_ok=True)
 
 
-def _windows_launcher(command: list[str]) -> str:
+def _windows_launcher(command: list[str], cwd: Path) -> str:
     return (
         "@echo off\r\n"
         f"rem {_MARKER}\r\n"
+        f"cd /d {subprocess.list2cmdline([str(cwd)])}\r\n"
+        "if errorlevel 1 exit /b 1\r\n"
         f"{subprocess.list2cmdline(command)} %*\r\n"
         "exit /b %ERRORLEVEL%\r\n"
     )
 
 
-def _posix_launcher(command: list[str]) -> str:
+def _posix_launcher(command: list[str], cwd: Path) -> str:
     return (
         "#!/bin/sh\n"
         f"# {_MARKER}\n"
+        f"cd {shlex.quote(str(cwd))} || exit 1\n"
         f"exec {' '.join(shlex.quote(part) for part in command)} \"$@\"\n"
     )
 
@@ -113,7 +116,7 @@ def _ensure_shell_block(path: Path, block: str) -> bool:
 def _register_windows_path(bin_dir: Path) -> bool:
     import winreg
 
-    with winreg.OpenKey(
+    with winreg.CreateKeyEx(
         winreg.HKEY_CURRENT_USER,
         "Environment",
         0,
@@ -178,17 +181,20 @@ def install_cli_command(
         local_app_data = Path(environment.get("LOCALAPPDATA", user_home / "AppData" / "Local"))
         bin_dir = local_app_data / "Programs" / "JARVIS" / "bin"
         command_path = bin_dir / "jarvis.cmd"
-        content = _windows_launcher(command)
+        content = _windows_launcher(command, root)
         if command_path.exists() and _MARKER not in command_path.read_text(encoding="utf-8", errors="replace"):
             raise FileExistsError(f"Refusing to overwrite an unrelated command: {command_path}")
         _write_atomic(command_path, content)
         changed = _register_windows_path(bin_dir)
-        os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        current_path, _ = _merge_path(
+            os.environ.get("PATH", ""), str(bin_dir), separator=os.pathsep
+        )
+        os.environ["PATH"] = current_path
         return InstallResult(command_path, bin_dir, changed)
 
     bin_dir = user_home / ".local" / "bin"
     command_path = bin_dir / "jarvis"
-    content = _posix_launcher(command)
+    content = _posix_launcher(command, root)
     if command_path.exists() and _MARKER not in command_path.read_text(encoding="utf-8", errors="replace"):
         raise FileExistsError(f"Refusing to overwrite an unrelated command: {command_path}")
     _write_atomic(command_path, content, executable=True)
@@ -211,5 +217,8 @@ def install_cli_command(
         block = _shell_block()
 
     changed_files = tuple(path for path in shell_files if _ensure_shell_block(path, block))
-    os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+    current_path, _ = _merge_path(
+        os.environ.get("PATH", ""), str(bin_dir), separator=os.pathsep
+    )
+    os.environ["PATH"] = current_path
     return InstallResult(command_path, bin_dir, bool(changed_files), changed_files)
