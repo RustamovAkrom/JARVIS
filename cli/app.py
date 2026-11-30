@@ -42,6 +42,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=argparse.SUPPRESS,
     )
+    parser.add_argument(
+        "--smoke-test",
+        dest="app_smoke_test",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
 
     commands = parser.add_subparsers(dest="command")
     clap = commands.add_parser(
@@ -134,6 +140,7 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         "clap",
         "--clap-listener",
         "--clap-smoke-test",
+        "--smoke-test",
         "--help",
         "-h",
         "--version",
@@ -164,6 +171,21 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         from cli.commands.clap_listener import run_listener
 
         return run_listener()
+
+    if args.app_smoke_test:
+        from core.runtime_paths import PATHS
+
+        required = (
+            PATHS.resource_root / "core" / "promt.txt",
+            PATHS.resource_root / "actions",
+            PATHS.resource_root / "plugins",
+            PATHS.resource_root / "assets",
+        )
+        missing = [str(path) for path in required if not path.exists()]
+        if missing:
+            raise SystemExit("Packaged resources missing: " + ", ".join(missing))
+        print(f"JARVIS smoke test passed ({PATHS.mode}, {PATHS.user_data_root}).")
+        return 0
 
     if args.clap_smoke_test:
         from core.clap import ClapDetector

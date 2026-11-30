@@ -15,6 +15,10 @@ def test_hidden_listener_entrypoint_is_parseable():
     assert build_parser().parse_args(["--clap-listener"]).run_clap_listener
 
 
+def test_release_smoke_test_entrypoint_is_preserved():
+    assert build_parser().parse_args(["--smoke-test"]).app_smoke_test
+
+
 def test_listener_start_defaults_to_detached_background():
     args = build_parser().parse_args(["clap", "start"])
     assert args.clap_action == "start"
