@@ -363,7 +363,8 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe setup.py
 
-.\.venv\Scripts\python.exe main.py
+# Open a new PowerShell window to load the user PATH updated by setup.py.
+jarvis
 ```
 
 ### macOS and Linux — Bash
@@ -376,6 +377,7 @@ python3.14 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python setup.py
 
+# Open a new terminal to load the user PATH updated by setup.py.
 jarvis
 ```
 
