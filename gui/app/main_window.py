@@ -18706,6 +18706,21 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         self.close()
 
+    def _confirm_background_exit(self) -> bool:
+        """Ask before exiting when tray/background mode is enabled."""
+        answer = QMessageBox.question(
+            self,
+            self._tr("Exit JARVIS?"),
+            self._tr(
+                "JARVIS is configured for system-tray mode. Do you want to "
+                "exit completely? Choosing No keeps JARVIS open; it will not "
+                "be hidden in the background."
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def closeEvent(self, event):
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
@@ -18719,18 +18734,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     event.ignore()
                     return
             if getattr(self, "_background_mode", False):
-                answer = QMessageBox.question(
-                    self,
-                    self._tr("Exit JARVIS?"),
-                    self._tr(
-                        "JARVIS is configured for system-tray mode. Do you want to "
-                        "exit completely? Choosing No keeps JARVIS open; it will not "
-                        "be hidden in the background."
-                    ),
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
+                if not self._confirm_background_exit():
                     event.ignore()
                     return
                 # The user explicitly chose a full shutdown. Do not route this
