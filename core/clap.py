@@ -1,5 +1,5 @@
 """
-Hearing a clap — the trigger the clap launcher (clap_launcher.pyw) waits for.
+Hearing a clap — the trigger the built-in JARVIS listener waits for.
 
 WHAT A DELIBERATE DOUBLE CLAP LOOKS LIKE TO A MICROPHONE
     Not its loudness or its pitch — both depend on the microphone. A laptop's

@@ -1,4 +1,4 @@
-"""Build and package a Windows JARVIS release plus an optional clap launcher."""
+"""Build and package the single Windows JARVIS application."""
 
 from __future__ import annotations
 
@@ -47,11 +47,13 @@ def main() -> int:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     app_dist = DIST / "JARVIS"
-    launcher_exe = DIST / "JARVISClapLauncher.exe"
-
-    # Remove both historical launcher layouts. Older builds/specs may have
-    # left a one-folder output with the same name.
-    for stale in (app_dist, launcher_exe, DIST / "JARVISClapLauncher"):
+    # Remove stale companion artifacts produced by older release builders.
+    for stale in (
+        app_dist,
+        DIST / "JARVISClapLauncher.exe",
+        DIST / "JARVISClapLauncher",
+        output / "JARVISClapLauncher.exe",
+    ):
         remove_path(stale)
 
     run([sys.executable, "-m", "PyInstaller", "--noconfirm", "JARVIS.spec"])
@@ -59,27 +61,6 @@ def main() -> int:
     if not app_exe.is_file():
         raise SystemExit(f"Main application build did not produce {app_exe}")
     run([str(app_exe), "--smoke-test"])
-
-    # Companion launcher is intentionally one-file and is not included in the
-    # main Velopack app directory. Its canonical PyInstaller output is dist/*.exe.
-    run([sys.executable, "-m", "PyInstaller", "--noconfirm", "JARVISClapLauncher.spec"])
-    if not launcher_exe.is_file():
-        legacy_launcher = DIST / "JARVISClapLauncher" / "JARVISClapLauncher.exe"
-        if legacy_launcher.is_file():
-            launcher_exe.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(legacy_launcher, launcher_exe)
-        else:
-            raise SystemExit(
-                "Clap launcher build did not produce the expected one-file executable: "
-                f"{launcher_exe}"
-            )
-    if launcher_exe.stat().st_size < 1_000_000:
-        raise SystemExit(
-            f"Clap launcher executable is unexpectedly small: "
-            f"{launcher_exe.stat().st_size} bytes"
-        )
-    run([str(launcher_exe), "--smoke-test"])
-    shutil.copy2(launcher_exe, output / launcher_exe.name)
 
     run(
         [

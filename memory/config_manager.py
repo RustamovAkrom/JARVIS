@@ -845,63 +845,69 @@ def save_output_device(name: str) -> None:
     _patch_config(output_device=(name or "").strip())
 
 
-# ── Clap launcher ────────────────────────────────────────────────────────────
-CLAP_LAUNCHER_DEFAULTS = {
+# ── Built-in clap listener ───────────────────────────────────────────────────
+CLAP_LISTENER_DEFAULTS = {
     "claps": 2,
     "sensitivity": "normal",
     "level": None,
     "notify_heard": False,
-    "preload": False,
     "greet": True,
 }
 
+# Previous public constant retained for third-party extensions.
+CLAP_LAUNCHER_DEFAULTS = CLAP_LISTENER_DEFAULTS
 
-def get_clap_launcher() -> dict:
-    """Return validated clap-launcher settings, falling back safely on corrupt data."""
-    raw = load_api_keys().get("clap_launcher", {})
+
+def _normalize_clap_listener(raw: dict | None) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    defaults = dict(CLAP_LAUNCHER_DEFAULTS)
+    settings = dict(CLAP_LISTENER_DEFAULTS)
 
     try:
-        claps = int(raw.get("claps", defaults["claps"]))
-    except TypeError, ValueError:
-        claps = defaults["claps"]
-    defaults["claps"] = claps if claps in (1, 2) else 2
+        claps = int(raw.get("claps", settings["claps"]))
+    except (TypeError, ValueError):
+        claps = settings["claps"]
+    settings["claps"] = claps if claps in (1, 2) else 2
 
-    sensitivity = str(raw.get("sensitivity", defaults["sensitivity"])).lower()
-    defaults["sensitivity"] = (
+    sensitivity = str(raw.get("sensitivity", settings["sensitivity"])).lower()
+    settings["sensitivity"] = (
         sensitivity if sensitivity in ("low", "normal", "high") else "normal"
     )
 
     level = raw.get("level")
     try:
         level = float(level) if level is not None else None
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         level = None
-    defaults["level"] = level if level is not None and 0.0 < level <= 1.0 else None
-
-    for key in ("notify_heard", "preload", "greet"):
-        defaults[key] = bool(raw.get(key, defaults[key]))
-
-    # Standby/preload was never connected to the main application's lifecycle.
-    # Keep reading legacy config but force the unsupported feature off.
-    defaults["preload"] = False
-    return defaults
+    settings["level"] = level if level is not None and 0.0 < level <= 1.0 else None
+    settings["notify_heard"] = bool(raw.get("notify_heard", False))
+    settings["greet"] = bool(raw.get("greet", True))
+    return settings
 
 
-def save_clap_launcher(**updates) -> dict:
-    """Persist validated clap-launcher settings without touching other config."""
-    current = get_clap_launcher()
-    allowed = set(CLAP_LAUNCHER_DEFAULTS)
-    unknown = set(updates) - allowed
+def get_clap_listener() -> dict:
+    """Read current listener settings, falling back to the old companion config."""
+    data = load_api_keys()
+    raw = data.get("clap_listener")
+    if not isinstance(raw, dict):
+        raw = data.get("clap_launcher", {})
+    return _normalize_clap_listener(raw)
+
+
+def save_clap_listener(**updates) -> dict:
+    """Persist current listener settings and retire the legacy JSON key."""
+    current = get_clap_listener()
+    unknown = set(updates) - set(CLAP_LISTENER_DEFAULTS)
     if unknown:
         raise ValueError(
-            f"Unknown clap-launcher settings: {', '.join(sorted(unknown))}"
+            f"Unknown clap-listener settings: {', '.join(sorted(unknown))}"
         )
 
     for key, value in updates.items():
         if key == "claps":
-            value = int(value)
+            try:
+                value = int(value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("claps must be 1 or 2") from exc
             if value not in (1, 2):
                 raise ValueError("claps must be 1 or 2")
         elif key == "sensitivity":
@@ -913,13 +919,26 @@ def save_clap_launcher(**updates) -> dict:
                 value = float(value)
                 if not 0.0 < value <= 1.0:
                     raise ValueError("level must be between 0 and 1")
-        elif key in ("notify_heard", "preload", "greet"):
+        elif key in ("notify_heard", "greet"):
             value = bool(value)
         current[key] = value
 
-    current["preload"] = False
-    _patch_config(clap_launcher=current)
+    def persist(data: dict) -> None:
+        data["clap_listener"] = current
+        data.pop("clap_launcher", None)
+
+    _update_config(persist)
     return current
+
+
+# Compatibility aliases for callers using the previous helper names.
+def get_clap_launcher() -> dict:
+    return get_clap_listener()
+
+
+def save_clap_launcher(**updates) -> dict:
+    return save_clap_listener(**updates)
+
 
 
 def get_plugins_subsystem_enabled() -> bool:

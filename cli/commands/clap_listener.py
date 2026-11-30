@@ -1,61 +1,36 @@
+"""JARVIS's built-in double-clap listener.
+
+This module runs as a background mode of the main JARVIS executable. It owns
+the microphone only while the main assistant is closed, exposes a per-user
+local IPC endpoint, and starts the normal JARVIS GUI after a clap pattern.
+
+Audio is analysed in memory in short blocks. It is never recorded, stored, or
+uploaded. The listener is managed from JARVIS Settings, the CLI, or its tray.
 """
-JARVIS Clap Launcher — waits in the background and starts JARVIS on a double clap.
 
-This is NOT JARVIS. It is a small program of its own: an icon in the system
-tray (notification area / menu bar), the microphone and core/clap.py. When it
-hears the pattern it starts main.py, which greets with the welcome line, and
-then gets out of the way.
-
-WHAT IT DOES WITH THE MICROPHONE
-    Listens while JARVIS is closed, in 16 ms pieces that are analysed for the
-    shape of a clap and dropped. Nothing is recorded, stored or sent anywhere.
-    The microphone is released the moment JARVIS runs (started from here or any
-    other way) and taken back when it closes — two programs on one microphone
-    is how a voice assistant starts mishearing. "Pause listening" releases it
-    on demand; the tray icon dims while it is not listening.
-
-ALWAYS VISIBLE, ALWAYS STOPPABLE
-    The tray menu's first line says what it is doing right now. It can be
-    stopped from that menu (Quit), from JARVIS (SETUP -> CLAP LAUNCHER), and
-    opening the shortcut again while it runs says it is already listening
-    instead of starting a second copy.
-
-NO SECOND JARVIS PROCESS
-    The launcher starts the normal application on a clap. A standby process was
-    removed because main.py had no standby lifecycle protocol and it could open
-    a second live session or contend for the microphone.
-
-RUN IT
-    Start it from JARVIS Setup -> Double-clap activation, or:
-    python clap_launcher.pyw (pythonw on Windows, no console window).
-    "Start when I log in" keeps the listener in the system tray.
-
-LOGS
-    logs/clap_launcher.log  — what it heard and did (the detector's decisions too)
-    logs/jarvis.log         — everything JARVIS printed when started from here
-"""
 from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
 import time
-import traceback
 from pathlib import Path
 
-FROZEN = bool(getattr(sys, "frozen", False))
-ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
 from core.runtime_paths import PATHS
+
+FROZEN = bool(getattr(sys, "frozen", False))
+ROOT = PATHS.app_root
+RESOURCE_ROOT = PATHS.resource_root
+sys.path.insert(0, str(ROOT))
 
 LOG_DIR = PATHS.logs_dir
 LOG_DIR.mkdir(parents=True, exist_ok=True)
-_LOG = LOG_DIR / "clap_launcher.log"
-_REARM_S = 8.0          # after JARVIS closes, this long before listening again:
-                        # talking while closing it must not start it straight back
-_APP_ID = "JARVIS_ClapLauncher"
+_LOG = LOG_DIR / "clap_listener.log"
+_REARM_S = 8.0
+_APP_ID = "JARVIS_ClapListener"
 
 
 def log(msg: str) -> None:
@@ -79,7 +54,7 @@ def _open_jarvis_log(source: str):
     path = LOG_DIR / "jarvis.log"
     out = open(path, "a", encoding="utf-8")
     try:
-        out.write(f"\\n===== {source} at {time.ctime()} =====\\n")
+        out.write(f"\n===== {source} at {time.ctime()} =====\n")
         out.flush()
     except Exception:
         out.close()
@@ -89,25 +64,35 @@ def _open_jarvis_log(source: str):
 
 # ── platform ──────────────────────────────────────────────────────────────────
 def python_exe() -> str:
-    """Interpreter for source runs; packaged runs use the sibling JARVIS.exe."""
+    """Return the executable used to launch the normal JARVIS GUI."""
     if FROZEN:
-        return str(ROOT / "JARVIS.exe")
-    exe = Path(sys.executable)
+        return str(Path(sys.executable).resolve())
+    executable = Path(sys.executable)
     if sys.platform == "win32":
-        w = exe.with_name("pythonw.exe")
-        if w.exists():
-            return str(w)
-    return str(exe)
+        windowless = executable.with_name("pythonw.exe")
+        if windowless.exists():
+            return str(windowless)
+    return str(executable)
 
 
 def _no_window() -> dict:
-    return {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+    return (
+        {"creationflags": subprocess.CREATE_NO_WINDOW}
+        if sys.platform == "win32"
+        else {}
+    )
 
 
 def jarvis_running(exclude=()) -> bool:
-    """Is a JARVIS from THIS folder running, however it was started? `exclude`:
-    pids that do not count. The launcher no longer creates a second standby JARVIS."""
+    """Is the main JARVIS GUI from THIS folder running?
+
+    The listener's own PID must always be excluded: it is now started through
+    the same main.py/JARVIS.exe entrypoint as the GUI.
+    """
     import psutil
+
+    exclude = set(exclude)
+    exclude.add(os.getpid())
     main = os.path.normcase(str(ROOT / "main.py"))
     jarvis_exe = os.path.normcase(str(ROOT / "JARVIS.exe"))
     root = os.path.normcase(str(ROOT))
@@ -138,72 +123,136 @@ def jarvis_running(exclude=()) -> bool:
 
 
 class Autostart:
-    """Start this launcher at login: the Run key on Windows, a LaunchAgent on
-    macOS, an XDG autostart entry on Linux."""
-    _plist = Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplauncher.plist"
-    _desktop = Path.home() / ".config" / "autostart" / "jarvis-clap-launcher.desktop"
+    """Manage per-user startup registration for JARVIS's built-in listener."""
+
+    _run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    _plist = Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplistener.plist"
+    _legacy_plist = Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplauncher.plist"
+    _desktop = Path.home() / ".config" / "autostart" / "jarvis-clap-listener.desktop"
+    _legacy_desktop = Path.home() / ".config" / "autostart" / "jarvis-clap-launcher.desktop"
+    _legacy_app_id = "JARVIS_ClapLauncher"
+
+    @classmethod
+    def command(cls) -> list[str]:
+        if FROZEN:
+            return [str(Path(sys.executable).resolve()), "--clap-listener"]
+        return [python_exe(), str(ROOT / "main.py"), "--clap-listener"]
+
+    @classmethod
+    def _windows_values(cls) -> set[str]:
+        import winreg
+
+        values = set()
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, cls._run_key, 0, winreg.KEY_READ
+            ) as key:
+                for name in (_APP_ID, cls._legacy_app_id):
+                    try:
+                        winreg.QueryValueEx(key, name)
+                        values.add(name)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+        return values
 
     @classmethod
     def enabled(cls) -> bool:
-        try:
-            if sys.platform == "win32":
-                import winreg
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                    r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
-                    winreg.QueryValueEx(k, _APP_ID)
-                    return True
-            if sys.platform == "darwin":
-                return cls._plist.exists()
-            return cls._desktop.exists()
-        except Exception:
+        if sys.platform == "win32":
+            return bool(cls._windows_values())
+        if sys.platform == "darwin":
+            return cls._plist.exists() or cls._legacy_plist.exists()
+        return cls._desktop.exists() or cls._legacy_desktop.exists()
+
+    @classmethod
+    def migrate_legacy(cls) -> bool:
+        """Replace any previous companion startup entry with JARVIS CLI."""
+        if sys.platform == "win32":
+            legacy = cls._legacy_app_id in cls._windows_values()
+        elif sys.platform == "darwin":
+            legacy = cls._legacy_plist.exists()
+        else:
+            legacy = cls._legacy_desktop.exists()
+        if not legacy:
             return False
+        cls.set(True)
+        return True
 
     @classmethod
     def set(cls, on: bool) -> None:
-        script = str(Path(sys.executable).resolve() if FROZEN else ROOT / "clap_launcher.pyw")
+        command = cls.command()
         if sys.platform == "win32":
             import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                r"Software\Microsoft\Windows\CurrentVersion\Run", 0,
-                                winreg.KEY_SET_VALUE) as k:
+
+            with winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER,
+                cls._run_key,
+                0,
+                winreg.KEY_SET_VALUE,
+            ) as key:
                 if on:
-                    command = (
-                        f'"{script}"' if FROZEN
-                        else f'"{python_exe()}" "{script}"'
+                    winreg.SetValueEx(
+                        key,
+                        _APP_ID,
+                        0,
+                        winreg.REG_SZ,
+                        subprocess.list2cmdline(command),
                     )
-                    winreg.SetValueEx(k, _APP_ID, 0, winreg.REG_SZ, command)
-                else:
-                    try:
-                        winreg.DeleteValue(k, _APP_ID)
-                    except FileNotFoundError:
-                        pass
+                for name in (_APP_ID, cls._legacy_app_id):
+                    if not on or name == cls._legacy_app_id:
+                        try:
+                            winreg.DeleteValue(key, name)
+                        except OSError:
+                            pass
             return
+
         if sys.platform == "darwin":
             if on:
+                from xml.sax.saxutils import escape
+
                 cls._plist.parent.mkdir(parents=True, exist_ok=True)
+                args = "".join(
+                    f"    <string>{escape(str(part))}</string>\n"
+                    for part in command
+                )
                 cls._plist.write_text(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
                     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
                     '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
                     '<plist version="1.0"><dict>\n'
-                    '  <key>Label</key><string>com.jarvis.claplauncher</string>\n'
+                    '  <key>Label</key><string>com.jarvis.claplistener</string>\n'
                     '  <key>ProgramArguments</key><array>\n'
-                    f'    <string>{python_exe()}</string><string>{script}</string>\n'
+                    f"{args}"
                     '  </array>\n'
-                    f'  <key>WorkingDirectory</key><string>{ROOT}</string>\n'
+                    f"  <key>WorkingDirectory</key><string>{escape(str(ROOT))}</string>\n"
                     '  <key>RunAtLoad</key><true/>\n'
-                    '</dict></plist>\n', encoding="utf-8")
-            elif cls._plist.exists():
-                cls._plist.unlink()
+                    '</dict></plist>\n',
+                    encoding="utf-8",
+                )
+            else:
+                cls._plist.unlink(missing_ok=True)
+            cls._legacy_plist.unlink(missing_ok=True)
             return
+
         if on:
+            import shlex
+
             cls._desktop.parent.mkdir(parents=True, exist_ok=True)
+            executable = " ".join(shlex.quote(str(part)) for part in command)
             cls._desktop.write_text(
-                "[Desktop Entry]\nType=Application\nName=JARVIS Clap Launcher\n"
-                f'Exec="{python_exe()}" "{script}"\nPath={ROOT}\n'
-                "X-GNOME-Autostart-enabled=true\nTerminal=false\n", encoding="utf-8")
-        elif cls._desktop.exists():
-            cls._desktop.unlink()
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                "Name=JARVIS Double-clap Listener\n"
+                f"Exec={executable}\n"
+                f"Path={ROOT}\n"
+                "X-GNOME-Autostart-enabled=true\n"
+                "Terminal=false\n",
+                encoding="utf-8",
+            )
+        else:
+            cls._desktop.unlink(missing_ok=True)
+        cls._legacy_desktop.unlink(missing_ok=True)
 
 
 def open_file(path: Path) -> None:
@@ -219,16 +268,7 @@ def open_file(path: Path) -> None:
 
 
 # ── the program ───────────────────────────────────────────────────────────────
-def main() -> int:
-    if "--smoke-test" in sys.argv:
-        from core.clap import ClapDetector
-        from memory.config_manager import get_clap_launcher
-
-        settings = get_clap_launcher()
-        detector = ClapDetector(claps=settings["claps"])
-        print(f"JARVIS Clap Launcher smoke test passed (claps={settings['claps']}).")
-        return 0
-
+def run_listener() -> int:
     from PyQt6.QtCore import QObject, QTimer, QLockFile, pyqtSignal
     from PyQt6.QtGui import QAction, QActionGroup, QIcon
     from PyQt6.QtNetwork import QLocalServer
@@ -236,9 +276,11 @@ def main() -> int:
 
     from core import clap_ipc
 
-    app = QApplication(sys.argv)
+    app = QApplication(["JARVIS"])
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationName("JARVIS Clap Launcher")
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    app.setApplicationName("JARVIS")
+    Autostart.migrate_legacy()
 
     # QLockFile provides a real singleton guarantee. A socket alone is not
     # enough: a slow/unresponsive active launcher must not be unlinked by a
@@ -247,7 +289,7 @@ def main() -> int:
     lock.setStaleLockTime(30_000)
     if not lock.tryLock(0):
         clap_ipc.ask("show", timeout_ms=1200)
-        log("another launcher instance owns the lock; this copy exits")
+        log("another JARVIS listener instance owns the lock; this copy exits")
         return 0
 
     server = QLocalServer()
@@ -260,10 +302,10 @@ def main() -> int:
     import sounddevice as sd
 
     from core.clap import RATE, SENSITIVITY, ClapDetector, learn_level
-    from memory.config_manager import (get_clap_launcher, get_input_device,
-                                       save_clap_launcher)
+    from memory.config_manager import (get_clap_listener, get_input_device,
+                                       save_clap_listener)
 
-    settings = get_clap_launcher()
+    settings = get_clap_listener()
 
     class Bridge(QObject):
         clap = pyqtSignal()
@@ -287,8 +329,18 @@ def main() -> int:
     detector = {"d": make_detector()}
 
     # ── tray icon and status ─────────────────────────────────────────────────
-    icon_path = next((p for p in (ROOT / "config" / "jarvis.ico", ROOT / "config" / "jarvis.png")
-                      if p.exists()), None)
+    icon_path = next(
+        (
+            path
+            for path in (
+                RESOURCE_ROOT / "config" / "jarvis.ico",
+                RESOURCE_ROOT / "config" / "jarvis.png",
+                ROOT / "config" / "jarvis.ico",
+            )
+            if path.exists()
+        ),
+        None,
+    )
     base_icon = (QIcon(str(icon_path)) if icon_path
                  else app.style().standardIcon(app.style().StandardPixmap.SP_MediaPlay))
     dim_icon = QIcon(base_icon.pixmap(64, 64, QIcon.Mode.Disabled))
@@ -298,7 +350,7 @@ def main() -> int:
             "(stop it from JARVIS Setup -> Double-clap activation)")
 
     def notify(text: str, ms: int = 3000, critical: bool = False) -> None:
-        tray.showMessage("JARVIS Clap Launcher", text,
+        tray.showMessage("JARVIS", text,
                          QSystemTrayIcon.MessageIcon.Critical if critical
                          else QSystemTrayIcon.MessageIcon.Information, ms)
 
@@ -320,7 +372,7 @@ def main() -> int:
         text = status_text()
         a_status.setText("●  " + text if state["stream"] is not None else "○  " + text)
         tray.setIcon(base_icon if state["stream"] is not None else dim_icon)
-        tray.setToolTip(f"JARVIS Clap Launcher\n{text}\n"
+        tray.setToolTip(f"JARVIS\n{text}\n"
                         "Sound is analysed on this computer only; nothing is recorded.")
 
     # ── microphone ───────────────────────────────────────────────────────────
@@ -514,7 +566,7 @@ def main() -> int:
         level = learn_level(d.heard_levels if d else [])
         if level:
             settings["level"] = level
-            save_clap_launcher(level=level)
+            save_clap_listener(level=level)
             log(f"learned clap level {level:.4f} from {len(d.heard_levels)} claps")
             notify(f"Learned - {len(d.heard_levels)} claps heard. Quieter sharp sounds "
                    f"will no longer count.", 4000)
@@ -527,7 +579,7 @@ def main() -> int:
 
     def forget() -> None:
         settings["level"] = None
-        save_clap_launcher(level=None)
+        save_clap_listener(level=None)
         detector["d"] = make_detector()
         log("learned clap level forgotten")
         notify("Back to the default clap detection.", 2500)
@@ -645,7 +697,7 @@ def main() -> int:
     def set_setting(key: str, value) -> None:
         settings[key] = value
         try:
-            save_clap_launcher(**{key: value})
+            save_clap_listener(**{key: value})
         except Exception as e:
             log(f"setting not saved: {e!r}")
         log(f"setting {key} = {value}")
@@ -668,13 +720,7 @@ def main() -> int:
     code = app.exec()
     close_mic("quitting")
     server.close()
-    log("launcher stopped")
+    lock.unlock()
+    log("listener stopped")
     return code
 
-
-if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:
-        log("launcher crashed:\n" + traceback.format_exc())
-        raise

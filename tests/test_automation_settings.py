@@ -80,44 +80,58 @@ def test_routine_settings_list_toggle_remove_and_quiet(monkeypatch):
     assert engine.quiet == "22:00-07:00"
 
 
-def test_clap_launcher_missing_executable_disables_toggle(monkeypatch):
+def test_integrated_listener_needs_no_companion_executable(monkeypatch):
     app = QApplication.instance() or QApplication([])
-    monkeypatch.setattr(AutomationSettingsPage, "_clap_executable", lambda self: None)
-    monkeypatch.setattr(AutomationSettingsPage, "_clap_running", lambda self: False)
-
-    page = AutomationSettingsPage()
-
-    assert not page.clap_enabled.isEnabled()
-    assert page.clap_status.text().startswith("Not installed.")
-    assert page.clap_download.isEnabled()
-
-
-def test_clap_launcher_toggle_starts_and_stops(monkeypatch, tmp_path):
-    app = QApplication.instance() or QApplication([])
-    executable = tmp_path / "JARVISClapLauncher.exe"
-    executable.touch()
-    monkeypatch.setattr(
-        AutomationSettingsPage, "_clap_executable", lambda self: executable
-    )
-    monkeypatch.setattr(AutomationSettingsPage, "_clap_running", lambda self: False)
-
     import gui.settings.categories.automation as automation
-
-    started = []
-    monkeypatch.setattr(
-        automation.subprocess,
-        "Popen",
-        lambda *args, **kwargs: started.append((args, kwargs)),
-    )
-    monkeypatch.setattr("core.clap_ipc.ask", lambda command, timeout_ms=700: "ok")
-
+    monkeypatch.setattr(automation, "listener_status", lambda: None)
+    monkeypatch.setattr(automation, "autostart_enabled", lambda: False)
     page = AutomationSettingsPage()
-    page._toggle_clap_launcher(True)
-    assert started
-    assert "Starting" in page.clap_status.text()
+    assert page.clap_enabled.isEnabled()
+    assert not hasattr(page, "clap_download")
+    assert not page.clap_enabled.isChecked()
+    assert not page.clap_autostart.isChecked()
 
-    page._toggle_clap_launcher(False)
-    assert (
-        page.clap_status.text()
-        != "Could not stop the launcher. Try quitting it from the system tray."
+
+def test_listener_toggle_uses_shared_cli_lifecycle(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    import gui.settings.categories.automation as automation
+    calls = []
+    monkeypatch.setattr(
+        automation, "start_listener",
+        lambda: (calls.append("start") or (True, "Starting."))
     )
+    monkeypatch.setattr(
+        automation, "stop_listener",
+        lambda: (calls.append("stop") or (True, "Stopping."))
+    )
+    monkeypatch.setattr(automation, "listener_status", lambda: None)
+    monkeypatch.setattr(automation, "autostart_enabled", lambda: False)
+    page = AutomationSettingsPage()
+    page._toggle_clap_listener(True)
+    assert calls == ["start"]
+    assert page.clap_status.text() == "Starting."
+    page._toggle_clap_listener(False)
+    assert calls == ["start", "stop"]
+    assert page.clap_status.text() == "Stopping."
+
+
+def test_autostart_is_independent_of_current_listener_state(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    import gui.settings.categories.automation as automation
+    configured = []
+    monkeypatch.setattr(
+        automation, "set_autostart_enabled",
+        lambda enabled: (configured.append(enabled) or enabled)
+    )
+    monkeypatch.setattr(automation, "listener_status", lambda: None)
+    monkeypatch.setattr(
+        automation, "autostart_enabled",
+        lambda: bool(configured and configured[-1])
+    )
+    page = AutomationSettingsPage()
+    page._toggle_clap_autostart(True)
+    assert configured == [True]
+    assert page.clap_autostart.isChecked()
+    page._toggle_clap_autostart(False)
+    assert configured == [True, False]
+    assert not page.clap_autostart.isChecked()

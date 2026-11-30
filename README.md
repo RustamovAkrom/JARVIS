@@ -45,6 +45,8 @@ JARVIS is designed around a separation of responsibilities:
 
 JARVIS is actively developed. The repository's default branch is `main`; this README describes the implementation in the `glm-ui-ux-modernization` development branch. Stable packaged releases are currently produced for Windows. macOS and Linux users can run the application from source, subject to platform-specific limitations.
 
+The Windows distribution also exposes an extensible command-line interface through the same `JARVIS.exe` used by the desktop application. See the [CLI guide](docs/CLI.md) for background listener controls, sign-in startup, and configuration.
+
 ## Capabilities
 
 ### Voice and conversation
@@ -151,6 +153,7 @@ flowchart TD
 | `ui.py` | UI entry point and compatibility-facing application imports. |
 | `gui/` | Main window, panels, settings pages and desktop interaction. |
 | `core/` | Runtime services, permissions, confirmations, action/plugin loading, connected-app infrastructure and platform support. |
+| `cli/` | Extensible command parsing and local lifecycle commands shared by the executable and Settings UI. |
 | `actions/` | Built-in assistant tools discovered through the action registry. |
 | `plugins/` | Optional feature modules and integrations. |
 | `providers/` | AI provider contracts, provider discovery and the alternative STT/LLM/TTS pipeline. |

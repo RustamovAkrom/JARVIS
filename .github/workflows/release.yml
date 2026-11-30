@@ -120,7 +120,7 @@ jobs:
       - name: Install Velopack CLI
         run: dotnet tool install --global vpk --version 1.2.161
 
-      - name: Build application and companion launcher
+      - name: Build the JARVIS application
         run: python tools/build_release.py --output release
 
       - name: Verify Windows release package
@@ -129,17 +129,12 @@ jobs:
           $ErrorActionPreference = "Stop"
 
           $requiredFiles = @(
-            "release/JARVISClapLauncher.exe",
             "release/releases.stable.json"
           )
           foreach ($file in $requiredFiles) {
             if (-not (Test-Path $file -PathType Leaf)) {
               throw "Required release output is missing: $file"
             }
-          }
-
-          if ((Get-Item "release/JARVISClapLauncher.exe").Length -lt 1000000) {
-            throw "Clap launcher executable is unexpectedly small."
           }
 
           if (@(Get-ChildItem release -File -Filter "*-full.nupkg").Count -eq 0) {

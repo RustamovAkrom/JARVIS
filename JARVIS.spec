@@ -38,8 +38,8 @@ datas.extend([
     (str(root / "config" / "jarvis.ico"), "config"),
 ])
 
-hiddenimports = []
-for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
+hiddenimports = ["PyQt6.QtNetwork"]
+for package in ("actions", "plugins", "providers", "cli", "google.genai", "sounddevice"):
     try:
         excluded = {
             "plugins": {"plugins._template"},
