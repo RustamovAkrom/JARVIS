@@ -15,3 +15,9 @@ def test_unknown_cli_commands_fail_instead_of_opening_gui():
     with pytest.raises(SystemExit) as exc:
         dispatch(["not-a-command"])
     assert exc.value.code == 2
+
+
+def test_cli_install_command_is_exposed():
+    args = build_parser().parse_args(["cli", "install"])
+    assert args.command == "cli"
+    assert args.cli_action == "install"
