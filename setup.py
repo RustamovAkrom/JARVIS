@@ -176,7 +176,22 @@ def main() -> None:
         )
 
     print("\nSetup complete.")
-    print("   1) Launch it:  python main.py")
+    try:
+        from cli.command_install import install_cli_command
+
+        cli_result = install_cli_command(
+            app_root=HERE,
+            python_executable=sys.executable,
+            frozen=False,
+        )
+        print(f"   CLI command installed: {cli_result.command_path}")
+        if cli_result.path_updated:
+            print("   Open a new terminal before running 'jarvis'.")
+    except Exception as exc:
+        print(f"\nWARNING: Could not register the 'jarvis' command: {exc}")
+        print("   You can still run JARVIS with: python main.py")
+
+    print("   1) Launch it:  jarvis")
     print("   2) Paste your free Gemini API key when the setup screen appears.")
     print("   3) (Optional) Enable 'Hey Jarvis' from Setup > Wake Word.")
 
