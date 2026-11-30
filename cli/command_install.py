@@ -141,7 +141,9 @@ def _register_windows_path(bin_dir: Path) -> bool:
             ctypes.windll.user32.SendMessageTimeoutW(
                 0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, ctypes.byref(result)
             )
-        except (AttributeError, OSError):
+        except Exception:
+            # PATH is already written. A notification failure must not turn a
+            # successful per-user registration into an installation failure.
             pass
     return changed
 
