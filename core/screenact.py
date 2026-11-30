@@ -456,7 +456,11 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
     """
     from core import screenview
 
-    screenview.ensure_per_monitor_dpi()
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness; "
+            "the pointer action was refused to prevent a misclick."
+        )
     x, y = _off_the_stop(int(x), int(y))
     # A JUMP, not a glide (beta 2026-10-12). Gliding from "Mesh" to
     # "Cylinder" in a cascading menu crossed "Curve" and "Surface" on the way,

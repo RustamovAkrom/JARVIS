@@ -121,46 +121,66 @@ _HAS_OCR = _HAS_RAPIDOCR or _HAS_PADDLEOCR
 _dpi_thread = threading.local()
 
 
-def ensure_per_monitor_dpi() -> None:
-    """Make this thread see every monitor in real pixels (Windows). Cheap,
-    idempotent, never raises; a no-op elsewhere.
+def ensure_per_monitor_dpi() -> bool:
+    """Enable a per-monitor DPI context on this thread on Windows.
 
-    WHY THIS IS NOT LEFT TO WHOEVER CALLS FIRST
-        Windows hands each process the coordinate space it declared, and the
-        first library to declare wins: Qt asks for per-monitor pixels, mss
-        asks for per-monitor pixels, pyautogui asks for "system" scaling. A
-        system-aware process on a 125 % or 150 % display, or on two monitors
-        with different scaling, gets screenshots in one space and a mouse in
-        another — and every click lands off by the scale factor. Which one
-        won depends on import order, i.e. on luck.
+    Returns False when Windows refuses the request. Callers that move the
+    pointer must then refuse to act: guessing between virtualised and physical
+    coordinates can click the wrong control. The context is thread-local, so
+    each worker that captures or moves the pointer must call this function.
 
-        So the screen agent's own thread asks for per-monitor-v2 for itself
-        (Windows 10 1607+), whatever the process declared. Capture, monitor
-        rectangles, the cursor and the accessibility tree then all speak real
-        pixels on every display, at any resolution and scaling.
+    Deliberately do not fall back to changing the process-wide DPI mode here.
+    JARVIS may already have created Qt windows; changing process awareness at
+    that point is too late and can make Qt and native APIs disagree.
     """
-    if _OS != "windows" or getattr(_dpi_thread, "done", False):
-        return
-    _dpi_thread.done = True
+    if _OS != "windows":
+        return True
+
+    if getattr(_dpi_thread, "done", False):
+        return bool(getattr(_dpi_thread, "success", False))
+
+    success = False
     try:
         import ctypes
 
-        user32 = ctypes.WinDLL("user32")
-        fn = getattr(user32, "SetThreadDpiAwarenessContext", None)
-        if fn is not None:
-            fn.restype = ctypes.c_void_p
-            fn.argtypes = (ctypes.c_void_p,)
-            # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4
-            if fn(ctypes.c_void_p(-4)):
-                return
-        # Older Windows: ask for the process, which works only if nobody has
-        # declared anything yet.
-        try:
-            ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
-        except Exception:
-            user32.SetProcessDPIAware()
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        set_context = getattr(user32, "SetThreadDpiAwarenessContext", None)
+        if set_context is not None:
+            set_context.restype = ctypes.c_void_p
+            set_context.argtypes = (ctypes.c_void_p,)
+            # Prefer PER_MONITOR_AWARE_V2; fall back to PER_MONITOR_AWARE
+            # for Windows versions that support the older thread context.
+            for context in (-4, -3):
+                if set_context(ctypes.c_void_p(context)):
+                    success = True
+                    break
+
+        if not success:
+            # The process may already be per-monitor aware through its
+            # executable manifest. Verify that state; never mutate it here.
+            try:
+                shcore = ctypes.WinDLL("shcore", use_last_error=True)
+                get_awareness = getattr(shcore, "GetProcessDpiAwareness", None)
+                if get_awareness is not None:
+                    awareness = ctypes.c_int(-1)
+                    get_awareness.argtypes = (
+                        ctypes.c_void_p,
+                        ctypes.POINTER(ctypes.c_int),
+                    )
+                    get_awareness.restype = ctypes.c_long
+                    hr = get_awareness(None, ctypes.byref(awareness))
+                    success = int(hr) == 0 and awareness.value == 2
+            except Exception:
+                success = False
     except Exception:
-        pass
+        success = False
+
+    # Cache the result only after the API calls finish. A failed setup is
+    # cached too, so high-frequency screen polling does not repeatedly call
+    # failing system APIs. Pointer actions check this result and fail closed.
+    _dpi_thread.success = success
+    _dpi_thread.done = True
+    return success
 
 
 def _mss():
@@ -860,6 +880,21 @@ def _physical_to_logical() -> float:
 
 def _logical_screen() -> tuple[int, int, int, int]:
     """The desktop in the coordinate space the mouse is driven in."""
+    if _OS == "windows" and _HAS_MSS:
+        try:
+            # PyAutoGUI.size() reports only the primary monitor. The virtual
+            # monitor rectangle is required here so secondary displays and
+            # negative origins are represented in the same space as the mouse.
+            m = virtual_rect()
+            if int(m["width"]) > 0 and int(m["height"]) > 0:
+                return (
+                    int(m["left"]),
+                    int(m["top"]),
+                    int(m["width"]),
+                    int(m["height"]),
+                )
+        except Exception:
+            pass
     if _HAS_PYAUTOGUI:
         try:
             import pyautogui
@@ -1945,6 +1980,82 @@ def monitors() -> list[dict]:
 def virtual_rect() -> dict:
     """Every monitor together — the area a click may legitimately land in."""
     return monitors()[0]
+
+
+def primary_monitor_rect() -> dict:
+    """Return the primary monitor's rectangle in mouse-coordinate units.
+
+    MSS exposes the complete monitor list, but its enumeration order is not a
+    reliable primary-monitor identifier on every Windows configuration.
+    Query MONITORINFOF_PRIMARY on Windows and retain MSS ordering elsewhere.
+    """
+    mons = monitors()
+    screens = mons[1:] or mons
+    if not screens:
+        return dict(_NO_MONITOR)
+
+    if _OS == "windows":
+        try:
+            import ctypes
+
+            class _RECT(ctypes.Structure):
+                _fields_ = [
+                    ("left", ctypes.c_long),
+                    ("top", ctypes.c_long),
+                    ("right", ctypes.c_long),
+                    ("bottom", ctypes.c_long),
+                ]
+
+            class _MONITORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", ctypes.c_ulong),
+                    ("rcMonitor", _RECT),
+                    ("rcWork", _RECT),
+                    ("dwFlags", ctypes.c_ulong),
+                ]
+
+            callback_type = ctypes.WINFUNCTYPE(
+                ctypes.c_int,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.POINTER(_RECT),
+                ctypes.c_ssize_t,
+            )
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            get_info = user32.GetMonitorInfoW
+            get_info.argtypes = (ctypes.c_void_p, ctypes.POINTER(_MONITORINFO))
+            get_info.restype = ctypes.c_int
+            primary = {}
+
+            def _visit(hmonitor, _hdc, _bounds, _data):
+                info = _MONITORINFO()
+                info.cbSize = ctypes.sizeof(_MONITORINFO)
+                if get_info(hmonitor, ctypes.byref(info)) and (info.dwFlags & 1):
+                    rect = info.rcMonitor
+                    primary.update(
+                        left=int(rect.left),
+                        top=int(rect.top),
+                        width=int(rect.right - rect.left),
+                        height=int(rect.bottom - rect.top),
+                    )
+                    return 0
+                return 1
+
+            enum_monitors = user32.EnumDisplayMonitors
+            enum_monitors.argtypes = (
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                callback_type,
+                ctypes.c_ssize_t,
+            )
+            enum_monitors.restype = ctypes.c_int
+            enum_monitors(None, None, callback_type(_visit), 0)
+            if primary.get("width", 0) > 0 and primary.get("height", 0) > 0:
+                return primary
+        except Exception:
+            pass
+
+    return dict(screens[0])
 
 
 def monitor_rect(view: Optional["View"] = None) -> dict:

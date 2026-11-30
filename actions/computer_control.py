@@ -238,7 +238,11 @@ def _prepare_pointer_coordinates(x: int, y: int) -> tuple[int, int]:
     """
     from core import screenview
 
-    screenview.ensure_per_monitor_dpi()
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness. "
+            "Pointer movement was refused to prevent an inaccurate click."
+        )
     x, y = int(x), int(y)
     rect = screenview.virtual_rect()
     left, top = int(rect["left"]), int(rect["top"])
@@ -260,10 +264,12 @@ def _primary_monitor_center() -> tuple[int, int]:
     """Return the real centre of the primary monitor in mouse coordinates."""
     from core import screenview
 
-    screenview.ensure_per_monitor_dpi()
-    monitors = screenview.monitors()
-    # mss index 0 is the virtual desktop; index 1 is the primary monitor.
-    primary = monitors[1] if len(monitors) > 1 else (monitors[0] if monitors else {})
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness. "
+            "Pointer movement was refused to prevent an inaccurate click."
+        )
+    primary = screenview.primary_monitor_rect()
     left = int(primary.get("left", 0) or 0)
     top = int(primary.get("top", 0) or 0)
     width = int(primary.get("width", 0) or 0)
@@ -594,16 +600,19 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         _require_pyautogui()
         from core import screenview
 
-        screenview.ensure_per_monitor_dpi()
+        if not screenview.ensure_per_monitor_dpi():
+            return None
+        # Capture the whole virtual desktop with MSS, not PyAutoGUI's primary-
+        # monitor screenshot. The image and its monitor rectangle now describe
+        # the same surface, including secondary displays and negative origins.
         rect = screenview.virtual_rect()
         left, top = int(rect["left"]), int(rect["top"])
         w, h = int(rect["width"]), int(rect["height"])
         if w <= 0 or h <= 0:
-            w, h = map(int, pyautogui.size())
-            left = top = 0
-        if w <= 0 or h <= 0:
             return None
-        img = pyautogui.screenshot()
+        img, captured_rect, _pixel_ratio = screenview.capture(rect)
+        left, top = int(captured_rect["left"]), int(captured_rect["top"])
+        w, h = int(captured_rect["width"]), int(captured_rect["height"])
         image_w, image_h = img.size
         buf = io.BytesIO()
         img.save(buf, format="PNG")
@@ -637,9 +646,11 @@ def _screen_find(description: str) -> tuple[int, int] | None:
             x, y = int(round(float(match.group(1)))), int(round(float(match.group(2))))
             # Translate screenshot pixels to desktop mouse units and include
             # the virtual desktop origin (negative on monitors left/above primary).
-            if image_w > 0 and image_h > 0:
+            if image_w > 0 and image_h > 0 and 0 <= x < image_w and 0 <= y < image_h:
                 x = left + int(round(x * w / image_w))
                 y = top + int(round(y * h / image_h))
+            else:
+                return None
             if left <= x < left + w and top <= y < top + h:
                 return x, y
 
@@ -958,7 +969,10 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control: type, click, hotkeys, scroll, move mouse, and move to the actual primary-monitor centre with action='center' (never guess centre coordinates), "
+        "Direct computer control: type, click, hotkeys, scroll, and move the mouse. "
+        "For any request to move to the screen centre, use action='center' and never "
+        "guess coordinates with action='move'. The move action is only for explicit "
+        "coordinates observed from the current screen. "
         "screenshots, find elements on screen, and CLOSE an application. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome'. "
@@ -999,8 +1013,14 @@ TOOL = {
                 ),
             },
             "text": {"type": "STRING", "description": "Text to type or paste"},
-            "x": {"type": "INTEGER", "description": "X coordinate"},
-            "y": {"type": "INTEGER", "description": "Y coordinate"},
+            "x": {
+                "type": "INTEGER",
+                "description": "X coordinate in the current desktop mouse-coordinate space; only use values observed from the current screen.",
+            },
+            "y": {
+                "type": "INTEGER",
+                "description": "Y coordinate in the current desktop mouse-coordinate space; only use values observed from the current screen.",
+            },
             "keys": {"type": "STRING", "description": "Key combination e.g. 'ctrl+c'"},
             "key": {"type": "STRING", "description": "Single key e.g. 'enter'"},
             "direction": {"type": "STRING", "description": "up | down | left | right"},

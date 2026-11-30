@@ -25,6 +25,27 @@ class PointerCoordinateTests(unittest.TestCase):
             )
         dpi.assert_called_once()
 
+    def test_primary_monitor_center_uses_primary_monitor_rectangle(self):
+        with (
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
+            patch(
+                "core.screenview.primary_monitor_rect",
+                return_value={
+                    "left": 0, "top": 0, "width": 3440, "height": 1440
+                },
+            ),
+        ):
+            self.assertEqual(module._primary_monitor_center(), (1720, 720))
+
+    def test_prepare_pointer_coordinates_refuses_when_dpi_context_is_unavailable(self):
+        with (
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=False),
+            patch("core.screenview.virtual_rect") as virtual_rect,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "per-monitor DPI awareness"):
+                module._prepare_pointer_coordinates(1720, 720)
+        virtual_rect.assert_not_called()
+
     def test_prepare_pointer_coordinates_rejects_out_of_desktop_coordinates(self):
         with patch(
             "core.screenview.virtual_rect",
@@ -61,7 +82,7 @@ class PointerCoordinateTests(unittest.TestCase):
             patch.object(
                 module, "_prepare_pointer_coordinates", return_value=(1720, 720)
             ),
-            patch("core.screenview.ensure_per_monitor_dpi"),
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
         ):
             result = module._move(1720, 720)
         self.assertIn("position verified", result)
@@ -76,7 +97,7 @@ class PointerCoordinateTests(unittest.TestCase):
             patch.object(
                 module, "_prepare_pointer_coordinates", return_value=(1720, 720)
             ),
-            patch("core.screenview.ensure_per_monitor_dpi"),
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
         ):
             with self.assertRaisesRegex(RuntimeError, "Pointer position mismatch"):
                 module._move(1720, 720)
@@ -120,7 +141,7 @@ class PointerCoordinateTests(unittest.TestCase):
         with (
             patch.object(module, "_require_pyautogui"),
             patch.object(module, "pyautogui") as mouse,
-            patch("core.screenview.ensure_per_monitor_dpi"),
+            patch("core.screenview.ensure_per_monitor_dpi", return_value=True),
             patch(
                 "core.screenview.virtual_rect",
                 return_value={
@@ -130,11 +151,12 @@ class PointerCoordinateTests(unittest.TestCase):
                     "height": 1440,
                 },
             ),
+            patch("core.screenview.capture", return_value=(image, {
+                "left": 0, "top": 0, "width": 3440, "height": 1440
+            }, 1.0)),
             patch("google.genai.types.Part.from_bytes", return_value=fake_part),
             patch("core.gemini.call", return_value=fake_response),
         ):
-            mouse.size.return_value = (3440, 1440)
-            mouse.screenshot.return_value = image
             with patch.object(module, "_get_api_key", return_value="test-key"):
                 result = module._screen_find("center target")
         self.assertEqual(result, (1720, 720))

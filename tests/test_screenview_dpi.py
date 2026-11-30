@@ -1,0 +1,53 @@
+"""Windows DPI-awareness regression tests for screen coordinate handling."""
+
+import unittest
+from unittest.mock import Mock, patch
+
+from core import screenview
+
+
+class PerMonitorDpiTests(unittest.TestCase):
+    def setUp(self):
+        for name in ("done", "success"):
+            if hasattr(screenview._dpi_thread, name):
+                delattr(screenview._dpi_thread, name)
+
+    def tearDown(self):
+        for name in ("done", "success"):
+            if hasattr(screenview._dpi_thread, name):
+                delattr(screenview._dpi_thread, name)
+
+    def test_non_windows_is_a_safe_noop(self):
+        with patch.object(screenview, "_OS", "linux"):
+            self.assertTrue(screenview.ensure_per_monitor_dpi())
+
+    def test_thread_per_monitor_context_success_is_cached(self):
+        user32 = Mock()
+        user32.SetThreadDpiAwarenessContext.return_value = 123
+        with (
+            patch.object(screenview, "_OS", "windows"),
+            patch("ctypes.WinDLL", return_value=user32, create=True),
+        ):
+            self.assertTrue(screenview.ensure_per_monitor_dpi())
+            self.assertTrue(screenview.ensure_per_monitor_dpi())
+        user32.SetThreadDpiAwarenessContext.assert_called_once()
+
+    def test_failed_thread_context_does_not_report_success(self):
+        user32 = Mock()
+        user32.SetThreadDpiAwarenessContext.return_value = None
+        shcore = Mock()
+        shcore.GetProcessDpiAwareness.return_value = 0
+        def load_library(name, **_kwargs):
+            return user32 if name == "user32" else shcore
+        with (
+            patch.object(screenview, "_OS", "windows"),
+            patch("ctypes.WinDLL", side_effect=load_library, create=True),
+        ):
+            self.assertFalse(screenview.ensure_per_monitor_dpi())
+            self.assertFalse(screenview.ensure_per_monitor_dpi())
+        user32.SetThreadDpiAwarenessContext.assert_any_call(unittest.mock.ANY)
+        self.assertEqual(user32.SetThreadDpiAwarenessContext.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
