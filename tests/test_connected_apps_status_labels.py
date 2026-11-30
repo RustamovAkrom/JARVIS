@@ -29,9 +29,10 @@ def test_native_app_card_actions_remain_available_when_reconnect_is_possible():
     )
     assert "self.add_calendar_btn.setVisible(True)" in normalized
     assert "self.add_calendar_btn.setEnabled(available)" in normalized
-    assert (
-        "self.calendar_disconnect_btn.setEnabled(calendar_disconnect_available and available)"
-        in normalized
+    assert re.search(
+        r"self\\.calendar_disconnect_btn\\.setEnabled\\(\\s*"
+        r"calendar_disconnect_available and available\\s*\\)",
+        source,
     )
     assert (
         "self.calendar_disconnect_btn.setVisible(calendar_disconnect_available)"
@@ -70,7 +71,11 @@ def test_github_reconnect_uses_fresh_oauth_flow_not_saved_bearer_token():
     normalized = re.sub(r"\s+", " ", source)
     assert "service.reauthorize_github(" in handler
     assert 'service.store.get_credential(connection_id, "oauth_client_id")' in handler
-    assert 'service.store.get_credential(connection_id, "oauth_client_secret")' in handler
+    assert re.search(
+        r'service\\.store\\.get_credential\\(\\s*'
+        r'connection_id,\\s*"oauth_client_secret"\\s*\\)',
+        handler,
+    )
     assert "access_token=token" not in handler
     assert 'status in {"connected", "error", "connecting"}' in normalized
     assert "has_github_token" in normalized
