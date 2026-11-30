@@ -589,23 +589,23 @@ class HudCanvas(QWidget):
         # avatar/orbit/matrix calculations at 60 Hz while the window is hidden
         # or minimized.
         visible = self._on_screen()
-        if not visible:
+        pointer_animating = (
+            abs(self._pointer_target_x - self._pointer_tilt_x) > 0.001
+            or abs(self._pointer_target_y - self._pointer_tilt_y) > 0.001
+            or abs(self._orb_target_strength - self._orb_interaction) > 0.001
+        )
+        if not visible and not pointer_animating:
             if self._low_resource_visuals:
                 if self._tmr.isActive():
                     self._tmr.stop()
             elif self._tmr.interval() != 250:
                 self._tmr.setInterval(250)
             return
-        if not self._low_resource_visuals:
+        if visible and not self._low_resource_visuals:
             target_interval = 16
             if self._tmr.interval() != target_interval:
                 self._tmr.setInterval(target_interval)
 
-        pointer_animating = (
-            abs(self._pointer_target_x - self._pointer_tilt_x) > 0.001
-            or abs(self._pointer_target_y - self._pointer_tilt_y) > 0.001
-            or abs(self._orb_target_strength - self._orb_interaction) > 0.001
-        )
         live_activity = self._has_live_visual_activity()
         if self._low_resource_visuals and not pointer_animating and not live_activity:
             self._tmr.stop()
