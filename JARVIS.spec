@@ -1,6 +1,6 @@
 # PyInstaller onedir build consumed by Velopack. User config and data are
 # intentionally excluded: all mutable state lives in LocalAppData/JARVIS.
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 from pathlib import Path
 
 root = Path(SPECPATH)
@@ -53,7 +53,17 @@ def runtime_submodules(package):
     return collect_submodules(package, filter=include)
 
 
-hiddenimports = ["PyQt6.QtNetwork"]
+# Playwright is imported dynamically by browser actions. Collect its Python
+# modules and the bundled Node driver assets explicitly; collecting only
+# submodules leaves frozen builds without the "playwright" package at runtime.
+playwright_datas, playwright_binaries, playwright_hiddenimports = collect_all(
+    "playwright",
+    include_py_files=False,
+)
+datas.extend(playwright_datas)
+binaries = list(playwright_binaries)
+
+hiddenimports = ["PyQt6.QtNetwork", *playwright_hiddenimports]
 for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
     try:
         hiddenimports += runtime_submodules(package)
@@ -65,7 +75,7 @@ for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"
 a = Analysis(
     [str(root / "main.py")],
     pathex=[str(root)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
