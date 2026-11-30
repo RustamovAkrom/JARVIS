@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QToolButton,
     QWidget,
@@ -58,6 +59,28 @@ class SettingsComponentTests(unittest.TestCase):
 
         self.assertIn(f"color:{C.TEXT}", _row_style())
         self.assertNotIn(f"color:{C.WHITE}", _row_style())
+
+    def test_tray_mode_close_requires_explicit_full_exit_confirmation(self):
+        owner = QMainWindow()
+        owner._tr = lambda value, **_kwargs: value
+        try:
+            with patch(
+                "gui.app.main_window.QMessageBox.question",
+                return_value=QMessageBox.StandardButton.No,
+            ) as question:
+                self.assertFalse(MainWindow._confirm_background_exit(owner))
+                self.assertEqual(
+                    question.call_args.args[4],
+                    QMessageBox.StandardButton.No,
+                )
+
+            with patch(
+                "gui.app.main_window.QMessageBox.question",
+                return_value=QMessageBox.StandardButton.Yes,
+            ):
+                self.assertTrue(MainWindow._confirm_background_exit(owner))
+        finally:
+            owner.close()
 
     def test_hud_low_resource_mode_is_event_driven(self):
         from gui.app.main_window import HudCanvas
