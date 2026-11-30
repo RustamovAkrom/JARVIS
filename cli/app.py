@@ -200,6 +200,8 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return run_doctor(as_json=args.json)
 
     if args.command == "cli":
+        import shutil
+
         from cli.command_install import install_cli_command
         from core.runtime_paths import PATHS
 
@@ -209,10 +211,24 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             frozen=bool(getattr(sys, "frozen", False)),
         )
         print(f"Installed jarvis command: {result.command_path}")
-        if result.path_updated:
-            print("Open a new terminal to load the updated PATH.")
+
+        if shutil.which("jarvis") is None:
+            print(
+                "The launcher directory is registered in your user PATH, "
+                "but this process has not loaded the updated environment."
+            )
+            if sys.platform == "win32":
+                print(
+                    "For the current PowerShell session run:\n"
+                    '$env:Path = "$env:LOCALAPPDATA\\Programs\\JARVIS\\bin;$env:Path"'
+                )
+            else:
+                print('For the current terminal run: export PATH="$HOME/.local/bin:$PATH"')
+            print("New terminal sessions will load the persistent PATH entry.")
+        elif result.path_updated:
+            print("PATH updated. Open a new terminal to load the registered command.")
         else:
-            print("The command directory is already registered in PATH.")
+            print("The command is registered and available on PATH.")
         return 0
 
     if args.clap_smoke_test:
