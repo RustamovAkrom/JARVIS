@@ -468,6 +468,7 @@ def run_listener() -> int:
 
         errors = []
         for sample_rate in candidate_rates:
+            stream = None
             try:
                 sd.check_input_settings(
                     device=device, channels=1, dtype="float32",
@@ -489,6 +490,11 @@ def run_listener() -> int:
                 )
                 break
             except Exception as exc:
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
                 errors.append(f"{sample_rate} Hz: {exc}")
                 state["audio_resampler"] = None
         else:
