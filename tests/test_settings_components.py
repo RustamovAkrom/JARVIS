@@ -59,16 +59,31 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIn(f"color:{C.TEXT}", _row_style())
         self.assertNotIn(f"color:{C.WHITE}", _row_style())
 
-    def test_hud_low_resource_mode_reduces_animation_timer_to_two_fps(self):
+    def test_hud_low_resource_mode_is_event_driven(self):
         from gui.app.main_window import HudCanvas
 
         canvas = HudCanvas("", "JARVIS")
         try:
+            canvas.show()
+            self.app.processEvents()
             canvas.set_low_resource_visuals(True)
-            self.assertEqual(canvas._tmr.interval(), 500)
+            self.assertFalse(
+                canvas._tmr.isActive(),
+                "Idle low-resource HUD must not keep an animation timer running.",
+            )
+
+            canvas.set_activity_state("SPEAKING")
+            self.assertTrue(canvas._tmr.isActive())
+            self.assertEqual(canvas._tmr.interval(), 33)
+
+            canvas.set_activity_state("IDLE")
+            self.assertFalse(canvas._tmr.isActive())
+
             canvas.set_low_resource_visuals(False)
-            self.assertIn(canvas._tmr.interval(), (16, 250))
+            self.assertTrue(canvas._tmr.isActive())
+            self.assertEqual(canvas._tmr.interval(), 16)
         finally:
+            canvas._tmr.stop()
             canvas.close()
 
     def test_low_resource_settings_are_translated(self):
@@ -195,6 +210,7 @@ class SettingsComponentTests(unittest.TestCase):
         owner._save_computer_permission_controls = lambda *_: None
         owner._save_computer_safety_controls = lambda *_: None
         owner._save_computer_temporary_access_duration = lambda *_: None
+        owner._save_dashboard_https_setting = lambda *_: None
         with (
             patch("memory.config_manager.get_computer_access_settings", return_value={
                 "mode": "chat", "access_level": "approve", "remaining_seconds": 0
