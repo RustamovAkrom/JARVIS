@@ -57,6 +57,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     doctor.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
 
+    cli = commands.add_parser(
+        "cli",
+        help="Install or repair the per-user jarvis command.",
+    )
+    cli_actions = cli.add_subparsers(dest="cli_action", required=True)
+    cli_actions.add_parser("install", help="Register the jarvis command in the user PATH.")
+
     clap = commands.add_parser(
         "clap",
         help="Manage the built-in double-clap listener.",
@@ -191,6 +198,22 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         from cli.commands.doctor import run_doctor
 
         return run_doctor(as_json=args.json)
+
+    if args.command == "cli":
+        from cli.command_install import install_cli_command
+        from core.runtime_paths import PATHS
+
+        result = install_cli_command(
+            app_root=PATHS.app_root,
+            python_executable=sys.executable,
+            frozen=bool(getattr(sys, "frozen", False)),
+        )
+        print(f"Installed jarvis command: {result.command_path}")
+        if result.path_updated:
+            print("Open a new terminal to load the updated PATH.")
+        else:
+            print("The command directory is already registered in PATH.")
+        return 0
 
     if args.clap_smoke_test:
         from core.clap import ClapDetector
