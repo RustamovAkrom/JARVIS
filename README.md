@@ -379,7 +379,7 @@ python3.14 -m venv .venv
 jarvis
 ```
 
-The setup script installs the Python dependencies from `requirements.txt` and prepares the browser runtimes used by browser automation. Some Linux features require native packages or desktop utilities provided by the distribution.
+The setup script installs the Python dependencies from `requirements.txt`, prepares the browser runtimes used by browser automation, and registers the `jarvis` CLI in the current user's PATH. Open a new terminal after setup. Some platform integrations also require native packages or desktop permissions provided by the operating system.
 
 ### First launch
 
