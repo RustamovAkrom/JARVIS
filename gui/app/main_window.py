@@ -18725,13 +18725,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         assistant_shutdown = bool(
             getattr(self, "_assistant_shutdown_active", False)
         )
-            if getattr(self, "_background_mode", False):
-                if not self._confirm_background_exit():
-                    event.ignore()
-                    return
-                # The user explicitly chose a full shutdown. Do not route this
-                # close through tray hiding, even though background mode is enabled.
-                self._assistant_shutdown_active = True
         if not assistant_shutdown:
             if getattr(self, "_auth_lock_dialog", None) is not None:
                 event.ignore()
@@ -18740,6 +18733,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 if not editor.confirm_close():
                     event.ignore()
                     return
+            if getattr(self, "_background_mode", False):
+                if not self._confirm_background_exit():
+                    event.ignore()
+                    return
+                # The user explicitly chose a full shutdown. Do not route this
+                # close through tray hiding, even though background mode is enabled.
+                self._assistant_shutdown_active = True
         if self._lecture_recorder is not None:
             try:
                 path = self._lecture_recorder.stop()
