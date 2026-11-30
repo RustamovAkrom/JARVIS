@@ -7669,131 +7669,159 @@ class _UpdateSignals(QObject):
 
 
 class UpdatePanel(QWidget):
-    """Non-blocking release status and opt-in update controls."""
+    """Compact, non-blocking update controls for the Settings Center."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         from core.update_service import (
             APP_RELEASE_VERSION,
-            RELEASE_CHANNEL,
             UpdateService,
         )
+        from gui.components.settings import SettingRow
         from memory.config_manager import get_update_settings
 
+        self.setObjectName("UpdatePanel")
         self._service = UpdateService()
         self._settings = get_update_settings()
         self._signals = _UpdateSignals(self)
         self._signals.checked.connect(self._on_checked)
         self._signals.failed.connect(self._on_failed)
         self._signals.downloaded.connect(self._on_downloaded)
+        self._signals.state.connect(self._set_status)
+
         self._busy = False
+        self._operation = ""
         self._installable = self._service.install_supported
         self._downloaded = False
         self._update_info = None
+        self._release_url = ""
+        self._auto_download_after_check = False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
-        self._version = QLabel(
-            f"JARVIS {APP_RELEASE_VERSION}  ·  {RELEASE_CHANNEL} channel"
-        )
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(10)
+
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(8)
+        self._version = QLabel(f"JARVIS {APP_RELEASE_VERSION}")
+        self._version.setObjectName("current_app_version")
         self._version.setStyleSheet(
             f"color:{C.TEXT}; background:transparent; font-weight:600;"
         )
-        layout.addWidget(self._version)
+        header.addWidget(self._version)
+        header.addStretch(1)
         self._install_state = QLabel(
-            "Velopack-managed copy — in-app updates enabled"
+            self._tr("In-app updates")
             if self._installable
-            else "Source / standalone copy — in-app install is disabled"
+            else self._tr("Manual installation")
         )
         self._install_state.setStyleSheet(
             f"color:{C.TEXT_DIM}; background:transparent;"
         )
-        layout.addWidget(self._install_state)
-        platform_name = platform.system()
-        if platform_name == "Windows":
-            package_instruction = (
-                "On Windows, download the latest Windows Installer (.exe), "
-                "close JARVIS, run the installer and install the new version."
-            )
-        else:
-            package_instruction = (
-                f"Download the release package built for {platform_name}, close JARVIS, "
-                "then install or replace the application using that package's normal procedure."
-            )
-        user_data_path = _html.escape(str(PATHS.user_data_root))
-        self._manual_update = QLabel(
-            "<b>Manual update required</b><br>"
-            "1. Open <a href='https://github.com/RustamovAkrom/JARVIS/releases/latest'>GitHub Releases</a> "
-            "and download the package for this operating system.<br>"
-            f"2. {package_instruction}<br>"
-            "3. User settings, memory, plugins and profiles are stored outside the application files. "
-            "Do not remove or overwrite the user-data directory:<br>"
-            f"<code>{user_data_path}</code>"
+        header.addWidget(self._install_state)
+        layout.addLayout(header)
+
+        self._status = QLabel(self._tr("Ready to check for updates"))
+        self._status.setObjectName("update_status")
+        self._status.setWordWrap(True)
+        self._status.setStyleSheet(
+            f"color:{C.TEXT_MED}; background:transparent; padding:2px 0;"
         )
-        self._manual_update.setWordWrap(True)
-        self._manual_update.setOpenExternalLinks(True)
-        self._manual_update.setTextFormat(Qt.TextFormat.RichText)
-        self._manual_update.setStyleSheet(
-            f"QLabel {{ color:{C.TEXT_MED}; background:{C.PANEL2}; "
-            f"border:1px solid {C.BORDER}; border-radius:6px; padding:9px; }}"
-            f"QLabel a {{ color:{C.PRI}; }}"
-        )
-        self._manual_update.setVisible(not self._installable)
-        layout.addWidget(self._manual_update)
-        self._status = QLabel("Not checked yet")
-        self._status.setStyleSheet(f"color:{C.PRI}; background:transparent;")
         layout.addWidget(self._status)
-        self._release = QLabel("")
-        self._release.setWordWrap(True)
-        self._release.setStyleSheet(f"color:{C.TEXT}; background:transparent;")
-        layout.addWidget(self._release)
-        self._notes = QTextBrowser()
-        self._notes.setOpenExternalLinks(False)
-        self._notes.setMinimumHeight(130)
-        self._notes.setStyleSheet(
-            f"QTextBrowser {{ background:{C.PANEL2}; color:{C.TEXT}; border:1px solid {C.BORDER}; border-radius:5px; }}"
+
+        self._release_details = QLabel("")
+        self._release_details.setObjectName("latest_release_details")
+        self._release_details.setWordWrap(True)
+        self._release_details.setStyleSheet(
+            f"color:{C.TEXT_MED}; background:transparent;"
         )
-        layout.addWidget(self._notes, 1)
+        self._release_details.hide()
+        layout.addWidget(self._release_details)
+
+        self._notes = QTextBrowser()
+        self._notes.setObjectName("update_release_notes")
+        self._notes.setOpenExternalLinks(False)
+        self._notes.setMaximumHeight(148)
+        self._notes.setMinimumHeight(72)
+        self._notes.setStyleSheet(
+            f"QTextBrowser {{ background:{C.PANEL2}; color:{C.TEXT}; "
+            f"border:1px solid {C.BORDER}; border-radius:6px; padding:5px; }}"
+        )
+        self._notes.hide()
+        layout.addWidget(self._notes)
+
         self._progress = QProgressBar()
+        self._progress.setObjectName("update_progress")
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
+        self._progress.setTextVisible(False)
+        self._progress.setMaximumHeight(7)
         self._progress.hide()
         layout.addWidget(self._progress)
-        self._signals.state.connect(self._status.setText)
         self._signals.progress.connect(self._progress.setValue)
 
-        self._auto_check = QCheckBox(
-            "Check for stable updates on startup and every 6 hours"
+        self._auto_update = QCheckBox(self._tr("Enabled"))
+        self._auto_update.setObjectName("auto_updates")
+        if self._installable:
+            automatic_enabled = self._settings["auto_update"]
+            self._settings.update(
+                auto_check=automatic_enabled,
+                auto_download=automatic_enabled,
+                auto_install=automatic_enabled,
+            )
+            preference_title = self._tr("Automatic updates")
+            preference_description = self._tr(
+                "Check for updates in the background, download them automatically, "
+                "and apply them when JARVIS starts again."
+            )
+        else:
+            automatic_enabled = self._settings["auto_check"]
+            preference_title = self._tr("Automatic update checks")
+            preference_description = self._tr(
+                "Check for new stable releases when JARVIS starts and every 6 hours. "
+                "Installation remains manual for this copy."
+            )
+        self._auto_update.setChecked(automatic_enabled)
+        layout.addWidget(
+            SettingRow(
+                preference_title,
+                preference_description,
+                self._auto_update,
+            )
         )
-        self._auto_check.setChecked(self._settings["auto_check"])
-        self._auto_download = QCheckBox("Download available updates automatically")
-        self._auto_download.setChecked(self._settings["auto_download"])
-        self._auto_install = QCheckBox("Apply a downloaded update at the next launch")
-        self._auto_install.setChecked(self._settings["auto_install"])
-        self._auto_install.setEnabled(self._installable)
-        self._auto_download.setVisible(self._installable)
-        self._auto_install.setVisible(self._installable)
-        for checkbox in (self._auto_check, self._auto_download, self._auto_install):
-            checkbox.setStyleSheet(f"color:{C.TEXT_DIM}; background:transparent;")
-            layout.addWidget(checkbox)
-        self._auto_check.toggled.connect(self._save_settings)
-        self._auto_download.toggled.connect(self._save_settings)
-        self._auto_install.toggled.connect(self._save_settings)
+        self._auto_update.toggled.connect(self._save_settings)
 
         actions = QHBoxLayout()
-        self._check_button = QPushButton("Check for updates")
+        actions.setContentsMargins(0, 2, 0, 0)
+        actions.setSpacing(8)
+
+        self._check_button = QPushButton(self._tr("Check for updates"))
+        self._check_button.setObjectName("check_for_updates")
         self._check_button.clicked.connect(self.check_now)
-        self._download_button = QPushButton("Download update")
+        actions.addWidget(self._check_button)
+
+        self._download_button = QPushButton(self._tr("Download update"))
+        self._download_button.setObjectName("download_update")
         self._download_button.setEnabled(False)
+        self._download_button.hide()
         self._download_button.clicked.connect(self.download_now)
-        self._install_button = QPushButton("Restart and update")
+        actions.addWidget(self._download_button)
+
+        self._install_button = QPushButton(self._tr("Restart and update"))
+        self._install_button.setObjectName("restart_and_update")
         self._install_button.setEnabled(False)
+        self._install_button.hide()
         self._install_button.clicked.connect(self.install_now)
-        self._download_button.setVisible(self._installable)
-        self._install_button.setVisible(self._installable)
-        for button in (self._check_button, self._download_button, self._install_button):
-            actions.addWidget(button)
+        actions.addWidget(self._install_button)
+
+        self._manual_release_button = QPushButton(self._tr("Open latest release"))
+        self._manual_release_button.setObjectName("open_latest_release")
+        self._manual_release_button.hide()
+        self._manual_release_button.clicked.connect(self._open_release)
+        actions.addWidget(self._manual_release_button)
+
+        actions.addStretch(1)
         layout.addLayout(actions)
 
         self._auto_timer = QTimer(self)
@@ -7803,136 +7831,214 @@ class UpdatePanel(QWidget):
             QTimer.singleShot(1500, self._auto_check_now)
             self._auto_timer.start()
 
-    def _save_settings(self, *_args):
-        from memory.config_manager import save_update_settings
-
-        self._settings = {
-            "auto_check": self._auto_check.isChecked(),
-            "auto_download": self._auto_download.isChecked(),
-            "auto_install": self._auto_install.isChecked(),
-        }
+    def _tr(self, value: str, **values) -> str:
         try:
-            save_update_settings(**self._settings)
-            if self._settings["auto_check"]:
+            from memory.config_manager import get_ui_language
+            from memory.translations import translate
+
+            return translate(value, get_ui_language(), **values)
+        except Exception:
+            return value.format(**values) if values else value
+
+    def _set_status(self, message: str) -> None:
+        self._status.setText(message)
+        self._status.setToolTip("")
+
+    def _save_settings(self, enabled: bool) -> None:
+        from memory.config_manager import get_update_settings, save_update_settings
+
+        previous = self._settings.copy()
+        try:
+            if self._installable:
+                save_update_settings(auto_update=enabled)
+            else:
+                save_update_settings(
+                    auto_update=False,
+                    auto_check=enabled,
+                    auto_download=False,
+                    auto_install=False,
+                )
+            self._settings = get_update_settings()
+            if self._installable:
+                self._settings.update(
+                    auto_check=enabled,
+                    auto_download=enabled,
+                    auto_install=enabled,
+                )
+            else:
+                self._settings["auto_check"] = enabled
+
+            if enabled:
                 if not self._auto_timer.isActive():
-                    QTimer.singleShot(1500, self._auto_check_now)
+                    QTimer.singleShot(1200, self._auto_check_now)
                 self._auto_timer.start()
+                self._set_status(self._tr("Automatic updates enabled"))
             else:
                 self._auto_timer.stop()
-            self._status.setText("Update preferences saved")
+                self._set_status(self._tr("Automatic updates disabled"))
         except Exception as exc:
-            self._status.setText(f"Could not save update preferences: {exc}")
+            self._settings = previous
+            self._auto_update.blockSignals(True)
+            self._auto_update.setChecked(
+                previous["auto_update"]
+                if self._installable
+                else previous["auto_check"]
+            )
+            self._auto_update.blockSignals(False)
+            self._status.setText(self._tr("Could not save update settings"))
+            self._status.setToolTip(str(exc))
 
-    def _auto_check_now(self):
+    def _auto_check_now(self) -> None:
         if self._settings.get("auto_check"):
             self.check_now(automatic=True)
 
-    def check_now(self, automatic=False):
+    def check_now(self, automatic: bool = False) -> None:
         if self._busy:
             return
         self._busy = True
+        self._operation = "check"
+        self._auto_download_after_check = bool(
+            self._installable and self._settings.get("auto_download")
+        )
         self._check_button.setEnabled(False)
-        self._status.setText("Checking the latest stable GitHub release…")
+        self._download_button.setEnabled(False)
+        self._install_button.setEnabled(False)
+        self._progress.hide()
+        self._set_status(self._tr("Checking for updates…"))
         threading.Thread(
             target=self._check_worker,
-            args=(automatic,),
+            args=(self._auto_download_after_check,),
             daemon=True,
             name="jarvis-update-check",
         ).start()
 
-    def _check_worker(self, automatic):
+    def _check_worker(self, auto_download: bool) -> None:
         try:
             result = self._service.check_for_updates()
             self._signals.checked.emit(result)
-            if (
-                result.update_available
-                and result.install_supported
-                and self._settings.get("auto_download")
-            ):
-                self._signals.state.emit(
-                    "Update available — downloading in the background…"
-                )
+            if result.update_available and result.install_supported and auto_download:
+                self._signals.state.emit(self._tr("Downloading update…"))
                 self._service.download_update(self._signals.progress.emit)
                 self._signals.downloaded.emit()
         except Exception as exc:
             self._signals.failed.emit(str(exc))
 
-    def _on_checked(self, result):
+    def _on_checked(self, result) -> None:
         auto_downloading = bool(
             result.update_available
             and result.install_supported
-            and self._settings.get("auto_download")
+            and self._auto_download_after_check
         )
         self._busy = auto_downloading
+        self._operation = "download" if auto_downloading else ""
         self._check_button.setEnabled(not auto_downloading)
         self._update_info = result.update_info
         self._downloaded = False
-        date = result.release.published_at or "date unavailable"
-        size = result.release.size_bytes
-        size_text = (
-            f"{size / (1024 * 1024):.1f} MB of release assets"
-            if size
-            else "size unavailable"
-        )
-        self._release.setText(
-            f"Latest stable: {result.release.version}  ·  Published: {date}  ·  {size_text}\n{result.release.url}"
-        )
-        self._notes.setMarkdown(result.release.notes)
-        if result.update_available:
+        self._release_url = result.release.url
+
+        if not result.update_available:
             self._status.setText(
-                f"Update available: {result.current_version} → {result.release.version}"
-                + (
-                    " — manual installation required"
-                    if not result.install_supported
-                    else ""
-                )
+                self._tr("No newer stable version is available.")
             )
-            self._download_button.setEnabled(result.install_supported)
+            self._status.setToolTip("")
+            self._release_details.hide()
+            self._notes.hide()
+            self._download_button.hide()
+            self._install_button.hide()
+            self._manual_release_button.hide()
+            return
+
+        self._release_details.setText(
+            self._tr("Latest version: {version}", version=result.release.version)
+        )
+        self._release_details.show()
+        if result.release.notes:
+            self._notes.setMarkdown(result.release.notes)
+            self._notes.show()
+        else:
+            self._notes.hide()
+
+        if result.install_supported:
+            self._manual_release_button.hide()
+            if auto_downloading:
+                self._status.setText(self._tr("Update found. Downloading…"))
+                self._download_button.hide()
+                self._progress.setValue(0)
+                self._progress.show()
+            else:
+                self._status.setText(
+                    self._tr(
+                        "Update available: {current} → {latest}",
+                        current=result.current_version,
+                        latest=result.release.version,
+                    )
+                )
+                self._download_button.setEnabled(True)
+                self._download_button.show()
         else:
             self._status.setText(
-                f"Up to date — latest stable is {result.release.version}"
+                self._tr("A new version is available. Install it from the release page.")
             )
-            self._download_button.setEnabled(False)
+            self._download_button.hide()
+            self._manual_release_button.show()
+        self._install_button.hide()
         self._install_button.setEnabled(False)
-        if auto_downloading:
-            self._progress.setValue(0)
-            self._progress.show()
 
-    def _on_failed(self, message):
+    def _on_failed(self, message: str) -> None:
         self._busy = False
+        self._operation = ""
         self._check_button.setEnabled(True)
-        self._status.setText(f"Update check failed: {message}")
+        self._progress.hide()
+        self._status.setText(self._tr("Update operation failed. Try again."))
+        self._status.setToolTip(str(message))
+        if self._update_info is not None and self._installable and not self._downloaded:
+            self._download_button.setEnabled(True)
+            self._download_button.show()
 
-    def download_now(self):
+    def download_now(self) -> None:
         if self._busy or not self._installable or self._update_info is None:
             return
         self._busy = True
+        self._operation = "download"
         self._download_button.setEnabled(False)
         self._progress.setValue(0)
         self._progress.show()
-        self._status.setText("Downloading and verifying update package…")
+        self._set_status(self._tr("Downloading and verifying update…"))
         threading.Thread(
-            target=self._download_worker, daemon=True, name="jarvis-update-download"
+            target=self._download_worker,
+            daemon=True,
+            name="jarvis-update-download",
         ).start()
 
-    def _download_worker(self):
+    def _download_worker(self) -> None:
         try:
             self._service.download_update(self._signals.progress.emit)
             self._signals.downloaded.emit()
         except Exception as exc:
             self._signals.failed.emit(str(exc))
 
-    def _on_downloaded(self):
+    def _on_downloaded(self) -> None:
         self._busy = False
+        self._operation = ""
         self._downloaded = True
         self._progress.setValue(100)
         self._progress.show()
-        self._status.setText(
-            "Update downloaded and verified. Restart when you are ready."
+        self._set_status(
+            self._tr("Update ready. Restart JARVIS to install it.")
         )
+        self._download_button.hide()
         self._install_button.setEnabled(True)
+        self._install_button.show()
+        if self._settings.get("auto_install"):
+            self._status.setToolTip(
+                self._tr("Automatic installation will run on the next launch.")
+            )
 
-    def install_now(self):
+    def _open_release(self) -> None:
+        if self._release_url:
+            QDesktopServices.openUrl(QUrl(self._release_url))
+
+    def install_now(self) -> None:
         if not self._downloaded or self._busy:
             return
         owner = self.window()
@@ -7940,22 +8046,31 @@ class UpdatePanel(QWidget):
         if recorder is not None and recorder.recording:
             QMessageBox.information(
                 self,
-                "Recording in progress",
-                "Stop and save the lecture recording before updating JARVIS.",
+                self._tr("Recording in progress"),
+                self._tr(
+                    "Stop and save the lecture recording before updating JARVIS."
+                ),
             )
             return
         answer = QMessageBox.question(
             self,
-            "Restart JARVIS",
-            "JARVIS will close, install the verified update, and restart. Continue?",
+            self._tr("Restart JARVIS"),
+            self._tr(
+                "JARVIS will close, install the verified update, and restart. Continue?"
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self._status.setText("Installing update and restarting…")
-        self._service.apply_and_restart()
-
+        self._set_status(self._tr("Installing update and restarting…"))
+        self._install_button.setEnabled(False)
+        try:
+            self._service.apply_and_restart()
+        except Exception as exc:
+            self._install_button.setEnabled(True)
+            self._status.setText(self._tr("Could not start the update. Try again."))
+            self._status.setToolTip(str(exc))
 
 class MainWindow(QMainWindow):
     _log_sig = pyqtSignal(str)
@@ -13079,12 +13194,11 @@ class MainWindow(QMainWindow):
         )
 
     def _build_updates_settings_page(self):
-        panel = self._update_panel
         return self._embed_settings_panels(
             (
-                "Updates and maintenance",
-                "Check releases and choose how JARVIS handles updates.",
-                panel,
+                "Update settings",
+                "Manage automatic updates or check for a new version manually.",
+                self._update_panel,
                 True,
             )
         )

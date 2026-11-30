@@ -1426,10 +1426,21 @@ def save_workspace_layout_settings(**sizes: list[int]) -> None:
 
 
 def get_update_settings() -> dict:
-    """Read safe update preferences; installation is opt-in."""
+    """Return normalized update preferences, including the legacy granular flags."""
     raw = load_api_keys().get("updates", {})
     raw = raw if isinstance(raw, dict) else {}
+    if "auto_update" in raw:
+        automatic = bool(raw.get("auto_update"))
+    else:
+        # Migrate the previous three-checkbox model without enabling unattended
+        # downloads for users who only opted into background release checks.
+        automatic = bool(
+            raw.get("auto_check", True)
+            and raw.get("auto_download", False)
+            and raw.get("auto_install", False)
+        )
     return {
+        "auto_update": automatic,
         "auto_check": bool(raw.get("auto_check", True)),
         "auto_download": bool(raw.get("auto_download", False)),
         "auto_install": bool(raw.get("auto_install", False)),
@@ -1438,11 +1449,12 @@ def get_update_settings() -> dict:
 
 def save_update_settings(
     *,
+    auto_update: bool | None = None,
     auto_check: bool | None = None,
     auto_download: bool | None = None,
     auto_install: bool | None = None,
 ) -> None:
-    """Update only supplied options while preserving all other settings."""
+    """Persist update preferences without changing unrelated configuration."""
     fields = {
         key: bool(value)
         for key, value in (
@@ -1452,6 +1464,14 @@ def save_update_settings(
         )
         if value is not None
     }
+    if auto_update is not None:
+        enabled = bool(auto_update)
+        fields.update(
+            auto_update=enabled,
+            auto_check=enabled,
+            auto_download=enabled,
+            auto_install=enabled,
+        )
 
     def merge(data: dict) -> None:
         current = data.get("updates")

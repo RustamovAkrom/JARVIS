@@ -72,5 +72,53 @@ class UpdateServiceTests(unittest.TestCase):
             self.assertFalse(service.install_supported)
 
 
+class UpdatePreferenceTests(unittest.TestCase):
+    def test_auto_update_toggles_all_automatic_steps_and_preserves_other_settings(self):
+        from memory.config_manager import get_update_settings, save_update_settings
+
+        stored = {"updates": {"custom_flag": "keep"}}
+
+        def apply_update(callback):
+            callback(stored)
+
+        with patch("memory.config_manager._update_config", side_effect=apply_update):
+            save_update_settings(auto_update=True)
+
+        self.assertEqual(
+            stored["updates"],
+            {
+                "custom_flag": "keep",
+                "auto_update": True,
+                "auto_check": True,
+                "auto_download": True,
+                "auto_install": True,
+            },
+        )
+        with patch("memory.config_manager.load_api_keys", return_value=stored):
+            settings = get_update_settings()
+        self.assertTrue(settings["auto_update"])
+        self.assertTrue(settings["auto_check"])
+        self.assertTrue(settings["auto_download"])
+        self.assertTrue(settings["auto_install"])
+
+    def test_legacy_check_only_preference_does_not_enable_auto_install(self):
+        from memory.config_manager import get_update_settings
+
+        legacy = {
+            "updates": {
+                "auto_check": True,
+                "auto_download": False,
+                "auto_install": False,
+            }
+        }
+        with patch("memory.config_manager.load_api_keys", return_value=legacy):
+            settings = get_update_settings()
+
+        self.assertFalse(settings["auto_update"])
+        self.assertTrue(settings["auto_check"])
+        self.assertFalse(settings["auto_download"])
+        self.assertFalse(settings["auto_install"])
+
+
 if __name__ == "__main__":
     unittest.main()
