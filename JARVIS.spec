@@ -39,17 +39,18 @@ datas.extend([
 ])
 
 def runtime_submodules(package):
-    """Collect runtime-discovered modules without shipping test suites."""
+    """Collect runtime modules while filtering tests before hidden-import analysis."""
     excluded_parts = {"tests", "testing"}
-    modules = collect_submodules(package)
-    return [
-        name
-        for name in modules
-        if not any(
-            part in excluded_parts or part.startswith(("test_", "_tests"))
+
+    def include(name):
+        return not any(
+            part in excluded_parts or part.startswith(("test_", "_test"))
             for part in name.split(".")
         )
-    ]
+
+    # Filtering at collection time prevents test-only modules (notably the
+    # large google.genai.tests tree) from entering PyInstaller's analysis.
+    return collect_submodules(package, filter=include)
 
 
 hiddenimports = ["PyQt6.QtNetwork"]
