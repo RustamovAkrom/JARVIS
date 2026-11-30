@@ -407,7 +407,7 @@ _TRANSLATIONS = {
         "Restart JARVIS": "Перезапустить JARVIS",
         "JARVIS will close, install the verified update, and restart. Continue?": "JARVIS закроется, установит проверенное обновление и запустится снова. Продолжить?",
         "Installing update and restarting…": "Установка обновления и перезапуск…",
-        "Could not start the update. Try again.": "Не удалось запустить обновление. Повторите попытку."
+        "Could not start the update. Try again.": "Не удалось запустить обновление. Повторите попытку.",
     },
     "uz": {
         "Show connection details": "Ulanish tafsilotlarini ko‘rsatish",
@@ -809,7 +809,7 @@ _TRANSLATIONS = {
         "Restart JARVIS": "JARVIS'ni qayta ishga tushirish",
         "JARVIS will close, install the verified update, and restart. Continue?": "JARVIS yopiladi, tekshirilgan yangilanishni o‘rnatadi va qayta ishga tushadi. Davom etilsinmi?",
         "Installing update and restarting…": "Yangilanish o‘rnatilib, qayta ishga tushirilmoqda…",
-        "Could not start the update. Try again.": "Yangilanishni boshlab bo‘lmadi. Qayta urinib ko‘ring."
+        "Could not start the update. Try again.": "Yangilanishni boshlab bo‘lmadi. Qayta urinib ko‘ring.",
     },
 }
 

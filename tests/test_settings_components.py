@@ -1082,7 +1082,6 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertEqual(center.search.placeholderText(), "Поиск настроек")
         center.close()
 
-
     def test_update_settings_panel_exposes_only_primary_update_controls(self):
         settings = {
             "auto_update": False,
@@ -1105,8 +1104,12 @@ class SettingsComponentTests(unittest.TestCase):
             self.assertIsNotNone(panel.findChild(QPushButton, "check_for_updates"))
             self.assertEqual(len(panel.findChildren(QCheckBox)), 1)
             self.assertTrue(panel.findChild(QPushButton, "download_update").isHidden())
-            self.assertTrue(panel.findChild(QPushButton, "restart_and_update").isHidden())
-            self.assertTrue(panel.findChild(QTextBrowser, "update_release_notes").isHidden())
+            self.assertTrue(
+                panel.findChild(QPushButton, "restart_and_update").isHidden()
+            )
+            self.assertTrue(
+                panel.findChild(QTextBrowser, "update_release_notes").isHidden()
+            )
         finally:
             panel.close()
 

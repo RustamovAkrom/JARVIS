@@ -7883,9 +7883,7 @@ class UpdatePanel(QWidget):
             self._settings = previous
             self._auto_update.blockSignals(True)
             self._auto_update.setChecked(
-                previous["auto_update"]
-                if self._installable
-                else previous["auto_check"]
+                previous["auto_update"] if self._installable else previous["auto_check"]
             )
             self._auto_update.blockSignals(False)
             self._status.setText(self._tr("Could not save update settings"))
@@ -7942,9 +7940,7 @@ class UpdatePanel(QWidget):
         self._release_url = result.release.url
 
         if not result.update_available:
-            self._status.setText(
-                self._tr("No newer stable version is available.")
-            )
+            self._status.setText(self._tr("No newer stable version is available."))
             self._status.setToolTip("")
             self._release_details.hide()
             self._notes.hide()
@@ -7982,7 +7978,9 @@ class UpdatePanel(QWidget):
                 self._download_button.show()
         else:
             self._status.setText(
-                self._tr("A new version is available. Install it from the release page.")
+                self._tr(
+                    "A new version is available. Install it from the release page."
+                )
             )
             self._download_button.hide()
             self._manual_release_button.show()
@@ -8033,9 +8031,7 @@ class UpdatePanel(QWidget):
         self._auto_update.setEnabled(True)
         self._progress.setValue(100)
         self._progress.show()
-        self._set_status(
-            self._tr("Update ready. Restart JARVIS to install it.")
-        )
+        self._set_status(self._tr("Update ready. Restart JARVIS to install it."))
         self._download_button.hide()
         self._install_button.setEnabled(True)
         self._install_button.show()
@@ -8057,9 +8053,7 @@ class UpdatePanel(QWidget):
             QMessageBox.information(
                 self,
                 self._tr("Recording in progress"),
-                self._tr(
-                    "Stop and save the lecture recording before updating JARVIS."
-                ),
+                self._tr("Stop and save the lecture recording before updating JARVIS."),
             )
             return
         answer = QMessageBox.question(
@@ -8081,6 +8075,7 @@ class UpdatePanel(QWidget):
             self._install_button.setEnabled(True)
             self._status.setText(self._tr("Could not start the update. Try again."))
             self._status.setToolTip(str(exc))
+
 
 class MainWindow(QMainWindow):
     _log_sig = pyqtSignal(str)

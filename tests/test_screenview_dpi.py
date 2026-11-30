@@ -47,9 +47,7 @@ class PerMonitorDpiTests(unittest.TestCase):
                 },
             ),
         ):
-            self.assertEqual(
-                screenview._logical_screen(), (-1920, -120, 5360, 1560)
-            )
+            self.assertEqual(screenview._logical_screen(), (-1920, -120, 5360, 1560))
 
     def test_screen_agent_refuses_pointer_move_without_dpi_context(self):
         from core import screenact
