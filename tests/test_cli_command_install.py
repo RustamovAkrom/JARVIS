@@ -33,7 +33,8 @@ def test_linux_installs_executable_command_and_shell_path(tmp_path):
 
     assert result.command_path == tmp_path / "home" / ".local" / "bin" / "jarvis"
     assert result.command_path.is_file()
-    assert os.access(result.command_path, os.X_OK)
+    if os.name != "nt":
+        assert os.access(result.command_path, os.X_OK)
     script = result.command_path.read_text(encoding="utf-8")
     assert str(python.resolve()) in script
     assert str((root / "main.py").resolve()) in script
@@ -120,3 +121,42 @@ def test_installer_refuses_to_overwrite_an_unrelated_command(tmp_path):
             env={"SHELL": "/bin/bash", "PATH": ""},
             system="Linux",
         )
+
+
+def test_macos_installs_zsh_command_for_login_and_interactive_shells(tmp_path):
+    root, python = _source_tree(tmp_path)
+    home = tmp_path / "home"
+    result = install_cli_command(
+        app_root=root,
+        python_executable=python,
+        frozen=False,
+        home=home,
+        env={"SHELL": "/bin/zsh", "PATH": ""},
+        system="Darwin",
+    )
+
+    assert result.command_path.is_file()
+    assert (home / ".zprofile").is_file()
+    assert (home / ".zshrc").is_file()
+    assert result.path_updated is True
+
+
+def test_bash_existing_profile_gets_managed_path_without_overwrite(tmp_path):
+    root, python = _source_tree(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    profile = home / ".bash_profile"
+    profile.write_text("# existing profile settings\n", encoding="utf-8")
+
+    install_cli_command(
+        app_root=root,
+        python_executable=python,
+        frozen=False,
+        home=home,
+        env={"SHELL": "/bin/bash", "PATH": ""},
+        system="Linux",
+    )
+
+    content = profile.read_text(encoding="utf-8")
+    assert content.startswith("# existing profile settings")
+    assert content.count("# >>> JARVIS CLI PATH >>>") == 1
