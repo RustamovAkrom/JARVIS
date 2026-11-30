@@ -1098,6 +1098,10 @@ class SettingsComponentTests(unittest.TestCase):
             panel = UpdatePanel()
         try:
             self.assertIsNotNone(panel.findChild(QCheckBox, "auto_updates"))
+            self.assertIsNone(
+                panel._signals.parent(),
+                "Updater worker signals must outlive the panel if it closes mid-request.",
+            )
             self.assertIsNotNone(panel.findChild(QPushButton, "check_for_updates"))
             self.assertEqual(len(panel.findChildren(QCheckBox)), 1)
             self.assertTrue(panel.findChild(QPushButton, "download_update").isHidden())

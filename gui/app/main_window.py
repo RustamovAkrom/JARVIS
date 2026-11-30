@@ -7683,7 +7683,10 @@ class UpdatePanel(QWidget):
         self.setObjectName("UpdatePanel")
         self._service = UpdateService()
         self._settings = get_update_settings()
-        self._signals = _UpdateSignals(self)
+        # Keep worker-to-UI signals alive if the window closes while a
+        # network request is still running. Deleted QWidget children cannot
+        # safely receive emits from the background thread.
+        self._signals = _UpdateSignals()
         self._signals.checked.connect(self._on_checked)
         self._signals.failed.connect(self._on_failed)
         self._signals.downloaded.connect(self._on_downloaded)
