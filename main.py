@@ -85,24 +85,6 @@ if __name__ == "__main__" and getattr(_sys, "frozen", False):
         except Exception as _exc:
             print(f"[Updater] Velopack startup is unavailable: {_exc}")
 
-if __name__ == "__main__":
-    from cli.app import (
-        _attach_parent_console,
-        dispatch as _dispatch_cli,
-        migrate_legacy_autostart,
-    )
-
-    if _sys.argv[1:]:
-        _attach_parent_console()
-    try:
-        migrate_legacy_autostart()
-    except Exception as _autostart_error:
-        if _sys.stdout is not None:
-            print(f"[CLI] Could not migrate legacy listener startup: {_autostart_error}")
-    _cli_result = _dispatch_cli(_sys.argv[1:])
-    if _cli_result is not None:
-        raise SystemExit(_cli_result)
-
 import asyncio
 import re
 import threading
