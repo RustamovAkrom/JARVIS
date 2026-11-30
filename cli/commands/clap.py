@@ -11,12 +11,19 @@ from pathlib import Path
 from core.runtime_paths import PATHS
 
 
+_QT_APP = None
+
+
 def _ensure_qcore_application():
+    """Keep a process-wide Qt core application alive for local IPC calls."""
+    global _QT_APP
+
     from PyQt6.QtCore import QCoreApplication
 
     app = QCoreApplication.instance()
     if app is None:
         app = QCoreApplication(["JARVIS"])
+    _QT_APP = app
     return app
 
 

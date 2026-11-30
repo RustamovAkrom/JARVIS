@@ -608,7 +608,7 @@ def run_listener() -> int:
                 reply = "ok"
             elif line == "quit":
                 log("stopped from JARVIS")
-                notify("Stopped. Open the shortcut to start it again.", 2500)
+                notify("Stopped. Start it again from JARVIS Settings or the CLI.", 2500)
                 QTimer.singleShot(300, app.quit)
                 reply = "ok"
             elif line == "ping":

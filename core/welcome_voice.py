@@ -1,5 +1,5 @@
 """
-The clap launcher's greeting as sound, ready before it is needed.
+The built-in listener's greeting as sound, ready before it is needed.
 
 When JARVIS is started by a clap, the welcome line is meant to be heard
 over the opening animation, not seconds later when the conversation engine is
