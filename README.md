@@ -45,7 +45,7 @@ JARVIS is designed around a separation of responsibilities:
 
 JARVIS is actively developed. The repository's default branch is `main`; this README describes the implementation in the `glm-ui-ux-modernization` development branch. Stable packaged releases are currently produced for Windows. macOS and Linux users can run the application from source, subject to platform-specific limitations.
 
-The Windows distribution also exposes an extensible command-line interface through the same `JARVIS.exe` used by the desktop application. See the [CLI guide](docs/CLI.md) for background listener controls, sign-in startup, and configuration.
+JARVIS exposes a cross-platform `jarvis` command alongside the desktop application. Source installation registers it in the current user's PATH on Windows, macOS and Linux; the packaged Windows build registers it on first launch. Use `jarvis doctor` to inspect local dependencies, microphone access and platform capabilities. See the [CLI guide](docs/CLI.md) for commands, background listener controls, sign-in startup and configuration.
 
 ## Capabilities
 
@@ -376,7 +376,7 @@ python3.14 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python setup.py
 
-.venv/bin/python main.py
+jarvis
 ```
 
 The setup script installs the Python dependencies from `requirements.txt` and prepares the browser runtimes used by browser automation. Some Linux features require native packages or desktop utilities provided by the distribution.
