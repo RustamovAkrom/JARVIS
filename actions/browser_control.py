@@ -1202,23 +1202,23 @@ def browser_control(
     if action == "switch":
         target = browser or params.get("target", "").lower().strip()
         result = _registry.switch(target) if target else "Please specify a browser."
-        _log(player, result)
+        _log(player, action)
         return result
 
     if action == "list_browsers":
         result = _registry.list_sessions()
-        _log(player, result)
+        _log(player, action)
         return result
 
     if action == "close_all":
         result = _registry.close_all()
-        _log(player, result)
+        _log(player, action)
         return result
 
     if action == "close":
         target = browser or _registry._active_browser
         result = _registry.close_one(target) if target else "No browser specified."
-        _log(player, result)
+        _log(player, action)
         return result
 
     # ── Navigation is ALWAYS native ──────────────────────────────────────────
@@ -1255,7 +1255,7 @@ def browser_control(
                     f"browser action failed: {redact_sensitive_text(e)}",
                     action=action,
                 )
-            _log(player, result)
+            _log(player, action)
             return result
 
         if action == "search":
@@ -1269,7 +1269,7 @@ def browser_control(
         result = _open_native(nav_url, browser)
         if result.startswith("Opened") and nav_url:
             _registry.note_native_url(_normalize_url(nav_url))
-        _log(player, result)
+        _log(player, action)
         return result
 
     # ── Interactive actions (click/type/read…) ───────────────────────────────
@@ -1282,7 +1282,7 @@ def browser_control(
         result = outcome.failed(
             "browser_control", f"could not start browser session: {e}", action=action
         )
-        _log(player, result)
+        _log(player, action)
         return result
 
     try:
@@ -1353,17 +1353,22 @@ def browser_control(
             action=action,
         )
 
-    _log(player, result)
+    _log(player, action)
     return result
 
 
 def _log(player, text: str):
-    from core.security_logging import redact_sensitive_text
-
-    short = redact_sensitive_text(text)[:80]
-    print(f"[Browser] {short}")
+    # Results can contain page text, URLs, or typed values. Log only the
+    # controlled action name so sensitive browser data never reaches logs.
+    safe_action = text if text in {
+        "switch", "list_browsers", "close_all", "close", "go_to", "search",
+        "new_tab", "click", "type", "scroll", "fill_form", "smart_click",
+        "smart_type", "get_text", "get_url", "press", "screenshot", "back",
+        "forward", "reload",
+    } else "action"
+    print(f"[Browser] {safe_action}")
     if player:
-        print(f"[Browser] {short[:80]}")  # terminal, not the HUD
+        print(f"[Browser] {safe_action}")  # terminal, not the HUD
 
 
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────

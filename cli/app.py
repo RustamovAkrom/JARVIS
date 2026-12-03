@@ -315,9 +315,13 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             if not updates:
                 parser.error("provide at least one setting to update")
             settings = save_clap_listener(**updates)
-        from core.security_logging import redact_sensitive_mapping
-
-        print(json.dumps(redact_sensitive_mapping(settings), ensure_ascii=False, indent=2))
+        # Emit only the public clap-listener fields. Avoid printing arbitrary
+        # values returned by the config layer, which may contain credentials.
+        public_fields = ("claps", "sensitivity", "level", "notify_heard", "greet")
+        public_settings = {
+            name: settings[name] for name in public_fields if name in settings
+        }
+        print(json.dumps(public_settings, ensure_ascii=False, indent=2))
         return 0
 
     return 0
