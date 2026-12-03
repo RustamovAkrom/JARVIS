@@ -15,6 +15,10 @@ BASE_DIR = get_base_dir()
 CONFIG_DIR = PATHS.config_dir
 CONFIG_FILE = PATHS.api_config_file
 CLAP_LISTENER_FILE = CONFIG_DIR / "clap_listener.json"
+OBSIDIAN_CONFIG_FILE = CONFIG_DIR / "obsidian_vault.json"
+OBSIDIAN_CONFIG_KEYS = frozenset(
+    {"vault_path", "daily_folder", "daily_format", "new_note_folder"}
+)
 
 
 def ensure_config_dir() -> None:
@@ -981,6 +985,16 @@ def get_plugin_enabled(plugin_name: str) -> bool:
 # several printer plugins) can share ONE namespace.
 def get_plugin_config(namespace: str) -> dict:
     """All stored values for a namespace (empty dict if none set yet)."""
+    if namespace == "obsidian_vault":
+        if not OBSIDIAN_CONFIG_FILE.exists():
+            return {}
+        try:
+            values = json.loads(OBSIDIAN_CONFIG_FILE.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        if not isinstance(values, dict):
+            return {}
+        return {key: values[key] for key in OBSIDIAN_CONFIG_KEYS if key in values}
     cfg = load_api_keys().get("plugin_config")
     val = cfg.get(namespace) if isinstance(cfg, dict) else None
     return dict(val) if isinstance(val, dict) else {}
@@ -994,6 +1008,16 @@ def get_plugin_setting(namespace: str, key: str, default=None):
 def save_plugin_config(namespace: str, values: dict) -> None:
     """Merge `values` into a namespace's stored config (read-modify-write, like
     every other helper here). Only the provided keys are touched."""
+    if namespace == "obsidian_vault":
+        safe_values = {
+            key: value for key, value in values.items() if key in OBSIDIAN_CONFIG_KEYS
+        }
+
+        def merge_obsidian(data: dict) -> None:
+            data.update(safe_values)
+
+        update_json(OBSIDIAN_CONFIG_FILE, merge_obsidian)
+        return
 
     def merge(data: dict) -> None:
         pc = data.get("plugin_config")
