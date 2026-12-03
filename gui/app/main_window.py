@@ -9922,36 +9922,6 @@ class MainWindow(QMainWindow):
 
     def _open_clap_launcher(self):
         """Start or bring forward the optional double-clap launcher."""
-        frozen = bool(getattr(sys, "frozen", False))
-        if frozen:
-            executable = PATHS.app_root / "JARVISClapLauncher.exe"
-            command = [str(executable)]
-            cwd = PATHS.app_root
-        else:
-            script = PATHS.resource_root / "clap_launcher.pyw"
-            if not script.is_file():
-                QMessageBox.warning(
-                    self,
-                    self._tr("Double-clap activation"),
-                    self._tr("The clap launcher source file is missing."),
-                )
-                return
-            python = Path(sys.executable)
-            if platform.system() == "Windows":
-                pythonw = python.with_name("pythonw.exe")
-                if pythonw.exists():
-                    python = pythonw
-            command = [str(python), str(script)]
-            cwd = PATHS.resource_root
-
-        if frozen and not executable.is_file():
-            QMessageBox.warning(
-                self,
-                self._tr("Double-clap activation"),
-                self._tr("The clap launcher is not included in this installation."),
-            )
-            return
-
         try:
             from core import clap_ipc
 
@@ -9962,18 +9932,25 @@ class MainWindow(QMainWindow):
             pass
 
         try:
-            subprocess.Popen(
-                command,
-                cwd=str(cwd),
-                **_WIN_HIDE,
-            )
-            self.write_log("SYS: Double-clap launcher started.")
+            from cli.commands.clap import start_listener
+
+            started, message = start_listener()
         except Exception as exc:
             QMessageBox.warning(
                 self,
                 self._tr("Double-clap activation"),
                 self._tr("Could not start the clap launcher: {error}", error=str(exc)),
             )
+            return
+
+        if not started:
+            QMessageBox.warning(
+                self,
+                self._tr("Double-clap activation"),
+                message,
+            )
+            return
+        self.write_log(f"SYS: {message}")
 
     def _create_desktop_shortcut(self):
         """

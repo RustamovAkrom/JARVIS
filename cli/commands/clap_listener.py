@@ -94,7 +94,8 @@ def jarvis_running(exclude=()) -> bool:
     exclude = set(exclude)
     exclude.add(os.getpid())
     main = os.path.normcase(str(ROOT / "main.py"))
-    jarvis_exe = os.path.normcase(str(ROOT / "JARVIS.exe"))
+    frozen_executable = os.path.normcase(str(Path(sys.executable).resolve()))
+    frozen_name = Path(frozen_executable).name.lower()
     root = os.path.normcase(str(ROOT))
     # Names first: asking every process for its command line and folder took
     # 1.6 s on Windows; only the Python processes are asked.
@@ -103,9 +104,9 @@ def jarvis_running(exclude=()) -> bool:
             if p.pid in exclude:
                 continue
             name = (p.info.get("name") or "").lower()
-            if FROZEN and name == "jarvis.exe":
+            if FROZEN and name == frozen_name:
                 try:
-                    if os.path.normcase(p.exe()) == jarvis_exe:
+                    if os.path.normcase(p.exe()) == frozen_executable:
                         return True
                 except Exception:
                     pass
