@@ -591,7 +591,7 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
 def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
     from core.security_logging import redact_sensitive_text
 
-    body = redact_sensitive_text((content or "").strip())
+    body = (content or "").strip()
     if not body:
         return "What should I write in it?"
     existed = path.exists()
@@ -604,13 +604,11 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
                 if previous.endswith("\n\n")
                 else ("\n" if previous.endswith("\n") else "\n\n")
             )
-            path.write_text(
-                redact_sensitive_text(previous + sep + body + "\n"), encoding="utf-8"
-            )
+            to_write = previous + sep + body + "\n"
+            path.write_text(redact_sensitive_text(to_write), encoding="utf-8")
         else:
-            path.write_text(
-                redact_sensitive_text(f"# {path.stem}\n\n{body}\n"), encoding="utf-8"
-            )
+            to_write = f"# {path.stem}\n\n{body}\n"
+            path.write_text(redact_sensitive_text(to_write), encoding="utf-8")
     except Exception:
         return "I couldn't write to that note because the vault could not write the file."
 
