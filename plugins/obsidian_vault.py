@@ -575,9 +575,10 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
         from core.security_logging import redact_sensitive_text
 
         # Preserve user content, but never persist clearly labelled credentials.
+        safe_title = redact_sensitive_text(path.stem)
         body = redact_sensitive_text((content or "").strip())
         path.write_text(
-            f"# {path.stem}\n\n{body}\n" if body else f"# {path.stem}\n",
+            f"# {safe_title}\n\n{body}\n" if body else f"# {safe_title}\n",
             encoding="utf-8",
         )
     except Exception:
