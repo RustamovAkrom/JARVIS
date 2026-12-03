@@ -52,20 +52,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libegl1 libpulse0 libva-drm2
-          sudo apt-get install -y xvfb libxcb-cursor0 libxkbcommon-x11-0 libegl1-mesa
+          sudo apt-get install -y xvfb libxcb-cursor0 libxkbcommon-x11-0
 
       - name: Install project dependencies
         run: python -m pip install -r requirements.txt
 
       - name: Run unit tests
+        if: runner.os == 'Linux'
         env:
           QT_QPA_PLATFORM: offscreen
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a python -m pytest -q tests
-          else
-            python -m pytest -q tests
-          fi
+        run: xvfb-run -a python -m pytest -q tests
+
+      - name: Run unit tests
+        if: runner.os != 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests
 
   pyside6-compatibility:
     name: PySide6 compatibility / Ubuntu / Python 3.14
