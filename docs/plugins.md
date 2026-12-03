@@ -52,7 +52,7 @@ This catalogue documents every standalone Python plugin module currently present
 - The catalogue is a snapshot of the repository's `v2` branch. The plugin manager in the running application is the source of truth for which modules actually loaded on a particular machine.
 - The plugin loader scans top-level `plugins/*.py` files that do not begin with an underscore and validates their `PLUGIN` declaration and `run()` handler. A module can be present in the repository but still be unavailable if an optional dependency, companion application, account authorization, device or operating-system capability is missing.
 - Files such as `_google_core.py`, `_whatsapp_core.py`, `_live_panels_core.py`, `_hands.py` and other `_*_core.py` modules are shared implementation helpers, not separate user-facing plugins. `_template.py` is a starter template, and `gods_eye_view.html` is a plugin asset.
-- Some plugins use cameras, screen capture, keyboard/mouse automation, local files, third-party accounts or external services. Read the relevant source and settings before enabling them. Plugins execute as Python code with the current user's privileges; the plugin interface is not a sandbox.
+- Some plugins use cameras, screen capture, keyboard/mouse automation, local files, third-party accounts or external services. Read the relevant source and settings before enabling them. Trusted built-ins execute in-process; user plugins and explicitly isolated plugins use a bounded child process. Neither mode is a complete filesystem/network sandbox, and both require source and permission review.
 - For Google Calendar and Gmail, create your own Google Cloud OAuth client and grant only the requested scopes. For GitHub private repositories, use a token with the minimum scopes needed. Keep all tokens and credentials out of source control.
 - Network Radar should only be used on networks you are authorized to inspect. Chat Takeover, Screen Recorder, Notification Reader and messaging integrations may handle private communications or screen content.
 - The Notification Reader is Windows-only. Other desktop automation and camera capabilities vary by OS and desktop session; check each plugin's setup text and reported availability in the plugin manager.
@@ -94,8 +94,15 @@ independent and remain available when the plugin subsystem is disabled or fails.
   tools and actions.
 - Startup-hook failures are logged and do not abort the Live session.
 - A failure in one plugin module continues to be isolated by the plugin loader.
-- Plugins execute with the user's permissions and are **not sandboxed**. Only
-  install plugins you trust.
+- User plugins are parsed for static literal metadata without executing module
+  code during discovery, then run in a bounded child process. Trusted bundled
+  plugins remain in-process unless they declare static
+  `PLUGIN["isolation"] = "process"` metadata. Isolated plugins cannot declare an
+  in-process `on_app_start` hook. This is process isolation, not a complete OS
+  filesystem or network sandbox: the worker still runs under the current OS
+  account. POSIX CPU/address-space limits and execution timeout are enforced
+  where supported. Keep reviewing plugin source and permissions; never claim
+  this boundary is a full sandbox.
 
 The current implementation exposes the global setting through
 `memory.config_manager.get_plugins_subsystem_enabled()` and

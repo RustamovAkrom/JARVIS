@@ -42,6 +42,8 @@ class UiFacadeTests(unittest.TestCase):
         # deterministic: this test exercises the settings UI, not onboarding.
         with (
             patch.object(implementation, "_read_full_config", return_value={}),
+            patch("memory.config_manager.get_ui_language", return_value="en"),
+            patch.object(implementation.MainWindow, "_detect_ui_language", return_value="en"),
             patch.object(implementation, "HAVE_VIDEO", False),
             patch.object(implementation.MainWindow, "_check_config", return_value=True),
             patch.object(implementation.MainWindow, "_show_setup") as show_setup,

@@ -301,7 +301,11 @@ Approval settings do not override a disabled capability permission.
 
 ### Plugins and MCP servers
 
-Python plugins are not sandboxed. They execute with the permissions of the current user and may access files, processes, network resources and devices available to that user. MCP servers are also external executable services and must be reviewed before use.
+Trusted built-in plugins run in-process for compatibility. User plugins under the user-plugin directory default to a separate worker process with a bounded timeout and POSIX CPU/address-space limits where supported. A bundled plugin can opt in explicitly with `PLUGIN["isolation"] = "process"`.
+
+User plugins are parsed for static literal metadata without executing module code during discovery, then run in a separate worker process with bounded execution time and POSIX CPU/address-space limits where supported. Results use bounded JSON IPC; neither GUI/player objects nor credential settings are sent to the worker. This is **not** a complete OS filesystem or network sandbox: the worker still runs under the current OS account. Trusted bundled plugins remain in-process unless they declare static `PLUGIN["isolation"] = "process"` metadata. Isolated plugins cannot use an in-process `on_app_start` hook.
+
+MCP servers are external executable services. Review their source, arguments and permissions before enabling them. MCP servers are also external executable services and must be reviewed before use.
 
 Before enabling an integration:
 

@@ -21,6 +21,10 @@ for _stream in ("stdout", "stderr"):
 # consume/restart an invocation before commands such as "jarvis clap status"
 # reach the parser. The updater still runs before Qt and the desktop runtime.
 if __name__ == "__main__":
+    import multiprocessing as _multiprocessing
+
+    _multiprocessing.freeze_support()
+
     from cli.app import (
         _attach_parent_console,
         dispatch as _dispatch_cli,

@@ -19,6 +19,8 @@ memory/pomodoro_state.json
 cache/
 holo_desk/
 tasks/
+!core/tasks/
+!core/tasks/coordinator.py
 cloud_state/
 databases/
 
