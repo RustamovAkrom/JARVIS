@@ -33,8 +33,8 @@ def load_api_keys() -> dict:
         return {}
     try:
         return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"❌ Failed to load api_keys.json: {e}")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        print("❌ Failed to load api_keys.json")
         return {}
 
 

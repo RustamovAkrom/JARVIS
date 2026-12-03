@@ -45,6 +45,22 @@ def test_country_and_gemini_key_updates_preserve_unrelated_settings():
             assert saved["assistant_name"] == "JARVIS"
 
 
+def test_load_api_keys_does_not_log_sensitive_exception_details(tmp_path, capsys):
+    config_file = tmp_path / "api_keys.json"
+    config_file.write_text("{}", encoding="utf-8")
+    secret = "sensitive-api-key-marker"
+
+    with (
+        patch.object(config_manager, "CONFIG_FILE", config_file),
+        patch.object(Path, "read_text", side_effect=OSError(secret)),
+    ):
+        assert config_manager.load_api_keys() == {}
+
+    output = capsys.readouterr().out
+    assert "Failed to load api_keys.json" in output
+    assert secret not in output
+
+
 def test_country_code_rejects_invalid_values():
     try:
         config_manager.save_country_code("USA")
