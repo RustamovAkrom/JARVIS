@@ -5,7 +5,7 @@ from cli import app as cli_app
 from plugins import obsidian_vault, shop_assistant
 
 
-def test_cli_config_output_redacts_password_and_nested_api_key(monkeypatch, capsys):
+def test_cli_config_output_contains_only_public_settings(monkeypatch, capsys):
     from memory import config_manager
 
     settings = {
@@ -22,7 +22,9 @@ def test_cli_config_output_redacts_password_and_nested_api_key(monkeypatch, caps
     assert "config-password" not in output
     assert "nested-api-key" not in output
     assert '"claps": 2' in output
-    assert '"theme": "dark"' in output
+    assert '"theme": "dark"' not in output
+    assert '"password"' not in output
+    assert '"nested"' not in output
     assert settings["password"] == "config-password"
 
 
