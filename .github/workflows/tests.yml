@@ -59,12 +59,21 @@ jobs:
 
       - name: Run unit tests
         if: runner.os == 'Linux'
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: xvfb-run -a python -m pytest -q tests
 
       - name: Run unit tests
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests
+
+      - name: Run unit tests
+        if: runner.os == 'macOS'
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests

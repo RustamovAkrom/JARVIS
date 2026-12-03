@@ -484,7 +484,11 @@ def purge_expired() -> int:
                 if not isinstance(entry, dict):
                     continue
                 expires = str(entry.get("expires_on") or "").strip()
-                if expires and expires < today:
+                try:
+                    expires_on = datetime.strptime(expires, "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                if expires_on.isoformat() == expires and expires < today:
                     del items[key]
                     removed += 1
         if removed:

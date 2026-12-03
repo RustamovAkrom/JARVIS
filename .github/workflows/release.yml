@@ -177,17 +177,34 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
       - name: Download validated release artifacts
         uses: actions/download-artifact@v4
         with:
           name: JARVIS-Windows-${{ needs.package.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: release
 
+      - name: Validate downloaded release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release/releases.stable.json
+          test -s release/SHA256SUMS.txt
+          compgen -G 'release/*-full.nupkg' > /dev/null
+          compgen -G 'release/*Setup.exe' > /dev/null
+          (cd release && sha256sum --check SHA256SUMS.txt)
+
       - name: Publish versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ needs.package.outputs.tag }}" release/* \
+            --repo "${{ github.repository }}" \
             --title "JARVIS ${{ needs.package.outputs.tag }}" \
             --generate-notes \
             --target "${{ github.sha }}"

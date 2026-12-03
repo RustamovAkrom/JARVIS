@@ -15,7 +15,15 @@ def test_memory_duplicate_and_expiration_helpers(tmp_path):
                 "value": "Python desktop assistant",
                 "updated": "2026-01-03",
                 "expires_on": "2000-01-01",
-            }
+            },
+            "malformed_expiration": {
+                "value": "Keep this until its expiration is fixed",
+                "expires_on": "not-a-date",
+            },
+            "future_expiration": {
+                "value": "Keep this until 2099",
+                "expires_on": "2099-01-01",
+            },
         },
         "relationships": {},
         "wishes": {},
@@ -32,3 +40,5 @@ def test_memory_duplicate_and_expiration_helpers(tmp_path):
     assert any(finding["type"] == "duplicate" for finding in findings)
     assert removed == 1
     assert "jarvis" not in saved["projects"]
+    assert "malformed_expiration" in saved["projects"]
+    assert "future_expiration" in saved["projects"]

@@ -1232,7 +1232,7 @@ wheels = [
 
 [[package]]
 name = "new-jarvis"
-version = "1.6.0"
+version = "1.7.0"
 source = { virtual = "." }
 dependencies = [
     { name = "audioop-lts" },

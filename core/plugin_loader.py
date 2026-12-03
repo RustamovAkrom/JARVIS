@@ -74,6 +74,7 @@ class PluginRecord:
     brief: Optional[str] = None
     isolated: bool = False
     plugin_path: str = ""
+    plugin_root: str = ""
 
 
 class PluginRegistry:
@@ -133,7 +134,12 @@ class PluginRegistry:
             if rec.isolated and rec.plugin_path:
                 from core.plugin_isolation import run_plugin_in_process
 
-                return run_plugin_in_process(rec.plugin_path, rec.name, parameters)
+                return run_plugin_in_process(
+                    rec.plugin_path,
+                    rec.name,
+                    parameters,
+                    allowed_root=rec.plugin_root or None,
+                )
             return _call_run(rec.run, parameters, player, session_memory) or "Done."
         except Exception as e:
             self._logger(f"Plugin '{name}' crashed during run(): {e}")
@@ -219,7 +225,14 @@ def _call_run(run_fn, parameters, player, session_memory):
     return run_fn(parameters, **kwargs)
 
 
-def _validate(module, filename: str, *, isolated: bool = False, plugin_path: str = "") -> PluginRecord:
+def _validate(
+    module,
+    filename: str,
+    *,
+    isolated: bool = False,
+    plugin_path: str = "",
+    plugin_root: str = "",
+) -> PluginRecord:
     """Returns a PluginRecord; .valid=False + .error set on any problem. Never raises."""
     plugin_meta = getattr(module, "PLUGIN", None)
     if not isinstance(plugin_meta, dict):
@@ -285,6 +298,7 @@ def _validate(module, filename: str, *, isolated: bool = False, plugin_path: str
         brief=_opt_text(plugin_meta.get("brief")),
         isolated=isolated,
         plugin_path=plugin_path,
+        plugin_root=plugin_root,
     )
 
 
@@ -369,40 +383,40 @@ def discover_plugins(
     of remaining files.
     """
     plugins_dir.mkdir(parents=True, exist_ok=True)
-    plugin_roots = [plugins_dir]
+    plugin_roots = [(plugins_dir, False)]
     if user_plugins_dir is not None:
         user_plugins_dir = Path(user_plugins_dir)
         user_plugins_dir.mkdir(parents=True, exist_ok=True)
         if user_plugins_dir.resolve() != plugins_dir.resolve():
-            plugin_roots.append(user_plugins_dir)
-        try:
-            import plugins as _plugins_package
-
-            package_path = list(getattr(_plugins_package, "__path__", []))
-            if str(user_plugins_dir) not in package_path:
-                _plugins_package.__path__.append(str(user_plugins_dir))
-        except Exception:
-            pass
+            plugin_roots.append((user_plugins_dir, True))
     valid: dict[str, PluginRecord] = {}
     all_records: list[PluginRecord] = []
 
     # Bundled plugins come first: an external plugin cannot silently replace a
     # built-in with the same tool name. Remaining conflicts are reported below.
     files = [
-        path
-        for root in plugin_roots
+        (path, is_user_plugin)
+        for root, is_user_plugin in plugin_roots
         for path in sorted(root.glob("*.py"), key=lambda p: p.name)
     ]
-    for path in files:
+    for path, is_user_plugin in files:
         if path.name.startswith("_"):
             continue
         try:
             module_name = f"plugins.{path.stem}"
-            isolate = bool(
-                user_plugins_dir is not None
-                and user_plugins_dir.resolve() != plugins_dir.resolve()
-                and path.resolve().is_relative_to(user_plugins_dir.resolve())
-            )
+            plugin_root = ""
+            if is_user_plugin:
+                canonical_root = user_plugins_dir.resolve(strict=True)
+                if path.is_symlink():
+                    raise ValueError("user plugin symlinks are not supported")
+                canonical_path = path.resolve(strict=True)
+                if not canonical_path.is_relative_to(canonical_root):
+                    raise ValueError(
+                        "user plugin resolves outside the user plugin directory"
+                    )
+                plugin_root = str(canonical_root)
+                path = canonical_path
+            isolate = is_user_plugin
             module = None
             if isolate:
                 from core.plugin_isolation import isolated_plugin_declaration
@@ -413,13 +427,15 @@ def discover_plugins(
                     from core.plugin_isolation import isolated_plugin_declaration
 
                     metadata_module = isolated_plugin_declaration(str(path.resolve()))
-                    isolation = str(
-                        metadata_module.PLUGIN.get("isolation") or ""
-                    ).strip().lower()
+                    isolation = (
+                        str(metadata_module.PLUGIN.get("isolation") or "")
+                        .strip()
+                        .lower()
+                    )
                     isolate = isolation in ("process", "isolated")
                     if isolate:
                         module = metadata_module
-                except (SyntaxError, ValueError):
+                except SyntaxError, ValueError:
                     # Trusted bundled plugins retain their dynamic metadata
                     # compatibility; explicitly isolated modules must be static.
                     pass
@@ -439,6 +455,7 @@ def discover_plugins(
                 path.name,
                 isolated=isolate,
                 plugin_path=str(path.resolve()),
+                plugin_root=plugin_root,
             )
 
             if rec.valid and rec.name in core_tool_names:

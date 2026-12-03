@@ -106,6 +106,19 @@ def shutdown_optional_plugin_services(
     stop/shutdown APIs and isolates every failure.
     """
     try:
+        from core.plugin_isolation import shutdown_plugin_workers
+
+        if not shutdown_plugin_workers(timeout=timeout):
+            logger("[Shutdown] A plugin worker did not stop before timeout.")
+    except Exception as exc:
+        try:
+            logger(
+                f"[Shutdown] Plugin worker cleanup failed: {type(exc).__name__}: {exc}"
+            )
+        except Exception:
+            pass
+
+    try:
         from memory.config_manager import get_plugins_system_enabled
 
         if not get_plugins_system_enabled():
