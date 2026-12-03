@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import pytest
 
 from memory import config_manager as config
 
 
-def test_listener_defaults(monkeypatch):
-    monkeypatch.setattr(config, "load_api_keys", lambda: {})
+def test_listener_defaults(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "CLAP_LISTENER_FILE", tmp_path / "clap_listener.json")
     assert config.get_clap_listener() == config.CLAP_LISTENER_DEFAULTS
 
 
@@ -24,45 +25,45 @@ def test_listener_defaults(monkeypatch):
         ),
     ],
 )
-def test_listener_settings_validation(monkeypatch, raw, expected):
-    monkeypatch.setattr(config, "load_api_keys", lambda: {"clap_listener": raw})
+def test_listener_settings_validation(monkeypatch, tmp_path, raw, expected):
+    settings_file = tmp_path / "clap_listener.json"
+    settings_file.write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setattr(config, "CLAP_LISTENER_FILE", settings_file)
     assert config.get_clap_listener() == expected
 
 
-def test_legacy_settings_are_read_and_migrated_on_save(monkeypatch):
-    data = {
-        "clap_launcher": {
-            "claps": 1,
-            "sensitivity": "high",
-            "level": 0.4,
-            "greet": False,
-            "preload": True,
-        }
-    }
-    monkeypatch.setattr(config, "load_api_keys", lambda: data)
-    monkeypatch.setattr(config, "_update_config", lambda update: update(data))
+def test_save_uses_dedicated_file_and_drops_unknown_values(monkeypatch, tmp_path):
+    settings_file = tmp_path / "clap_listener.json"
+    settings_file.write_text(
+        '{"clap_launcher":{"claps":1},"password":"should-not-be-kept"}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config, "CLAP_LISTENER_FILE", settings_file)
     saved = config.save_clap_listener(notify_heard=True)
 
     assert saved == {
-        "claps": 1,
-        "sensitivity": "high",
-        "level": 0.4,
+        "claps": 2,
+        "sensitivity": "normal",
+        "level": None,
         "notify_heard": True,
-        "greet": False,
+        "greet": True,
     }
-    assert data["clap_listener"] == saved
-    assert "clap_launcher" not in data
+    persisted = json.loads(settings_file.read_text(encoding="utf-8"))
+    assert persisted == saved
+    assert "password" not in persisted
+    assert "clap_launcher" not in persisted
 
 
-def test_save_preserves_unrelated_config(monkeypatch):
-    data = {"other_setting": "preserve"}
-    monkeypatch.setattr(config, "load_api_keys", lambda: data)
-    monkeypatch.setattr(config, "_update_config", lambda update: update(data))
+def test_save_does_not_modify_api_key_config(monkeypatch, tmp_path):
+    api_config = tmp_path / "api_keys.json"
+    original = '{"other_setting":"preserve","gemini_api_key":"secret"}'
+    api_config.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(config, "CONFIG_FILE", api_config)
+    monkeypatch.setattr(config, "CLAP_LISTENER_FILE", tmp_path / "clap_listener.json")
     saved = config.save_clap_listener(claps=1, sensitivity="high", level=0.35, greet=False)
 
     assert saved["claps"] == 1
-    assert data["clap_listener"] == saved
-    assert data["other_setting"] == "preserve"
+    assert api_config.read_text(encoding="utf-8") == original
 
 
 @pytest.mark.parametrize(
@@ -75,9 +76,8 @@ def test_save_preserves_unrelated_config(monkeypatch):
         {"unknown": True},
     ],
 )
-def test_save_rejects_invalid_values(monkeypatch, updates):
-    monkeypatch.setattr(config, "load_api_keys", lambda: {})
-    monkeypatch.setattr(config, "_update_config", lambda update: update({}))
+def test_save_rejects_invalid_values(monkeypatch, tmp_path, updates):
+    monkeypatch.setattr(config, "CLAP_LISTENER_FILE", tmp_path / "clap_listener.json")
     with pytest.raises(ValueError):
         config.save_clap_listener(**updates)
 

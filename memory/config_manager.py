@@ -14,6 +14,7 @@ def get_base_dir() -> Path:
 BASE_DIR = get_base_dir()
 CONFIG_DIR = PATHS.config_dir
 CONFIG_FILE = PATHS.api_config_file
+CLAP_LISTENER_FILE = CONFIG_DIR / "clap_listener.json"
 
 
 def ensure_config_dir() -> None:
@@ -36,6 +37,28 @@ def load_api_keys() -> dict:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         print("❌ Failed to load api_keys.json")
         return {}
+
+
+def read_clap_launcher() -> dict:
+    """Read non-secret clap-listener preferences from their dedicated file."""
+    if not CLAP_LISTENER_FILE.exists():
+        return {}
+    try:
+        data = json.loads(CLAP_LISTENER_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_clap_launcher(settings: dict) -> None:
+    """Persist only normalized clap-listener preferences outside API secrets."""
+    normalized = _normalize_clap_listener(settings)
+
+    def replace(data: dict) -> None:
+        data.clear()
+        data.update(normalized)
+
+    update_json(CLAP_LISTENER_FILE, replace)
 
 
 def get_gemini_key() -> str | None:

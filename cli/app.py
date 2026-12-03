@@ -317,18 +317,19 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             settings = save_clap_listener(**updates)
         # Emit only the public clap-listener fields. Avoid printing arbitrary
         # values returned by the config layer, which may contain credentials.
-        # Select fields individually so no arbitrary config key can reach stdout.
-        public_settings = {}
-        if "claps" in settings:
-            public_settings["claps"] = settings["claps"]
-        if "sensitivity" in settings:
-            public_settings["sensitivity"] = settings["sensitivity"]
-        if "level" in settings:
-            public_settings["level"] = settings["level"]
-        if "notify_heard" in settings:
-            public_settings["notify_heard"] = settings["notify_heard"]
-        if "greet" in settings:
-            public_settings["greet"] = settings["greet"]
+        # Never serialize the returned settings mapping directly.
+        public_settings = {
+            "claps": 1 if settings.get("claps") == 1 else 2,
+            "sensitivity": (
+                "low"
+                if settings.get("sensitivity") == "low"
+                else "high"
+                if settings.get("sensitivity") == "high"
+                else "normal"
+            ),
+            "notify_heard": settings.get("notify_heard") is True,
+            "greet": settings.get("greet") is True,
+        }
         print(json.dumps(public_settings, ensure_ascii=False, indent=2))
         return 0
 
