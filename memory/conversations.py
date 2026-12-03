@@ -45,8 +45,8 @@ def _writer_loop() -> None:
             DIR.mkdir(parents=True, exist_ok=True)
             with _lock, (DIR / filename).open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-        except Exception as exc:
-            print(f"[ConversationRecall] write failed: {type(exc).__name__}: {exc}")
+        except Exception:
+            print("[ConversationRecall] write failed; check the conversation storage folder.")
         finally:
             _queue.task_done()
 
@@ -78,10 +78,12 @@ def record(user: str = "", assistant: str = "", when: datetime | None = None) ->
         return
     when = when or datetime.now()
     row = {"time": when.strftime("%H:%M")}
+    from core.security_logging import redact_sensitive_text
+
     if user:
-        row["user"] = user[:_LINE_MAX]
+        row["user"] = redact_sensitive_text(user)[:_LINE_MAX]
     if assistant:
-        row["assistant"] = assistant[:_LINE_MAX]
+        row["assistant"] = redact_sensitive_text(assistant)[:_LINE_MAX]
     _put(f"{when:%Y-%m-%d}.jsonl", row)
 
 

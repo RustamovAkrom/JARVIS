@@ -315,7 +315,9 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             if not updates:
                 parser.error("provide at least one setting to update")
             settings = save_clap_listener(**updates)
-        print(json.dumps(settings, ensure_ascii=False, indent=2))
+        from core.security_logging import redact_sensitive_mapping
+
+        print(json.dumps(redact_sensitive_mapping(settings), ensure_ascii=False, indent=2))
         return 0
 
     return 0

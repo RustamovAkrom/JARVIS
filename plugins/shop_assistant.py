@@ -55,6 +55,7 @@ import locale
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -1514,18 +1515,32 @@ def find(query: str, player=None) -> dict:
 
 
 def _save_state(state: dict) -> None:
+    tmp_path = None
     try:
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = STATE_FILE.with_suffix(".tmp")
         from core.security_logging import redact_sensitive_mapping
 
         safe_state = redact_sensitive_mapping(state)
-        tmp.write_text(
-            json.dumps(safe_state, ensure_ascii=False, indent=1), encoding="utf-8"
-        )
-        tmp.replace(STATE_FILE)
-    except Exception as exc:
-        _print(f"state not saved: {exc}")
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=STATE_FILE.parent,
+            prefix=f".{STATE_FILE.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary:
+            tmp_path = Path(temporary.name)
+            temporary.write(json.dumps(safe_state, ensure_ascii=False, indent=1))
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        tmp_path.replace(STATE_FILE)
+    except Exception:
+        _print("state not saved: unable to write the shopping cache")
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def _load_state() -> dict:

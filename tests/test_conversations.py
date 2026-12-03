@@ -30,6 +30,25 @@ def test_record_search_and_forget(monkeypatch, tmp_path):
     assert conv.stats()["exchanges"] == 0
 
 
+def test_record_redacts_credentials_but_keeps_ordinary_conversation(monkeypatch, tmp_path):
+    monkeypatch.setattr(conv, "DIR", tmp_path)
+    monkeypatch.setattr(
+        conv, "_cache", {"at": float("inf"), "value": {"enabled": True, "days": 90}}
+    )
+    conv.record(
+        "My password is: stored-password; I like tea.",
+        "Authorization: Bearer assistant-token. Keep your tea notes.",
+        datetime(2026, 1, 2, 3, 4),
+    )
+
+    assert conv.flush()
+    saved = (tmp_path / "2026-01-02.jsonl").read_text(encoding="utf-8")
+    assert "stored-password" not in saved
+    assert "assistant-token" not in saved
+    assert "I like tea." in saved
+    assert "Keep your tea notes." in saved
+
+
 def test_writer_queue_is_bounded(monkeypatch):
     import queue
 

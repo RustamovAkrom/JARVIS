@@ -580,8 +580,8 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
             f"# {path.stem}\n\n{body}\n" if body else f"# {path.stem}\n",
             encoding="utf-8",
         )
-    except Exception as e:
-        return f"I couldn't create that note: {e}"
+    except Exception:
+        return "I couldn't create that note because the vault could not write the file."
 
     push_undo(f"created note {path.stem}", _undo_created(path))
     _log(player, f"{get_assistant_name()}: New note — {_rel(vault, path)}")
@@ -611,8 +611,8 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
             path.write_text(
                 redact_sensitive_text(f"# {path.stem}\n\n{body}\n"), encoding="utf-8"
             )
-    except Exception as e:
-        return f"I couldn't write to that note: {e}"
+    except Exception:
+        return "I couldn't write to that note because the vault could not write the file."
 
     if existed:
         push_undo(f"added to {path.stem}", _undo_restore(path, previous))
@@ -724,8 +724,8 @@ def _do_open(vault: Path, note: str, player) -> str:
             subprocess.Popen(
                 ["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
-    except Exception as e:
-        return f"I couldn't open Obsidian: {e}"
+    except Exception:
+        return "I couldn't open Obsidian. Check that the app is installed and available."
     return f"Opening '{path.stem}' in Obsidian."
 
 
@@ -805,8 +805,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return outcome.untrusted("notes", _do_backlinks(vault, note, player))
         if action == "open":
             return _do_open(vault, note, player)
-    except Exception as e:
-        return f"The vault operation failed: {e}"
+    except Exception:
+        return "The vault operation failed. Check the vault folder and permissions."
 
     known = "search, read, list, create, append, daily, tasks, backlinks, open"
     close = get_close_matches(action, known.split(", "), n=1, cutoff=0.6)
