@@ -885,16 +885,13 @@ def _normalize_clap_listener(raw: dict | None) -> dict:
 
 
 def get_clap_listener() -> dict:
-    """Read current listener settings, falling back to the old companion config."""
-    data = load_api_keys()
-    raw = data.get("clap_listener")
-    if not isinstance(raw, dict):
-        raw = data.get("clap_launcher", {})
+    """Read current listener settings from clap-listener storage."""
+    raw = read_clap_launcher()
     return _normalize_clap_listener(raw)
 
 
 def save_clap_listener(**updates) -> dict:
-    """Persist current listener settings and retire the legacy JSON key."""
+    """Persist current listener settings."""
     current = get_clap_listener()
     unknown = set(updates) - set(CLAP_LISTENER_DEFAULTS)
     if unknown:
@@ -923,11 +920,7 @@ def save_clap_listener(**updates) -> dict:
             value = bool(value)
         current[key] = value
 
-    def persist(data: dict) -> None:
-        data["clap_listener"] = current
-        data.pop("clap_launcher", None)
-
-    _update_config(persist)
+    write_clap_launcher(current)
     return current
 
 
