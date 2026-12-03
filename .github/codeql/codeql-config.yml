@@ -1,0 +1,7 @@
+name: "JARVIS CodeQL configuration"
+
+# Unit tests intentionally pass synthetic credentials through application
+# sinks to verify that redaction works. Analyze production code independently;
+# the tests themselves still run in the GitHub Actions test workflow.
+paths-ignore:
+  - tests/**
