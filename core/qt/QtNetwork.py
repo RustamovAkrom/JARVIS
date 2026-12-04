@@ -1,5 +1,5 @@
-"""QtNetwork from whichever binding core/qt chose. See core/qt/__init__.py.
-"""
+"""QtNetwork from whichever binding core/qt chose. See core/qt/__init__.py."""
+
 from core.qt import BINDING as _BINDING
 
 # Spelled out rather than imported by name at runtime, so a compiler that

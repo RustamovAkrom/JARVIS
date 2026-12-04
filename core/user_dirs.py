@@ -19,6 +19,7 @@ Desktop" landed in a folder the user never sees (bench 2026-10-25):
     translated on screen).
 No list of languages or folder names: each system is asked.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,15 +31,21 @@ from typing import Optional
 # Windows' known-folder ids (KNOWNFOLDERID), the freedesktop user-dirs keys,
 # and the English name every system falls back to.
 _WINDOWS = {
-    "desktop":   "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}",
+    "desktop": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}",
     "documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
     "downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
-    "pictures":  "{33E28130-4E1E-4676-835A-98395C3BC3BB}",
-    "videos":    "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}",
-    "music":     "{4BD8D571-6D19-48D3-BE97-422220080E43}",
+    "pictures": "{33E28130-4E1E-4676-835A-98395C3BC3BB}",
+    "videos": "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}",
+    "music": "{4BD8D571-6D19-48D3-BE97-422220080E43}",
 }
-_XDG = {"desktop": "DESKTOP", "documents": "DOCUMENTS", "downloads": "DOWNLOAD",
-        "pictures": "PICTURES", "videos": "VIDEOS", "music": "MUSIC"}
+_XDG = {
+    "desktop": "DESKTOP",
+    "documents": "DOCUMENTS",
+    "downloads": "DOWNLOAD",
+    "pictures": "PICTURES",
+    "videos": "VIDEOS",
+    "music": "MUSIC",
+}
 NAMES = tuple(_WINDOWS)
 
 
@@ -52,13 +59,27 @@ def _windows(name: str) -> Optional[str]:
         from ctypes import wintypes
 
         class GUID(ctypes.Structure):
-            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD),
-                        ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
         u = uuid.UUID(guid)
-        g = GUID(u.fields[0], u.fields[1], u.fields[2],
-                 (ctypes.c_ubyte * 8).from_buffer_copy(u.bytes[8:]))
+        g = GUID(
+            u.fields[0],
+            u.fields[1],
+            u.fields[2],
+            (ctypes.c_ubyte * 8).from_buffer_copy(u.bytes[8:]),
+        )
         out = ctypes.c_wchar_p()
-        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(out)) == 0:
+        if (
+            ctypes.windll.shell32.SHGetKnownFolderPath(
+                ctypes.byref(g), 0, None, ctypes.byref(out)
+            )
+            == 0
+        ):
             path = out.value
             ctypes.windll.ole32.CoTaskMemFree(out)
             return path or None
@@ -76,7 +97,10 @@ def _xdg(name: str) -> Optional[str]:
     home = str(Path.home())
     value = os.environ.get(f"XDG_{key}_DIR", "")
     if not value:
-        cfg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs"
+        cfg = (
+            Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+            / "user-dirs.dirs"
+        )
         try:
             for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines():
                 m = re.match(rf'\s*XDG_{key}_DIR\s*=\s*"(.*)"\s*$', line)
@@ -87,7 +111,7 @@ def _xdg(name: str) -> Optional[str]:
             return None
     value = value.replace("$HOME", home).replace("${HOME}", home)
     if not value or os.path.abspath(value) == os.path.abspath(home):
-        return None                      # set to $HOME itself: "none" (the spec)
+        return None  # set to $HOME itself: "none" (the spec)
     return os.path.normpath(value)
 
 

@@ -195,6 +195,7 @@ def _setting_bool(key: str, default: bool = False) -> bool:
 def _redact_sensitive_text(text: str) -> str:
     """Mask common secret-bearing key/value fragments before logging."""
     from core.security_logging import redact_sensitive_text
+
     return redact_sensitive_text(text)
 
 

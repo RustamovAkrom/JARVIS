@@ -44,6 +44,7 @@ WHAT IS REMEMBERED (memory/network_radar_cache.json)
     of a network learns what is there; after that, anything new is NEW until
     the user trusts or names it.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -65,8 +66,17 @@ from typing import Any, Callable, Optional
 from PyQt6 import sip
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from core.runtime_paths import PATHS
-from PyQt6.QtGui import (QBrush, QConicalGradient, QFontMetricsF, QGuiApplication, QPainter,
-                         QPainterPath, QPen, QPixmap, QRadialGradient)
+from PyQt6.QtGui import (
+    QBrush,
+    QConicalGradient,
+    QFontMetricsF,
+    QGuiApplication,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 
 try:
     from plugins import _live_panels_core as lb
@@ -75,19 +85,19 @@ except ImportError:  # loaded outside the package
 
 _q, _mix, _once = lb._q, lb._mix, lb._once
 BG, TEXT, DIM, WARN, HOT = lb.BG, lb.TEXT, lb.DIM, lb.WARN, lb.HOT
-UP_COL = (186, 120, 255)                       # upload, the internet line
+UP_COL = (186, 120, 255)  # upload, the internet line
 
 MEMORY_DIR = PATHS.memory_dir
 STORE_FILE = MEMORY_DIR / "network_radar_cache.json"
 OUI_FILE = MEMORY_DIR / "network_radar_oui_cache.json"
 
 # Layout on the 1600 × 1000 canvas
-RC = QPointF(455.0, 582.0)                     # the radar's centre
-RR = 305.0                                     # and radius
-RX0, RX1 = 862.0, 1530.0                       # the side column
+RC = QPointF(455.0, 582.0)  # the radar's centre
+RR = 305.0  # and radius
+RX0, RX1 = 862.0, 1530.0  # the side column
 LIST_Y, ROW_H, ROWS = 346.0, 46.0, 7
 TAB_Y = 690.0
-LAT_MAX = 300.0                                # ms at the radar's edge
+LAT_MAX = 300.0  # ms at the radar's edge
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1050,53 +1060,147 @@ if __name__ == "__main__":
 # What a device is
 # ─────────────────────────────────────────────────────────────────────────────
 
-TYPES = {                       # key: (label, colour)
-    "router":  ("Router", None),               # the accent
-    "pc":      ("Computer", (114, 160, 255)),
-    "laptop":  ("Laptop", (114, 160, 255)),
-    "phone":   ("Phone", (96, 224, 150)),
-    "tablet":  ("Tablet", (96, 224, 150)),
-    "tv":      ("TV / media", (255, 166, 72)),
+TYPES = {  # key: (label, colour)
+    "router": ("Router", None),  # the accent
+    "pc": ("Computer", (114, 160, 255)),
+    "laptop": ("Laptop", (114, 160, 255)),
+    "phone": ("Phone", (96, 224, 150)),
+    "tablet": ("Tablet", (96, 224, 150)),
+    "tv": ("TV / media", (255, 166, 72)),
     "speaker": ("Speaker", (186, 120, 255)),
     "printer": ("Printer", (250, 214, 90)),
     "console": ("Game console", (255, 86, 120)),
-    "camera":  ("Camera", (255, 128, 96)),
-    "iot":     ("Smart home", (64, 222, 196)),
+    "camera": ("Camera", (255, 128, 96)),
+    "iot": ("Smart home", (64, 222, 196)),
     "unknown": ("Device", (150, 166, 186)),
 }
 
 _NAME_RULES = (
-    ("tv", r"\btv\b|televizyon|bravia|chromecast|fire ?tv|firetv|roku|apple ?tv|shield|androidtv|"
-           r"webos|tizen|vestel|smart ?tv|\bmibox|google ?tv"),
-    ("printer", r"printer|yazici|yazıcı|laserjet|deskjet|officejet|envy|epson|canon|brother|mfc-|"
-                r"ecotank|kyocera|xerox|lexmark|ricoh"),
+    (
+        "tv",
+        r"\btv\b|televizyon|bravia|chromecast|fire ?tv|firetv|roku|apple ?tv|shield|androidtv|"
+        r"webos|tizen|vestel|smart ?tv|\bmibox|google ?tv",
+    ),
+    (
+        "printer",
+        r"printer|yazici|yazıcı|laserjet|deskjet|officejet|envy|epson|canon|brother|mfc-|"
+        r"ecotank|kyocera|xerox|lexmark|ricoh",
+    ),
     ("console", r"playstation|\bps[345]\b|xbox|nintendo|switch"),
     ("tablet", r"ipad|galaxy-?tab|\btab\b|tablet|matepad|mipad|xiaomi-?pad|redmi-?pad"),
-    ("phone", r"iphone|android|galaxy|pixel|redmi|xiaomi|poco|oneplus|oppo|vivo|realme|huawei|honor|"
-              r"phone|telefon|moto|nokia|infinix|tecno|\bmi-?\d"),
+    (
+        "phone",
+        r"iphone|android|galaxy|pixel|redmi|xiaomi|poco|oneplus|oppo|vivo|realme|huawei|honor|"
+        r"phone|telefon|moto|nokia|infinix|tecno|\bmi-?\d",
+    ),
     ("laptop", r"macbook|laptop|notebook|thinkpad|ideapad|vivobook|zenbook|surface"),
     ("pc", r"desktop-|\bpc\b|imac|mac-?mini|mac-?studio|workstation|-pc\b|^pc-"),
-    ("speaker", r"echo|alexa|homepod|sonos|speaker|hoparl|nest-?audio|google-?home|home-?mini|"
-                r"nest-?mini|soundbar|jbl|bose"),
-    ("camera", r"\bcam\b|camera|kamera|ipc|hikvision|dahua|ezviz|reolink|imou|tapo-?c|doorbell"),
-    ("iot", r"plug|priz|bulb|lamp|light|switch-|sensor|thermostat|tuya|shelly|sonoff|tasmota|"
-            r"esp[-_]|espressif|yeelight|hue|vacuum|roborock|dreame|airpurifier|robot"),
+    (
+        "speaker",
+        r"echo|alexa|homepod|sonos|speaker|hoparl|nest-?audio|google-?home|home-?mini|"
+        r"nest-?mini|soundbar|jbl|bose",
+    ),
+    (
+        "camera",
+        r"\bcam\b|camera|kamera|ipc|hikvision|dahua|ezviz|reolink|imou|tapo-?c|doorbell",
+    ),
+    (
+        "iot",
+        r"plug|priz|bulb|lamp|light|switch-|sensor|thermostat|tuya|shelly|sonoff|tasmota|"
+        r"esp[-_]|espressif|yeelight|hue|vacuum|roborock|dreame|airpurifier|robot",
+    ),
 )
 _VENDOR_RULES = (
     ("console", ("sony playstation", "nintendo")),
-    ("printer", ("epson", "canon", "brother", "kyocera", "lexmark", "xerox", "ricoh", "konica")),
+    (
+        "printer",
+        ("epson", "canon", "brother", "kyocera", "lexmark", "xerox", "ricoh", "konica"),
+    ),
     ("camera", ("hikvision", "dahua", "ezviz", "reolink", "imou", "hangzhou")),
-    ("iot", ("tuya", "espressif", "shelly", "allterco", "itead", "broadlink", "signify",
-             "philips lighting", "yeelight", "lifx", "meross", "sonoff", "chuango", "roborock",
-             "dreame", "ecovacs", "irobot", "tp-link kasa", "wiz")),
-    ("tv", ("vestel", "tcl", "hisense", "roku", "tp vision", "skyworth", "arcelik", "arçelik",
-            "beko", "grundig", "nvidia")),
+    (
+        "iot",
+        (
+            "tuya",
+            "espressif",
+            "shelly",
+            "allterco",
+            "itead",
+            "broadlink",
+            "signify",
+            "philips lighting",
+            "yeelight",
+            "lifx",
+            "meross",
+            "sonoff",
+            "chuango",
+            "roborock",
+            "dreame",
+            "ecovacs",
+            "irobot",
+            "tp-link kasa",
+            "wiz",
+        ),
+    ),
+    (
+        "tv",
+        (
+            "vestel",
+            "tcl",
+            "hisense",
+            "roku",
+            "tp vision",
+            "skyworth",
+            "arcelik",
+            "arçelik",
+            "beko",
+            "grundig",
+            "nvidia",
+        ),
+    ),
     ("speaker", ("sonos", "bose", "harman")),
-    ("phone", ("oppo", "vivo", "realme", "oneplus", "honor", "huawei device", "motorola mobility",
-               "tecno", "infinix", "transsion", "general mobile", "hmd global")),
-    ("pc", ("intel", "realtek", "msi", "asustek", "giga-byte", "gigabyte", "dell", "lenovo",
-            "liteon", "lite-on", "azurewave", "foxconn", "quanta", "compal", "wistron",
-            "pegatron", "rivet", "killer", "micro-star", "asrock", "elitegroup")),
+    (
+        "phone",
+        (
+            "oppo",
+            "vivo",
+            "realme",
+            "oneplus",
+            "honor",
+            "huawei device",
+            "motorola mobility",
+            "tecno",
+            "infinix",
+            "transsion",
+            "general mobile",
+            "hmd global",
+        ),
+    ),
+    (
+        "pc",
+        (
+            "intel",
+            "realtek",
+            "msi",
+            "asustek",
+            "giga-byte",
+            "gigabyte",
+            "dell",
+            "lenovo",
+            "liteon",
+            "lite-on",
+            "azurewave",
+            "foxconn",
+            "quanta",
+            "compal",
+            "wistron",
+            "pegatron",
+            "rivet",
+            "killer",
+            "micro-star",
+            "asrock",
+            "elitegroup",
+        ),
+    ),
 )
 
 
@@ -1109,12 +1213,28 @@ def classify(d: dict) -> str:
     ports = set(d.get("ports") or [])
     sd = d.get("ssdp") or {}
     st = sd.get("type", "")
-    words = " ".join(str(x or "") for x in (
-        d.get("custom"), (d.get("svc") or {}).get("name"), (d.get("svc") or {}).get("model"),
-        sd.get("name"), sd.get("model"), d.get("host"), d.get("nb"), d.get("mdns"))).lower()
+    words = " ".join(
+        str(x or "")
+        for x in (
+            d.get("custom"),
+            (d.get("svc") or {}).get("name"),
+            (d.get("svc") or {}).get("model"),
+            sd.get("name"),
+            sd.get("model"),
+            d.get("host"),
+            d.get("nb"),
+            d.get("mdns"),
+        )
+    ).lower()
     vendor = (d.get("vendor") or "").lower()
-    if "googlecast" in svc or "androidtvremote2" in svc or "amzn-wplay" in svc or \
-            "mediarenderer" in st or ":tv" in st or 8060 in ports:
+    if (
+        "googlecast" in svc
+        or "androidtvremote2" in svc
+        or "amzn-wplay" in svc
+        or "mediarenderer" in st
+        or ":tv" in st
+        or 8060 in ports
+    ):
         return "tv"
     if svc & {"ipp", "printer"} or ports & {9100, 631} or "printer" in st:
         return "printer"
@@ -1135,7 +1255,7 @@ def classify(d: dict) -> str:
     if ports & {3389, 445} or d.get("nb"):
         return "pc"
     if d.get("private") and not vendor:
-        return "phone"                                    # a randomised address: most often a phone
+        return "phone"  # a randomised address: most often a phone
     return "unknown"
 
 
@@ -1163,7 +1283,9 @@ def display_name(d: dict, kind: str) -> str:
     if sv:
         return sv[:30]
     name = sd.get("name") or ""
-    if name and not re.search(r"(?i)mediashare|:\d+$|^upnp|^dlna|access point|^router$", name):
+    if name and not re.search(
+        r"(?i)mediashare|:\d+$|^upnp|^dlna|access point|^router$", name
+    ):
         return name[:30]
     for k in ("mdns", "nb", "host"):
         h = _clean_host(d.get(k) or "")
@@ -1181,9 +1303,9 @@ def display_name(d: dict, kind: str) -> str:
         noun = label.lower()
         words = vendor.split()
         if len(words) > 1 and words[-1].lower() == noun.split()[0]:
-            vendor = " ".join(words[:-1])             # "Tuya Smart" + "smart home"
+            vendor = " ".join(words[:-1])  # "Tuya Smart" + "smart home"
         return f"{vendor} {noun}"
-    tail = "·" + str(d.get("ip", "")).split(".")[-1]           # tells two such devices apart
+    tail = "·" + str(d.get("ip", "")).split(".")[-1]  # tells two such devices apart
     if d.get("private"):
         return f"Private device {tail}"
     return f"Unknown device {tail}"
@@ -1193,10 +1315,26 @@ def type_colour(kind: str, acc) -> tuple:
     return TYPES.get(kind, TYPES["unknown"])[1] or acc
 
 
-_PORT_NAMES = {22: "SSH", 80: "Web", 443: "Web (https)", 445: "File sharing", 548: "Mac sharing",
-               554: "Video stream", 631: "Printing", 1883: "MQTT", 3389: "Remote desktop",
-               5000: "UPnP/NAS", 7000: "AirPlay", 8008: "Cast", 8009: "Cast", 8060: "Roku",
-               8080: "Web", 9100: "Printing", 32400: "Plex", 62078: "iPhone sync"}
+_PORT_NAMES = {
+    22: "SSH",
+    80: "Web",
+    443: "Web (https)",
+    445: "File sharing",
+    548: "Mac sharing",
+    554: "Video stream",
+    631: "Printing",
+    1883: "MQTT",
+    3389: "Remote desktop",
+    5000: "UPnP/NAS",
+    7000: "AirPlay",
+    8008: "Cast",
+    8009: "Cast",
+    8060: "Roku",
+    8080: "Web",
+    9100: "Printing",
+    32400: "Plex",
+    62078: "iPhone sync",
+}
 
 
 def services_of(d: dict) -> list:
@@ -1206,9 +1344,16 @@ def services_of(d: dict) -> list:
         if n and n not in out:
             out.append(n)
     for s in (d.get("svc") or {}).get("svc") or []:
-        n = {"googlecast": "Cast", "airplay": "AirPlay", "raop": "AirPlay audio", "ipp": "Printing",
-             "spotify-connect": "Spotify Connect", "hap": "HomeKit", "sonos": "Sonos",
-             "smb": "File sharing"}.get(s)
+        n = {
+            "googlecast": "Cast",
+            "airplay": "AirPlay",
+            "raop": "AirPlay audio",
+            "ipp": "Printing",
+            "spotify-connect": "Spotify Connect",
+            "hap": "HomeKit",
+            "sonos": "Sonos",
+            "smb": "File sharing",
+        }.get(s)
         if n and n not in out:
             out.append(n)
     return out
@@ -1243,6 +1388,7 @@ def ago(t: float) -> str:
 # What is remembered
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class Store:
     def __init__(self, path: Path):
         self.path = path
@@ -1260,7 +1406,10 @@ class Store:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
+                tmp.write_text(
+                    json.dumps(self.data, ensure_ascii=False, indent=1),
+                    encoding="utf-8",
+                )
                 os.replace(tmp, self.path)
             except Exception as exc:
                 _once("network radar store", exc)
@@ -1283,6 +1432,7 @@ class Store:
 # The live model: everything the helper reports, merged
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 class Net:
     """Read by the board on the GUI thread and by the tool; written by the
     helper's reader thread. Everything under `lock`."""
@@ -1292,19 +1442,33 @@ class Net:
         self.store = Store(STORE_FILE)
         self.info: dict = {}
         self.isp: dict = {}
-        self.devs: dict = {}                      # ip -> device dict
-        self.scan: dict = {"state": "idle", "done": 0, "total": 0, "found": 0, "t0": 0.0,
-                           "secs": 0.0, "light": False, "origin": "", "error": "", "t_end": 0.0}
+        self.devs: dict = {}  # ip -> device dict
+        self.scan: dict = {
+            "state": "idle",
+            "done": 0,
+            "total": 0,
+            "found": 0,
+            "t0": 0.0,
+            "secs": 0.0,
+            "light": False,
+            "origin": "",
+            "error": "",
+            "t_end": 0.0,
+        }
         self.scan_done = threading.Event()
-        self.hist = {"gw": deque(maxlen=90), "net": deque(maxlen=90), "sel": deque(maxlen=60)}
+        self.hist = {
+            "gw": deque(maxlen=90),
+            "net": deque(maxlen=90),
+            "sel": deque(maxlen=60),
+        }
         self.sel_ip: Optional[str] = None
         self.speed: dict = {"state": "idle"}
         self.speed_done = threading.Event()
         self.netkey: Optional[str] = None
-        self.fresh_net = False                    # this scan is the first of this network
+        self.fresh_net = False  # this scan is the first of this network
         self.version = 0
         self.seen_scan = 0
-        self.announce: list = []                  # new devices to tell the user about
+        self.announce: list = []  # new devices to tell the user about
         self.on_scan_done: list = []
         self.on_speed_done: list = []
         self._rows_cache: tuple = (-1, [])
@@ -1339,13 +1503,23 @@ class Net:
                 self.isp = {k: v for k, v in m.items() if k != "t"}
             elif t == "scan_start":
                 self.seen_scan += 1
-                self.scan.update(state="running", done=0, total=m.get("total", 0), found=0,
-                                 t0=time.time(), light=bool(m.get("light")), error="")
+                self.scan.update(
+                    state="running",
+                    done=0,
+                    total=m.get("total", 0),
+                    found=0,
+                    t0=time.time(),
+                    light=bool(m.get("light")),
+                    error="",
+                )
                 self.scan_done.clear()
                 self.fresh_net = False
             elif t == "scan_prog":
-                self.scan.update(done=m.get("done", 0), total=m.get("total", 0),
-                                 found=m.get("found", 0))
+                self.scan.update(
+                    done=m.get("done", 0),
+                    total=m.get("total", 0),
+                    found=m.get("found", 0),
+                )
             elif t == "dev":
                 self._dev(m)
             elif t == "scan_done":
@@ -1379,7 +1553,7 @@ class Net:
                 return
             d = self.devs[ip] = {"ip": ip, "born": time.time()}
         if m.get("mac") and d.get("mac") not in (None, m["mac"]):
-            d.clear()                                 # the address went to another device
+            d.clear()  # the address went to another device
             d.update(ip=ip, born=time.time())
         for k, v in m.items():
             if k not in ("t", "ip") and v not in (None, "", [], {}):
@@ -1389,7 +1563,12 @@ class Net:
         d["gw"] = ip == self.info.get("gw")
         if d.get("lat") is None and d.get("arp") is not None and not d["self"]:
             d["lat_guess"] = d["arp"]
-        if d["gw"] and d.get("mac") and self.netkey and self.netkey.casefold() != str(d["mac"]).casefold():
+        if (
+            d["gw"]
+            and d.get("mac")
+            and self.netkey
+            and self.netkey.casefold() != str(d["mac"]).casefold()
+        ):
             # Same gateway IP but a different router: clear the previous LAN.
             # Keep the current gateway record so the ordinary initialisation
             # below can establish this router as the new network identity.
@@ -1420,7 +1599,7 @@ class Net:
             known = self.fresh_net or d.get("self") or d.get("gw")
             rec = net["devs"][mac] = {"first": now, "known": bool(known), "name": ""}
             if not known:
-                d["fresh"] = True                     # never seen here before: say so
+                d["fresh"] = True  # never seen here before: say so
         rec["last"] = now
         rec["ip"] = d["ip"]
         if d.get("vendor"):
@@ -1454,8 +1633,12 @@ class Net:
             if self.info.get("wifi", {}).get("ssid"):
                 net["ssid"] = self.info["wifi"]["ssid"]
         self.store.save()
-        self.scan.update(state="failed" if m.get("error") else "done", error=m.get("error") or "",
-                         secs=m.get("secs", 0), t_end=time.time())
+        self.scan.update(
+            state="failed" if m.get("error") else "done",
+            error=m.get("error") or "",
+            secs=m.get("secs", 0),
+            t_end=time.time(),
+        )
         self.scan_done.set()
 
     def _speed(self, m: dict) -> None:
@@ -1472,8 +1655,19 @@ class Net:
             s["t"] = time.time()
             net = self.store.net(self.netkey) if self.netkey else None
             if net is not None:
-                net["speed"] = {k: s.get(k) for k in ("down", "up", "ping", "jitter", "ping_down",
-                                                      "ping_up", "colo", "t")}
+                net["speed"] = {
+                    k: s.get(k)
+                    for k in (
+                        "down",
+                        "up",
+                        "ping",
+                        "jitter",
+                        "ping_down",
+                        "ping_up",
+                        "colo",
+                        "t",
+                    )
+                }
                 self.store.save()
         if s["state"] in ("done", "failed"):
             self.speed_done.set()
@@ -1489,8 +1683,15 @@ class Net:
             out = []
             for d in self.devs.values():
                 kind = classify(d)
-                out.append({**d, "kind": kind, "name": display_name(d, kind), "online": True,
-                            "services": services_of(d)})
+                out.append(
+                    {
+                        **d,
+                        "kind": kind,
+                        "name": display_name(d, kind),
+                        "online": True,
+                        "services": services_of(d),
+                    }
+                )
             net = self.store.net(self.netkey) if self.netkey else None
             here = {d.get("mac") for d in self.devs.values()}
             if net is not None and self.scan.get("state") != "running":
@@ -1498,11 +1699,24 @@ class Net:
                     if mac in here or time.time() - rec.get("last", 0) > 30 * 86400:
                         continue
                     kind = rec.get("type") or "unknown"
-                    out.append({"ip": rec.get("ip", ""), "mac": mac, "kind": kind, "online": False,
-                                "name": rec.get("name") or rec.get("label") or rec.get("vendor") or mac,
-                                "vendor": rec.get("vendor", ""), "known": rec.get("known", False),
-                                "last": rec.get("last", 0), "first": rec.get("first", 0),
-                                "custom": rec.get("name", ""), "services": []})
+                    out.append(
+                        {
+                            "ip": rec.get("ip", ""),
+                            "mac": mac,
+                            "kind": kind,
+                            "online": False,
+                            "name": rec.get("name")
+                            or rec.get("label")
+                            or rec.get("vendor")
+                            or mac,
+                            "vendor": rec.get("vendor", ""),
+                            "known": rec.get("known", False),
+                            "last": rec.get("last", 0),
+                            "first": rec.get("first", 0),
+                            "custom": rec.get("name", ""),
+                            "services": [],
+                        }
+                    )
 
             def order(r):
                 ipn = 0
@@ -1510,15 +1724,26 @@ class Net:
                     ipn = int(ipaddress.IPv4Address(r["ip"]))
                 except Exception:
                     pass
-                return (not r["online"], not r.get("gw"), not r.get("self"),
-                        bool(r.get("known", True)) if r["online"] else 0, ipn)
+                return (
+                    not r["online"],
+                    not r.get("gw"),
+                    not r.get("self"),
+                    bool(r.get("known", True)) if r["online"] else 0,
+                    ipn,
+                )
+
             out.sort(key=order)
             self._rows_cache = (key, out)
             return out
 
     def is_new(self, r: dict) -> bool:
-        return bool(r.get("online") and r.get("mac") and not r.get("known", True)
-                    and not r.get("self") and not r.get("gw"))
+        return bool(
+            r.get("online")
+            and r.get("mac")
+            and not r.get("known", True)
+            and not r.get("self")
+            and not r.get("gw")
+        )
 
     def last_speed(self) -> Optional[dict]:
         with self.lock:
@@ -1570,20 +1795,24 @@ class Net:
         return True
 
 
-ANNOUNCE: Optional[Callable[[list], None]] = None     # set by the plugin: tells the user
+ANNOUNCE: Optional[Callable[[list], None]] = None  # set by the plugin: tells the user
 NET = Net()
-_VISIBLE = False                                     # the radar is on screen (set on the GUI thread)
+_VISIBLE = False  # the radar is on screen (set on the GUI thread)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # The helper's lifetime
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _launcher() -> str:
     """The helper's code for `python -c`: compressed, because Windows limits a
     command line to 32 767 characters and the script is longer than that."""
     import base64
-    blob = base64.b64encode(zlib.compress(_AGENT_SCRIPT.encode("utf-8"), 9)).decode("ascii")
+
+    blob = base64.b64encode(zlib.compress(_AGENT_SCRIPT.encode("utf-8"), 9)).decode(
+        "ascii"
+    )
     return f"import base64,zlib;exec(zlib.decompress(base64.b64decode('{blob}')).decode('utf-8'))"
 
 
@@ -1597,7 +1826,7 @@ class _Agent:
         self.net = net
         self.lock = threading.Lock()
         self.child: Optional[subprocess.Popen] = None
-        self.inproc: Optional[Any] = None             # the fallback's command queue
+        self.inproc: Optional[Any] = None  # the fallback's command queue
         self.last_use = time.time()
         self._reaper: Optional[threading.Thread] = None
 
@@ -1615,30 +1844,48 @@ class _Agent:
             try:
                 exe = sys.executable
                 if exe.lower().endswith("pythonw.exe"):
-                    alt = exe[:-len("pythonw.exe")] + "python.exe"
+                    alt = exe[: -len("pythonw.exe")] + "python.exe"
                     exe = alt if Path(alt).exists() else exe
                 flags = (0x08000000 | 0x00004000) if os.name == "nt" else 0
                 self.child = subprocess.Popen(
                     [exe, "-c", _launcher(), str(MEMORY_DIR)],
-                    stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                    creationflags=flags, text=True, encoding="utf-8", errors="replace", bufsize=1)
-                threading.Thread(target=self._read, args=(self.child,), name="net-radar-read",
-                                 daemon=True).start()
+                    stdout=subprocess.PIPE,
+                    stdin=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                )
+                threading.Thread(
+                    target=self._read,
+                    args=(self.child,),
+                    name="net-radar-read",
+                    daemon=True,
+                ).start()
             except Exception as exc:
                 _once("network radar helper", exc)
                 self._start_here()
             if self._reaper is None or not self._reaper.is_alive():
-                self._reaper = threading.Thread(target=self._reap, name="net-radar-reaper", daemon=True)
+                self._reaper = threading.Thread(
+                    target=self._reap, name="net-radar-reaper", daemon=True
+                )
                 self._reaper.start()
 
     def _start_here(self) -> None:
         import queue
+
         ns: dict = {"__name__": "network_radar_agent"}
         exec(compile(_AGENT_SCRIPT, "<network-radar-agent>", "exec"), ns)
         q: "queue.Queue[str]" = queue.Queue()
         self.inproc = q
-        threading.Thread(target=ns["serve"], args=(q.get, self.net.handle, str(MEMORY_DIR)),
-                         name="net-radar-agent", daemon=True).start()
+        threading.Thread(
+            target=ns["serve"],
+            args=(q.get, self.net.handle, str(MEMORY_DIR)),
+            name="net-radar-agent",
+            daemon=True,
+        ).start()
 
     def _read(self, child: subprocess.Popen) -> None:
         try:
@@ -1649,13 +1896,17 @@ class _Agent:
                     continue
         except Exception:
             pass
-        with self.net.lock:                       # the helper ended: nothing is running any more
+        with self.net.lock:  # the helper ended: nothing is running any more
             scanning = self.net.scan["state"] == "running"
             testing = self.net.speed.get("state") == "running"
         if scanning:
-            self.net.handle({"t": "scan_done", "secs": 0, "error": "the scanner stopped"})
+            self.net.handle(
+                {"t": "scan_done", "secs": 0, "error": "the scanner stopped"}
+            )
         if testing:
-            self.net.handle({"t": "speed", "phase": "failed", "error": "the test stopped"})
+            self.net.handle(
+                {"t": "speed", "phase": "failed", "error": "the test stopped"}
+            )
 
     def send(self, cmd: dict) -> None:
         self.ensure()
@@ -1690,7 +1941,10 @@ class _Agent:
 
     def busy(self) -> bool:
         with self.net.lock:
-            return self.net.scan["state"] == "running" or self.net.speed.get("state") == "running"
+            return (
+                self.net.scan["state"] == "running"
+                or self.net.speed.get("state") == "running"
+            )
 
     def _reap(self) -> None:
         while True:
@@ -1717,7 +1971,11 @@ def start_scan(origin: str = "tool", light: bool = False) -> None:
             return
         NET.scan.update(origin=origin, state="running", done=0, total=0, t0=time.time())
         NET.scan_done.clear()
-        skip = [d["mac"] for d in NET.devs.values() if d.get("detail") and d.get("mac")] if light else []
+        skip = (
+            [d["mac"] for d in NET.devs.values() if d.get("detail") and d.get("mac")]
+            if light
+            else []
+        )
     AGENT.send({"cmd": "scan", "light": light, "skip": skip})
 
 
@@ -1744,6 +2002,7 @@ def select(ip: Optional[str]) -> None:
 # Facts for the assistant to speak
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _median(vals) -> Optional[float]:
     v = sorted(x for x in vals if x is not None)
     return v[len(v) // 2] if v else None
@@ -1752,20 +2011,32 @@ def _median(vals) -> Optional[float]:
 def describe_link() -> str:
     with NET.lock:
         info, isp = dict(NET.info), dict(NET.isp)
-        gw_ms, net_ms = _median(list(NET.hist["gw"])[-10:]), _median(list(NET.hist["net"])[-10:])
+        gw_ms, net_ms = _median(list(NET.hist["gw"])[-10:]), _median(
+            list(NET.hist["net"])[-10:]
+        )
     if not info.get("me"):
         return "This computer is not connected to a network."
     w = info.get("wifi") or {}
     if info.get("kind") == "wifi":
-        link = (f"Wi-Fi '{w.get('ssid', '?')}'" + (f", signal {w['signal']}%" if "signal" in w else "")
-                + (f", {w['band']}" if w.get("band") else "") + (f", {w['rx']} Mbps link" if w.get("rx") else ""))
+        link = (
+            f"Wi-Fi '{w.get('ssid', '?')}'"
+            + (f", signal {w['signal']}%" if "signal" in w else "")
+            + (f", {w['band']}" if w.get("band") else "")
+            + (f", {w['rx']} Mbps link" if w.get("rx") else "")
+        )
     elif info.get("kind") == "ethernet":
-        link = "Ethernet cable" + (f" ({info['speed']} Mbps link)" if info.get("speed") else "")
+        link = "Ethernet cable" + (
+            f" ({info['speed']} Mbps link)" if info.get("speed") else ""
+        )
     else:
         link = f"adapter {info.get('iface', '?')}"
     s = f"Connected over {link}; network {info.get('net')}, router at {info.get('gw')}."
     if isp.get("isp"):
-        s += f" Internet provider: {isp['isp']}" + (f" ({isp.get('city')}, {isp.get('country')})" if isp.get("city") else "") + "."
+        s += (
+            f" Internet provider: {isp['isp']}"
+            + (f" ({isp.get('city')}, {isp.get('country')})" if isp.get("city") else "")
+            + "."
+        )
     if gw_ms is not None or net_ms is not None:
         s += f" Latency now: router {fmt_ms(gw_ms)}, internet {fmt_ms(net_ms)}."
     return s
@@ -1792,19 +2063,34 @@ def describe() -> str:
         lat = r.get("lat")
         if lat is not None and not r.get("self"):
             bits.append(fmt_ms(lat))
-        tag = " [THIS COMPUTER]" if r.get("self") else (" [ROUTER]" if r.get("gw") else "")
+        tag = (
+            " [THIS COMPUTER]"
+            if r.get("self")
+            else (" [ROUTER]" if r.get("gw") else "")
+        )
         if NET.is_new(r):
-            tag += " [NEW — never seen on this network before]" if r.get("fresh") else " [NOT YET TRUSTED]"
+            tag += (
+                " [NEW — never seen on this network before]"
+                if r.get("fresh")
+                else " [NOT YET TRUSTED]"
+            )
         items.append(", ".join(bits) + tag)
     parts.append("; ".join(items) + ".")
     if away:
-        parts.append("Also seen on this network before, not online now: " + "; ".join(
-            f"{r['name']} (last seen {ago(r.get('last', 0))})" for r in away[:8]) + ".")
+        parts.append(
+            "Also seen on this network before, not online now: "
+            + "; ".join(
+                f"{r['name']} (last seen {ago(r.get('last', 0))})" for r in away[:8]
+            )
+            + "."
+        )
     with NET.lock:
         fresh = NET.fresh_net
     if fresh:
-        parts.append("This is the first scan of this network: every device found is now remembered "
-                     "as known, and anything that joins later will be flagged as new.")
+        parts.append(
+            "This is the first scan of this network: every device found is now remembered "
+            "as known, and anything that joins later will be flagged as new."
+        )
     if NET.store.watch:
         parts.append("Guard mode is on: new devices are announced.")
     return " ".join(parts)
@@ -1815,16 +2101,23 @@ def describe_speed() -> str:
         s = dict(NET.speed)
     if s.get("state") == "failed":
         return f"status=failed reason=the speed test failed: {s.get('error')}"
-    out = (f"Speed test (Cloudflare, server {s.get('colo') or '?'}): download {fmt_mbps(s.get('down'))} Mbps, "
-           f"upload {fmt_mbps(s.get('up'))} Mbps, ping {fmt_ms(s.get('ping'))}")
+    out = (
+        f"Speed test (Cloudflare, server {s.get('colo') or '?'}): download {fmt_mbps(s.get('down'))} Mbps, "
+        f"upload {fmt_mbps(s.get('up'))} Mbps, ping {fmt_ms(s.get('ping'))}"
+    )
     if s.get("jitter") is not None:
         out += f", jitter {fmt_ms(s.get('jitter'))}"
-    loaded = max([x for x in (s.get("ping_down"), s.get("ping_up")) if x is not None], default=None)
+    loaded = max(
+        [x for x in (s.get("ping_down"), s.get("ping_up")) if x is not None],
+        default=None,
+    )
     if loaded is not None:
         out += f"; ping while the line is busy {fmt_ms(loaded)}"
         if s.get("ping") and loaded > max(4 * s["ping"], s["ping"] + 60):
-            out += (" — much higher than idle (bufferbloat): calls and games lag while something "
-                    "downloads; a router with SQM/QoS fixes it")
+            out += (
+                " — much higher than idle (bufferbloat): calls and games lag while something "
+                "downloads; a router with SQM/QoS fixes it"
+            )
     return out + "."
 
 
@@ -1832,32 +2125,45 @@ def describe_speed() -> str:
 # Icons
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def glyph(kind: str) -> QPainterPath:
     """A line icon in a 40 × 40 box."""
     p = QPainterPath()
     if kind == "router":
         p.addRoundedRect(QRectF(6, 21, 28, 11), 3, 3)
-        p.moveTo(12, 21); p.lineTo(9, 8)
-        p.moveTo(28, 21); p.lineTo(31, 8)
+        p.moveTo(12, 21)
+        p.lineTo(9, 8)
+        p.moveTo(28, 21)
+        p.lineTo(31, 8)
         p.addEllipse(QPointF(12, 26.5), 1.4, 1.4)
         p.addEllipse(QPointF(17, 26.5), 1.4, 1.4)
     elif kind == "pc":
         p.addRoundedRect(QRectF(6, 8, 28, 19), 2, 2)
-        p.moveTo(20, 27); p.lineTo(20, 32)
-        p.moveTo(13, 32.5); p.lineTo(27, 32.5)
+        p.moveTo(20, 27)
+        p.lineTo(20, 32)
+        p.moveTo(13, 32.5)
+        p.lineTo(27, 32.5)
     elif kind == "laptop":
         p.addRoundedRect(QRectF(9, 10, 22, 15), 2, 2)
-        p.moveTo(5, 29); p.lineTo(35, 29); p.lineTo(32, 32); p.lineTo(8, 32); p.closeSubpath()
+        p.moveTo(5, 29)
+        p.lineTo(35, 29)
+        p.lineTo(32, 32)
+        p.lineTo(8, 32)
+        p.closeSubpath()
     elif kind == "phone":
         p.addRoundedRect(QRectF(13, 6, 14, 28), 3, 3)
-        p.moveTo(18, 30); p.lineTo(22, 30)
+        p.moveTo(18, 30)
+        p.lineTo(22, 30)
     elif kind == "tablet":
         p.addRoundedRect(QRectF(9, 7, 22, 27), 3, 3)
-        p.moveTo(18, 30.5); p.lineTo(22, 30.5)
+        p.moveTo(18, 30.5)
+        p.lineTo(22, 30.5)
     elif kind == "tv":
         p.addRoundedRect(QRectF(5, 9, 30, 19), 2, 2)
-        p.moveTo(14, 32); p.lineTo(26, 32)
-        p.moveTo(20, 28); p.lineTo(20, 32)
+        p.moveTo(14, 32)
+        p.lineTo(26, 32)
+        p.moveTo(20, 28)
+        p.lineTo(20, 32)
     elif kind == "speaker":
         p.addRoundedRect(QRectF(12, 5, 16, 30), 4, 4)
         p.addEllipse(QPointF(20, 24), 5, 5)
@@ -1868,17 +2174,27 @@ def glyph(kind: str) -> QPainterPath:
         p.addRect(QRectF(12, 23, 16, 10))
     elif kind == "console":
         p.addRoundedRect(QRectF(5, 13, 30, 15), 7, 7)
-        p.moveTo(11, 20.5); p.lineTo(17, 20.5)
-        p.moveTo(14, 17.5); p.lineTo(14, 23.5)
+        p.moveTo(11, 20.5)
+        p.lineTo(17, 20.5)
+        p.moveTo(14, 17.5)
+        p.lineTo(14, 23.5)
         p.addEllipse(QPointF(25, 19), 1.6, 1.6)
         p.addEllipse(QPointF(29, 22), 1.6, 1.6)
     elif kind == "camera":
         p.addRoundedRect(QRectF(5, 12, 22, 16), 3, 3)
         p.addEllipse(QPointF(16, 20), 4.5, 4.5)
-        p.moveTo(27, 17); p.lineTo(35, 13); p.lineTo(35, 27); p.lineTo(27, 23)
+        p.moveTo(27, 17)
+        p.lineTo(35, 13)
+        p.lineTo(35, 27)
+        p.lineTo(27, 23)
     elif kind == "iot":
-        p.moveTo(6, 20); p.lineTo(20, 8); p.lineTo(34, 20)
-        p.moveTo(10, 17); p.lineTo(10, 32); p.lineTo(30, 32); p.lineTo(30, 17)
+        p.moveTo(6, 20)
+        p.lineTo(20, 8)
+        p.lineTo(34, 20)
+        p.moveTo(10, 17)
+        p.lineTo(10, 32)
+        p.lineTo(30, 32)
+        p.lineTo(30, 17)
         p.addEllipse(QPointF(20, 24), 3, 3)
     else:
         for i in range(6):
@@ -1904,6 +2220,7 @@ def _glyph(kind: str) -> QPainterPath:
 # The board
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _ease(t: float) -> float:
     t = max(0.0, min(1.0, t))
     return 1 - (1 - t) ** 3
@@ -1925,9 +2242,9 @@ class RadarBoard(lb.Board):
 
     def __init__(self, acc, parent=None):
         super().__init__(acc, parent)
-        self.idle_ms = 40                         # the sweep always moves
+        self.idle_ms = 40  # the sweep always moves
         self.sweep = 0.0
-        self.blips: dict = {}                     # mac -> {"pos", "target", "ping", "born", "shown"}
+        self.blips: dict = {}  # mac -> {"pos", "target", "ping", "born", "shown"}
         self._lay_ver = -1
         self._static: Optional[QPixmap] = None
         self._static_key: Any = None
@@ -1941,7 +2258,7 @@ class RadarBoard(lb.Board):
         self.needle = 0.0
         self.auto_t = 0.0
         self.crowd = False
-        self._lab: dict = {}                      # (name, sub) -> (elided name, width)
+        self._lab: dict = {}  # (name, sub) -> (elided name, width)
 
     # ── lifetime ─────────────────────────────────────────────────────────────
     def on_open(self) -> None:
@@ -1955,7 +2272,7 @@ class RadarBoard(lb.Board):
 
     def on_close(self) -> None:
         global _VISIBLE
-        _VISIBLE = False                          # the helper stops itself when idle
+        _VISIBLE = False  # the helper stops itself when idle
 
     def animating(self) -> bool:
         return False
@@ -2014,10 +2331,18 @@ class RadarBoard(lb.Board):
             ver = NET.version
             testing = NET.speed.get("state") == "running"
         # 25 frames a second while someone is looking or something happens, 15 after
-        lively = now - max(self.last_input, self.t_open) < 45 or scan["state"] == "running" or testing
+        lively = (
+            now - max(self.last_input, self.t_open) < 45
+            or scan["state"] == "running"
+            or testing
+        )
         self.idle_ms = 40 if lively else 66
         # while open: a quiet sweep for newcomers every minute
-        if scan["state"] != "running" and now - self.auto_t > 60 and now - self.t_open > 20:
+        if (
+            scan["state"] != "running"
+            and now - self.auto_t > 60
+            and now - self.t_open > 20
+        ):
             self.auto_t = now
             start_scan("auto", light=True)
         if scan["state"] != "running":
@@ -2042,13 +2367,17 @@ class RadarBoard(lb.Board):
             pts.append([r["mac"], _bearing(r["mac"]), lat_radius(lat)])
         self.crowd = len(pts) > 12
         gap = 60.0 if self.crowd else 78.0
-        for _ in range(60):                       # spread blips that would overlap
+        for _ in range(60):  # spread blips that would overlap
             moved = False
             for i in range(len(pts)):
                 for j in range(i + 1, len(pts)):
                     a, b = pts[i], pts[j]
-                    ax, ay = a[2] * math.sin(math.radians(a[1])), -a[2] * math.cos(math.radians(a[1]))
-                    bx, by = b[2] * math.sin(math.radians(b[1])), -b[2] * math.cos(math.radians(b[1]))
+                    ax, ay = a[2] * math.sin(math.radians(a[1])), -a[2] * math.cos(
+                        math.radians(a[1])
+                    )
+                    bx, by = b[2] * math.sin(math.radians(b[1])), -b[2] * math.cos(
+                        math.radians(b[1])
+                    )
                     dist = math.hypot(ax - bx, ay - by)
                     if dist < gap:
                         r_avg = max(60.0, (a[2] + b[2]) / 2)
@@ -2063,12 +2392,20 @@ class RadarBoard(lb.Board):
         live = set()
         for mac, brg, rad in pts:
             live.add(mac)
-            target = QPointF(RC.x() + rad * math.sin(math.radians(brg)),
-                             RC.y() - rad * math.cos(math.radians(brg)))
+            target = QPointF(
+                RC.x() + rad * math.sin(math.radians(brg)),
+                RC.y() - rad * math.cos(math.radians(brg)),
+            )
             b = self.blips.get(mac)
             if b is None:
-                self.blips[mac] = {"pos": QPointF(target), "target": target, "brg": brg, "ping": 0.0,
-                                   "shown": False, "born": 0.0}
+                self.blips[mac] = {
+                    "pos": QPointF(target),
+                    "target": target,
+                    "brg": brg,
+                    "ping": 0.0,
+                    "shown": False,
+                    "born": 0.0,
+                }
             else:
                 b["target"], b["brg"] = target, brg
         for mac in list(self.blips):
@@ -2082,7 +2419,10 @@ class RadarBoard(lb.Board):
         key = (round(sc, 4), dpr, self.acc)
         if self._static is not None and self._static_key == key:
             return self._static, box
-        pix = QPixmap(max(1, math.ceil(box.width() * sc * dpr)), max(1, math.ceil(box.height() * sc * dpr)))
+        pix = QPixmap(
+            max(1, math.ceil(box.width() * sc * dpr)),
+            max(1, math.ceil(box.height() * sc * dpr)),
+        )
         pix.setDevicePixelRatio(dpr)
         pix.fill(Qt.GlobalColor.transparent)
         qp = QPainter(pix)
@@ -2103,7 +2443,9 @@ class RadarBoard(lb.Board):
             for a in range(0, 180, 45):
                 rad = math.radians(a)
                 dx, dy = RR * math.sin(rad), -RR * math.cos(rad)
-                qp.drawLine(QPointF(RC.x() - dx, RC.y() - dy), QPointF(RC.x() + dx, RC.y() + dy))
+                qp.drawLine(
+                    QPointF(RC.x() - dx, RC.y() - dy), QPointF(RC.x() + dx, RC.y() + dy)
+                )
             # latency rings
             for ms, label in ((1, "1 ms"), (10, "10 ms"), (100, "100 ms")):
                 r = lat_radius(ms)
@@ -2111,8 +2453,15 @@ class RadarBoard(lb.Board):
                 qp.setBrush(Qt.BrushStyle.NoBrush)
                 qp.drawEllipse(RC, r, r)
                 a = math.radians(38)
-                self.text(qp, RC.x() + r * math.sin(a) + 6, RC.y() - r * math.cos(a) - 2, label,
-                          self.font("mono", 13), _mix(DIM, self.acc, 0.3), valign="mid")
+                self.text(
+                    qp,
+                    RC.x() + r * math.sin(a) + 6,
+                    RC.y() - r * math.cos(a) - 2,
+                    label,
+                    self.font("mono", 13),
+                    _mix(DIM, self.acc, 0.3),
+                    valign="mid",
+                )
             qp.setPen(QPen(_q(self.acc, 60), 1))
             qp.drawEllipse(RC, RR * 0.12, RR * 0.12)
             # rim and ticks
@@ -2124,8 +2473,12 @@ class RadarBoard(lb.Board):
             for i in range(72):
                 a = math.radians(i * 5)
                 r1 = RR + (18 if i % 6 == 0 else 10)
-                line = (QPointF(RC.x() + (RR + 4) * math.sin(a), RC.y() - (RR + 4) * math.cos(a)),
-                        QPointF(RC.x() + r1 * math.sin(a), RC.y() - r1 * math.cos(a)))
+                line = (
+                    QPointF(
+                        RC.x() + (RR + 4) * math.sin(a), RC.y() - (RR + 4) * math.cos(a)
+                    ),
+                    QPointF(RC.x() + r1 * math.sin(a), RC.y() - r1 * math.cos(a)),
+                )
                 (major if i % 6 == 0 else minor).append(line)
             qp.setPen(QPen(_q(self.acc, 90), 1.2))
             for a_, b_ in minor:
@@ -2135,8 +2488,16 @@ class RadarBoard(lb.Board):
                 qp.drawLine(a_, b_)
             for i in range(0, 360, 30):
                 a = math.radians(i)
-                self.text(qp, RC.x() + (RR + 36) * math.sin(a), RC.y() - (RR + 36) * math.cos(a),
-                          f"{i:03d}", self.font("mono", 13), DIM, align="c", valign="mid")
+                self.text(
+                    qp,
+                    RC.x() + (RR + 36) * math.sin(a),
+                    RC.y() - (RR + 36) * math.cos(a),
+                    f"{i:03d}",
+                    self.font("mono", 13),
+                    DIM,
+                    align="c",
+                    valign="mid",
+                )
         finally:
             qp.end()
         self._static, self._static_key = pix, key
@@ -2152,7 +2513,9 @@ class RadarBoard(lb.Board):
         if hit is not None:
             return hit
         box = size + 14
-        pix = QPixmap(max(1, math.ceil(2 * box * sc * dpr)), max(1, math.ceil(2 * box * sc * dpr)))
+        pix = QPixmap(
+            max(1, math.ceil(2 * box * sc * dpr)), max(1, math.ceil(2 * box * sc * dpr))
+        )
         pix.setDevicePixelRatio(dpr)
         pix.fill(Qt.GlobalColor.transparent)
         qp = QPainter(pix)
@@ -2175,8 +2538,15 @@ class RadarBoard(lb.Board):
             qp.translate(c.x() - 20 * k, c.y() - 20 * k)
             qp.scale(k, k)
             qp.setBrush(Qt.BrushStyle.NoBrush)
-            qp.setPen(QPen(_q(_mix(col, TEXT, 0.35)), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                           Qt.PenJoinStyle.RoundJoin))
+            qp.setPen(
+                QPen(
+                    _q(_mix(col, TEXT, 0.35)),
+                    2.4,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+            )
             qp.drawPath(_glyph(kind))
         finally:
             qp.end()
@@ -2185,7 +2555,9 @@ class RadarBoard(lb.Board):
         self._blip_pix[key] = (pix, box)
         return pix, box
 
-    def _radar(self, p: QPainter, now: float, prev: float, rows: list, scan: dict) -> None:
+    def _radar(
+        self, p: QPainter, now: float, prev: float, rows: list, scan: dict
+    ) -> None:
         pix, box = self._static_pix(p)
         p.drawPixmap(box, pix, QRectF(0, 0, pix.width(), pix.height()))
         # the sweep
@@ -2209,12 +2581,17 @@ class RadarBoard(lb.Board):
             frac = scan["done"] / scan["total"] if scan.get("total") else 0.0
             rim = QRectF(RC.x() - RR - 4, RC.y() - RR - 4, 2 * RR + 8, 2 * RR + 8)
             if frac > 0.002:
-                self.stroke(p, lambda: p.drawArc(rim, 90 * 16, -int(frac * 360 * 16)), self.acc, 6,
-                            cap=Qt.PenCapStyle.FlatCap)
+                self.stroke(
+                    p,
+                    lambda: p.drawArc(rim, 90 * 16, -int(frac * 360 * 16)),
+                    self.acc,
+                    6,
+                    cap=Qt.PenCapStyle.FlatCap,
+                )
         by_mac = {r["mac"]: r for r in rows if r["online"] and r.get("mac")}
         sel = NET.sel_ip
         hover = None
-        labels: list = []                         # (priority, pos, row, colour, new, alpha)
+        labels: list = []  # (priority, pos, row, colour, new, alpha)
         k_sz = 0.78 if self.crowd else 1.0
         # the blips: lit by the sweep, shown the first time it passes them
         for mac, b in self.blips.items():
@@ -2232,12 +2609,17 @@ class RadarBoard(lb.Board):
             t = b["target"]
             pos = b["pos"]
             k = 0.15
-            b["pos"] = pos = QPointF(pos.x() + (t.x() - pos.x()) * k, pos.y() + (t.y() - pos.y()) * k)
+            b["pos"] = pos = QPointF(
+                pos.x() + (t.x() - pos.x()) * k, pos.y() + (t.y() - pos.y()) * k
+            )
             kind = r["kind"]
             col = type_colour(kind, self.acc)
             new = NET.is_new(r)
             is_sel = r["ip"] == sel
-            on = math.hypot(self.mouse.x() - pos.x(), self.mouse.y() - pos.y()) < 30 * k_sz
+            on = (
+                math.hypot(self.mouse.x() - pos.x(), self.mouse.y() - pos.y())
+                < 30 * k_sz
+            )
             if on:
                 hover = mac
             if is_sel or on or mac == self.hover_mac:
@@ -2246,26 +2628,39 @@ class RadarBoard(lb.Board):
             since = now - b["ping"]
             bright = 0.5 + 0.5 * math.exp(-since / 1.4)
             pop = _ease((now - b["born"]) / 0.5)
-            if since < 1.0:                       # the ping ripple
+            if since < 1.0:  # the ping ripple
                 rr = 26 + 44 * since
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(QPen(_q(WARN if new else col, int(160 * (1 - since))), 2))
                 p.drawEllipse(pos, rr, rr)
-            if new:                               # NEW: a pulsing warning ring
+            if new:  # NEW: a pulsing warning ring
                 pulse = 0.5 + 0.5 * math.sin(now * 5)
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(QPen(_q(WARN, int(80 + 140 * pulse)), 2))
                 p.drawEllipse(pos, (34 + 4 * pulse) * k_sz, (34 + 4 * pulse) * k_sz)
-            img, half = self._blip_img(kind, col, "new" if new else ("sel" if is_sel or on else "plain"), p)
+            img, half = self._blip_img(
+                kind, col, "new" if new else ("sel" if is_sel or on else "plain"), p
+            )
             p.save()
             p.setOpacity(p.opacity() * (bright if not (is_sel or on) else 1.0) * pop)
             sz = half * (0.6 + 0.4 * pop) * k_sz
-            p.drawPixmap(QRectF(pos.x() - sz, pos.y() - sz, 2 * sz, 2 * sz), img,
-                         QRectF(0, 0, img.width(), img.height()))
+            p.drawPixmap(
+                QRectF(pos.x() - sz, pos.y() - sz, 2 * sz, 2 * sz),
+                img,
+                QRectF(0, 0, img.width(), img.height()),
+            )
             p.restore()
             if is_sel:
-                self.stroke(p, lambda pos=pos: p.drawEllipse(pos, 32 * k_sz, 32 * k_sz), self.acc, 2.5)
-            self.hit(QRectF(pos.x() - 30 * k_sz, pos.y() - 30 * k_sz, 60 * k_sz, 60 * k_sz), f"dev:{r['ip']}")
+                self.stroke(
+                    p,
+                    lambda pos=pos: p.drawEllipse(pos, 32 * k_sz, 32 * k_sz),
+                    self.acc,
+                    2.5,
+                )
+            self.hit(
+                QRectF(pos.x() - 30 * k_sz, pos.y() - 30 * k_sz, 60 * k_sz, 60 * k_sz),
+                f"dev:{r['ip']}",
+            )
             prio = 0 if (is_sel or on) else (1 if r.get("gw") else (2 if new else 3))
             labels.append((prio, pos, r, col, new, pop * (0.75 + 0.25 * bright)))
         self.hover_mac = hover
@@ -2277,32 +2672,57 @@ class RadarBoard(lb.Board):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(_q(self.acc, int(50 + 60 * pulse)), 1.5))
         p.drawEllipse(RC, 36 + 6 * pulse, 36 + 6 * pulse)
-        p.drawPixmap(QRectF(RC.x() - half, RC.y() - half, 2 * half, 2 * half), img,
-                     QRectF(0, 0, img.width(), img.height()))
+        p.drawPixmap(
+            QRectF(RC.x() - half, RC.y() - half, 2 * half, 2 * half),
+            img,
+            QRectF(0, 0, img.width(), img.height()),
+        )
         with NET.lock:
             my_ip = NET.info.get("me") or ""
-        self.text(p, RC.x(), RC.y() + 34, "THIS PC", self.font("mono", 13), TEXT, align="c")
+        self.text(
+            p, RC.x(), RC.y() + 34, "THIS PC", self.font("mono", 13), TEXT, align="c"
+        )
         self.text(p, RC.x(), RC.y() + 52, my_ip, self.font("mono", 12), DIM, align="c")
         if me is not None:
             self.hit(QRectF(RC.x() - 30, RC.y() - 30, 60, 60), f"dev:{me['ip']}")
         if scan["state"] == "running" and not self.blips:
             pulse = 0.5 + 0.5 * math.sin(now * 3)
-            self.text(p, RC.x(), RC.y() - 78, "SWEEPING", self.font("display", 30),
-                      _mix(DIM, self.acc, pulse), align="c", valign="mid", glow=True)
+            self.text(
+                p,
+                RC.x(),
+                RC.y() - 78,
+                "SWEEPING",
+                self.font("display", 30),
+                _mix(DIM, self.acc, pulse),
+                align="c",
+                valign="mid",
+                glow=True,
+            )
         with NET.lock:
             connected = bool(NET.info.get("me")) or not NET.info
         if not connected:
-            self.text(p, RC.x(), RC.y() - 90, "NO NETWORK", self.font("display", 40), HOT,
-                      align="c", valign="mid", glow=True)
+            self.text(
+                p,
+                RC.x(),
+                RC.y() - 90,
+                "NO NETWORK",
+                self.font("display", 40),
+                HOT,
+                align="c",
+                valign="mid",
+                glow=True,
+            )
 
     def _labels(self, p: QPainter, labels: list, k_sz: float) -> None:
         """Names next to the blips, on the side away from the centre. Most
         important first (selected / under the mouse, the router, new devices);
         a label that would cover another one or a blip is left out — the list
         and the hover still name every device."""
-        taken = [QRectF(pos.x() - 26 * k_sz, pos.y() - 26 * k_sz, 52 * k_sz, 52 * k_sz)
-                 for _pr, pos, *_ in labels]
-        taken.append(QRectF(RC.x() - 60, RC.y() - 34, 120, 96))         # THIS PC
+        taken = [
+            QRectF(pos.x() - 26 * k_sz, pos.y() - 26 * k_sz, 52 * k_sz, 52 * k_sz)
+            for _pr, pos, *_ in labels
+        ]
+        taken.append(QRectF(RC.x() - 60, RC.y() - 34, 120, 96))  # THIS PC
         fn, fs = self.font("body", 15), self.font("mono", 12)
         placed: list = []
         off = 34 * k_sz
@@ -2311,29 +2731,47 @@ class RadarBoard(lb.Board):
             dist = max(1.0, math.hypot(dx, dy))
             ux, uy = dx / dist, dy / dist
             lat = r.get("lat")
-            sub = ("NEW · " if new else "") + (fmt_ms(lat) if lat is not None else "." + r["ip"].split(".")[-1])
+            sub = ("NEW · " if new else "") + (
+                fmt_ms(lat) if lat is not None else "." + r["ip"].split(".")[-1]
+            )
             key = (r["name"], sub)
             hit = self._lab.get(key)
             if hit is None:
                 name = self.elide(r["name"], fn, 170)
-                w = max(self.fm(fn).horizontalAdvance(name), self.fm(fs).horizontalAdvance(sub)) + 6
+                w = (
+                    max(
+                        self.fm(fn).horizontalAdvance(name),
+                        self.fm(fs).horizontalAdvance(sub),
+                    )
+                    + 6
+                )
                 if len(self._lab) > 300:
                     self._lab.clear()
                 hit = self._lab[key] = (name, w)
             name, w = hit
             if abs(uy) >= 0.55:
-                lx, ly, al = pos.x(), (pos.y() + off if uy > 0 else pos.y() - off - 40), "c"
+                lx, ly, al = (
+                    pos.x(),
+                    (pos.y() + off if uy > 0 else pos.y() - off - 40),
+                    "c",
+                )
                 box = QRectF(lx - w / 2, ly, w, 38)
             else:
-                lx, ly, al = pos.x() + (off + 4 if ux > 0 else -off - 4), pos.y() - 21, ("l" if ux > 0 else "r")
+                lx, ly, al = (
+                    pos.x() + (off + 4 if ux > 0 else -off - 4),
+                    pos.y() - 21,
+                    ("l" if ux > 0 else "r"),
+                )
                 box = QRectF(lx if ux > 0 else lx - w, ly, w, 38)
             own = QRectF(pos.x() - 26 * k_sz, pos.y() - 26 * k_sz, 52 * k_sz, 52 * k_sz)
-            if prio > 0 and any(box.intersects(t) for t in placed + [t for t in taken if t != own]):
+            if prio > 0 and any(
+                box.intersects(t) for t in placed + [t for t in taken if t != own]
+            ):
                 continue
             placed.append(box)
             p.save()
             p.setOpacity(p.opacity() * alpha)
-            if prio == 0:                             # readable over anything
+            if prio == 0:  # readable over anything
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(_q(BG, 200))
                 p.drawRoundedRect(box.adjusted(-6, -3, 6, 3), 5, 5)
@@ -2358,12 +2796,37 @@ class RadarBoard(lb.Board):
         if info.get("kind") == "wifi":
             self.text(p, x, y, "WI-FI", self.font("mono", 14), DIM)
             name = wf.get("ssid") or info.get("iface") or "Wi-Fi"
-            self.text(p, x, y + 22, self.elide(name, self.font("display", 28), w - 110),
-                      self.font("display", 28), TEXT, glow=True)
-            bits = [b_ for b_ in (wf.get("band"), f"CH {wf['channel']}" if wf.get("channel") else "",
-                                  wf.get("phy"), f"{wf['rx']} Mbps" if wf.get("rx") else "") if b_]
-            self.text(p, x, y + 66, self.elide("  ·  ".join(bits) or info.get("desc", ""), self.font("mono", 14), w - 32),
-                      self.font("mono", 14), DIM)
+            self.text(
+                p,
+                x,
+                y + 22,
+                self.elide(name, self.font("display", 28), w - 110),
+                self.font("display", 28),
+                TEXT,
+                glow=True,
+            )
+            bits = [
+                b_
+                for b_ in (
+                    wf.get("band"),
+                    f"CH {wf['channel']}" if wf.get("channel") else "",
+                    wf.get("phy"),
+                    f"{wf['rx']} Mbps" if wf.get("rx") else "",
+                )
+                if b_
+            ]
+            self.text(
+                p,
+                x,
+                y + 66,
+                self.elide(
+                    "  ·  ".join(bits) or info.get("desc", ""),
+                    self.font("mono", 14),
+                    w - 32,
+                ),
+                self.font("mono", 14),
+                DIM,
+            )
             sig = wf.get("signal")
             if sig is not None:
                 lit = 4 if sig >= 75 else 3 if sig >= 50 else 2 if sig >= 25 else 1
@@ -2374,27 +2837,69 @@ class RadarBoard(lb.Board):
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(_q(col if i < lit else _mix(BG, DIM, 0.4)))
                     p.drawRect(QRectF(bx + i * 13, a.top() + 54 - h, 9, h))
-                self.text(p, a.right() - 16, a.top() + 62, f"{sig}%", self.font("mono", 14), col, align="r")
+                self.text(
+                    p,
+                    a.right() - 16,
+                    a.top() + 62,
+                    f"{sig}%",
+                    self.font("mono", 14),
+                    col,
+                    align="r",
+                )
         elif info.get("kind") == "ethernet":
             self.text(p, x, y, "ETHERNET", self.font("mono", 14), DIM)
             sp = info.get("speed") or 0
-            label = (f"{sp / 1000:g} Gbps" if sp >= 1000 else f"{sp} Mbps") if sp else "Wired"
+            label = (
+                (f"{sp / 1000:g} Gbps" if sp >= 1000 else f"{sp} Mbps")
+                if sp
+                else "Wired"
+            )
             self.text(p, x, y + 22, label, self.font("display", 28), TEXT, glow=True)
-            self.text(p, x, y + 66, self.elide(info.get("desc") or info.get("iface", ""), self.font("mono", 14), w - 32),
-                      self.font("mono", 14), DIM)
+            self.text(
+                p,
+                x,
+                y + 66,
+                self.elide(
+                    info.get("desc") or info.get("iface", ""),
+                    self.font("mono", 14),
+                    w - 32,
+                ),
+                self.font("mono", 14),
+                DIM,
+            )
         else:
             self.text(p, x, y, "LINK", self.font("mono", 14), DIM)
-            self.text(p, x, y + 22, info.get("iface") or ("…" if not info else "Offline"),
-                      self.font("display", 28), TEXT if info.get("me") else HOT)
+            self.text(
+                p,
+                x,
+                y + 22,
+                info.get("iface") or ("…" if not info else "Offline"),
+                self.font("display", 28),
+                TEXT if info.get("me") else HOT,
+            )
         if gw_ms is not None and info.get("kind") != "wifi":
-            self.text(p, a.right() - 16, y, f"ROUTER {fmt_ms(gw_ms)}", self.font("mono", 14),
-                      lb._level(min(100, gw_ms * 4), self.acc), align="r")
+            self.text(
+                p,
+                a.right() - 16,
+                y,
+                f"ROUTER {fmt_ms(gw_ms)}",
+                self.font("mono", 14),
+                lb._level(min(100, gw_ms * 4), self.acc),
+                align="r",
+            )
         # the internet
         x, y = b.left() + 16, b.top() + 14
         self.text(p, x, y, "INTERNET", self.font("mono", 14), DIM)
         name = isp.get("isp") or ("…" if not isp else "Unknown provider")
-        self.text(p, x, y + 22, self.elide(name, self.font("display", 28), w - 32),
-                  self.font("display", 28), TEXT, glow=True)
+        self.text(
+            p,
+            x,
+            y + 22,
+            self.elide(name, self.font("display", 28), w - 32),
+            self.font("display", 28),
+            TEXT,
+            glow=True,
+        )
         ip = isp.get("ip", "")
         masked = ""
         if ip.count(".") == 3:
@@ -2402,11 +2907,32 @@ class RadarBoard(lb.Board):
         elif ip:
             masked = ip.split(":")[0] + ":•••"
         place = ", ".join(x_ for x_ in (isp.get("city"), isp.get("country")) if x_)
-        self.text(p, x, y + 66, self.elide("  ·  ".join(s for s in (place, masked) if s), self.font("mono", 14), w - 32),
-                  self.font("mono", 14), DIM)
-        col = self.acc if net_ms is not None and net_ms < 60 else (WARN if net_ms is not None and net_ms < 150 else HOT)
-        self.text(p, b.right() - 16, y, f"PING {fmt_ms(net_ms)}", self.font("mono", 14),
-                  col if net_ms is not None else DIM, align="r")
+        self.text(
+            p,
+            x,
+            y + 66,
+            self.elide(
+                "  ·  ".join(s for s in (place, masked) if s),
+                self.font("mono", 14),
+                w - 32,
+            ),
+            self.font("mono", 14),
+            DIM,
+        )
+        col = (
+            self.acc
+            if net_ms is not None and net_ms < 60
+            else (WARN if net_ms is not None and net_ms < 150 else HOT)
+        )
+        self.text(
+            p,
+            b.right() - 16,
+            y,
+            f"PING {fmt_ms(net_ms)}",
+            self.font("mono", 14),
+            col if net_ms is not None else DIM,
+            align="r",
+        )
 
     # device list ─────────────────────────────────────────────────────────
     def _list(self, p: QPainter, now: float, rows: list, scan: dict) -> None:
@@ -2415,19 +2941,34 @@ class RadarBoard(lb.Board):
         y = 322
         self.text(p, RX0, y, "DEVICES", self.font("mono", 15), DIM, valign="mid")
         info = f"{len(online)} ONLINE" + (f"  ·  {new} NEW" if new else "")
-        self.text(p, RX0 + 92, y, info, self.font("mono", 15), WARN if new else self.acc, valign="mid")
+        self.text(
+            p,
+            RX0 + 92,
+            y,
+            info,
+            self.font("mono", 15),
+            WARN if new else self.acc,
+            valign="mid",
+        )
         # RESCAN
         r = QRectF(RX1 - 124, y - 16, 124, 32)
         busy = scan["state"] == "running"
         over = not busy and self.hit(r, "rescan")
         self.panel(p, r, 0.28 if over else 0.10, active=over)
-        self.text(p, r.center().x(), r.center().y(), "SCANNING…" if busy else "↻ RESCAN",
-                  self.font("mono", 14), TEXT if over else (self.acc if busy else _mix(DIM, TEXT, 0.4)),
-                  align="c", valign="mid")
+        self.text(
+            p,
+            r.center().x(),
+            r.center().y(),
+            "SCANNING…" if busy else "↻ RESCAN",
+            self.font("mono", 14),
+            TEXT if over else (self.acc if busy else _mix(DIM, TEXT, 0.4)),
+            align="c",
+            valign="mid",
+        )
         maxs = max(0, len(rows) - ROWS)
         self.scroll = max(0, min(self.scroll, maxs))
         sel = NET.sel_ip
-        for i, rr in enumerate(rows[self.scroll:self.scroll + ROWS]):
+        for i, rr in enumerate(rows[self.scroll : self.scroll + ROWS]):
             ry = LIST_Y + i * ROW_H
             row = QRectF(RX0 - 6, ry - 3, RX1 - RX0 + 12, ROW_H - 4)
             key = f"dev:{rr['ip']}" if rr["online"] else f"off:{rr['mac']}"
@@ -2441,7 +2982,9 @@ class RadarBoard(lb.Board):
                 p.setBrush(_q(_mix(BG, self.acc, 0.24 if is_sel else 0.15)))
                 p.drawRect(row)
                 if is_sel:
-                    p.fillRect(QRectF(row.left(), row.top(), 3, row.height()), _q(self.acc))
+                    p.fillRect(
+                        QRectF(row.left(), row.top(), 3, row.height()), _q(self.acc)
+                    )
             alpha = 255 if rr["online"] else 120
             p.save()
             p.setOpacity(p.opacity() * alpha / 255)
@@ -2449,8 +2992,15 @@ class RadarBoard(lb.Board):
             p.translate(RX0 + 2, ry + 1)
             p.scale(k, k)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(_q(WARN if newr else col), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                          Qt.PenJoinStyle.RoundJoin))
+            p.setPen(
+                QPen(
+                    _q(WARN if newr else col),
+                    2.6,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+            )
             p.drawPath(_glyph(rr["kind"]))
             p.restore()
             fn = self.font("body", 17)
@@ -2462,7 +3012,9 @@ class RadarBoard(lb.Board):
                 tag = "OFFLINE"
             elif rr.get("self"):
                 tag = "THIS PC"
-            tw = self.fm(self.font("mono", 12)).horizontalAdvance(tag) + 14 if tag else 0
+            tw = (
+                self.fm(self.font("mono", 12)).horizontalAdvance(tag) + 14 if tag else 0
+            )
             name_w = RX1 - RX0 - 44 - right_w - tw - 8
             nm = self.elide(rr["name"], fn, name_w)
             x = RX0 + 42
@@ -2474,8 +3026,16 @@ class RadarBoard(lb.Board):
                 p.setPen(QPen(_q(tc, 200), 1))
                 p.setBrush(_q(_mix(BG, tc, 0.18)))
                 p.drawRoundedRect(tr, 3, 3)
-                self.text(p, tr.center().x(), tr.center().y(), tag, self.font("mono", 12), tc,
-                          align="c", valign="mid")
+                self.text(
+                    p,
+                    tr.center().x(),
+                    tr.center().y(),
+                    tag,
+                    self.font("mono", 12),
+                    tc,
+                    align="c",
+                    valign="mid",
+                )
             sub_bits = [TYPES[rr["kind"]][0]]
             if rr.get("vendor") and rr["vendor"].lower() not in rr["name"].lower():
                 sub_bits.append(rr["vendor"])
@@ -2483,14 +3043,33 @@ class RadarBoard(lb.Board):
                 sub_bits.append("private address")
             if not rr["online"] and rr.get("last"):
                 sub_bits.append("seen " + ago(rr["last"]))
-            self.text(p, x, ry + 22, self.elide("  ·  ".join(sub_bits), self.font("mono", 13), name_w + tw),
-                      self.font("mono", 13), DIM, alpha=alpha)
+            self.text(
+                p,
+                x,
+                ry + 22,
+                self.elide("  ·  ".join(sub_bits), self.font("mono", 13), name_w + tw),
+                self.font("mono", 13),
+                DIM,
+                alpha=alpha,
+            )
             # right: address and latency
-            self.text(p, RX1, ry + 1, rr.get("ip", ""), self.font("mono", 15),
-                      _mix(DIM, TEXT, 0.5), align="r", alpha=alpha)
+            self.text(
+                p,
+                RX1,
+                ry + 1,
+                rr.get("ip", ""),
+                self.font("mono", 15),
+                _mix(DIM, TEXT, 0.5),
+                align="r",
+                alpha=alpha,
+            )
             lat = rr.get("lat")
             if rr["online"] and not rr.get("self"):
-                frac = 0.0 if lat is None else min(1.0, math.log10(1 + lat) / math.log10(1 + LAT_MAX))
+                frac = (
+                    0.0
+                    if lat is None
+                    else min(1.0, math.log10(1 + lat) / math.log10(1 + LAT_MAX))
+                )
                 bw = 70
                 bx = RX1 - bw
                 p.setPen(Qt.PenStyle.NoPen)
@@ -2499,17 +3078,37 @@ class RadarBoard(lb.Board):
                 if lat is not None:
                     p.setBrush(_q(lb._level(frac * 100, col)))
                     p.drawRect(QRectF(bx, ry + 28, max(3.0, bw * frac), 4))
-                self.text(p, bx - 8, ry + 23, fmt_ms(lat), self.font("mono", 12), DIM, align="r")
-        if maxs:                                  # scroll bar
+                self.text(
+                    p,
+                    bx - 8,
+                    ry + 23,
+                    fmt_ms(lat),
+                    self.font("mono", 12),
+                    DIM,
+                    align="r",
+                )
+        if maxs:  # scroll bar
             track = QRectF(RX1 + 10, LIST_Y, 3, ROWS * ROW_H - 8)
             p.fillRect(track, _q(_mix(BG, self.acc, 0.2)))
             hgt = track.height() * ROWS / len(rows)
             top = track.top() + (track.height() - hgt) * self.scroll / maxs
             p.fillRect(QRectF(track.left(), top, 3, hgt), _q(self.acc))
         if not rows:
-            msg = "SWEEPING THE NETWORK…" if scan["state"] == "running" else "NO DEVICES YET"
-            self.text(p, (RX0 + RX1) / 2, LIST_Y + 120, msg, self.font("display", 24), DIM,
-                      align="c", valign="mid")
+            msg = (
+                "SWEEPING THE NETWORK…"
+                if scan["state"] == "running"
+                else "NO DEVICES YET"
+            )
+            self.text(
+                p,
+                (RX0 + RX1) / 2,
+                LIST_Y + 120,
+                msg,
+                self.font("display", 24),
+                DIM,
+                align="c",
+                valign="mid",
+            )
 
     # bottom: latency / speed / device ────────────────────────────────────
     def _bottom(self, p: QPainter, now: float, rows: list) -> None:
@@ -2518,7 +3117,9 @@ class RadarBoard(lb.Board):
             sp = dict(NET.speed)
         if sel is None and self.tab == "dev":
             self.tab = "lat"
-        tabs = [("lat", "LATENCY"), ("speed", "SPEED TEST")] + ([("dev", "DEVICE")] if sel else [])
+        tabs = [("lat", "LATENCY"), ("speed", "SPEED TEST")] + (
+            [("dev", "DEVICE")] if sel else []
+        )
         x = RX0
         for key, label in tabs:
             f = self.font("mono", 15)
@@ -2532,8 +3133,16 @@ class RadarBoard(lb.Board):
                 p.drawRect(r)
             if on:
                 p.fillRect(QRectF(r.left(), r.bottom() - 3, r.width(), 3), _q(self.acc))
-            self.text(p, r.center().x(), r.center().y(), label, f, TEXT if on else DIM,
-                      align="c", valign="mid")
+            self.text(
+                p,
+                r.center().x(),
+                r.center().y(),
+                label,
+                f,
+                TEXT if on else DIM,
+                align="c",
+                valign="mid",
+            )
             x += tw + 6
         p.setPen(QPen(_q(_mix(BG, self.acc, 0.35)), 1))
         p.drawLine(QPointF(RX0, TAB_Y + 32), QPointF(RX1, TAB_Y + 32))
@@ -2551,31 +3160,59 @@ class RadarBoard(lb.Board):
         cur_gw = next((v for v in reversed(gw) if v is not None), None)
         cur_net = next((v for v in reversed(net) if v is not None), None)
         x = RX0
-        for label, val, col in (("ROUTER", cur_gw, self.acc), ("INTERNET", cur_net, UP_COL)):
+        for label, val, col in (
+            ("ROUTER", cur_gw, self.acc),
+            ("INTERNET", cur_net, UP_COL),
+        ):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(_q(col))
             p.drawEllipse(QPointF(x + 6, top + 10), 5, 5)
             x += 18
             x += self.text(p, x, top, label, self.font("mono", 14), DIM) + 10
-            x += self.text(p, x, top - 4, fmt_ms(val), self.font("display", 22), TEXT) + 30
+            x += (
+                self.text(p, x, top - 4, fmt_ms(val), self.font("display", 22), TEXT)
+                + 30
+            )
         vals = [v for v in net[-60:] if v is not None]
         lost = sum(1 for v in net[-60:] if v is None)
         n = len(net[-60:])
         loss = lost / n * 100 if n else 0
-        jit = (sum(abs(a - b) for a, b in zip(vals, vals[1:])) / (len(vals) - 1)) if len(vals) > 1 else None
-        self.text(p, RX1, top + 2, f"LOSS {loss:.0f}%   JITTER {fmt_ms(jit)}", self.font("mono", 14),
-                  HOT if loss >= 5 else DIM, align="r")
+        jit = (
+            (sum(abs(a - b) for a, b in zip(vals, vals[1:])) / (len(vals) - 1))
+            if len(vals) > 1
+            else None
+        )
+        self.text(
+            p,
+            RX1,
+            top + 2,
+            f"LOSS {loss:.0f}%   JITTER {fmt_ms(jit)}",
+            self.font("mono", 14),
+            HOT if loss >= 5 else DIM,
+            align="r",
+        )
         g = QRectF(RX0 + 8, top + 44, RX1 - RX0 - 16, 120)
         allv = [v for v in gw[-60:] + net[-60:] if v is not None]
         hi = max(5.0, max(allv) * 1.25 if allv else 10.0)
-        step = next(s for s in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000) if hi / s <= 4)
+        step = next(
+            s for s in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000) if hi / s <= 4
+        )
         hi = math.ceil(hi / step) * step
         p.setPen(QPen(_q(self.acc, 30), 1))
         v = 0.0
         while v <= hi + 1e-6:
             yy = g.bottom() - g.height() * v / hi
             p.drawLine(QPointF(g.left(), yy), QPointF(g.right(), yy))
-            self.text(p, g.left() - 6, yy, f"{v:g}", self.font("mono", 11), DIM, align="r", valign="mid")
+            self.text(
+                p,
+                g.left() - 6,
+                yy,
+                f"{v:g}",
+                self.font("mono", 11),
+                DIM,
+                align="r",
+                valign="mid",
+            )
             v += step
         for series, col in ((net, UP_COL), (gw, self.acc)):
             s = series[-60:]
@@ -2601,9 +3238,15 @@ class RadarBoard(lb.Board):
         self.text(p, g.left(), g.bottom() + 10, "LAST 60 S", self.font("mono", 12), DIM)
         last = NET.last_speed()
         if last and last.get("down") is not None:
-            self.text(p, g.right(), g.bottom() + 10,
-                      f"LAST SPEED TEST  ↓ {fmt_mbps(last['down'])}  ↑ {fmt_mbps(last.get('up'))} Mbps  ·  {ago(last.get('t', 0)).upper()}",
-                      self.font("mono", 12), DIM, align="r")
+            self.text(
+                p,
+                g.right(),
+                g.bottom() + 10,
+                f"LAST SPEED TEST  ↓ {fmt_mbps(last['down'])}  ↑ {fmt_mbps(last.get('up'))} Mbps  ·  {ago(last.get('t', 0)).upper()}",
+                self.font("mono", 12),
+                DIM,
+                align="r",
+            )
 
     def _speed(self, p: QPainter, now: float, sp: dict) -> None:
         state = sp.get("state", "idle")
@@ -2612,36 +3255,73 @@ class RadarBoard(lb.Board):
             sp = {**last, "state": "done", "phase": "done"}
             state = "done"
         phase = sp.get("phase", "")
-        live = sp.get("live", 0.0) if state == "running" and phase in ("down", "up") else (
-            sp.get("down") if phase == "down_done" else 0.0)
+        live = (
+            sp.get("live", 0.0)
+            if state == "running" and phase in ("down", "up")
+            else (sp.get("down") if phase == "down_done" else 0.0)
+        )
         if state == "done":
-            live = sp.get("down") or 0.0              # the result stays on the dial
+            live = sp.get("down") or 0.0  # the result stays on the dial
         target = math.log10(1 + max(0.0, live or 0.0)) / math.log10(1001)
         self.needle += (target - self.needle) * min(1.0, 0.18)
         col = UP_COL if phase == "up" else self.acc
         cx, cy, r = RX0 + 150, TAB_Y + 214, 128.0
         box = QRectF(cx - r, cy - r, 2 * r, 2 * r)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(_q(_mix(BG, self.acc, 0.2)), 14, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        p.setPen(
+            QPen(
+                _q(_mix(BG, self.acc, 0.2)),
+                14,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.FlatCap,
+            )
+        )
         p.drawArc(box, 180 * 16, -180 * 16)
         if self.needle > 0.002:
-            self.stroke(p, lambda: p.drawArc(box, 180 * 16, -int(180 * 16 * self.needle)), col, 14,
-                        cap=Qt.PenCapStyle.FlatCap)
-        if state == "done" and sp.get("up"):        # upload: the inner arc
+            self.stroke(
+                p,
+                lambda: p.drawArc(box, 180 * 16, -int(180 * 16 * self.needle)),
+                col,
+                14,
+                cap=Qt.PenCapStyle.FlatCap,
+            )
+        if state == "done" and sp.get("up"):  # upload: the inner arc
             fu = math.log10(1 + sp["up"]) / math.log10(1001)
             inner = box.adjusted(22, 22, -22, -22)
-            p.setPen(QPen(_q(_mix(BG, UP_COL, 0.2)), 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            p.setPen(
+                QPen(
+                    _q(_mix(BG, UP_COL, 0.2)),
+                    6,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.FlatCap,
+                )
+            )
             p.drawArc(inner, 180 * 16, -180 * 16)
-            self.stroke(p, lambda: p.drawArc(inner, 180 * 16, -int(180 * 16 * fu)), UP_COL, 6,
-                        cap=Qt.PenCapStyle.FlatCap)
+            self.stroke(
+                p,
+                lambda: p.drawArc(inner, 180 * 16, -int(180 * 16 * fu)),
+                UP_COL,
+                6,
+                cap=Qt.PenCapStyle.FlatCap,
+            )
         for v in (0, 1, 5, 10, 50, 100, 250, 500, 1000):
             f = math.log10(1 + v) / math.log10(1001)
             a = math.radians(180 - 180 * f)
             p.setPen(QPen(_q(DIM), 2))
-            p.drawLine(QPointF(cx + (r + 10) * math.cos(a), cy - (r + 10) * math.sin(a)),
-                       QPointF(cx + (r + 18) * math.cos(a), cy - (r + 18) * math.sin(a)))
-            self.text(p, cx + (r + 32) * math.cos(a), cy - (r + 30) * math.sin(a),
-                      f"{v:g}" if v < 1000 else "1G", self.font("mono", 11), DIM, align="c", valign="mid")
+            p.drawLine(
+                QPointF(cx + (r + 10) * math.cos(a), cy - (r + 10) * math.sin(a)),
+                QPointF(cx + (r + 18) * math.cos(a), cy - (r + 18) * math.sin(a)),
+            )
+            self.text(
+                p,
+                cx + (r + 32) * math.cos(a),
+                cy - (r + 30) * math.sin(a),
+                f"{v:g}" if v < 1000 else "1G",
+                self.font("mono", 11),
+                DIM,
+                align="c",
+                valign="mid",
+            )
         a = math.radians(180 - 180 * self.needle)
         tip = QPointF(cx + (r - 22) * math.cos(a), cy - (r - 22) * math.sin(a))
         self.stroke(p, lambda: p.drawLine(QPointF(cx, cy), tip), TEXT, 3)
@@ -2649,49 +3329,141 @@ class RadarBoard(lb.Board):
         p.setBrush(_q(col))
         p.drawEllipse(QPointF(cx, cy), 7, 7)
         if state == "done" and sp.get("down") is not None:
-            self.text(p, cx, cy - 64, fmt_mbps(sp["down"]), self.font("display", 40), TEXT, align="c",
-                      valign="mid", glow=True)
-            self.text(p, cx, cy - 32, "↓ DOWNLOAD Mbps", self.font("mono", 12), self.acc, align="c", valign="mid")
+            self.text(
+                p,
+                cx,
+                cy - 64,
+                fmt_mbps(sp["down"]),
+                self.font("display", 40),
+                TEXT,
+                align="c",
+                valign="mid",
+                glow=True,
+            )
+            self.text(
+                p,
+                cx,
+                cy - 32,
+                "↓ DOWNLOAD Mbps",
+                self.font("mono", 12),
+                self.acc,
+                align="c",
+                valign="mid",
+            )
         elif state == "running":
             big = fmt_mbps(live) if phase in ("down", "up") else "…"
-            lab = {"down": "DOWNLOAD Mbps", "up": "UPLOAD Mbps", "down_done": "UPLOAD Mbps"}.get(phase, "MEASURING PING")
-            self.text(p, cx, cy - 58, big, self.font("display", 40), TEXT, align="c", valign="mid", glow=True)
-            self.text(p, cx, cy - 26, lab, self.font("mono", 12), col, align="c", valign="mid")
+            lab = {
+                "down": "DOWNLOAD Mbps",
+                "up": "UPLOAD Mbps",
+                "down_done": "UPLOAD Mbps",
+            }.get(phase, "MEASURING PING")
+            self.text(
+                p,
+                cx,
+                cy - 58,
+                big,
+                self.font("display", 40),
+                TEXT,
+                align="c",
+                valign="mid",
+                glow=True,
+            )
+            self.text(
+                p, cx, cy - 26, lab, self.font("mono", 12), col, align="c", valign="mid"
+            )
         elif state == "failed":
-            self.text(p, cx, cy - 50, "FAILED", self.font("display", 30), HOT, align="c", valign="mid")
+            self.text(
+                p,
+                cx,
+                cy - 50,
+                "FAILED",
+                self.font("display", 30),
+                HOT,
+                align="c",
+                valign="mid",
+            )
         # the numbers
         x = RX0 + 330
         y = TAB_Y + 48
-        for label, key, unit, c in (("DOWNLOAD", "down", "Mbps", self.acc), ("UPLOAD", "up", "Mbps", UP_COL)):
+        for label, key, unit, c in (
+            ("DOWNLOAD", "down", "Mbps", self.acc),
+            ("UPLOAD", "up", "Mbps", UP_COL),
+        ):
             self.text(p, x, y, label, self.font("mono", 13), DIM)
             v = sp.get(key)
-            running_here = state == "running" and ((key == "down" and phase == "down") or (key == "up" and phase == "up"))
+            running_here = state == "running" and (
+                (key == "down" and phase == "down") or (key == "up" and phase == "up")
+            )
             txt = fmt_mbps(live) if running_here else fmt_mbps(v)
-            w = self.text(p, x, y + 16, txt, self.font("display", 36), TEXT if v is not None or running_here else DIM,
-                          glow=v is not None)
+            w = self.text(
+                p,
+                x,
+                y + 16,
+                txt,
+                self.font("display", 36),
+                TEXT if v is not None or running_here else DIM,
+                glow=v is not None,
+            )
             self.text(p, x + w + 8, y + 34, unit, self.font("mono", 13), c)
             y += 72
         ping, jit = sp.get("ping"), sp.get("jitter")
-        loaded = max([v for v in (sp.get("ping_down"), sp.get("ping_up")) if v is not None], default=None)
-        line = f"PING {fmt_ms(ping)}" + (f"  ·  JITTER {fmt_ms(jit)}" if jit is not None else "")
+        loaded = max(
+            [v for v in (sp.get("ping_down"), sp.get("ping_up")) if v is not None],
+            default=None,
+        )
+        line = f"PING {fmt_ms(ping)}" + (
+            f"  ·  JITTER {fmt_ms(jit)}" if jit is not None else ""
+        )
         self.text(p, x, y, line, self.font("mono", 14), TEXT)
         if loaded is not None:
             bloat = ping is not None and loaded > max(4 * ping, ping + 60)
-            self.text(p, x, y + 22, f"UNDER LOAD {fmt_ms(loaded)}" + ("  ·  BUFFERBLOAT" if bloat else ""),
-                      self.font("mono", 14), HOT if bloat else DIM)
+            self.text(
+                p,
+                x,
+                y + 22,
+                f"UNDER LOAD {fmt_ms(loaded)}" + ("  ·  BUFFERBLOAT" if bloat else ""),
+                self.font("mono", 14),
+                HOT if bloat else DIM,
+            )
         # the button
         r = QRectF(RX1 - 170, TAB_Y + 48, 170, 40)
         busy = state == "running"
         over = not busy and self.hit(r, "speed")
-        self.panel(p, r, 0.3 if over else (0.18 if not busy else 0.08), active=over or not sp.get("down"))
-        label = "TESTING…" if busy else ("▶ RUN AGAIN" if sp.get("down") is not None else "▶ START TEST")
-        self.text(p, r.center().x(), r.center().y(), label, self.font("mono", 15),
-                  TEXT if over or not busy else self.acc, align="c", valign="mid")
+        self.panel(
+            p,
+            r,
+            0.3 if over else (0.18 if not busy else 0.08),
+            active=over or not sp.get("down"),
+        )
+        label = (
+            "TESTING…"
+            if busy
+            else ("▶ RUN AGAIN" if sp.get("down") is not None else "▶ START TEST")
+        )
+        self.text(
+            p,
+            r.center().x(),
+            r.center().y(),
+            label,
+            self.font("mono", 15),
+            TEXT if over or not busy else self.acc,
+            align="c",
+            valign="mid",
+        )
         when = ""
         if state == "done" and sp.get("t"):
             when = ago(sp["t"]).upper()
-        self.text(p, RX1, TAB_Y + 100, "  ·  ".join(s for s in (f"SERVER {sp['colo']}" if sp.get("colo") else "", when) if s),
-                  self.font("mono", 12), DIM, align="r")
+        self.text(
+            p,
+            RX1,
+            TAB_Y + 100,
+            "  ·  ".join(
+                s for s in (f"SERVER {sp['colo']}" if sp.get("colo") else "", when) if s
+            ),
+            self.font("mono", 12),
+            DIM,
+            align="r",
+        )
 
     def _device(self, p: QPainter, now: float, r: dict) -> None:
         col = type_colour(r["kind"], self.acc)
@@ -2701,38 +3473,77 @@ class RadarBoard(lb.Board):
         p.translate(RX0, top - 2)
         p.scale(1.15, 1.15)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(_q(WARN if new else col), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                      Qt.PenJoinStyle.RoundJoin))
+        p.setPen(
+            QPen(
+                _q(WARN if new else col),
+                2.4,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
         p.drawPath(_glyph(r["kind"]))
         p.restore()
         x = RX0 + 56
-        self.text(p, x, top - 4, self.elide(r["name"], self.font("display", 28), 420),
-                  self.font("display", 28), WARN if new else TEXT, glow=True)
+        self.text(
+            p,
+            x,
+            top - 4,
+            self.elide(r["name"], self.font("display", 28), 420),
+            self.font("display", 28),
+            WARN if new else TEXT,
+            glow=True,
+        )
         sub = TYPES[r["kind"]][0] + (f"  ·  {r['vendor']}" if r.get("vendor") else "")
         if new:
-            sub += "  ·  NEW ON THIS NETWORK" if r.get("fresh") else "  ·  NOT TRUSTED YET"
-        self.text(p, x, top + 32, self.elide(sub.upper(), self.font("mono", 13), 440), self.font("mono", 13),
-                  WARN if new else col)
+            sub += (
+                "  ·  NEW ON THIS NETWORK" if r.get("fresh") else "  ·  NOT TRUSTED YET"
+            )
+        self.text(
+            p,
+            x,
+            top + 32,
+            self.elide(sub.upper(), self.font("mono", 13), 440),
+            self.font("mono", 13),
+            WARN if new else col,
+        )
         # facts
         mac = r.get("mac", "")
         host = _clean_host(r.get("mdns") or r.get("nb") or r.get("host") or "")
-        facts = [("IP", r["ip"]),
-                 ("MAC", mac + ("  (private)" if r.get("private") else "")),
-                 ("HOST", host or "—"),
-                 ("FIRST SEEN", ago(r["first"]) if r.get("first") else "—"),
-                 ("SERVICES", ", ".join(r.get("services") or []) or "—")]
+        facts = [
+            ("IP", r["ip"]),
+            ("MAC", mac + ("  (private)" if r.get("private") else "")),
+            ("HOST", host or "—"),
+            ("FIRST SEEN", ago(r["first"]) if r.get("first") else "—"),
+            ("SERVICES", ", ".join(r.get("services") or []) or "—"),
+        ]
         y = top + 64
         for i, (k, v) in enumerate(facts):
             cx = RX0 + (i % 2) * 330
             cy = y + (i // 2) * 26
             self.text(p, cx, cy, k, self.font("mono", 12), DIM)
-            self.text(p, cx + 92, cy - 2, self.elide(v, self.font("mono", 14), 230 if i < 4 else 560),
-                      self.font("mono", 14), TEXT)
+            self.text(
+                p,
+                cx + 92,
+                cy - 2,
+                self.elide(v, self.font("mono", 14), 230 if i < 4 else 560),
+                self.font("mono", 14),
+                TEXT,
+            )
         # live latency of this device
         with NET.lock:
             hs = list(NET.hist["sel"])
         cur = next((v for v in reversed(hs) if v is not None), r.get("lat"))
-        self.text(p, RX1, top - 4, fmt_ms(cur), self.font("display", 28), TEXT, align="r", glow=True)
+        self.text(
+            p,
+            RX1,
+            top - 4,
+            fmt_ms(cur),
+            self.font("display", 28),
+            TEXT,
+            align="r",
+            glow=True,
+        )
         self.text(p, RX1, top + 32, "LIVE PING", self.font("mono", 12), DIM, align="r")
         g = QRectF(RX1 - 160, top + 52, 160, 34)
         vals = [v for v in hs if v is not None]
@@ -2765,8 +3576,16 @@ class RadarBoard(lb.Board):
             rr = QRectF(bx - w, TAB_Y + 200, w, 36)
             over = self.hit(rr, f"btn:{key}")
             self.panel(p, rr, 0.3 if over else 0.12, active=over or key == "trust")
-            self.text(p, rr.center().x(), rr.center().y(), label, f,
-                      TEXT if over else (WARN if key == "trust" else _mix(DIM, TEXT, 0.5)), align="c", valign="mid")
+            self.text(
+                p,
+                rr.center().x(),
+                rr.center().y(),
+                label,
+                f,
+                TEXT if over else (WARN if key == "trust" else _mix(DIM, TEXT, 0.5)),
+                align="c",
+                valign="mid",
+            )
             bx -= w + 10
 
     def _status(self, p: QPainter, now: float, scan: dict) -> None:
@@ -2779,19 +3598,34 @@ class RadarBoard(lb.Board):
         if scan["state"] == "running":
             with NET.lock:
                 net = NET.info.get("net") or ""
-            txt = (f"SWEEPING {net}  ·  {scan.get('done', 0)} / {scan.get('total', 0)} ADDRESSES  ·  "
-                   f"{scan.get('found', 0)} ANSWERED")
+            txt = (
+                f"SWEEPING {net}  ·  {scan.get('done', 0)} / {scan.get('total', 0)} ADDRESSES  ·  "
+                f"{scan.get('found', 0)} ANSWERED"
+            )
             self.text(p, 70, y, txt, f, self.acc, valign="mid")
             return
         if scan["state"] == "failed":
-            self.text(p, 70, y, f"SCAN FAILED: {scan.get('error')}".upper(), f, HOT, valign="mid")
+            self.text(
+                p,
+                70,
+                y,
+                f"SCAN FAILED: {scan.get('error')}".upper(),
+                f,
+                HOT,
+                valign="mid",
+            )
             return
         bits = []
         if scan.get("secs"):
             bits.append(f"SWEPT IN {scan['secs']} S")
-        bits += ["CLOSER TO THE CENTRE = FASTER TO ANSWER", "CLICK A DEVICE FOR DETAILS",
-                 "RIGHT-CLICK: CLEAR"]
-        self.text(p, 70, y, self.elide("   ·   ".join(bits), f, 1460), f, DIM, valign="mid")
+        bits += [
+            "CLOSER TO THE CENTRE = FASTER TO ANSWER",
+            "CLICK A DEVICE FOR DETAILS",
+            "RIGHT-CLICK: CLEAR",
+        ]
+        self.text(
+            p, 70, y, self.elide("   ·   ".join(bits), f, 1460), f, DIM, valign="mid"
+        )
 
     # ── input ────────────────────────────────────────────────────────────────
     def clicked(self, key: str) -> None:
@@ -2815,7 +3649,9 @@ class RadarBoard(lb.Board):
         elif key.startswith("off:"):
             r = next((x for x in rows if not x["online"] and x["mac"] == key[4:]), None)
             if r:
-                self.say_flash(f"{r['name']} is not on the network now — last seen {ago(r.get('last', 0))}.")
+                self.say_flash(
+                    f"{r['name']} is not on the network now — last seen {ago(r.get('last', 0))}."
+                )
         elif key.startswith("btn:"):
             r = self.selected(rows)
             if r is None:
@@ -2826,8 +3662,15 @@ class RadarBoard(lb.Board):
                 self.say_flash(f"{r['name']} is now a trusted device.")
             elif what == "web":
                 ports = set(r.get("ports") or [])
-                url = f"https://{r['ip']}" if 443 in ports and 80 not in ports else (
-                    f"http://{r['ip']}:8080" if 8080 in ports and 80 not in ports else f"http://{r['ip']}")
+                url = (
+                    f"https://{r['ip']}"
+                    if 443 in ports and 80 not in ports
+                    else (
+                        f"http://{r['ip']}:8080"
+                        if 8080 in ports and 80 not in ports
+                        else f"http://{r['ip']}"
+                    )
+                )
                 try:
                     webbrowser.open(url)
                     self.say_flash(f"Opened {url} in the browser.")
@@ -2882,6 +3725,7 @@ class RadarBoard(lb.Board):
 # Entry points (safe from any thread)
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def board() -> Optional[RadarBoard]:
     b = lb._boards.get("network")
     if b is None or sip.isdeleted(b):
@@ -2898,6 +3742,7 @@ def show(player, tab: Optional[str] = None) -> bool:
     def setup(b: RadarBoard) -> None:
         if tab:
             b.tab = tab
+
     return bool(lb._gui(lambda: lb._open(player, "network", RadarBoard, setup)))
 
 

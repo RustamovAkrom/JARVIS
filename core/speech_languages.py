@@ -13,6 +13,7 @@ Turkish), from locales/names/language_names.json (made from Unicode CLDR by
 tools/i18n/make_language_names.py); a language without a name there shows its
 English name, and failing that its code.
 """
+
 from __future__ import annotations
 
 import json
@@ -21,9 +22,38 @@ from pathlib import Path
 # VoxCPM2's 30 languages (its documentation), the same list as
 # backend/gpu_proxy.DEFAULTS["tts_languages"] (tools/test_speaking_language.py
 # checks they agree).
-DEFAULT_CODES = ("ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "id",
-                 "it", "ja", "km", "ko", "lo", "ms", "my", "nl", "no", "pl", "pt",
-                 "ru", "sv", "sw", "th", "tl", "tr", "vi", "zh")
+DEFAULT_CODES = (
+    "ar",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "fi",
+    "fr",
+    "he",
+    "hi",
+    "id",
+    "it",
+    "ja",
+    "km",
+    "ko",
+    "lo",
+    "ms",
+    "my",
+    "nl",
+    "no",
+    "pl",
+    "pt",
+    "ru",
+    "sv",
+    "sw",
+    "th",
+    "tl",
+    "tr",
+    "vi",
+    "zh",
+)
 
 _names: dict | None = None
 
@@ -40,8 +70,13 @@ def _table() -> dict:
         try:
             from core.paths import resource
             import os
+
             base = os.environ.get("ASSISTANT_LOCALES_DIR")
-            p = (Path(base) if base else resource("locales")) / "names" / "language_names.json"
+            p = (
+                (Path(base) if base else resource("locales"))
+                / "names"
+                / "language_names.json"
+            )
             data = json.loads(p.read_text(encoding="utf-8"))
             _names = data if isinstance(data, dict) else {}
         except Exception as e:
@@ -58,6 +93,7 @@ def name(value, ui: str = "") -> str:
     if not ui:
         try:
             from core import i18n
+
             ui = i18n.current()
         except Exception:
             ui = "en"
@@ -88,13 +124,14 @@ def from_name(value) -> str:
                 if isinstance(v, str) and v.casefold() == text:
                     return code(k)
     import re
+
     return c if c and re.fullmatch(r"[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*", text) else ""
 
 
 def available(codes=None) -> list[str]:
     """The codes to offer: the relay's, else the default voice's."""
     out = []
-    for c in (codes or ()):
+    for c in codes or ():
         c = code(c)
         if c and c not in out:
             out.append(c)

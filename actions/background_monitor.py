@@ -175,11 +175,17 @@ def check_all() -> list[str]:
                 parts.append(f"Source: {source}")
             alerts.append("\n".join(parts))
             from core.security_logging import redact_sensitive_text
-            print(f"[Monitor] 🔔 New headline for '{redact_sensitive_text(topic)}': {redact_sensitive_text(title)[:60]}")
+
+            print(
+                f"[Monitor] 🔔 New headline for '{redact_sensitive_text(topic)}': {redact_sensitive_text(title)[:60]}"
+            )
 
         except Exception as e:
             from core.security_logging import redact_sensitive_text
-            print(f"[Monitor] ⚠️ Check failed for '{redact_sensitive_text(topic)}': {redact_sensitive_text(e)}")
+
+            print(
+                f"[Monitor] ⚠️ Check failed for '{redact_sensitive_text(topic)}': {redact_sensitive_text(e)}"
+            )
 
     if changed:
         _save(monitors)

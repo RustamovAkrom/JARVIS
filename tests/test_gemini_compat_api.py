@@ -1,4 +1,5 @@
 """Run from the JARVIS repository root after applying the compatibility fix."""
+
 import unittest
 from unittest.mock import patch
 
@@ -12,9 +13,7 @@ class GeminiBuildGuideCompatibilityTests(unittest.TestCase):
         ):
             self.assertEqual(
                 ["gemini-strong", "gemini-lite"],
-                gemini.usable_rungs(
-                    ["gemini-strong", "cooling-model", "gemini-lite"]
-                ),
+                gemini.usable_rungs(["gemini-strong", "cooling-model", "gemini-lite"]),
             )
 
     def test_usable_rungs_accepts_single_model_string(self):

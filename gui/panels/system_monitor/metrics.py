@@ -83,8 +83,12 @@ class _SysMetrics:
             dc = psutil.disk_io_counters()
             dt = now - self._last_disk_t
             if dc and self._last_disk and dt > 0:
-                disk_read_bps = max(0.0, (dc.read_bytes - self._last_disk.read_bytes) / dt)
-                disk_write_bps = max(0.0, (dc.write_bytes - self._last_disk.write_bytes) / dt)
+                disk_read_bps = max(
+                    0.0, (dc.read_bytes - self._last_disk.read_bytes) / dt
+                )
+                disk_write_bps = max(
+                    0.0, (dc.write_bytes - self._last_disk.write_bytes) / dt
+                )
             if dc:
                 self._last_disk = dc
                 self._last_disk_t = now
@@ -121,13 +125,21 @@ class _SysMetrics:
             tmp = self.tmp
 
         try:
-            root = psutil.disk_usage("C:\\") if _OS == "Windows" else psutil.disk_usage("/")
+            root = (
+                psutil.disk_usage("C:\\")
+                if _OS == "Windows"
+                else psutil.disk_usage("/")
+            )
             disk_total_bytes, disk_used_bytes = int(root.total), int(root.used)
         except Exception:
             disk_total_bytes = disk_used_bytes = 0
         try:
             swap = psutil.swap_memory()
-            swap_total_bytes, swap_used_bytes, swap_percent = int(swap.total), int(swap.used), float(swap.percent)
+            swap_total_bytes, swap_used_bytes, swap_percent = (
+                int(swap.total),
+                int(swap.used),
+                float(swap.percent),
+            )
         except Exception:
             swap_total_bytes = swap_used_bytes = 0
             swap_percent = 0.0
@@ -182,12 +194,14 @@ class _SysMetrics:
             )
             if result.returncode != 0 or not result.stdout.strip():
                 return None
-            fields = [value.strip() for value in result.stdout.splitlines()[0].split(",")]
+            fields = [
+                value.strip() for value in result.stdout.splitlines()[0].split(",")
+            ]
             if len(fields) < 4:
                 return None
             values = [float(value) for value in fields[:4]]
             return values[0], values[1], values[2], values[3]
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except OSError, ValueError, subprocess.SubprocessError:
             return None
 
     def _set_gpu_details(
@@ -254,11 +268,14 @@ class _SysMetrics:
 
         # Linux / macOS fallback: libnvidia-ml shared library via ctypes.
         try:
+
             class _Util(ctypes.Structure):
                 _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
 
             if self._nv_unix is None:
-                library = "libnvidia-ml.so.1" if _OS == "Linux" else "libnvidia-ml.dylib"
+                library = (
+                    "libnvidia-ml.so.1" if _OS == "Linux" else "libnvidia-ml.dylib"
+                )
                 nv = ctypes.CDLL(library)
                 nv.nvmlInit_v2()
                 device = ctypes.c_void_p()

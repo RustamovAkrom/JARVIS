@@ -18,7 +18,6 @@ from pathlib import Path
 from core.runtime_paths import PATHS
 from memory.config_manager import get_plugin_config, save_plugin_config
 
-
 _NS = "face_activation"
 
 PLUGIN = {
@@ -44,23 +43,70 @@ PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "Face Activation / JARVIS App Lock",
     "fields": [
-        {"key": "lock_on_start", "label": "Lock JARVIS when it starts", "type": "toggle", "default": False},
-        {"key": "lock_mode", "label": "Display mode (system = full-screen JARVIS overlay; does not lock Windows)", "type": "choice", "options": ["jarvis", "system"], "default": "jarvis"},
-        {"key": "face_enabled", "label": "Allow face unlock", "type": "toggle", "default": False},
-        {"key": "login_mode", "label": "Passcode type", "type": "choice", "options": ["PIN", "Password"], "default": "PIN"},
-        {"key": "camera_index", "label": "Camera index", "type": "text", "default": "0"},
-        {"key": "face_data_action", "label": "Face data action (enroll: face front, then turn head)", "type": "choice", "options": ["Enroll or update", "Delete enrollment"], "default": "Enroll or update"},
-        {"key": "passcode_hash", "label": "Set or change PIN / password", "type": "passcode", "default": ""},
+        {
+            "key": "lock_on_start",
+            "label": "Lock JARVIS when it starts",
+            "type": "toggle",
+            "default": False,
+        },
+        {
+            "key": "lock_mode",
+            "label": "Display mode (system = full-screen JARVIS overlay; does not lock Windows)",
+            "type": "choice",
+            "options": ["jarvis", "system"],
+            "default": "jarvis",
+        },
+        {
+            "key": "face_enabled",
+            "label": "Allow face unlock",
+            "type": "toggle",
+            "default": False,
+        },
+        {
+            "key": "login_mode",
+            "label": "Passcode type",
+            "type": "choice",
+            "options": ["PIN", "Password"],
+            "default": "PIN",
+        },
+        {
+            "key": "camera_index",
+            "label": "Camera index",
+            "type": "text",
+            "default": "0",
+        },
+        {
+            "key": "face_data_action",
+            "label": "Face data action (enroll: face front, then turn head)",
+            "type": "choice",
+            "options": ["Enroll or update", "Delete enrollment"],
+            "default": "Enroll or update",
+        },
+        {
+            "key": "passcode_hash",
+            "label": "Set or change PIN / password",
+            "type": "passcode",
+            "default": "",
+        },
     ],
-    "action": {"label": "APPLY FACE DATA ACTION", "run": lambda values: _face_data_action(values)},
+    "action": {
+        "label": "APPLY FACE DATA ACTION",
+        "run": lambda values: _face_data_action(values),
+    },
 }
 
 _DATA_DIR = PATHS.user_data_root / "face_activation"
 _MODELS = {
     # The `raw.githubusercontent.com` host serves Git-LFS pointer text for these
     # model files. `media.githubusercontent.com` serves the actual LFS objects.
-    "yunet.onnx": ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", 100_000),
-    "sface.onnx": ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx", 10_000_000),
+    "yunet.onnx": (
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        100_000,
+    ),
+    "sface.onnx": (
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        10_000_000,
+    ),
 }
 
 
@@ -69,9 +115,15 @@ def _load_cv():
         import cv2
         import numpy as np
     except ImportError as exc:
-        raise RuntimeError("Face login needs the project's OpenCV dependency (opencv-python).") from exc
-    if not hasattr(cv2, "FaceDetectorYN_create") or not hasattr(cv2, "FaceRecognizerSF_create"):
-        raise RuntimeError("Face login needs OpenCV 4.8 or newer with YuNet/SFace APIs.")
+        raise RuntimeError(
+            "Face login needs the project's OpenCV dependency (opencv-python)."
+        ) from exc
+    if not hasattr(cv2, "FaceDetectorYN_create") or not hasattr(
+        cv2, "FaceRecognizerSF_create"
+    ):
+        raise RuntimeError(
+            "Face login needs OpenCV 4.8 or newer with YuNet/SFace APIs."
+        )
     return cv2, np
 
 
@@ -124,7 +176,9 @@ def _model_paths():
                             break
                         size += len(block)
                         if size > 80_000_000:
-                            raise RuntimeError("Face model download exceeded the size limit.")
+                            raise RuntimeError(
+                                "Face model download exceeded the size limit."
+                            )
                         output.write(block)
                 output.flush()
                 os.fsync(output.fileno())
@@ -175,6 +229,8 @@ def _model_paths():
                         continue
 
     return result
+
+
 def _valid_frame(frame, np):
     """Accept only ordinary BGR frames suitable for YuNet/SFace."""
     return (
@@ -188,7 +244,9 @@ def _valid_frame(frame, np):
 
 
 def _engines(cv2, models):
-    detector = cv2.FaceDetectorYN_create(str(models["yunet.onnx"]), "", (320, 320), 0.85, 0.3, 5000)
+    detector = cv2.FaceDetectorYN_create(
+        str(models["yunet.onnx"]), "", (320, 320), 0.85, 0.3, 5000
+    )
     recognizer = cv2.FaceRecognizerSF_create(str(models["sface.onnx"]), "")
     return detector, recognizer
 
@@ -237,7 +295,9 @@ def _enroll_face():
             try:
                 ok, frame = camera.read()
             except Exception as exc:
-                print(f"[Face Activation] camera read failed: {type(exc).__name__}: {exc}")
+                print(
+                    f"[Face Activation] camera read failed: {type(exc).__name__}: {exc}"
+                )
                 time.sleep(0.05)
                 continue
             if not ok or not _valid_frame(frame, np):
@@ -251,15 +311,26 @@ def _enroll_face():
             if feature is None:
                 continue
             features.append(feature.reshape(-1))
-            if not cv2.imwrite(str(session_dir / f"sample-{len(features):02d}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 92]):
-                raise RuntimeError("Could not save an enrollment image in JARVIS user data.")
+            if not cv2.imwrite(
+                str(session_dir / f"sample-{len(features):02d}.jpg"),
+                frame,
+                [cv2.IMWRITE_JPEG_QUALITY, 92],
+            ):
+                raise RuntimeError(
+                    "Could not save an enrollment image in JARVIS user data."
+                )
         if len(features) < 5:
-            raise RuntimeError(f"Captured {len(features)} usable samples; need at least 5. Keep one face centered, vary head angle and lighting, then try again.")
+            raise RuntimeError(
+                f"Captured {len(features)} usable samples; need at least 5. Keep one face centered, vary head angle and lighting, then try again."
+            )
         tmp = _DATA_DIR / "face_profile.tmp.npz"
         np.savez_compressed(tmp, features=np.stack(features))
         tmp.replace(_DATA_DIR / "face_profile.npz")
         save_plugin_config(_NS, {"face_sample_count": len(features)})
-        return (True, f"Face enrolled locally: {len(features)} samples saved under JARVIS user data. Turn on Allow face unlock to use it; raw enrollment photos are retained there.")
+        return (
+            True,
+            f"Face enrolled locally: {len(features)} samples saved under JARVIS user data. Turn on Allow face unlock to use it; raw enrollment photos are retained there.",
+        )
     except Exception:
         # Keep failed attempts out of the profile and remove their raw frames.
         if session_dir.exists():
@@ -277,10 +348,15 @@ def _face_data_action(values):
         sample_dir = _DATA_DIR / "enrollment"
         if sample_dir.exists():
             if not sample_dir.resolve().is_relative_to(_DATA_DIR.resolve()):
-                raise RuntimeError("Refusing to delete face data outside JARVIS user data.")
+                raise RuntimeError(
+                    "Refusing to delete face data outside JARVIS user data."
+                )
             shutil.rmtree(sample_dir)
         save_plugin_config(_NS, {"face_enabled": False, "face_sample_count": 0})
-        return (True, "Face profile and retained enrollment photos deleted from JARVIS user data.")
+        return (
+            True,
+            "Face profile and retained enrollment photos deleted from JARVIS user data.",
+        )
     return _enroll_face()
 
 
@@ -309,7 +385,9 @@ def _verify_face():
             try:
                 ok, frame = camera.read()
             except Exception as exc:
-                print(f"[Face Activation] camera read failed: {type(exc).__name__}: {exc}")
+                print(
+                    f"[Face Activation] camera read failed: {type(exc).__name__}: {exc}"
+                )
                 tries += 1
                 time.sleep(0.05)
                 continue
@@ -320,7 +398,9 @@ def _verify_face():
             try:
                 feature, _face = _face_feature(frame, detector, recognizer, cv2, np)
             except Exception as exc:
-                print(f"[Face Activation] frame processing failed: {type(exc).__name__}: {exc}")
+                print(
+                    f"[Face Activation] frame processing failed: {type(exc).__name__}: {exc}"
+                )
                 continue
             if feature is None:
                 continue
@@ -345,7 +425,7 @@ def _verify_hash(value: str, encoded: str) -> bool:
             "sha256", value.encode("utf-8"), bytes.fromhex(salt), 310_000
         ).hex()
         return hmac.compare_digest(actual, expected)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return False
 
 
@@ -367,12 +447,16 @@ def _configured_verifier(cfg):
 def on_app_start(player=None) -> None:
     """Ask the UI to lock itself when configured; never block startup thread."""
     cfg = get_plugin_config(_NS)
-    face_ready = bool(cfg.get("face_enabled") and (_DATA_DIR / "face_profile.npz").is_file())
+    face_ready = bool(
+        cfg.get("face_enabled") and (_DATA_DIR / "face_profile.npz").is_file()
+    )
     mode = str(cfg.get("lock_mode") or "jarvis")
     if player and cfg.get("lock_on_start") and cfg.get("passcode_hash"):
         player.show_auth_lock(_configured_verifier(cfg), mode)
     elif player and cfg.get("lock_on_start") and face_ready:
-        print("[Face Activation] Startup lock skipped: add a PIN/password recovery method in Plugin Settings.")
+        print(
+            "[Face Activation] Startup lock skipped: add a PIN/password recovery method in Plugin Settings."
+        )
 
 
 def run(parameters, player=None, session_memory=None):
@@ -380,12 +464,18 @@ def run(parameters, player=None, session_memory=None):
     cfg = get_plugin_config(_NS)
     ready = bool(cfg.get("passcode_hash"))
     if action == "status":
-        return "JARVIS app lock is configured." if ready else "Set a PIN or password in Plugin Settings first."
+        return (
+            "JARVIS app lock is configured."
+            if ready
+            else "Set a PIN or password in Plugin Settings first."
+        )
     if action == "lock":
         if not ready:
             return "Enroll a face or set a PIN/password in Plugin Settings before locking JARVIS."
         if not player:
             return "The JARVIS interface is unavailable."
-        player.show_auth_lock(_configured_verifier(cfg), str(cfg.get("lock_mode") or "jarvis"))
+        player.show_auth_lock(
+            _configured_verifier(cfg), str(cfg.get("lock_mode") or "jarvis")
+        )
         return "JARVIS is locked."
     return "Use action='lock' or action='status'."

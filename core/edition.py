@@ -6,6 +6,7 @@ Plugins written for Torvis (the same plugin file runs in both) check
 the licence, the phone service). Jarvis is the open-source program: never the
 product, named Jarvis, no relay.
 """
+
 from __future__ import annotations
 
 
@@ -20,6 +21,7 @@ def is_product() -> bool:
 def name() -> str:
     try:
         from memory.config_manager import get_assistant_name
+
         return get_assistant_name() or "Jarvis"
     except Exception:
         return "Jarvis"

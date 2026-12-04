@@ -5,7 +5,6 @@ import os
 
 import pytest
 
-
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
@@ -49,7 +48,9 @@ class FakeConnectedAppsService:
     def tools(self, cid):
         return []
 
-    def reauthorize_github(self, *, client_id, client_secret="", connection_id="github-native"):
+    def reauthorize_github(
+        self, *, client_id, client_secret="", connection_id="github-native"
+    ):
         self.reauthorize_calls.append((client_id, client_secret, connection_id))
         row = self.store.get_connection(connection_id) or {
             "id": connection_id,
@@ -68,7 +69,9 @@ class FakeConnectedAppsService:
     def reauthorize_native_oauth(
         self, app_id, provider_id, *, client_id, client_secret="", connection_id=None
     ):
-        self.reauthorize_calls.append((app_id, provider_id, client_id, client_secret, connection_id))
+        self.reauthorize_calls.append(
+            (app_id, provider_id, client_id, client_secret, connection_id)
+        )
         row = self.store.get_connection(connection_id)
         row["status"] = "connected"
         row["last_error"] = ""
@@ -85,7 +88,13 @@ class FakeConnectedAppsService:
             row["last_error"] = ""
             row.setdefault("metadata", {})["health"] = "disconnected"
             self.store.upsert_connection(row)
-            for key in ("access_token", "refresh_token", "id_token", "expires_at", "token_type"):
+            for key in (
+                "access_token",
+                "refresh_token",
+                "id_token",
+                "expires_at",
+                "token_type",
+            ):
                 self.store.delete_credential(cid, key)
         return True
 
@@ -152,7 +161,11 @@ def _google_calendar_row():
         "auth_type": "oauth2",
         "scopes": ["https://www.googleapis.com/auth/calendar.events"],
         "last_error": "",
-        "metadata": {"native": True, "native_adapter": "google_calendar", "health": "healthy"},
+        "metadata": {
+            "native": True,
+            "native_adapter": "google_calendar",
+            "health": "healthy",
+        },
     }
 
 
@@ -211,7 +224,10 @@ def test_connected_apps_panel_github_reconnect_and_disconnect_button_runtime(
         assert service.reauthorize_calls == [
             ("client-id", "client-secret", "github-native")
         ]
-        assert service.store.get_credential("github-native", "access_token") == "fresh-test-token"
+        assert (
+            service.store.get_credential("github-native", "access_token")
+            == "fresh-test-token"
+        )
         assert panel.github_status_label.text() == "Connected"
 
         QTest.mouseClick(panel.native_disconnect_btn, Qt.MouseButton.LeftButton)
@@ -312,8 +328,6 @@ def test_connected_apps_panel_telegram_disconnect_removes_session_and_credential
         qapp.processEvents()
 
 
-
-
 def test_connected_apps_panel_busy_state_blocks_and_restores_telegram_actions(
     qapp, monkeypatch
 ):
@@ -380,8 +394,9 @@ def test_connected_telegram_actions_restore_only_for_live_session(qapp, monkeypa
         qapp.processEvents()
 
 
-
-def test_connected_apps_oauth_failure_exits_busy_state_and_surfaces_error(qapp, monkeypatch):
+def test_connected_apps_oauth_failure_exits_busy_state_and_surfaces_error(
+    qapp, monkeypatch
+):
     import gui.settings.connected_apps_panel as panel_module
     from gui.settings.connected_apps_panel import ConnectedAppsPanel
     from PyQt6.QtWidgets import QMessageBox
@@ -436,6 +451,7 @@ def test_connected_apps_oauth_error_state_is_reflected_after_refresh(qapp, monke
         panel.deleteLater()
         qapp.processEvents()
 
+
 def test_connected_apps_panel_tabs_and_mcp_controls_are_mounted(qapp, monkeypatch):
     import gui.settings.connected_apps_panel as panel_module
     from gui.settings.connected_apps_panel import ConnectedAppsPanel
@@ -466,7 +482,6 @@ def test_connected_apps_panel_tabs_and_mcp_controls_are_mounted(qapp, monkeypatc
         panel.close()
         panel.deleteLater()
         qapp.processEvents()
-
 
 
 def test_connected_apps_panel_google_calendar_reconnect_and_disconnect_runtime(
@@ -509,16 +524,17 @@ def test_connected_apps_panel_google_calendar_reconnect_and_disconnect_runtime(
                 "google-calendar-native",
             )
         ]
-        assert service.store.get_credential(
-            "google-calendar-native", "access_token"
-        ) == "fresh-calendar-token"
+        assert (
+            service.store.get_credential("google-calendar-native", "access_token")
+            == "fresh-calendar-token"
+        )
 
         QTest.mouseClick(panel.calendar_disconnect_btn, Qt.MouseButton.LeftButton)
         qapp.processEvents()
         assert service.disconnect_calls == ["google-calendar-native"]
-        assert service.store.get_credential(
-            "google-calendar-native", "access_token"
-        ) == ""
+        assert (
+            service.store.get_credential("google-calendar-native", "access_token") == ""
+        )
         assert panel.calendar_status_label.text() == "Not connected"
         assert not panel.calendar_disconnect_btn.isVisible()
     finally:
@@ -575,9 +591,7 @@ def test_connected_apps_refresh_preserves_operation_feedback_with_native_selecti
     import gui.settings.connected_apps_panel as panel_module
     from gui.settings.connected_apps_panel import ConnectedAppsPanel
 
-    service = FakeConnectedAppsService(
-        rows={"github-native": _github_row()}
-    )
+    service = FakeConnectedAppsService(rows={"github-native": _github_row()})
     monkeypatch.setattr(panel_module, "service", service)
 
     panel = ConnectedAppsPanel()
@@ -626,14 +640,18 @@ def test_connected_apps_diagnostics_redacts_errors_metadata_and_remote_tool_sche
     monkeypatch.setattr(
         service,
         "tools",
-        lambda cid: [{
-            "name": "inspect",
-            "description": "Authorization: Bearer schema-secret",
-            "input_schema": {
-                "type": "object",
-                "properties": {"token": {"type": "string", "default": "schema-default-secret"}},
-            },
-        }],
+        lambda cid: [
+            {
+                "name": "inspect",
+                "description": "Authorization: Bearer schema-secret",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "token": {"type": "string", "default": "schema-default-secret"}
+                    },
+                },
+            }
+        ],
     )
 
     panel = ConnectedAppsPanel()
@@ -660,4 +678,3 @@ def test_connected_apps_diagnostics_redacts_errors_metadata_and_remote_tool_sche
         panel.close()
         panel.deleteLater()
         qapp.processEvents()
-

@@ -136,6 +136,48 @@ def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
     return results
 
 
+def search_results(
+    query: str,
+    max_results: int = 6,
+    region: str = "",
+) -> list[dict]:
+    """Return structured DuckDuckGo results for internal consumers.
+
+    This helper deliberately avoids the conversational model pipeline and
+    returns bounded data rows for plugins such as shop_assistant.
+    """
+    DDGS = _get_ddgs()
+    limit = max(1, min(int(max_results), 25))
+    selected_region = str(region or "").strip() or "wt-wt"
+    try:
+        with DDGS() as ddgs:
+            supports_region = True
+            try:
+                rows = ddgs.text(query, region=selected_region, max_results=limit)
+            except TypeError:
+                supports_region = False
+                rows = ddgs.text(query, max_results=limit)
+            except Exception:
+                # Some localities are not represented by a DuckDuckGo region
+                # code (for example, the app's "uz-en" market). Fall back to
+                # worldwide search rather than returning no offers at all.
+                rows = ddgs.text(query, region="wt-wt", max_results=limit)
+            if supports_region and not rows and selected_region != "wt-wt":
+                rows = ddgs.text(query, region="wt-wt", max_results=limit)
+            return [
+                {
+                    "title": str(row.get("title") or ""),
+                    "snippet": str(row.get("body") or ""),
+                    "url": str(row.get("href") or ""),
+                }
+                for row in rows
+                if isinstance(row, dict) and row.get("href")
+            ]
+    except Exception as exc:
+        print(f"[WebSearch] Structured search failed: {type(exc).__name__}: {exc}")
+        return []
+
+
 def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     """DDG news search — returns actual articles, not website homepages."""
     DDGS = _get_ddgs()

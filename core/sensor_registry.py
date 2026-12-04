@@ -4,6 +4,7 @@ The registry is deliberately dependency-free and does not start hardware itself.
 Sensor providers own their resource lifecycle; the registry coordinates state,
 capabilities, observability and safe stop requests.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -76,7 +77,11 @@ class SensorRegistry:
             if spec.sensor_id in self._sensors and not replace:
                 raise ValueError(f"Sensor already registered: {spec.sensor_id}")
             previous = self._sensors.get(spec.sensor_id)
-            if previous and previous.state in {SensorState.ACTIVE, SensorState.STARTING, SensorState.STOPPING}:
+            if previous and previous.state in {
+                SensorState.ACTIVE,
+                SensorState.STARTING,
+                SensorState.STOPPING,
+            }:
                 raise RuntimeError(f"Cannot replace running sensor: {spec.sensor_id}")
             sensor = _Sensor(spec=spec, stop_callback=stop)
             self._sensors[spec.sensor_id] = sensor
@@ -89,19 +94,46 @@ class SensorRegistry:
             sensor = self._sensors.get(sensor_id)
             if sensor is None:
                 return False
-            if sensor.state in {SensorState.ACTIVE, SensorState.STARTING, SensorState.STOPPING}:
+            if sensor.state in {
+                SensorState.ACTIVE,
+                SensorState.STARTING,
+                SensorState.STOPPING,
+            }:
                 raise RuntimeError(f"Stop sensor before unregistering: {sensor_id}")
             del self._sensors[sensor_id]
         self._notify()
         return True
 
-    def transition(self, sensor_id: str, state: SensorState, *, error: str | None = None) -> SensorSnapshot:
+    def transition(
+        self, sensor_id: str, state: SensorState, *, error: str | None = None
+    ) -> SensorSnapshot:
         allowed = {
-            SensorState.REGISTERED: {SensorState.STARTING, SensorState.DISABLED, SensorState.ERROR},
-            SensorState.STARTING: {SensorState.ACTIVE, SensorState.REGISTERED, SensorState.ERROR, SensorState.DISABLED},
-            SensorState.ACTIVE: {SensorState.STOPPING, SensorState.ERROR, SensorState.DISABLED},
-            SensorState.STOPPING: {SensorState.REGISTERED, SensorState.DISABLED, SensorState.ERROR},
-            SensorState.ERROR: {SensorState.REGISTERED, SensorState.STARTING, SensorState.DISABLED},
+            SensorState.REGISTERED: {
+                SensorState.STARTING,
+                SensorState.DISABLED,
+                SensorState.ERROR,
+            },
+            SensorState.STARTING: {
+                SensorState.ACTIVE,
+                SensorState.REGISTERED,
+                SensorState.ERROR,
+                SensorState.DISABLED,
+            },
+            SensorState.ACTIVE: {
+                SensorState.STOPPING,
+                SensorState.ERROR,
+                SensorState.DISABLED,
+            },
+            SensorState.STOPPING: {
+                SensorState.REGISTERED,
+                SensorState.DISABLED,
+                SensorState.ERROR,
+            },
+            SensorState.ERROR: {
+                SensorState.REGISTERED,
+                SensorState.STARTING,
+                SensorState.DISABLED,
+            },
             SensorState.DISABLED: {SensorState.REGISTERED, SensorState.STARTING},
         }
         with self._lock:
@@ -109,7 +141,9 @@ class SensorRegistry:
             if sensor is None:
                 raise KeyError(sensor_id)
             if state not in allowed[sensor.state]:
-                raise ValueError(f"Invalid sensor transition: {sensor.state.value} -> {state.value}")
+                raise ValueError(
+                    f"Invalid sensor transition: {sensor.state.value} -> {state.value}"
+                )
             sensor.state = state
             sensor.error = str(error)[:1000] if error else None
             sensor.changed_at = time.time()
@@ -120,7 +154,10 @@ class SensorRegistry:
     def request_stop(self, sensor_id: str) -> bool:
         with self._lock:
             sensor = self._sensors.get(sensor_id)
-            if sensor is None or sensor.state not in {SensorState.ACTIVE, SensorState.STARTING}:
+            if sensor is None or sensor.state not in {
+                SensorState.ACTIVE,
+                SensorState.STARTING,
+            }:
                 return False
             callback = sensor.stop_callback
             sensor.state = SensorState.STOPPING
@@ -132,7 +169,9 @@ class SensorRegistry:
         try:
             callback()
         except Exception as exc:
-            self.transition(sensor_id, SensorState.ERROR, error=f"{type(exc).__name__}: {exc}")
+            self.transition(
+                sensor_id, SensorState.ERROR, error=f"{type(exc).__name__}: {exc}"
+            )
             return False
         return True
 
@@ -171,17 +210,27 @@ class SensorRegistry:
             ]
         return tuple(rows)
 
-    def subscribe(self, listener: Callable[[tuple[SensorSnapshot, ...]], object]) -> Callable[[], None]:
+    def subscribe(
+        self, listener: Callable[[tuple[SensorSnapshot, ...]], object]
+    ) -> Callable[[], None]:
         with self._lock:
             self._listeners.add(listener)
+
         def unsubscribe() -> None:
             with self._lock:
                 self._listeners.discard(listener)
+
         return unsubscribe
 
     @staticmethod
     def _snapshot(sensor: _Sensor) -> SensorSnapshot:
-        return SensorSnapshot(sensor.spec, sensor.state, sensor.registered_at, sensor.changed_at, sensor.error)
+        return SensorSnapshot(
+            sensor.spec,
+            sensor.state,
+            sensor.registered_at,
+            sensor.changed_at,
+            sensor.error,
+        )
 
     def _notify(self) -> None:
         snapshot = self.snapshot()

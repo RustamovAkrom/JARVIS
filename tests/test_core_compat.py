@@ -50,12 +50,17 @@ class InputLockTests(unittest.TestCase):
 class CameraCompatibilityTests(unittest.TestCase):
     def test_camera_opens_preferred_device_and_releases_capture(self):
         cameras = importlib.import_module("core.cameras")
+
         class FakeCapture:
             def release(self):
                 self.released = True
+
         fake_capture = FakeCapture()
         camera = cameras.Camera(preferred=0)
-        with patch.object(cameras, "open_index", return_value=fake_capture), patch.object(cameras, "films", return_value=True):
+        with (
+            patch.object(cameras, "open_index", return_value=fake_capture),
+            patch.object(cameras, "films", return_value=True),
+        ):
             self.assertTrue(camera.open())
             self.assertIs(camera.cap, fake_capture)
             self.assertEqual(camera.index, 0)
@@ -72,23 +77,30 @@ class CameraCaptureBackendTests(unittest.TestCase):
             def __init__(self, opened):
                 self.opened = opened
                 self.released = False
+
             def isOpened(self):
                 return self.opened
+
             def release(self):
                 self.released = True
 
         capture = FakeCapture(False)
         calls = []
+
         class FakeCV2:
             CAP_ANY = 0
             CAP_DSHOW = 700
             CAP_V4L2 = 800
+
             @staticmethod
             def VideoCapture(*args):
                 calls.append(args)
                 return capture
 
-        with patch.dict("sys.modules", {"cv2": FakeCV2}), patch.object(cameras.sys, "platform", "darwin"):
+        with (
+            patch.dict("sys.modules", {"cv2": FakeCV2}),
+            patch.object(cameras.sys, "platform", "darwin"),
+        ):
             self.assertIsNone(cameras.open_index(3))
         self.assertEqual(calls, [(3, FakeCV2.CAP_ANY)])
         self.assertTrue(capture.released)
@@ -101,6 +113,7 @@ class SecretStoreTests(unittest.TestCase):
 
     def test_protect_fails_closed_without_windows_dpapi(self):
         import os
+
         if os.name != "nt":
             secretstore = importlib.import_module("core.secretstore")
             with patch.object(secretstore, "available", return_value=False):

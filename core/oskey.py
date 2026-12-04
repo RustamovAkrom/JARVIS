@@ -30,6 +30,7 @@ AFTER A RENAME
     (core.paths.LEGACY_APP_IDS); a key found under an older id is used as it
     is — the values it protects keep opening.
 """
+
 from __future__ import annotations
 
 import os
@@ -39,7 +40,7 @@ from pathlib import Path
 
 _PURPOSE = "settings-key"
 _KEY_BYTES = 32
-_UNLOCK_WAIT = 60.0          # seconds the desktop's unlock prompt may take
+_UNLOCK_WAIT = 60.0  # seconds the desktop's unlock prompt may take
 
 _lock = threading.Lock()
 _done = False
@@ -51,6 +52,7 @@ source = ""
 def _ids() -> tuple[str, ...]:
     try:
         from core.paths import APP_ID, LEGACY_APP_IDS
+
         return (APP_ID, *reversed(LEGACY_APP_IDS))
     except Exception:
         return ("assistant",)
@@ -68,6 +70,7 @@ def key_file(app_id: str | None = None) -> Path:
 
 # ── the key file ─────────────────────────────────────────────────────────────
 
+
 def _read_file() -> bytes | None:
     for app_id in _ids():
         path = key_file(app_id)
@@ -78,9 +81,9 @@ def _read_file() -> bytes | None:
         try:
             st = os.fstat(fd)
             if hasattr(os, "getuid") and st.st_uid != os.getuid():
-                continue                       # not ours: never trusted
+                continue  # not ours: never trusted
             if st.st_mode & 0o077:
-                os.fchmod(fd, 0o600)           # repair, then use
+                os.fchmod(fd, 0o600)  # repair, then use
             raw = os.read(fd, 256).strip()
         except OSError:
             continue
@@ -88,7 +91,7 @@ def _read_file() -> bytes | None:
             os.close(fd)
         try:
             value = bytes.fromhex(raw.decode("ascii"))
-        except (UnicodeDecodeError, ValueError):
+        except UnicodeDecodeError, ValueError:
             continue
         if len(value) == _KEY_BYTES:
             return value
@@ -104,9 +107,13 @@ def _make_file() -> bytes | None:
             os.chmod(path.parent, 0o700)
         except OSError:
             pass
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        fd = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
     except FileExistsError:
-        return _read_file()                    # another start made it a moment ago
+        return _read_file()  # another start made it a moment ago
     except OSError:
         return None
     try:
@@ -125,6 +132,7 @@ def _make_file() -> bytes | None:
 
 # ── the Secret Service ───────────────────────────────────────────────────────
 
+
 class _NoService(Exception):
     """This system has no Secret Service to ask."""
 
@@ -137,7 +145,7 @@ def _bounded(fn, wait: float):
     def run():
         try:
             box["value"] = fn()
-        except BaseException as exc:          # noqa: BLE001 — handed back below
+        except BaseException as exc:  # noqa: BLE001 — handed back below
             box["error"] = exc
 
     t = threading.Thread(target=run, name="oskey-unlock", daemon=True)
@@ -160,7 +168,7 @@ def _from_service() -> bytes | None:
         raise _NoService(f"secretstorage missing: {exc}") from exc
     try:
         conn = secretstorage.dbus_init()
-    except Exception as exc:                  # no session bus
+    except Exception as exc:  # no session bus
         raise _NoService(str(exc)) from exc
     try:
         try:
@@ -170,7 +178,9 @@ def _from_service() -> bytes | None:
             raise _NoService(str(exc)) from exc
 
         for app_id in _ids():
-            for item in secretstorage.search_items(conn, {"application": app_id, "purpose": _PURPOSE}):
+            for item in secretstorage.search_items(
+                conn, {"application": app_id, "purpose": _PURPOSE}
+            ):
                 if item.is_locked():
                     done, _ = _bounded(item.unlock, _UNLOCK_WAIT)
                     if not done or item.is_locked():
@@ -181,7 +191,9 @@ def _from_service() -> bytes | None:
 
         # Asking for the default collection may make one, which shows the
         # desktop's "choose a password" prompt: bounded like an unlock.
-        done, collection = _bounded(lambda: secretstorage.get_default_collection(conn), _UNLOCK_WAIT)
+        done, collection = _bounded(
+            lambda: secretstorage.get_default_collection(conn), _UNLOCK_WAIT
+        )
         if not done or collection is None:
             return None
         if collection.collection_path.rstrip("/").endswith("/session"):
@@ -193,9 +205,13 @@ def _from_service() -> bytes | None:
             if not done or collection.is_locked():
                 return None
         value = os.urandom(_KEY_BYTES)
-        collection.create_item(f"{_ids()[0]} settings key",
-                               {"application": _ids()[0], "purpose": _PURPOSE},
-                               value, replace=False, content_type="application/octet-stream")
+        collection.create_item(
+            f"{_ids()[0]} settings key",
+            {"application": _ids()[0], "purpose": _PURPOSE},
+            value,
+            replace=False,
+            content_type="application/octet-stream",
+        )
         return value
     finally:
         try:
@@ -205,6 +221,7 @@ def _from_service() -> bytes | None:
 
 
 # ── the one entry point ──────────────────────────────────────────────────────
+
 
 def key() -> bytes | None:
     """The program's key, decided once per run. Never raises."""

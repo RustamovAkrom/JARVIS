@@ -1,5 +1,5 @@
 """
-Hearing a clap — the trigger the clap launcher (clap_launcher.pyw) waits for.
+Hearing a clap — the trigger the built-in JARVIS listener waits for.
 
 WHAT A DELIBERATE DOUBLE CLAP LOOKS LIKE TO A MICROPHONE
     Not its loudness or its pitch — both depend on the microphone. A laptop's
@@ -39,6 +39,7 @@ NO MODEL, NO DOWNLOAD, NOTHING KEPT
     numpy only, a few hundred operations per 16 ms block. The audio is looked
     at and dropped; nothing is recorded or sent anywhere.
 """
+
 from __future__ import annotations
 
 from collections import deque
@@ -47,7 +48,7 @@ from typing import Optional
 import numpy as np
 
 RATE = 16000
-BLOCK = 256                       # 16 ms at 16 kHz
+BLOCK = 256  # 16 ms at 16 kHz
 
 # The relative tests, at sensitivity 1.0 ("normal"). Sensitivity scales the
 # level tests: 1.4 hears softer claps from further away, 0.7 only sharp, close
@@ -55,22 +56,22 @@ BLOCK = 256                       # 16 ms at 16 kHz
 # ~1.5 m (the hardest case met so far): 9 - 39x the room, rising 6 - 11x in one
 # block, gone in 50 - 100 ms; the room just before a clap 3 - 5x its quiet
 # level (a sound still fading); talk 10 - 30x.
-_FLOOR_RATIO = 7.0                # a clap: this many times the room's level...
-_RISE_RATIO = 4.0                 # ...and this many times the block before it
-_DECAY_RATIO = 0.30               # it falls below this share of its peak...
-_DECAY_WITHIN_S = 0.16            # ...within this long of starting
-_QUIET_BEFORE_S = 0.25            # before the first clap, this long...
-_QUIET_RATIO = 6.0                # ...no block above this many times the room
-_TAIL_S = 0.12                    # a clap rings on this long before "quiet" is judged
-_QUIET_GAP_RATIO = 4.0            # between the claps and after the last
-_SIMILAR_RATIO = 4.0              # two claps of one pattern, this close in level
-_GAP_MIN_S = 0.12                 # between two claps of one pattern
+_FLOOR_RATIO = 7.0  # a clap: this many times the room's level...
+_RISE_RATIO = 4.0  # ...and this many times the block before it
+_DECAY_RATIO = 0.30  # it falls below this share of its peak...
+_DECAY_WITHIN_S = 0.16  # ...within this long of starting
+_QUIET_BEFORE_S = 0.25  # before the first clap, this long...
+_QUIET_RATIO = 6.0  # ...no block above this many times the room
+_TAIL_S = 0.12  # a clap rings on this long before "quiet" is judged
+_QUIET_GAP_RATIO = 4.0  # between the claps and after the last
+_SIMILAR_RATIO = 4.0  # two claps of one pattern, this close in level
+_GAP_MIN_S = 0.12  # between two claps of one pattern
 _GAP_MAX_S = 1.00
-_QUIET_AFTER_S = 0.35             # nothing more for this long, or it is applause
-_REFRACTORY_S = 3.0               # after firing, before listening again
-_WARMUP_S = 1.5                   # after the microphone opens: the room's level
-                                  # is not known yet, and a microphone settling
-                                  # (a pop, automatic gain) looks like a clap
+_QUIET_AFTER_S = 0.35  # nothing more for this long, or it is applause
+_REFRACTORY_S = 3.0  # after firing, before listening again
+_WARMUP_S = 1.5  # after the microphone opens: the room's level
+# is not known yet, and a microphone settling
+# (a pop, automatic gain) looks like a clap
 
 # Absolute gate: under this it is the microphone's own hiss, whatever the room.
 _GATE_PEAK = 0.03
@@ -90,6 +91,62 @@ def learn_level(levels) -> Optional[float]:
     return float(np.median(vals))
 
 
+class StreamingResampler:
+    """Small stateful linear resampler for microphone devices without 16 kHz input.
+
+    PortAudio devices commonly expose 44.1 or 48 kHz as their native rate.
+    Keeping this conversion local avoids relying on a host API to provide 16 kHz
+    and preserves the detector's fixed 16 kHz time base across callback chunks.
+    """
+
+    def __init__(self, source_rate: int, target_rate: int = RATE) -> None:
+        if source_rate <= 0 or target_rate <= 0:
+            raise ValueError("sample rates must be positive")
+        self.source_rate = int(source_rate)
+        self.target_rate = int(target_rate)
+        self._step = self.source_rate / self.target_rate
+        self._next_position = 0.0
+        self._buffer = np.empty(0, dtype=np.float32)
+
+    def reset(self) -> None:
+        self._next_position = 0.0
+        self._buffer = np.empty(0, dtype=np.float32)
+
+    def process(self, samples) -> np.ndarray:
+        values = np.asarray(samples, dtype=np.float32).reshape(-1)
+        if values.size == 0:
+            return np.empty(0, dtype=np.float32)
+        if self.source_rate == self.target_rate:
+            return values
+
+        self._buffer = np.concatenate((self._buffer, values))
+        stop = self._buffer.size - 1
+        if self._next_position >= stop:
+            return np.empty(0, dtype=np.float32)
+
+        positions = np.arange(
+            self._next_position, stop, self._step, dtype=np.float64
+        )
+        if positions.size == 0:
+            return np.empty(0, dtype=np.float32)
+
+        left = positions.astype(np.intp)
+        fraction = (positions - left).astype(np.float32)
+        output = (
+            self._buffer[left] * (1.0 - fraction)
+            + self._buffer[left + 1] * fraction
+        ).astype(np.float32, copy=False)
+
+        next_position = float(positions[-1] + self._step)
+        # The next target sample can lie just beyond this callback's final
+        # source sample. Consume only what exists and carry the remaining
+        # fractional position into the next callback.
+        consumed = min(int(next_position), self._buffer.size)
+        self._buffer = self._buffer[consumed:].copy()
+        self._next_position = next_position - consumed
+        return output
+
+
 class ClapDetector:
     """Feed it microphone blocks; `feed()` returns True when the pattern is
     complete. Not thread-safe — one audio callback feeds one detector.
@@ -97,27 +154,32 @@ class ClapDetector:
     learn=True: never fires; every sound with a clap's shape is added to
     `heard_levels`, for learn_level()."""
 
-    def __init__(self, claps: int = 2, sensitivity: float = 1.0,
-                 level: Optional[float] = None, learn: bool = False,
-                 rate: int = RATE) -> None:
+    def __init__(
+        self,
+        claps: int = 2,
+        sensitivity: float = 1.0,
+        level: Optional[float] = None,
+        learn: bool = False,
+        rate: int = RATE,
+    ) -> None:
         self.claps = max(1, int(claps))
         self.sensitivity = max(0.5, min(2.0, float(sensitivity)))
         self.level = float(level) if level else None
         self.learn = bool(learn)
         self.heard_levels: list[float] = []
         self.rate = int(rate)
-        self._t = 0.0                         # seconds of audio seen
+        self._t = 0.0  # seconds of audio seen
         self._levels: deque = deque(maxlen=int(2.0 * rate / BLOCK))
         self._prev = deque([0.0, 0.0], maxlen=2)
-        self._hist: deque = deque(maxlen=int(1.5 * rate / BLOCK))   # (t, rms)
-        self._pending = None                  # (onset time, peak level)
-        self._times: list[float] = []         # confirmed claps in this pattern
-        self._levels_of: list[float] = []     # their peak levels
-        self._ended = 0.0                     # when the last clap had died away
-        self._noisy_since_end = False         # anything loud after it?
+        self._hist: deque = deque(maxlen=int(1.5 * rate / BLOCK))  # (t, rms)
+        self._pending = None  # (onset time, peak level)
+        self._times: list[float] = []  # confirmed claps in this pattern
+        self._levels_of: list[float] = []  # their peak levels
+        self._ended = 0.0  # when the last clap had died away
+        self._noisy_since_end = False  # anything loud after it?
         self._quiet_until = 0.0
         self._carry = np.zeros(0, dtype=np.float32)
-        self.last_reason = ""                 # the last decision, for the log
+        self.last_reason = ""  # the last decision, for the log
 
     # ── public ───────────────────────────────────────────────────────────────
     def feed(self, samples) -> bool:
@@ -127,7 +189,7 @@ class ClapDetector:
         fired = False
         n = (x.size // BLOCK) * BLOCK
         for i in range(0, n, BLOCK):
-            if self._block(x[i:i + BLOCK]):
+            if self._block(x[i : i + BLOCK]):
                 fired = True
         self._carry = x[n:].copy()
         return fired
@@ -144,8 +206,11 @@ class ClapDetector:
         self._t += BLOCK / self.rate
         rms = float(np.sqrt(np.mean(b * b)) + 1e-9)
         peak = float(np.max(np.abs(b)))
-        floor = (float(np.percentile(self._levels, 20))
-                 if len(self._levels) >= 10 else max(rms, _GATE_RMS))
+        floor = (
+            float(np.percentile(self._levels, 20))
+            if len(self._levels) >= 10
+            else max(rms, _GATE_RMS)
+        )
         floor = max(floor, 1e-5)
         before = max(self._prev)
         self._prev.append(rms)
@@ -192,8 +257,11 @@ class ClapDetector:
             return False
         # Anything else loud after the last clap died away (the next clap's own
         # first block excepted, above): not a pattern standing on its own.
-        if (self._times and now > self._ended + _TAIL_S
-                and rms > floor * _QUIET_GAP_RATIO):
+        if (
+            self._times
+            and now > self._ended + _TAIL_S
+            and rms > floor * _QUIET_GAP_RATIO
+        ):
             self._noisy_since_end = True
         return False
 
@@ -202,8 +270,11 @@ class ClapDetector:
         if self.learn:
             # Learning is for finding the claps, quiet microphone or not: the
             # gate and the shape only.
-            return (peak >= _GATE_PEAK * 0.5 and rms >= floor * _FLOOR_RATIO
-                    and rms >= before * _RISE_RATIO)
+            return (
+                peak >= _GATE_PEAK * 0.5
+                and rms >= floor * _FLOOR_RATIO
+                and rms >= before * _RISE_RATIO
+            )
         if peak < _GATE_PEAK / s or rms < _GATE_RMS / s:
             return False
         if self.level and rms < self.level * _LEARNED_SHARE * 0.5 / s:
@@ -231,7 +302,7 @@ class ClapDetector:
         if self._times:
             gap = t0 - self._times[-1]
             if gap < _GAP_MIN_S:
-                return False                  # the same clap ringing on
+                return False  # the same clap ringing on
             if gap > _GAP_MAX_S:
                 self.reset()
         if not self._times:
@@ -240,8 +311,9 @@ class ClapDetector:
                 self.last_reason = "not quiet before it (talk or noise)"
                 return False
         else:
-            if self._noisy_since_end or not self._quiet(self._ended + _TAIL_S, t0 - 0.02,
-                                                         _QUIET_GAP_RATIO, floor):
+            if self._noisy_since_end or not self._quiet(
+                self._ended + _TAIL_S, t0 - 0.02, _QUIET_GAP_RATIO, floor
+            ):
                 self.last_reason = "not quiet between the claps (talk or noise)"
                 self.reset()
                 return False
@@ -254,8 +326,10 @@ class ClapDetector:
         self._levels_of.append(level)
         self._ended = ended
         self._noisy_since_end = False
-        self.last_reason = (f"clap {len(self._times)} of {self.claps} "
-                            f"({level / floor:.0f}x the room)")
+        self.last_reason = (
+            f"clap {len(self._times)} of {self.claps} "
+            f"({level / floor:.0f}x the room)"
+        )
         if len(self._times) > self.claps:
             # More claps than the pattern: applause, not a request.
             self.last_reason = "too many claps (applause)"

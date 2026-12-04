@@ -1,4 +1,5 @@
 """Core action for the persistent Task Engine shared with the desktop Tasks panel."""
+
 from __future__ import annotations
 
 from core import outcome
@@ -36,15 +37,30 @@ def task_engine(parameters: dict, player=None) -> str:
         )
     task = result.get("task") or {}
     if action == "status":
-        return outcome.done("task_engine", task_id=task.get("id"), status=task.get("status"),
-                           title=task.get("title"), progress=task.get("progress"),
-                           report=task.get("report") or task.get("result") or "")
+        return outcome.done(
+            "task_engine",
+            task_id=task.get("id"),
+            status=task.get("status"),
+            title=task.get("title"),
+            progress=task.get("progress"),
+            report=task.get("report") or task.get("result") or "",
+        )
     if action == "result":
-        return outcome.done("task_engine", task_id=task.get("id"),
-                           status=task.get("status"),
-                           result=result.get("result") or task.get("report") or task.get("result") or "")
-    return outcome.done("task_engine", action=action, task_id=args.get("task_id"),
-                        success=bool(result.get("ok")))
+        return outcome.done(
+            "task_engine",
+            task_id=task.get("id"),
+            status=task.get("status"),
+            result=result.get("result")
+            or task.get("report")
+            or task.get("result")
+            or "",
+        )
+    return outcome.done(
+        "task_engine",
+        action=action,
+        task_id=args.get("task_id"),
+        success=bool(result.get("ok")),
+    )
 
 
 TOOL = {
@@ -60,11 +76,30 @@ TOOL = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "enum": ["start", "list", "search", "status", "result", "steer", "finish", "cancel", "retry"]},
-            "task": {"type": "STRING", "description": "Self-contained task instructions for start."},
+            "action": {
+                "type": "STRING",
+                "enum": [
+                    "start",
+                    "list",
+                    "search",
+                    "status",
+                    "result",
+                    "steer",
+                    "finish",
+                    "cancel",
+                    "retry",
+                ],
+            },
+            "task": {
+                "type": "STRING",
+                "description": "Self-contained task instructions for start.",
+            },
             "title": {"type": "STRING"},
             "task_id": {"type": "STRING"},
-            "query": {"type": "STRING", "description": "Search task titles, instructions and results."},
+            "query": {
+                "type": "STRING",
+                "description": "Search task titles, instructions and results.",
+            },
             "agent": {"type": "STRING"},
             "minutes": {"type": "INTEGER"},
             "rounds": {"type": "INTEGER"},

@@ -14,6 +14,11 @@ def get_base_dir() -> Path:
 BASE_DIR = get_base_dir()
 CONFIG_DIR = PATHS.config_dir
 CONFIG_FILE = PATHS.api_config_file
+CLAP_LISTENER_FILE = CONFIG_DIR / "clap_listener.json"
+OBSIDIAN_CONFIG_FILE = CONFIG_DIR / "obsidian_vault.json"
+OBSIDIAN_CONFIG_KEYS = frozenset(
+    {"vault_path", "daily_folder", "daily_format", "new_note_folder"}
+)
 
 
 def ensure_config_dir() -> None:
@@ -33,9 +38,31 @@ def load_api_keys() -> dict:
         return {}
     try:
         return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"❌ Failed to load api_keys.json: {e}")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        print("❌ Failed to load api_keys.json")
         return {}
+
+
+def read_clap_launcher() -> dict:
+    """Read non-secret clap-listener preferences from their dedicated file."""
+    if not CLAP_LISTENER_FILE.exists():
+        return {}
+    try:
+        data = json.loads(CLAP_LISTENER_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_clap_launcher(settings: dict) -> None:
+    """Persist only normalized clap-listener preferences outside API secrets."""
+    normalized = _normalize_clap_listener(settings)
+
+    def replace(data: dict) -> None:
+        data.clear()
+        data.update(normalized)
+
+    update_json(CLAP_LISTENER_FILE, replace)
 
 
 def get_gemini_key() -> str | None:
@@ -64,7 +91,7 @@ def get_ui_opacity() -> int:
         return 100
     try:
         value = round(value)
-    except (OverflowError, ValueError):
+    except OverflowError, ValueError:
         return 100
     return max(60, min(100, value))
 
@@ -77,6 +104,34 @@ def get_ui_language() -> str:
     return value if isinstance(value, str) and value in LANGUAGES else "en"
 
 
+def get_country_code() -> str:
+    """Return the configured ISO 3166-1 alpha-2 country code, if any."""
+    value = load_api_keys().get("country_code", "")
+    value = str(value or "").strip().upper()
+    return value if len(value) == 2 and value.isalpha() else ""
+
+
+def save_country_code(country_code: str) -> None:
+    """Persist a validated two-letter country/territory code."""
+    value = str(country_code or "").strip().upper()
+    if value and (len(value) != 2 or not value.isalpha()):
+        raise ValueError("Country code must be a two-letter ISO code.")
+    _save_flag("country_code", value)
+
+
+def save_gemini_key(api_key: str) -> None:
+    """Replace the user's Gemini API key without disturbing other settings."""
+    value = str(api_key or "").strip()
+    if not value:
+        raise ValueError("Gemini API key cannot be empty.")
+    _patch_config(gemini_api_key=value)
+
+
+def clear_gemini_key() -> None:
+    """Remove the stored Gemini key while preserving every other setting."""
+    _update_config(lambda data: data.pop("gemini_api_key", None))
+
+
 def save_ui_language(language: str) -> None:
     """Save a supported language without disturbing other settings."""
     from memory.translations import LANGUAGES
@@ -87,19 +142,20 @@ def save_ui_language(language: str) -> None:
     _save_flag("ui_language", value)
 
 
-
 # ── Local conversation recall ───────────────────────────────────────────────
 
 CONVERSATION_MEMORY_DEFAULTS = {"enabled": False, "days": 90}
+
 
 def get_conversation_memory() -> dict:
     raw = load_api_keys().get("conversation_memory", {})
     raw = raw if isinstance(raw, dict) else {}
     try:
         days = int(raw.get("days", CONVERSATION_MEMORY_DEFAULTS["days"]))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         days = CONVERSATION_MEMORY_DEFAULTS["days"]
     return {"enabled": bool(raw.get("enabled", False)), "days": max(1, min(3650, days))}
+
 
 def save_conversation_memory(*, enabled=None, days=None) -> dict:
     current = get_conversation_memory()
@@ -107,12 +163,16 @@ def save_conversation_memory(*, enabled=None, days=None) -> dict:
     if enabled is not None:
         updates["enabled"] = bool(enabled)
     if days is not None:
-        try: value = int(days)
-        except (TypeError, ValueError): raise ValueError("days must be an integer") from None
-        if not 1 <= value <= 3650: raise ValueError("days must be between 1 and 3650")
+        try:
+            value = int(days)
+        except TypeError, ValueError:
+            raise ValueError("days must be an integer") from None
+        if not 1 <= value <= 3650:
+            raise ValueError("days must be between 1 and 3650")
         updates["days"] = value
     _patch_config(conversation_memory=updates)
     return updates
+
 
 # ── Presence ────────────────────────────────────────────────────────────────
 
@@ -125,7 +185,7 @@ def get_presence_settings() -> dict:
     raw = raw if isinstance(raw, dict) else {}
     try:
         away_minutes = int(raw.get("away_minutes", PRESENCE_DEFAULTS["away_minutes"]))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         away_minutes = PRESENCE_DEFAULTS["away_minutes"]
     return {
         "enabled": bool(raw.get("enabled", PRESENCE_DEFAULTS["enabled"])),
@@ -143,7 +203,7 @@ def save_presence_settings(*, enabled=None, away_minutes=None, greet=None) -> di
     if away_minutes is not None:
         try:
             minutes = int(away_minutes)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValueError("away_minutes must be an integer") from None
         if not 1 <= minutes <= 240:
             raise ValueError("away_minutes must be between 1 and 240")
@@ -153,6 +213,7 @@ def save_presence_settings(*, enabled=None, away_minutes=None, greet=None) -> di
     _patch_config(presence=updates)
     return updates
 
+
 def get_workspace_path() -> str:
     """Return the configured project folder if it still exists."""
     value = load_api_keys().get("workspace_path", "")
@@ -160,7 +221,7 @@ def get_workspace_path() -> str:
         return ""
     try:
         path = Path(value).expanduser().resolve()
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return ""
     return str(path) if path.is_dir() else ""
 
@@ -181,6 +242,7 @@ def save_workspace_path(path: str) -> None:
 
 
 PROJECT_HISTORY_LIMIT = 20
+
 
 def get_project_history() -> list[dict]:
     """Recent project paths, including missing folders, newest first.
@@ -204,7 +266,7 @@ def get_project_history() -> list[dict]:
             normalized = str(path)
             name = str(item.get("name") or path.name or raw_path)
             available = path.is_dir()
-        except (OSError, RuntimeError, ValueError):
+        except OSError, RuntimeError, ValueError:
             normalized = raw_path
             name = str(item.get("name") or Path(raw_path).name or raw_path)
             available = False
@@ -213,14 +275,16 @@ def get_project_history() -> list[dict]:
         seen.add(normalized)
         try:
             last_opened = float(item.get("last_opened") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             last_opened = 0.0
-        result.append({
-            "path": normalized,
-            "name": name,
-            "last_opened": last_opened,
-            "available": available,
-        })
+        result.append(
+            {
+                "path": normalized,
+                "name": name,
+                "last_opened": last_opened,
+                "available": available,
+            }
+        )
     return result[:PROJECT_HISTORY_LIMIT]
 
 
@@ -230,10 +294,16 @@ def add_project_to_history(path: str) -> list[dict]:
     if not resolved.is_dir():
         raise ValueError("Project path is not a directory.")
     now = time.time()
-    history = [entry for entry in get_project_history() if entry["path"] != str(resolved)]
-    history.insert(0, {"path": str(resolved), "name": resolved.name, "last_opened": now})
+    history = [
+        entry for entry in get_project_history() if entry["path"] != str(resolved)
+    ]
+    history.insert(
+        0, {"path": str(resolved), "name": resolved.name, "last_opened": now}
+    )
     history = history[:PROJECT_HISTORY_LIMIT]
-    _patch_config(workspace_path=str(resolved), project_history=history, active_project_file="")
+    _patch_config(
+        workspace_path=str(resolved), project_history=history, active_project_file=""
+    )
     return history
 
 
@@ -317,20 +387,22 @@ def save_voice(voice_name: str) -> None:
 
 WAKE_WORD_THRESHOLD_DEFAULT = 0.5
 
+
 def get_wake_word_threshold() -> float:
     value = load_api_keys().get("wake_word_threshold", WAKE_WORD_THRESHOLD_DEFAULT)
     try:
         value = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return WAKE_WORD_THRESHOLD_DEFAULT
     if not 0.1 <= value <= 0.95:
         return WAKE_WORD_THRESHOLD_DEFAULT
     return round(value, 2)
 
+
 def save_wake_word_threshold(threshold: float) -> float:
     try:
         value = float(threshold)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ValueError("Wake word threshold must be a number") from None
     if not 0.1 <= value <= 0.95:
         raise ValueError("Wake word threshold must be between 0.10 and 0.95")
@@ -343,6 +415,7 @@ def get_plugins_system_enabled() -> bool:
     """Global opt-in for the optional plugin subsystem."""
     return bool(load_api_keys().get("plugins_system_enabled", True))
 
+
 def save_plugins_system_enabled(enabled: bool) -> None:
     _save_flag("plugins_system_enabled", bool(enabled))
 
@@ -350,6 +423,7 @@ def save_plugins_system_enabled(enabled: bool) -> None:
 def get_typed_language_detection_enabled() -> bool:
     """Whether confident offline detection annotates typed requests."""
     return bool(load_api_keys().get("typed_language_detection", True))
+
 
 def save_typed_language_detection_enabled(enabled: bool) -> None:
     _save_flag("typed_language_detection", bool(enabled))
@@ -428,7 +502,7 @@ def get_turn_tuning() -> dict:
     def _int(key, default, lo, hi):
         try:
             return max(lo, min(hi, int(cfg.get(key, default))))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return default
 
     return {
@@ -537,7 +611,7 @@ def get_computer_access_settings() -> dict[str, str | int | float]:
     access = str(cfg.get("computer_access_level", "approve")).lower()
     try:
         expires_at = max(0.0, float(cfg.get("computer_access_expires_at", 0) or 0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         expires_at = 0.0
     remaining = max(0.0, expires_at - time.time()) if expires_at else 0.0
     # Legacy Full Access with no expiry is expired rather than indefinite.
@@ -575,8 +649,10 @@ def save_computer_access_settings(
             updates["computer_access_expires_at"] = time.time() + minutes * 60
         else:
             try:
-                expiry = float(load_api_keys().get("computer_access_expires_at", 0) or 0)
-            except (TypeError, ValueError):
+                expiry = float(
+                    load_api_keys().get("computer_access_expires_at", 0) or 0
+                )
+            except TypeError, ValueError:
                 expiry = 0.0
             if expiry <= time.time():
                 updates["computer_access_expires_at"] = time.time() + 15 * 60
@@ -585,9 +661,12 @@ def save_computer_access_settings(
         current = load_api_keys()
         try:
             expiry = float(current.get("computer_access_expires_at", 0) or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             expiry = 0.0
-        if str(current.get("computer_access_level", "")).lower() == "full" and expiry > time.time():
+        if (
+            str(current.get("computer_access_level", "")).lower() == "full"
+            and expiry > time.time()
+        ):
             minutes = max(1, min(60, int(temporary_minutes)))
             updates["computer_access_expires_at"] = time.time() + minutes * 60
     if updates:
@@ -600,7 +679,7 @@ def get_cursor_assistant_settings() -> dict:
     style = str(cfg.get("style", "halo")).lower()
     try:
         size = int(cfg.get("size", 24))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         size = 24
     actions = cfg.get("menu_actions", DEFAULT_CURSOR_MENU_ACTIONS)
     if not isinstance(actions, list):
@@ -641,7 +720,7 @@ def save_cursor_assistant_settings(values: dict) -> None:
     if "size" in values:
         try:
             size = int(values["size"])
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             size = 24
         current["size"] = size if size in CURSOR_SIZES else 24
     if "hotkey" in values:
@@ -708,9 +787,11 @@ def get_computer_safety_settings() -> dict:
         ),
         "application_rules_enabled": bool(cfg.get("application_rules_enabled", False)),
         "application_rule_mode": mode,
-        "applications": list(dict.fromkeys(
-            str(value).strip()[:120] for value in apps if str(value).strip()
-        ))[:64],
+        "applications": list(
+            dict.fromkeys(
+                str(value).strip()[:120] for value in apps if str(value).strip()
+            )
+        )[:64],
     }
 
 
@@ -735,9 +816,11 @@ def save_computer_safety_settings(values: dict) -> None:
             apps = re.split(r"[,;\n]", apps)
         if not isinstance(apps, (list, tuple, set)):
             apps = []
-        current["applications"] = list(dict.fromkeys(
-            str(value).strip()[:120] for value in apps if str(value).strip()
-        ))[:64]
+        current["applications"] = list(
+            dict.fromkeys(
+                str(value).strip()[:120] for value in apps if str(value).strip()
+            )
+        )[:64]
     _patch_config(computer_safety=current)
 
 
@@ -789,59 +872,66 @@ def save_output_device(name: str) -> None:
     _patch_config(output_device=(name or "").strip())
 
 
-# ── Clap launcher ────────────────────────────────────────────────────────────
-CLAP_LAUNCHER_DEFAULTS = {
+# ── Built-in clap listener ───────────────────────────────────────────────────
+CLAP_LISTENER_DEFAULTS = {
     "claps": 2,
     "sensitivity": "normal",
     "level": None,
     "notify_heard": False,
-    "preload": False,
     "greet": True,
 }
 
+# Previous public constant retained for third-party extensions.
+CLAP_LAUNCHER_DEFAULTS = CLAP_LISTENER_DEFAULTS
 
-def get_clap_launcher() -> dict:
-    """Return validated clap-launcher settings, falling back safely on corrupt data."""
-    raw = load_api_keys().get("clap_launcher", {})
+
+def _normalize_clap_listener(raw: dict | None) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    defaults = dict(CLAP_LAUNCHER_DEFAULTS)
+    settings = dict(CLAP_LISTENER_DEFAULTS)
 
     try:
-        claps = int(raw.get("claps", defaults["claps"]))
+        claps = int(raw.get("claps", settings["claps"]))
     except (TypeError, ValueError):
-        claps = defaults["claps"]
-    defaults["claps"] = claps if claps in (1, 2) else 2
+        claps = settings["claps"]
+    settings["claps"] = claps if claps in (1, 2) else 2
 
-    sensitivity = str(raw.get("sensitivity", defaults["sensitivity"])).lower()
-    defaults["sensitivity"] = sensitivity if sensitivity in ("low", "normal", "high") else "normal"
+    sensitivity = str(raw.get("sensitivity", settings["sensitivity"])).lower()
+    settings["sensitivity"] = (
+        sensitivity if sensitivity in ("low", "normal", "high") else "normal"
+    )
 
     level = raw.get("level")
     try:
         level = float(level) if level is not None else None
     except (TypeError, ValueError):
         level = None
-    defaults["level"] = level if level is not None and 0.0 < level <= 1.0 else None
-
-    for key in ("notify_heard", "preload", "greet"):
-        defaults[key] = bool(raw.get(key, defaults[key]))
-
-    # Standby/preload was never connected to the main application's lifecycle.
-    # Keep reading legacy config but force the unsupported feature off.
-    defaults["preload"] = False
-    return defaults
+    settings["level"] = level if level is not None and 0.0 < level <= 1.0 else None
+    settings["notify_heard"] = bool(raw.get("notify_heard", False))
+    settings["greet"] = bool(raw.get("greet", True))
+    return settings
 
 
-def save_clap_launcher(**updates) -> dict:
-    """Persist validated clap-launcher settings without touching other config."""
-    current = get_clap_launcher()
-    allowed = set(CLAP_LAUNCHER_DEFAULTS)
-    unknown = set(updates) - allowed
+def get_clap_listener() -> dict:
+    """Read current listener settings from clap-listener storage."""
+    raw = read_clap_launcher()
+    return _normalize_clap_listener(raw)
+
+
+def save_clap_listener(**updates) -> dict:
+    """Persist current listener settings."""
+    current = get_clap_listener()
+    unknown = set(updates) - set(CLAP_LISTENER_DEFAULTS)
     if unknown:
-        raise ValueError(f"Unknown clap-launcher settings: {', '.join(sorted(unknown))}")
+        raise ValueError(
+            f"Unknown clap-listener settings: {', '.join(sorted(unknown))}"
+        )
 
     for key, value in updates.items():
         if key == "claps":
-            value = int(value)
+            try:
+                value = int(value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("claps must be 1 or 2") from exc
             if value not in (1, 2):
                 raise ValueError("claps must be 1 or 2")
         elif key == "sensitivity":
@@ -853,13 +943,22 @@ def save_clap_launcher(**updates) -> dict:
                 value = float(value)
                 if not 0.0 < value <= 1.0:
                     raise ValueError("level must be between 0 and 1")
-        elif key in ("notify_heard", "preload", "greet"):
+        elif key in ("notify_heard", "greet"):
             value = bool(value)
         current[key] = value
 
-    current["preload"] = False
-    _patch_config(clap_launcher=current)
+    write_clap_launcher(current)
     return current
+
+
+# Compatibility aliases for callers using the previous helper names.
+def get_clap_launcher() -> dict:
+    return get_clap_listener()
+
+
+def save_clap_launcher(**updates) -> dict:
+    return save_clap_listener(**updates)
+
 
 
 def get_plugins_subsystem_enabled() -> bool:
@@ -886,6 +985,16 @@ def get_plugin_enabled(plugin_name: str) -> bool:
 # several printer plugins) can share ONE namespace.
 def get_plugin_config(namespace: str) -> dict:
     """All stored values for a namespace (empty dict if none set yet)."""
+    if namespace == "obsidian_vault":
+        if not OBSIDIAN_CONFIG_FILE.exists():
+            return {}
+        try:
+            values = json.loads(OBSIDIAN_CONFIG_FILE.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        if not isinstance(values, dict):
+            return {}
+        return {key: values[key] for key in OBSIDIAN_CONFIG_KEYS if key in values}
     cfg = load_api_keys().get("plugin_config")
     val = cfg.get(namespace) if isinstance(cfg, dict) else None
     return dict(val) if isinstance(val, dict) else {}
@@ -899,6 +1008,16 @@ def get_plugin_setting(namespace: str, key: str, default=None):
 def save_plugin_config(namespace: str, values: dict) -> None:
     """Merge `values` into a namespace's stored config (read-modify-write, like
     every other helper here). Only the provided keys are touched."""
+    if namespace == "obsidian_vault":
+        safe_values = {
+            key: value for key, value in values.items() if key in OBSIDIAN_CONFIG_KEYS
+        }
+
+        def merge_obsidian(data: dict) -> None:
+            data.update(safe_values)
+
+        update_json(OBSIDIAN_CONFIG_FILE, merge_obsidian)
+        return
 
     def merge(data: dict) -> None:
         pc = data.get("plugin_config")
@@ -936,7 +1055,9 @@ PROVIDER_MODE_GEMINI = "gemini"  # integrated online conversation
 PROVIDER_MODE_PIPELINE = "pipeline"  # configurable voice/model/voice stack
 PROVIDER_ENVIRONMENTS = ("online", "offline")
 PROVIDER_SELECTIONS = ("online", "offline", "auto")
-_LOCAL_CATALOG_IDS = frozenset({"ollama", "lmstudio", "llamacpp", "vllm", "jan", "local", "piper", "system"})
+_LOCAL_CATALOG_IDS = frozenset(
+    {"ollama", "lmstudio", "llamacpp", "vllm", "jan", "local", "piper", "system"}
+)
 
 
 def get_providers() -> dict:
@@ -982,7 +1103,11 @@ def get_provider_selection() -> str:
         return value
     # Migrate installations that only stored the former two-state environment.
     legacy = str(block.get("environment") or "").strip().lower()
-    return legacy if legacy in PROVIDER_ENVIRONMENTS else _legacy_provider_environment(block)
+    return (
+        legacy
+        if legacy in PROVIDER_ENVIRONMENTS
+        else _legacy_provider_environment(block)
+    )
 
 
 def get_provider_environment() -> str:
@@ -1019,12 +1144,20 @@ def resolve_provider_environment(
 def get_online_provider_mode() -> str:
     """Return the online engine: integrated Gemini Live or a configurable stack."""
     block = get_providers()
-    mode = str(
-        block.get("online_mode")
-        or (block.get("mode") if get_provider_environment() == "online" else "")
-        or PROVIDER_MODE_GEMINI
-    ).strip().lower()
-    return mode if mode in (PROVIDER_MODE_GEMINI, PROVIDER_MODE_PIPELINE) else PROVIDER_MODE_GEMINI
+    mode = (
+        str(
+            block.get("online_mode")
+            or (block.get("mode") if get_provider_environment() == "online" else "")
+            or PROVIDER_MODE_GEMINI
+        )
+        .strip()
+        .lower()
+    )
+    return (
+        mode
+        if mode in (PROVIDER_MODE_GEMINI, PROVIDER_MODE_PIPELINE)
+        else PROVIDER_MODE_GEMINI
+    )
 
 
 def get_provider_mode() -> str:
@@ -1216,13 +1349,20 @@ def save_providers(
     callers. Explicit pipeline_online and pipeline_offline keys retain both
     selections.
     """
+
     def merge(data: dict) -> None:
         block = data.get("providers")
         block = dict(block) if isinstance(block, dict) else {}
 
-        active_environment = str(
-            environment or block.get("environment") or _legacy_provider_environment(block)
-        ).strip().lower()
+        active_environment = (
+            str(
+                environment
+                or block.get("environment")
+                or _legacy_provider_environment(block)
+            )
+            .strip()
+            .lower()
+        )
         if active_environment not in PROVIDER_ENVIRONMENTS:
             active_environment = "online"
         block["environment"] = active_environment
@@ -1313,7 +1453,7 @@ def get_workspace_layout_settings() -> dict:
             for item in value:
                 try:
                     sizes.append(max(0, min(100000, int(item))))
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     sizes.append(0)
             if any(sizes):
                 result[key] = sizes
@@ -1330,7 +1470,7 @@ def save_workspace_layout_settings(**sizes: list[int]) -> None:
             continue
         try:
             fields[key] = [max(0, min(100000, int(item))) for item in value]
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
     if not fields:
         return
@@ -1345,23 +1485,41 @@ def save_workspace_layout_settings(**sizes: list[int]) -> None:
 
 
 def get_update_settings() -> dict:
-    """Read safe update preferences; installation is opt-in."""
+    """Return normalized update preferences, including the legacy granular flags."""
     raw = load_api_keys().get("updates", {})
     raw = raw if isinstance(raw, dict) else {}
+    if "auto_update" in raw:
+        automatic = bool(raw.get("auto_update"))
+        auto_check = bool(raw.get("auto_check", automatic))
+        auto_download = bool(raw.get("auto_download", automatic))
+        auto_install = bool(raw.get("auto_install", automatic))
+    else:
+        # Migrate the previous three-checkbox model without enabling unattended
+        # downloads for users who only opted into background release checks.
+        automatic = bool(
+            raw.get("auto_check", True)
+            and raw.get("auto_download", False)
+            and raw.get("auto_install", False)
+        )
+        auto_check = bool(raw.get("auto_check", True))
+        auto_download = bool(raw.get("auto_download", False))
+        auto_install = bool(raw.get("auto_install", False))
     return {
-        "auto_check": bool(raw.get("auto_check", True)),
-        "auto_download": bool(raw.get("auto_download", False)),
-        "auto_install": bool(raw.get("auto_install", False)),
+        "auto_update": automatic,
+        "auto_check": auto_check,
+        "auto_download": auto_download,
+        "auto_install": auto_install,
     }
 
 
 def save_update_settings(
     *,
+    auto_update: bool | None = None,
     auto_check: bool | None = None,
     auto_download: bool | None = None,
     auto_install: bool | None = None,
 ) -> None:
-    """Update only supplied options while preserving all other settings."""
+    """Persist update preferences without changing unrelated configuration."""
     fields = {
         key: bool(value)
         for key, value in (
@@ -1371,6 +1529,14 @@ def save_update_settings(
         )
         if value is not None
     }
+    if auto_update is not None:
+        enabled = bool(auto_update)
+        fields.update(
+            auto_update=enabled,
+            auto_check=enabled,
+            auto_download=enabled,
+            auto_install=enabled,
+        )
 
     def merge(data: dict) -> None:
         current = data.get("updates")

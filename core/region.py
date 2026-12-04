@@ -4,6 +4,7 @@ One place for every OS (Windows' home location, macOS's locale, POSIX
 variables and locale files), so the shop assistant and the opening briefing
 read the same answer.
 """
+
 from __future__ import annotations
 
 import locale
@@ -22,23 +23,33 @@ def home_country() -> str:
     if sys.platform.startswith("win"):
         try:
             import ctypes
+
             k = ctypes.windll.kernel32
             buf = ctypes.create_unicode_buffer(16)
             try:
-                if k.GetUserDefaultGeoName(buf, 16) and re.fullmatch(r"[A-Z]{2}", buf.value):
+                if k.GetUserDefaultGeoName(buf, 16) and re.fullmatch(
+                    r"[A-Z]{2}", buf.value
+                ):
                     return buf.value
             except AttributeError:
-                pass                                   # Windows before 10 1709
-            geo = k.GetUserGeoID(16)                   # GEOCLASS_NATION
-            if k.GetGeoInfoW(geo, 4, buf, 16, 0) and re.fullmatch(r"[A-Z]{2}", buf.value):
-                return buf.value                       # GEO_ISO2
+                pass  # Windows before 10 1709
+            geo = k.GetUserGeoID(16)  # GEOCLASS_NATION
+            if k.GetGeoInfoW(geo, 4, buf, 16, 0) and re.fullmatch(
+                r"[A-Z]{2}", buf.value
+            ):
+                return buf.value  # GEO_ISO2
         except Exception:
             pass
     if sys.platform == "darwin":
         try:
             import subprocess
-            out = subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True,
-                                 text=True, timeout=2).stdout.strip()
+
+            out = subprocess.run(
+                ["defaults", "read", "-g", "AppleLocale"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            ).stdout.strip()
             m = re.search(r"_([A-Z]{2})", out)
             if m:
                 return m.group(1)

@@ -3,9 +3,14 @@ from core.presence import Presence, build_return_prompt
 
 
 class Clock:
-    def __init__(self): self.now = 1000.0
-    def __call__(self): return self.now
-    def advance(self, seconds): self.now += seconds
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
 
 
 def test_unknown_idle_never_marks_away():

@@ -40,7 +40,9 @@ class RuntimePathTests(unittest.TestCase):
         self.assertEqual(paths.config_dir, checkout / "config")
         self.assertEqual(paths.memory_dir, checkout / "memory")
         self.assertEqual(paths.api_config_file, checkout / "config" / "api_keys.json")
-        self.assertEqual(paths.long_term_memory_file, checkout / "memory" / "long_term.json")
+        self.assertEqual(
+            paths.long_term_memory_file, checkout / "memory" / "long_term.json"
+        )
         self.assertEqual(paths.tasks_dir, checkout / "tasks")
         self.assertEqual(paths.task_database_dir, checkout / "tasks" / "database")
         self.assertEqual(paths.task_workspaces_dir, checkout / "tasks" / "workspaces")
@@ -48,6 +50,7 @@ class RuntimePathTests(unittest.TestCase):
 
     def test_source_checkout_creates_gitignored_env_with_debug_enabled(self):
         from unittest.mock import patch
+
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             with patch.dict("os.environ", {}, clear=True):
@@ -112,6 +115,7 @@ class RuntimePathTests(unittest.TestCase):
 
     def test_debug_mode_imports_legacy_appdata_files_into_checkout(self):
         from unittest.mock import patch
+
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             checkout = root / "checkout"

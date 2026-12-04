@@ -58,10 +58,14 @@ def test_github_reauthorize_discards_old_token_and_uses_fresh_oauth(monkeypatch)
     store.set_credential("github-native", "oauth_client_secret", "saved-client-secret")
 
     service = ConnectedAppsService(store=store)
-    monkeypatch.setattr(service._native_adapters["github"], "health_check", lambda cid: True)
+    monkeypatch.setattr(
+        service._native_adapters["github"], "health_check", lambda cid: True
+    )
     calls = []
 
-    def authorize(auth_service, cid, provider_id, client_id, scopes=None, client_secret=""):
+    def authorize(
+        auth_service, cid, provider_id, client_id, scopes=None, client_secret=""
+    ):
         # Reauthorization must clear the previous bearer token before launching
         # the provider flow, so an invalid token can never be reused.
         assert store.get_credential(cid, "access_token") == ""
@@ -78,10 +82,15 @@ def test_github_reauthorize_discards_old_token_and_uses_fresh_oauth(monkeypatch)
         connection_id="github-native",
     )
 
-    assert calls == [(
-        "github-native", "github", "saved-client-id",
-        ["repo", "read:user", "user:email"], "saved-client-secret",
-    )]
+    assert calls == [
+        (
+            "github-native",
+            "github",
+            "saved-client-id",
+            ["repo", "read:user", "user:email"],
+            "saved-client-secret",
+        )
+    ]
     assert result["status"] == "connected"
     assert store.get_credential("github-native", "access_token") == "fresh-token"
 
@@ -137,7 +146,9 @@ def test_github_disconnect_clears_bearer_tokens_but_keeps_oauth_app_config():
     for key in ("access_token", "refresh_token", "expires_at", "token_type"):
         assert store.get_credential("github-native", key) == ""
     assert store.get_credential("github-native", "oauth_client_id") == "client-id"
-    assert store.get_credential("github-native", "oauth_client_secret") == "client-secret"
+    assert (
+        store.get_credential("github-native", "oauth_client_secret") == "client-secret"
+    )
     assert store.get_credential("github-native", "oauth_provider") == "github"
     assert store.get_credential("github-native", "oauth_scopes") == "repo read:user"
 
@@ -149,7 +160,9 @@ def test_github_invalid_token_health_check_marks_connection_error(monkeypatch):
     def unauthorized(_cid):
         raise PermissionError("GitHub authorization failed (401): Bad credentials")
 
-    monkeypatch.setattr(service._native_adapters["github"], "health_check", unauthorized)
+    monkeypatch.setattr(
+        service._native_adapters["github"], "health_check", unauthorized
+    )
     result = service.connect_native(
         "github", access_token="invalid-token", connection_id="github-native"
     )
@@ -159,27 +172,32 @@ def test_github_invalid_token_health_check_marks_connection_error(monkeypatch):
     assert store.get_credential("github-native", "access_token") == "invalid-token"
 
 
-
 def test_google_calendar_reauthorize_uses_new_oauth_token_and_scopes(monkeypatch):
     from core.connected_apps.auth_service import OAuthService
 
     store = MemoryStore()
-    store.upsert_connection({
-        "id": "google-calendar-native",
-        "app_id": "google_calendar",
-        "display_name": "Google Calendar",
-        "status": "error",
-        "enabled": True,
-        "auth_type": "oauth2",
-        "scopes": ["https://www.googleapis.com/auth/calendar.events"],
-        "created_at": 1,
-        "updated_at": 1,
-        "last_error": "HTTP 401",
-        "metadata": {"native": True, "native_adapter": "google_calendar"},
-    })
+    store.upsert_connection(
+        {
+            "id": "google-calendar-native",
+            "app_id": "google_calendar",
+            "display_name": "Google Calendar",
+            "status": "error",
+            "enabled": True,
+            "auth_type": "oauth2",
+            "scopes": ["https://www.googleapis.com/auth/calendar.events"],
+            "created_at": 1,
+            "updated_at": 1,
+            "last_error": "HTTP 401",
+            "metadata": {"native": True, "native_adapter": "google_calendar"},
+        }
+    )
     store.set_credential("google-calendar-native", "access_token", "revoked-token")
-    store.set_credential("google-calendar-native", "oauth_client_id", "google-client-id")
-    store.set_credential("google-calendar-native", "oauth_client_secret", "google-client-secret")
+    store.set_credential(
+        "google-calendar-native", "oauth_client_id", "google-client-id"
+    )
+    store.set_credential(
+        "google-calendar-native", "oauth_client_secret", "google-client-secret"
+    )
 
     service = ConnectedAppsService(store=store)
     monkeypatch.setattr(
@@ -187,7 +205,9 @@ def test_google_calendar_reauthorize_uses_new_oauth_token_and_scopes(monkeypatch
     )
     calls = []
 
-    def authorize(auth_service, cid, provider_id, client_id, scopes=None, client_secret=""):
+    def authorize(
+        auth_service, cid, provider_id, client_id, scopes=None, client_secret=""
+    ):
         assert store.get_credential(cid, "access_token") == ""
         calls.append((cid, provider_id, client_id, list(scopes or []), client_secret))
         store.set_credential(cid, "access_token", "fresh-google-token")
@@ -204,32 +224,39 @@ def test_google_calendar_reauthorize_uses_new_oauth_token_and_scopes(monkeypatch
         connection_id="google-calendar-native",
     )
 
-    assert calls == [(
-        "google-calendar-native",
-        "google",
-        "google-client-id",
-        ["https://www.googleapis.com/auth/calendar.events"],
-        "google-client-secret",
-    )]
+    assert calls == [
+        (
+            "google-calendar-native",
+            "google",
+            "google-client-id",
+            ["https://www.googleapis.com/auth/calendar.events"],
+            "google-client-secret",
+        )
+    ]
     assert result["status"] == "connected"
-    assert store.get_credential("google-calendar-native", "access_token") == "fresh-google-token"
+    assert (
+        store.get_credential("google-calendar-native", "access_token")
+        == "fresh-google-token"
+    )
 
 
 def test_google_calendar_disconnect_clears_tokens_but_keeps_oauth_app_config():
     store = MemoryStore()
-    store.upsert_connection({
-        "id": "google-calendar-native",
-        "app_id": "google_calendar",
-        "display_name": "Google Calendar",
-        "status": "connected",
-        "enabled": True,
-        "auth_type": "oauth2",
-        "scopes": ["https://www.googleapis.com/auth/calendar.events"],
-        "created_at": 1,
-        "updated_at": 1,
-        "last_error": "",
-        "metadata": {"native": True, "native_adapter": "google_calendar"},
-    })
+    store.upsert_connection(
+        {
+            "id": "google-calendar-native",
+            "app_id": "google_calendar",
+            "display_name": "Google Calendar",
+            "status": "connected",
+            "enabled": True,
+            "auth_type": "oauth2",
+            "scopes": ["https://www.googleapis.com/auth/calendar.events"],
+            "created_at": 1,
+            "updated_at": 1,
+            "last_error": "",
+            "metadata": {"native": True, "native_adapter": "google_calendar"},
+        }
+    )
     for key, value in {
         "access_token": "access-token",
         "refresh_token": "refresh-token",
@@ -249,6 +276,11 @@ def test_google_calendar_disconnect_clears_tokens_but_keeps_oauth_app_config():
     assert row["metadata"]["health"] == "disconnected"
     for key in ("access_token", "refresh_token", "expires_at", "token_type"):
         assert store.get_credential("google-calendar-native", key) == ""
-    assert store.get_credential("google-calendar-native", "oauth_client_id") == "client-id"
-    assert store.get_credential("google-calendar-native", "oauth_client_secret") == "client-secret"
+    assert (
+        store.get_credential("google-calendar-native", "oauth_client_id") == "client-id"
+    )
+    assert (
+        store.get_credential("google-calendar-native", "oauth_client_secret")
+        == "client-secret"
+    )
     assert store.get_credential("google-calendar-native", "oauth_provider") == "google"

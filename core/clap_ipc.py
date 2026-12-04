@@ -1,5 +1,5 @@
 """
-Talking to the clap launcher (clap_launcher.pyw) from anywhere: is it running,
+Talking to JARVIS's built-in double-clap listener from anywhere: is it running,
 what is it doing, please stop.
 
 A Qt local socket — a named pipe on Windows, a Unix socket on macOS and Linux —
@@ -15,6 +15,7 @@ Commands (one line each, one reply line):
 
 Needs a Q(Core)Application to exist in the calling process.
 """
+
 from __future__ import annotations
 
 import getpass

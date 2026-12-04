@@ -7,6 +7,7 @@ speaking. Jarvis has none: `linked()` is False, so a plugin written for both
 (the Video summarizer, for one) uses the user's own providers instead — the
 same path Torvis takes when no subscription is signed in.
 """
+
 from __future__ import annotations
 
 LLM = "service_llm"

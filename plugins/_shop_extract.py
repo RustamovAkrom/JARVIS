@@ -33,6 +33,7 @@ WHAT "ADD TO CART" CAN MEAN WITHOUT CLICKING
     A Shopify "cart permalink" (/cart/<id>:<n>) is deliberately NOT used: it
     goes straight to checkout, and nothing in this plugin ever goes there.
 """
+
 from __future__ import annotations
 
 import html as _html
@@ -41,8 +42,9 @@ import re
 import urllib.parse
 from typing import Any, Optional
 
-_LD = re.compile(r"<script[^>]+type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>",
-                 re.S | re.I)
+_LD = re.compile(
+    r"<script[^>]+type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>", re.S | re.I
+)
 _META = re.compile(r"<meta\s+[^>]*>", re.I)
 _ATTR = re.compile(r"([\w:-]+)\s*=\s*([\"'])(.*?)\2", re.S)
 
@@ -50,6 +52,7 @@ _ATTR = re.compile(r"([\w:-]+)\s*=\s*([\"'])(.*?)\2", re.S)
 # ─────────────────────────────────────────────────────────────────────────────
 # Prices
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def parse_price(value: Any) -> Optional[float]:
     """A price as a number, from any of the ways shops write one.
@@ -87,10 +90,22 @@ def _availability(value: Any) -> Optional[bool]:
     text = str(value or "").lower()
     if not text:
         return None
-    if any(k in text for k in ("instock", "in_stock", "limitedavailability", "onlineonly",
-                               "preorder", "presale", "backorder")):
+    if any(
+        k in text
+        for k in (
+            "instock",
+            "in_stock",
+            "limitedavailability",
+            "onlineonly",
+            "preorder",
+            "presale",
+            "backorder",
+        )
+    ):
         return True
-    if any(k in text for k in ("outofstock", "out_of_stock", "soldout", "discontinued")):
+    if any(
+        k in text for k in ("outofstock", "out_of_stock", "soldout", "discontinued")
+    ):
         return False
     return None
 
@@ -98,8 +113,12 @@ def _availability(value: Any) -> Optional[bool]:
 def condition(value: Any) -> str:
     """schema.org itemCondition -> new | refurbished | used | damaged | ''."""
     text = str(value or "").lower()
-    for key, name in (("refurbished", "refurbished"), ("used", "used"),
-                      ("damaged", "damaged"), ("new", "new")):
+    for key, name in (
+        ("refurbished", "refurbished"),
+        ("used", "used"),
+        ("damaged", "damaged"),
+        ("new", "new"),
+    ):
         if key in text:
             return name
     return ""
@@ -131,10 +150,14 @@ def _image(value: Any) -> str:
 # schema.org JSON-LD
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _load_ld(block: str) -> Any:
     raw = block.strip()
-    for attempt in (raw, _html.unescape(raw),
-                    re.sub(r",\s*([}\]])", r"\1", re.sub(r"[\x00-\x1f]", " ", raw))):
+    for attempt in (
+        raw,
+        _html.unescape(raw),
+        re.sub(r",\s*([}\]])", r"\1", re.sub(r"[\x00-\x1f]", " ", raw)),
+    ):
         try:
             return json.loads(attempt)
         except Exception:
@@ -164,37 +187,61 @@ def _offers_of(product: dict, page_url: str) -> list[dict]:
                 queue.extend(nested if isinstance(nested, list) else [nested])
             low = parse_price(offer.get("lowPrice") or offer.get("price"))
             if low:
-                out.append({"price": low, "currency": _text(offer.get("priceCurrency"), 8).upper(),
-                            "condition": condition(offer.get("itemCondition")),
-                            "in_stock": _availability(offer.get("availability")),
-                            "seller": "", "aggregate": True,
-                            "offer_count": int(parse_price(offer.get("offerCount")) or 0),
-                            "url": page_url, "shipping": None})
+                out.append(
+                    {
+                        "price": low,
+                        "currency": _text(offer.get("priceCurrency"), 8).upper(),
+                        "condition": condition(offer.get("itemCondition")),
+                        "in_stock": _availability(offer.get("availability")),
+                        "seller": "",
+                        "aggregate": True,
+                        "offer_count": int(parse_price(offer.get("offerCount")) or 0),
+                        "url": page_url,
+                        "shipping": None,
+                    }
+                )
             continue
         spec = offer.get("priceSpecification")
         spec = _first(spec) if isinstance(spec, (list, dict)) else None
-        price = parse_price(offer.get("price") if offer.get("price") not in (None, "")
-                            else (spec or {}).get("price"))
+        price = parse_price(
+            offer.get("price")
+            if offer.get("price") not in (None, "")
+            else (spec or {}).get("price")
+        )
         if not price:
             continue
-        currency = _text(offer.get("priceCurrency") or (spec or {}).get("priceCurrency"), 8).upper()
+        currency = _text(
+            offer.get("priceCurrency") or (spec or {}).get("priceCurrency"), 8
+        ).upper()
         shipping = None
         details = _first(offer.get("shippingDetails"))
         if isinstance(details, dict):
             rate = details.get("shippingRate")
             if isinstance(rate, dict):
                 shipping = parse_price(rate.get("value"))
-                if shipping is None and str(rate.get("value")).strip() in ("0", "0.0", "0.00"):
+                if shipping is None and str(rate.get("value")).strip() in (
+                    "0",
+                    "0.0",
+                    "0.00",
+                ):
                     shipping = 0.0
         url = offer.get("url") if isinstance(offer.get("url"), str) else ""
-        out.append({"price": price, "currency": currency,
-                    "condition": condition(offer.get("itemCondition") or product.get("itemCondition")),
-                    "tax_included": _tax_included(offer, spec),
-                    "in_stock": _availability(offer.get("availability")),
-                    "seller": _text(offer.get("seller"), 80), "aggregate": False,
-                    "offer_count": 0,
-                    "url": urllib.parse.urljoin(page_url, url) if url else page_url,
-                    "shipping": shipping})
+        out.append(
+            {
+                "price": price,
+                "currency": currency,
+                "condition": condition(
+                    offer.get("itemCondition") or product.get("itemCondition")
+                ),
+                "tax_included": _tax_included(offer, spec),
+                "in_stock": _availability(offer.get("availability")),
+                "seller": _text(offer.get("seller"), 80),
+                "aggregate": False,
+                "offer_count": 0,
+                "url": urllib.parse.urljoin(page_url, url) if url else page_url,
+                "shipping": shipping,
+            }
+        )
     return out
 
 
@@ -206,8 +253,15 @@ def _walk(node: Any, found: list) -> None:
     if not isinstance(node, dict):
         return
     types = _types(node)
-    if types & {"Product", "ProductGroup", "IndividualProduct", "ProductModel", "Book",
-                "SomeProducts", "Vehicle"}:
+    if types & {
+        "Product",
+        "ProductGroup",
+        "IndividualProduct",
+        "ProductModel",
+        "Book",
+        "SomeProducts",
+        "Vehicle",
+    }:
         found.append(node)
         for variant in node.get("hasVariant") or []:
             if isinstance(variant, dict):
@@ -232,34 +286,66 @@ def extract_offers(page: str, page_url: str) -> list[dict]:
             _walk(data, products)
     for product in products:
         name = _text(product.get("name"), 200)
-        base = {"name": name, "brand": _text(product.get("brand"), 80),
-                "sku": _text(product.get("sku"), 60),
-                "gtin": _text(product.get("gtin13") or product.get("gtin") or product.get("gtin12")
-                              or product.get("gtin14") or product.get("gtin8"), 20),
-                "mpn": _text(product.get("mpn"), 60),
-                "image": _image(product.get("image")), "source": "json-ld"}
+        base = {
+            "name": name,
+            "brand": _text(product.get("brand"), 80),
+            "sku": _text(product.get("sku"), 60),
+            "gtin": _text(
+                product.get("gtin13")
+                or product.get("gtin")
+                or product.get("gtin12")
+                or product.get("gtin14")
+                or product.get("gtin8"),
+                20,
+            ),
+            "mpn": _text(product.get("mpn"), 60),
+            "image": _image(product.get("image")),
+            "source": "json-ld",
+        }
         for offer in _offers_of(product, page_url):
             results.append({**base, **offer})
 
     if not results:
         meta = _meta_tags(page)
-        price = parse_price(meta.get("product:price:amount") or meta.get("og:price:amount")
-                            or _itemprop(page, "price"))
+        price = parse_price(
+            meta.get("product:price:amount")
+            or meta.get("og:price:amount")
+            or _itemprop(page, "price")
+        )
         if price:
-            results.append({
-                "name": _text(meta.get("og:title") or _title(page), 200),
-                "price": price,
-                "currency": _text(meta.get("product:price:currency") or meta.get("og:price:currency")
-                                  or _itemprop(page, "priceCurrency"), 8).upper(),
-                "in_stock": _availability(meta.get("product:availability")
-                                          or meta.get("og:availability")
-                                          or _itemprop(page, "availability")),
-                "seller": "", "url": page_url, "brand": _text(meta.get("product:brand"), 80),
-                "sku": "", "gtin": "", "mpn": "", "image": _image(meta.get("og:image")),
-                "aggregate": False, "offer_count": 0, "shipping": None,
-                "condition": condition(meta.get("product:condition") or meta.get("og:condition")
-                                       or _itemprop(page, "itemCondition")),
-                "source": "meta"})
+            results.append(
+                {
+                    "name": _text(meta.get("og:title") or _title(page), 200),
+                    "price": price,
+                    "currency": _text(
+                        meta.get("product:price:currency")
+                        or meta.get("og:price:currency")
+                        or _itemprop(page, "priceCurrency"),
+                        8,
+                    ).upper(),
+                    "in_stock": _availability(
+                        meta.get("product:availability")
+                        or meta.get("og:availability")
+                        or _itemprop(page, "availability")
+                    ),
+                    "seller": "",
+                    "url": page_url,
+                    "brand": _text(meta.get("product:brand"), 80),
+                    "sku": "",
+                    "gtin": "",
+                    "mpn": "",
+                    "image": _image(meta.get("og:image")),
+                    "aggregate": False,
+                    "offer_count": 0,
+                    "shipping": None,
+                    "condition": condition(
+                        meta.get("product:condition")
+                        or meta.get("og:condition")
+                        or _itemprop(page, "itemCondition")
+                    ),
+                    "source": "meta",
+                }
+            )
 
     # Duplicates: the same name and price declared twice (ProductGroup + variant).
     seen, unique = set(), []
@@ -282,11 +368,19 @@ def _meta_tags(page: str) -> dict:
 
 
 def _itemprop(page: str, prop: str) -> str:
-    m = re.search(r"itemprop=[\"']" + re.escape(prop) + r"[\"'][^>]*?content=[\"']([^\"']+)",
-                  page or "", re.I)
+    m = re.search(
+        r"itemprop=[\"']" + re.escape(prop) + r"[\"'][^>]*?content=[\"']([^\"']+)",
+        page or "",
+        re.I,
+    )
     if not m:
-        m = re.search(r"content=[\"']([^\"']+)[\"'][^>]*?itemprop=[\"']" + re.escape(prop) + r"[\"']",
-                      page or "", re.I)
+        m = re.search(
+            r"content=[\"']([^\"']+)[\"'][^>]*?itemprop=[\"']"
+            + re.escape(prop)
+            + r"[\"']",
+            page or "",
+            re.I,
+        )
     return m.group(1) if m else ""
 
 
@@ -299,9 +393,15 @@ def clean_url(url: str) -> str:
     """The address without tracking and affiliate parameters — the page is the same,
     and a comparison site's referral tag is not the user's business to carry."""
     parts = urllib.parse.urlparse(url or "")
-    keep = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-            if not re.match(r"(?i)^(utm_|gclid|fbclid|yclid|msclkid|_ga|mc_|srsltid|tag$|"
-                            r"linkcode$|ascsubtag$|aff_|affiliate|partner|clickid)", k)]
+    keep = [
+        (k, v)
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if not re.match(
+            r"(?i)^(utm_|gclid|fbclid|yclid|msclkid|_ga|mc_|srsltid|tag$|"
+            r"linkcode$|ascsubtag$|aff_|affiliate|partner|clickid)",
+            k,
+        )
+    ]
     return urllib.parse.urlunparse(parts._replace(query=urllib.parse.urlencode(keep)))
 
 
@@ -340,8 +440,13 @@ def _price_spellings(price: float) -> list[str]:
     cents = int(round((price - whole) * 100))
     grouped_dot = f"{whole:,}".replace(",", ".")
     grouped_comma = f"{whole:,}"
-    out = [f"{grouped_dot},{cents:02d}", f"{grouped_comma}.{cents:02d}", f"{whole},{cents:02d}",
-           f"{whole}.{cents:02d}", f"{whole:,}".replace(",", " ")]
+    out = [
+        f"{grouped_dot},{cents:02d}",
+        f"{grouped_comma}.{cents:02d}",
+        f"{whole},{cents:02d}",
+        f"{whole}.{cents:02d}",
+        f"{whole:,}".replace(",", " "),
+    ]
     if whole >= 1000:
         out.append(grouped_dot)
         out.append(grouped_comma)
@@ -349,8 +454,9 @@ def _price_spellings(price: float) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def evidence(page: str, price: float, name: str, limit: int = 2600,
-             text: Optional[str] = None) -> str:
+def evidence(
+    page: str, price: float, name: str, limit: int = 2600, text: Optional[str] = None
+) -> str:
     """The parts of a page that say what the markup does not: whether the price
     includes tax, whether it is in stock, what shipping costs.
 
@@ -419,7 +525,9 @@ def search_url(page: str, base_url: str, query: str) -> str:
         visible = [(i, t) for i, t in zip(inputs, types) if t in ("text", "search")]
         if len(visible) != 1 or not _attr(visible[0][0], "name"):
             continue
-        score = (2 if visible[0][1] == "search" else 0) + (1 if _attr("<f " + attrs, "role") == "search" else 0)
+        score = (2 if visible[0][1] == "search" else 0) + (
+            1 if _attr("<f " + attrs, "role") == "search" else 0
+        )
         if "search" in (attrs + visible[0][0]).lower():
             score += 1
         if score > best_score:
@@ -432,7 +540,9 @@ def search_url(page: str, base_url: str, query: str) -> str:
                     params.append((n, _attr(i, "value")))
                 elif (i, t) == visible[0]:
                     params.append((n, query))
-            action = urllib.parse.urljoin(base_url, _attr("<f " + attrs, "action") or base_url)
+            action = urllib.parse.urljoin(
+                base_url, _attr("<f " + attrs, "action") or base_url
+            )
             sep = "&" if urllib.parse.urlparse(action).query else "?"
             best, best_score = action + sep + urllib.parse.urlencode(params), score
     return best
@@ -440,6 +550,7 @@ def search_url(page: str, base_url: str, query: str) -> str:
 
 def _tokens(text: str) -> set:
     import unicodedata
+
     folded = unicodedata.normalize("NFKD", str(text or "").casefold())
     folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
     return {t for t in re.split(r"[^\w]+", folded) if len(t) >= 2}
@@ -462,11 +573,19 @@ def product_links(page: str, base_url: str, query: str, limit: int = 4) -> list[
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
             continue
         url = urllib.parse.urljoin(base_url, href).split("#")[0]
-        link_host = (urllib.parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+        link_host = (
+            (urllib.parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+        )
         if link_host != host or url.rstrip("/") == base_url.rstrip("/"):
             continue
-        label = re.sub(r"<[^>]+>", " ", m.group(2)) + " " + _attr("<a " + m.group(1), "title")
-        have = _tokens(label) | _tokens(urllib.parse.unquote(urllib.parse.urlparse(url).path))
+        label = (
+            re.sub(r"<[^>]+>", " ", m.group(2))
+            + " "
+            + _attr("<a " + m.group(1), "title")
+        )
+        have = _tokens(label) | _tokens(
+            urllib.parse.unquote(urllib.parse.urlparse(url).path)
+        )
         score = len(want & have) / len(want)
         if score >= 0.5:
             scored[url] = max(scored.get(url, 0.0), score)
@@ -477,7 +596,9 @@ def product_links(page: str, base_url: str, query: str, limit: int = 4) -> list[
 # Platforms and cart links
 # ─────────────────────────────────────────────────────────────────────────────
 
-_ASIN = re.compile(r"/(?:dp|gp/product|gp/aw/d|exec/obidos/asin)/([A-Z0-9]{10})(?:[/?]|$)")
+_ASIN = re.compile(
+    r"/(?:dp|gp/product|gp/aw/d|exec/obidos/asin)/([A-Z0-9]{10})(?:[/?]|$)"
+)
 
 
 def is_amazon(host: str) -> bool:
@@ -499,17 +620,22 @@ def detect_platform(page: str, url: str) -> dict:
         if q.get("variant"):
             variant = q["variant"][0]
         if not variant:
-            m = re.search(r"[\"']?(?:selected_or_first_available_variant|current_variant)"
-                          r"[\"']?\s*[:=]\s*\{[^{}]*?[\"']?id[\"']?\s*:\s*(\d{6,})", text)
+            m = re.search(
+                r"[\"']?(?:selected_or_first_available_variant|current_variant)"
+                r"[\"']?\s*[:=]\s*\{[^{}]*?[\"']?id[\"']?\s*:\s*(\d{6,})",
+                text,
+            )
             m = m or re.search(r"name=[\"']id[\"'][^>]*value=[\"'](\d{6,})", text)
             m = m or re.search(r"value=[\"'](\d{6,})[\"'][^>]*name=[\"']id[\"']", text)
             variant = m.group(1) if m else ""
         return {"platform": "shopify", "variant": variant}
     if "woocommerce" in text.lower():
-        m = (re.search(r"name=[\"']add-to-cart[\"'][^>]*value=[\"'](\d+)", text)
-             or re.search(r"value=[\"'](\d+)[\"'][^>]*name=[\"']add-to-cart[\"']", text)
-             or re.search(r"data-product_id=[\"'](\d+)", text)
-             or re.search(r"\bpostid-(\d+)\b", text))
+        m = (
+            re.search(r"name=[\"']add-to-cart[\"'][^>]*value=[\"'](\d+)", text)
+            or re.search(r"value=[\"'](\d+)[\"'][^>]*name=[\"']add-to-cart[\"']", text)
+            or re.search(r"data-product_id=[\"'](\d+)", text)
+            or re.search(r"\bpostid-(\d+)\b", text)
+        )
         if m:
             return {"platform": "woocommerce", "product_id": m.group(1)}
     return {"platform": ""}
@@ -534,24 +660,40 @@ def cart_links(items: list[dict]) -> list[dict]:
         if plat.get("platform") == "amazon" and plat.get("asin"):
             amazon.setdefault(root, []).append((i, plat["asin"], qty))
         elif plat.get("platform") == "shopify" and plat.get("variant"):
-            links.append({"url": f"{root}/cart/add?id={plat['variant']}&quantity={qty}",
-                          "items": [i], "platform": "shopify"})
+            links.append(
+                {
+                    "url": f"{root}/cart/add?id={plat['variant']}&quantity={qty}",
+                    "items": [i],
+                    "platform": "shopify",
+                }
+            )
         elif plat.get("platform") == "woocommerce" and plat.get("product_id"):
-            links.append({"url": f"{root}/?add-to-cart={plat['product_id']}&quantity={qty}",
-                          "items": [i], "platform": "woocommerce"})
+            links.append(
+                {
+                    "url": f"{root}/?add-to-cart={plat['product_id']}&quantity={qty}",
+                    "items": [i],
+                    "platform": "woocommerce",
+                }
+            )
     for root, entries in amazon.items():
         query = []
         for n, (_i, asin, qty) in enumerate(entries, 1):
             query += [(f"ASIN.{n}", asin), (f"Quantity.{n}", str(qty))]
-        links.append({"url": f"{root}/gp/aws/cart/add.html?" + urllib.parse.urlencode(query),
-                      "items": [e[0] for e in entries], "platform": "amazon"})
+        links.append(
+            {
+                "url": f"{root}/gp/aws/cart/add.html?" + urllib.parse.urlencode(query),
+                "items": [e[0] for e in entries],
+                "platform": "amazon",
+            }
+        )
     return links
 
 
-_CHECKOUT = re.compile(r"(?i)(checkout|/pay(ment)?\b|/order/|/buy-now|one-?click|/cart/\d+:\d+)")
+_CHECKOUT = re.compile(
+    r"(?i)(checkout|/pay(ment)?\b|/order/|/buy-now|one-?click|/cart/\d+:\d+)"
+)
 
 
 def is_checkout(url: str) -> bool:
     """True for an address that would start paying. Nothing here opens one."""
     return bool(_CHECKOUT.search(urllib.parse.urlparse(url or "").path or ""))
-

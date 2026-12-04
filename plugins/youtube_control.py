@@ -141,6 +141,7 @@ _ACTION_ALIASES = {
 def _ensure_dpi_aware() -> None:
     try:
         import ctypes
+
         ctypes.windll.user32.SetProcessDPIAware()
     except Exception:
         pass
@@ -150,7 +151,10 @@ def _find_youtube_window():
     try:
         import pygetwindow as gw
     except ImportError:
-        return None, "I need the 'pygetwindow' library to find YouTube. Please run: pip install pygetwindow"
+        return (
+            None,
+            "I need the 'pygetwindow' library to find YouTube. Please run: pip install pygetwindow",
+        )
 
     try:
         windows = gw.getAllWindows()
@@ -203,6 +207,7 @@ def _try_click_skip_ad_uia(win) -> bool:
     """Attempts to locate and click 'Skip Ad' via Windows UI Automation."""
     try:
         from pywinauto import Desktop
+
         uia_win = Desktop(backend="uia").window(handle=win._hWnd)
         if not uia_win.exists(timeout=0.5):
             return False
@@ -243,7 +248,13 @@ def _skip_ad(win) -> str:
 def run(parameters: dict, player=None, session_memory=None) -> str:
     _ensure_dpi_aware()
 
-    raw_action = (parameters.get("action") or "").strip().lower().replace("-", "_").replace(" ", "_")
+    raw_action = (
+        (parameters.get("action") or "")
+        .strip()
+        .lower()
+        .replace("-", "_")
+        .replace(" ", "_")
+    )
     if not raw_action:
         return "What would you like me to do with YouTube, sir?"
 

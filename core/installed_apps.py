@@ -32,6 +32,7 @@ HOW A NAME IS MATCHED - by shape, never by a list of words
     ("calculator" in "calculatorapp" and in "windowscalculator"). The best
     one wins; nothing that only shares a few letters does.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -50,19 +51,19 @@ from core.appidentity import fold
 
 _OS = platform.system()
 
-CACHE_S = 600                 # the list is read again after this long, or on a miss
-MIN_SHARED = 5                # letters a shared run needs before it counts
-SHARED_RATIO = 0.75           # ...and the share of the shorter name it must cover
-GOOD_ENOUGH = 60              # a score below this is "no such program"
+CACHE_S = 600  # the list is read again after this long, or on a miss
+MIN_SHARED = 5  # letters a shared run needs before it counts
+SHARED_RATIO = 0.75  # ...and the share of the shorter name it must cover
+GOOD_ENOUGH = 60  # a score below this is "no such program"
 
 
 @dataclass
 class App:
-    name: str                 # as the system shows it, in its language
-    launch: str               # what starts it (AppID, a path, a desktop id)
-    kind: str                 # "appid" | "path" | "desktop" | "bundle"
-    ids: list[str] = field(default_factory=list)   # language-free identity parts
-    path: str = ""            # Linux: the .desktop file itself
+    name: str  # as the system shows it, in its language
+    launch: str  # what starts it (AppID, a path, a desktop id)
+    kind: str  # "appid" | "path" | "desktop" | "bundle"
+    ids: list[str] = field(default_factory=list)  # language-free identity parts
+    path: str = ""  # Linux: the .desktop file itself
 
 
 _lock = threading.Lock()
@@ -76,13 +77,14 @@ def _ids_of(text: str) -> list[str]:
     """Identity parts of an AppID, a path or a command: the words between
     punctuation, folded, without the noise (GUIDs, hashes, "exe", versions)."""
     parts = []
-    for raw in re.split(r"[\W_]+", text or ""):      # "_" glues a name to a package hash
+    for raw in re.split(r"[\W_]+", text or ""):  # "_" glues a name to a package hash
         part = fold(raw)
         if len(part) < 3 or part.isdigit() or part in ("exe", "app", "lnk", "desktop"):
             continue
-        if re.fullmatch(r"[0-9a-f]{8,}", part) or (sum(c.isdigit() for c in part) >= 3
-                                                    and len(part) >= 8):
-            continue                      # a GUID piece or a package hash
+        if re.fullmatch(r"[0-9a-f]{8,}", part) or (
+            sum(c.isdigit() for c in part) >= 3 and len(part) >= 8
+        ):
+            continue  # a GUID piece or a package hash
         parts.append(part)
     return parts
 
@@ -91,6 +93,7 @@ def _windows_folder(csidl: int) -> str:
     try:
         import ctypes
         from ctypes import wintypes
+
         buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
         if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) == 0:
             return buf.value
@@ -103,24 +106,33 @@ def _read_windows() -> list[App]:
     apps: list[App] = []
     try:
         out = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-             "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
-            capture_output=True, timeout=15,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress",
+            ],
+            capture_output=True,
+            timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         rows = json.loads(out.stdout.decode("utf-8", "replace") or "[]")
         for row in rows if isinstance(rows, list) else [rows]:
             name, appid = str(row.get("Name") or ""), str(row.get("AppID") or "")
             if not name or not appid:
                 continue
             if re.match(r"https?://", appid, re.I):
-                continue                  # a web link pinned in the Start menu, not a program
+                continue  # a web link pinned in the Start menu, not a program
             apps.append(App(name=name, launch=appid, kind="appid", ids=_ids_of(appid)))
     except Exception as exc:
-        print(f"[installed_apps] Start apps could not be read: {type(exc).__name__}: {exc}")
+        print(
+            f"[installed_apps] Start apps could not be read: {type(exc).__name__}: {exc}"
+        )
     # The desktops (the user's and everyone's): programs installed by hand often
     # have only a shortcut there.
-    for csidl in (0x10, 0x19):            # DESKTOPDIRECTORY, COMMON_DESKTOPDIRECTORY
+    for csidl in (0x10, 0x19):  # DESKTOPDIRECTORY, COMMON_DESKTOPDIRECTORY
         folder = _windows_folder(csidl)
         for path in glob.glob(os.path.join(folder, "*.lnk")) if folder else []:
             name = os.path.splitext(os.path.basename(path))[0]
@@ -130,8 +142,12 @@ def _read_windows() -> list[App]:
 
 def _read_macos() -> list[App]:
     apps = []
-    for folder in ("/Applications", "/System/Applications", "/System/Applications/Utilities",
-                   os.path.expanduser("~/Applications")):
+    for folder in (
+        "/Applications",
+        "/System/Applications",
+        "/System/Applications/Utilities",
+        os.path.expanduser("~/Applications"),
+    ):
         for path in glob.glob(os.path.join(folder, "*.app")):
             name = os.path.splitext(os.path.basename(path))[0]
             apps.append(App(name=name, launch=path, kind="bundle", ids=_ids_of(name)))
@@ -141,11 +157,20 @@ def _read_macos() -> list[App]:
 def _linux_app_dirs() -> list[str]:
     """Where .desktop entries live, in the spec's order of precedence."""
     home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    system = [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    system = [
+        d
+        for d in (
+            os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+        ).split(":")
+        if d
+    ]
     # Snap's and Flatpak's own export folders (snapd, flatpak), for a start
     # that did not inherit the session's XDG_DATA_DIRS.
-    extra = [os.path.join(home, "flatpak", "exports", "share"), "/var/lib/flatpak/exports/share",
-             "/var/lib/snapd/desktop"]
+    extra = [
+        os.path.join(home, "flatpak", "exports", "share"),
+        "/var/lib/flatpak/exports/share",
+        "/var/lib/snapd/desktop",
+    ]
     out = []
     for d in [home, *system, *extra]:
         folder = os.path.join(d, "applications")
@@ -164,7 +189,11 @@ def _desktop_entry(path: str) -> dict:
                 if line.startswith("["):
                     section = line
                     continue
-                if section != "[Desktop Entry]" or "=" not in line or line.startswith("#"):
+                if (
+                    section != "[Desktop Entry]"
+                    or "=" not in line
+                    or line.startswith("#")
+                ):
                     continue
                 key, value = (part.strip() for part in line.split("=", 1))
                 if key == "Name" or key.startswith("Name["):
@@ -179,24 +208,40 @@ def _desktop_entry(path: str) -> dict:
 def _read_linux() -> list[App]:
     apps, seen = [], set()
     for folder in _linux_app_dirs():
-        for path in sorted(glob.glob(os.path.join(folder, "**", "*.desktop"), recursive=True)):
+        for path in sorted(
+            glob.glob(os.path.join(folder, "**", "*.desktop"), recursive=True)
+        ):
             # The desktop file id: the path below applications/, "/" as "-".
-            desktop_id = os.path.relpath(path, folder)[:-len(".desktop")].replace(os.sep, "-")
+            desktop_id = os.path.relpath(path, folder)[: -len(".desktop")].replace(
+                os.sep, "-"
+            )
             if desktop_id in seen:
-                continue                      # an earlier folder's entry of this id wins
+                continue  # an earlier folder's entry of this id wins
             seen.add(desktop_id)
             entry = _desktop_entry(path)
-            hidden = any(entry.get(k, "").lower() == "true" for k in ("NoDisplay", "Hidden"))
-            if hidden or entry.get("Type", "Application") != "Application" or not entry.get("_names"):
+            hidden = any(
+                entry.get(k, "").lower() == "true" for k in ("NoDisplay", "Hidden")
+            )
+            if (
+                hidden
+                or entry.get("Type", "Application") != "Application"
+                or not entry.get("_names")
+            ):
                 continue
             ids = _ids_of(desktop_id)
             words = entry.get("Exec", "").split()
             # The command names the program — unless it is a runner that names
             # every one of its apps the same (flatpak run ..., snap's wrapper).
-            if words and not (entry.get("X-Flatpak") or entry.get("X-SnapInstanceName")):
+            if words and not (
+                entry.get("X-Flatpak") or entry.get("X-SnapInstanceName")
+            ):
                 ids += _ids_of(os.path.basename(words[0]))
             for name in dict.fromkeys(entry["_names"]):
-                apps.append(App(name=name, launch=desktop_id, kind="desktop", ids=ids, path=path))
+                apps.append(
+                    App(
+                        name=name, launch=desktop_id, kind="desktop", ids=ids, path=path
+                    )
+                )
     return apps
 
 
@@ -207,6 +252,7 @@ def _exec_argv(exec_line: str) -> list[str]:
     """The Exec line as a program and its arguments (freedesktop "Exec key"):
     field codes are for files and URLs, and none are passed; "%%" is "%"."""
     import shlex
+
     try:
         words = shlex.split(exec_line)
     except ValueError:
@@ -225,6 +271,7 @@ def _launch_desktop(app: App) -> bool:
     which also honours Terminal=, D-Bus activation and the like; else from the
     entry's Exec line itself. No shell. True once something started it."""
     import shutil
+
     tries = []
     if app.path:
         tries.append(["gio", "launch", app.path])
@@ -235,20 +282,31 @@ def _launch_desktop(app: App) -> bool:
         if not shutil.which(cmd[0]):
             continue
         try:
-            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=15)
-        except (OSError, subprocess.SubprocessError):
+            r = subprocess.run(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+        except OSError, subprocess.SubprocessError:
             continue
         if r.returncode == 0:
             return True
     entry = _desktop_entry(app.path) if app.path else {}
     if entry.get("Terminal", "").lower() == "true":
-        return False                          # needs a terminal, and no launcher to give it one
+        return False  # needs a terminal, and no launcher to give it one
     argv = _exec_argv(entry.get("Exec", ""))
     if not argv or not shutil.which(argv[0]):
         return False
-    subprocess.Popen(argv, cwd=entry.get("Path") or None, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    subprocess.Popen(
+        argv,
+        cwd=entry.get("Path") or None,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     return True
 
 
@@ -259,7 +317,11 @@ def catalog(refresh: bool = False) -> list[App]:
         stamp, apps = _cache
         if apps and not refresh and time.monotonic() - stamp < CACHE_S:
             return apps
-        reader = {"Windows": _read_windows, "Darwin": _read_macos, "Linux": _read_linux}.get(_OS)
+        reader = {
+            "Windows": _read_windows,
+            "Darwin": _read_macos,
+            "Linux": _read_linux,
+        }.get(_OS)
         apps = reader() if reader else []
         _cache = (time.monotonic(), apps)
         return apps
@@ -286,7 +348,9 @@ def _shared(a: str, b: str, both: bool = False, of_first: bool = False) -> float
     ("photos" is most of nothing called "photoshop")."""
     if not a or not b:
         return 0.0
-    m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b))
+    m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(
+        0, len(a), 0, len(b)
+    )
     if m.size < MIN_SHARED:
         return 0.0
     if of_first:
@@ -311,8 +375,14 @@ def score(query: str, app: App) -> int:
         # Every word of the shorter is in the longer: "blender" / "Blender 3.6",
         # "system settings" / "Settings". The closer in length, the better.
         return 80 - min(10, abs(len(qw) - len(nw)) * 3)
-    best = max([_shared(q, name, both=True)] + [_shared(q, i, of_first=True) for i in app.ids])
-    return int(60 + 15 * (best - SHARED_RATIO) / (1 - SHARED_RATIO)) if best >= SHARED_RATIO else 0
+    best = max(
+        [_shared(q, name, both=True)] + [_shared(q, i, of_first=True) for i in app.ids]
+    )
+    return (
+        int(60 + 15 * (best - SHARED_RATIO) / (1 - SHARED_RATIO))
+        if best >= SHARED_RATIO
+        else 0
+    )
 
 
 def _parts(query: str) -> list[str]:
@@ -328,13 +398,19 @@ def find(query: str) -> Optional[App]:
         apps = catalog(refresh=refresh)
         if not apps:
             return None
-        ranked = sorted(((score(part, app), -len(app.name), app)
-                         for part in _parts(query) for app in apps),
-                        key=lambda r: (r[0], r[1]), reverse=True)
+        ranked = sorted(
+            (
+                (score(part, app), -len(app.name), app)
+                for part in _parts(query)
+                for app in apps
+            ),
+            key=lambda r: (r[0], r[1]),
+            reverse=True,
+        )
         if ranked and ranked[0][0] >= GOOD_ENOUGH:
             return ranked[0][2]
         if time.monotonic() - _cache[0] < 5:
-            break                          # just read: reading again changes nothing
+            break  # just read: reading again changes nothing
     return None
 
 
@@ -342,14 +418,19 @@ def closest(query: str, n: int = 5) -> list[str]:
     """The names nearest to `query`, for telling a model what IS there."""
     apps = catalog()
     q = fold(query)
-    ranked = sorted(apps, key=lambda a: max([_shared(q, fold(a.name))]
-                                            + [_shared(q, i) for i in a.ids]
-                                            + [difflib.SequenceMatcher(None, q, fold(a.name)).ratio()]),
-                    reverse=True)
+    ranked = sorted(
+        apps,
+        key=lambda a: max(
+            [_shared(q, fold(a.name))]
+            + [_shared(q, i) for i in a.ids]
+            + [difflib.SequenceMatcher(None, q, fold(a.name)).ratio()]
+        ),
+        reverse=True,
+    )
     return list(dict.fromkeys(a.name for a in ranked))[:n]
 
 
-MODEL_TIER = "gemini-3.5-flash-lite"       # the small, fast rung (see core/tool_budget)
+MODEL_TIER = "gemini-3.5-flash-lite"  # the small, fast rung (see core/tool_budget)
 NAMES_SHOWN = 400
 
 
@@ -358,6 +439,7 @@ def _ask_model(prompt: str):
     asked. Tests replace this."""
     try:
         from core import gemini
+
         return gemini.as_json(prompt, tier=MODEL_TIER, default=None)
     except Exception as exc:
         print(f"[installed_apps] the model could not be asked: {type(exc).__name__}")
@@ -376,15 +458,22 @@ def find_by_meaning(query: str) -> Optional[App]:
     if not apps or not (query or "").strip():
         return None
     names = list(dict.fromkeys(a.name for a in apps))[:NAMES_SHOWN]
-    prompt = ("A user asked to open a program on their computer. Which program on this "
-              "computer's list do they mean? The name may be in any language, a "
-              "translation, a nickname or a description.\n\n"
-              f"ASKED FOR: {query.strip()[:120]}\n\nINSTALLED PROGRAMS:\n" + "\n".join(names)
-              + '\n\nReply with JSON only: {"name": "<exactly one name from the list>"} - '
-                'or {"name": ""} when none of them is that program. Never a similar '
-                'but different program.')
+    prompt = (
+        "A user asked to open a program on their computer. Which program on this "
+        "computer's list do they mean? The name may be in any language, a "
+        "translation, a nickname or a description.\n\n"
+        f"ASKED FOR: {query.strip()[:120]}\n\nINSTALLED PROGRAMS:\n"
+        + "\n".join(names)
+        + '\n\nReply with JSON only: {"name": "<exactly one name from the list>"} - '
+        'or {"name": ""} when none of them is that program. Never a similar '
+        "but different program."
+    )
     answer = _ask_model(prompt)
-    picked = str((answer or {}).get("name") or "").strip() if isinstance(answer, dict) else ""
+    picked = (
+        str((answer or {}).get("name") or "").strip()
+        if isinstance(answer, dict)
+        else ""
+    )
     if not picked:
         return None
     return next((a for a in apps if a.name == picked), None)
@@ -394,16 +483,24 @@ def launch(app: App) -> bool:
     """Start it the way the system starts it from its own menu. No shell."""
     try:
         if app.kind == "appid":
-            subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app.launch}"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(
+                ["explorer.exe", f"shell:AppsFolder\\{app.launch}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         elif app.kind == "path":
-            os.startfile(app.launch)                  # noqa: S606 - a shortcut, no shell
+            os.startfile(app.launch)  # noqa: S606 - a shortcut, no shell
         elif app.kind == "bundle":
-            subprocess.Popen(["open", app.launch], stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+            subprocess.Popen(
+                ["open", app.launch],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         elif app.kind == "desktop":
             if not _launch_desktop(app):
-                print(f"[installed_apps] {app.name!r}: nothing here could start {app.launch}.desktop")
+                print(
+                    f"[installed_apps] {app.name!r}: nothing here could start {app.launch}.desktop"
+                )
                 return False
         else:
             return False

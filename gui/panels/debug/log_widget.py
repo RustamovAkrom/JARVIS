@@ -64,7 +64,9 @@ class LogWidget(QTextEdit):
                 color = C.RED
             elif lowered.startswith("you:"):
                 color = C.WHITE
-            elif lowered.startswith(f"{self._ai_name_lc}:") or lowered.startswith("jarvis:"):
+            elif lowered.startswith(f"{self._ai_name_lc}:") or lowered.startswith(
+                "jarvis:"
+            ):
                 color = C.PRI
             elif lowered.startswith("file:"):
                 color = C.GREEN

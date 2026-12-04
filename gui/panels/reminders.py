@@ -1,4 +1,5 @@
 """Cross-platform reminder panel backed by the OS scheduler."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -8,8 +9,16 @@ from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
 from gui.themes.tokens import C
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QLineEdit, QDateTimeEdit, QMessageBox,
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QLineEdit,
+    QDateTimeEdit,
+    QMessageBox,
 )
 
 
@@ -59,7 +68,9 @@ class RemindersPanel(QWidget):
         self.cancel_button.setMinimumHeight(34)
         self.cancel_button.setEnabled(False)
         layout.addWidget(self.cancel_button)
-        self.info = QLabel("Reminders are registered with the operating system and persist after JARVIS closes.")
+        self.info = QLabel(
+            "Reminders are registered with the operating system and persist after JARVIS closes."
+        )
         self.info.setWordWrap(True)
         self.info.setStyleSheet(f"color: {C.TEXT_DIM};")
         layout.addWidget(self.info)
@@ -102,27 +113,23 @@ class RemindersPanel(QWidget):
         if due <= QDateTime.currentDateTime():
             QMessageBox.warning(self, "Reminder", "Choose a future date and time.")
             return
-        self.create_requested.emit({
-            "message": message,
-            "date": due.toString("yyyy-MM-dd"),
-            "time": due.toString("HH:mm"),
-        })
+        self.create_requested.emit(
+            {
+                "message": message,
+                "date": due.toString("yyyy-MM-dd"),
+                "time": due.toString("HH:mm"),
+            }
+        )
 
     def _update_cancel_state(self, current=None, _previous=None):
         reminder_id = (
-            current.data(Qt.ItemDataRole.UserRole)
-            if current is not None
-            else None
+            current.data(Qt.ItemDataRole.UserRole) if current is not None else None
         )
         self.cancel_button.setEnabled(bool(reminder_id))
 
     def _cancel(self):
         item = self.list_widget.currentItem()
-        reminder_id = (
-            item.data(Qt.ItemDataRole.UserRole)
-            if item is not None
-            else None
-        )
+        reminder_id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         if reminder_id:
             self.cancel_requested.emit(str(reminder_id))
 
@@ -131,9 +138,7 @@ class RemindersPanel(QWidget):
         # across snapshots so the 15-second refresh does not interrupt cancel.
         current = self.list_widget.currentItem()
         selected_id = (
-            current.data(Qt.ItemDataRole.UserRole)
-            if current is not None
-            else None
+            current.data(Qt.ItemDataRole.UserRole) if current is not None else None
         )
         now = datetime.now().timestamp()
         valid_rows = []
@@ -146,13 +151,15 @@ class RemindersPanel(QWidget):
                 if not reminder_id or not math.isfinite(due) or due <= now:
                     continue
                 stamp = datetime.fromtimestamp(due).strftime("%Y-%m-%d %H:%M")
-                valid_rows.append((
-                    due,
-                    str(reminder_id),
-                    str(row.get("message") or "Reminder"),
-                    stamp,
-                ))
-            except (TypeError, ValueError, OverflowError, OSError):
+                valid_rows.append(
+                    (
+                        due,
+                        str(reminder_id),
+                        str(row.get("message") or "Reminder"),
+                        stamp,
+                    )
+                )
+            except TypeError, ValueError, OverflowError, OSError:
                 continue
 
         valid_rows.sort(key=lambda entry: (entry[0], entry[1]))

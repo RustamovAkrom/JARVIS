@@ -72,6 +72,9 @@ class PluginRecord:
     #          is in force. Nothing is deleted: Gemini still gets the full text.
     tier: Optional[str] = None
     brief: Optional[str] = None
+    isolated: bool = False
+    plugin_path: str = ""
+    plugin_root: str = ""
 
 
 class PluginRegistry:
@@ -128,6 +131,15 @@ class PluginRegistry:
         if not get_plugin_enabled(name):
             return f"The '{name}' plugin is currently disabled."
         try:
+            if rec.isolated and rec.plugin_path:
+                from core.plugin_isolation import run_plugin_in_process
+
+                return run_plugin_in_process(
+                    rec.plugin_path,
+                    rec.name,
+                    parameters,
+                    allowed_root=rec.plugin_root or None,
+                )
             return _call_run(rec.run, parameters, player, session_memory) or "Done."
         except Exception as e:
             self._logger(f"Plugin '{name}' crashed during run(): {e}")
@@ -182,6 +194,7 @@ class PluginRegistry:
                         if rec.settings
                         else ""
                     ),
+                    "isolated": rec.isolated,
                 }
             )
         return out
@@ -212,7 +225,14 @@ def _call_run(run_fn, parameters, player, session_memory):
     return run_fn(parameters, **kwargs)
 
 
-def _validate(module, filename: str) -> PluginRecord:
+def _validate(
+    module,
+    filename: str,
+    *,
+    isolated: bool = False,
+    plugin_path: str = "",
+    plugin_root: str = "",
+) -> PluginRecord:
     """Returns a PluginRecord; .valid=False + .error set on any problem. Never raises."""
     plugin_meta = getattr(module, "PLUGIN", None)
     if not isinstance(plugin_meta, dict):
@@ -276,6 +296,9 @@ def _validate(module, filename: str) -> PluginRecord:
         scheduling=_opt_upper(plugin_meta.get("scheduling"), _SCHEDULING),
         tier=_opt_tier(plugin_meta.get("tier")),
         brief=_opt_text(plugin_meta.get("brief")),
+        isolated=isolated,
+        plugin_path=plugin_path,
+        plugin_root=plugin_root,
     )
 
 
@@ -360,47 +383,80 @@ def discover_plugins(
     of remaining files.
     """
     plugins_dir.mkdir(parents=True, exist_ok=True)
-    plugin_roots = [plugins_dir]
+    plugin_roots = [(plugins_dir, False)]
     if user_plugins_dir is not None:
         user_plugins_dir = Path(user_plugins_dir)
         user_plugins_dir.mkdir(parents=True, exist_ok=True)
         if user_plugins_dir.resolve() != plugins_dir.resolve():
-            plugin_roots.append(user_plugins_dir)
-        try:
-            import plugins as _plugins_package
-
-            package_path = list(getattr(_plugins_package, "__path__", []))
-            if str(user_plugins_dir) not in package_path:
-                _plugins_package.__path__.append(str(user_plugins_dir))
-        except Exception:
-            pass
+            plugin_roots.append((user_plugins_dir, True))
     valid: dict[str, PluginRecord] = {}
     all_records: list[PluginRecord] = []
 
     # Bundled plugins come first: an external plugin cannot silently replace a
     # built-in with the same tool name. Remaining conflicts are reported below.
     files = [
-        path
-        for root in plugin_roots
+        (path, is_user_plugin)
+        for root, is_user_plugin in plugin_roots
         for path in sorted(root.glob("*.py"), key=lambda p: p.name)
     ]
-    for path in files:
+    for path, is_user_plugin in files:
         if path.name.startswith("_"):
             continue
         try:
             module_name = f"plugins.{path.stem}"
-            spec = importlib.util.spec_from_file_location(module_name, path)
-            if spec is None or spec.loader is None:
-                raise ImportError("could not build import spec")
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            try:
-                spec.loader.exec_module(module)
-            except Exception:
-                sys.modules.pop(module_name, None)
-                raise
+            plugin_root = ""
+            if is_user_plugin:
+                canonical_root = user_plugins_dir.resolve(strict=True)
+                if path.is_symlink():
+                    raise ValueError("user plugin symlinks are not supported")
+                canonical_path = path.resolve(strict=True)
+                if not canonical_path.is_relative_to(canonical_root):
+                    raise ValueError(
+                        "user plugin resolves outside the user plugin directory"
+                    )
+                plugin_root = str(canonical_root)
+                path = canonical_path
+            isolate = is_user_plugin
+            module = None
+            if isolate:
+                from core.plugin_isolation import isolated_plugin_declaration
 
-            rec = _validate(module, path.name)
+                module = isolated_plugin_declaration(str(path.resolve()))
+            else:
+                try:
+                    from core.plugin_isolation import isolated_plugin_declaration
+
+                    metadata_module = isolated_plugin_declaration(str(path.resolve()))
+                    isolation = (
+                        str(metadata_module.PLUGIN.get("isolation") or "")
+                        .strip()
+                        .lower()
+                    )
+                    isolate = isolation in ("process", "isolated")
+                    if isolate:
+                        module = metadata_module
+                except SyntaxError, ValueError:
+                    # Trusted bundled plugins retain their dynamic metadata
+                    # compatibility; explicitly isolated modules must be static.
+                    pass
+            if module is None:
+                spec = importlib.util.spec_from_file_location(module_name, path)
+                if spec is None or spec.loader is None:
+                    raise ImportError("could not build import spec")
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[module_name] = module
+                try:
+                    spec.loader.exec_module(module)
+                except Exception:
+                    sys.modules.pop(module_name, None)
+                    raise
+            rec = _validate(
+                module,
+                path.name,
+                isolated=isolate,
+                plugin_path=str(path.resolve()),
+                plugin_root=plugin_root,
+            )
 
             if rec.valid and rec.name in core_tool_names:
                 rec = PluginRecord(

@@ -4,6 +4,7 @@ Rules are serializable data. This module intentionally has no runtime,
 threading, GUI, or persistence dependencies so scheduling can be tested in
 isolation.
 """
+
 from __future__ import annotations
 
 import calendar
@@ -33,8 +34,16 @@ def hhmm(value: object) -> str:
 def parse_days(value: object = None) -> list[int]:
     if value in (None, "", []):
         return list(ALL_DAYS)
-    items = value if isinstance(value, (list, tuple)) else re.split(r"[^\d]+", str(value))
-    days = sorted({int(item) for item in items if str(item).strip().isdigit() and 1 <= int(item) <= 7})
+    items = (
+        value if isinstance(value, (list, tuple)) else re.split(r"[^\d]+", str(value))
+    )
+    days = sorted(
+        {
+            int(item)
+            for item in items
+            if str(item).strip().isdigit() and 1 <= int(item) <= 7
+        }
+    )
     if not days:
         raise ValueError("days must contain ISO weekday numbers 1-7 (Monday=1)")
     return days
@@ -84,7 +93,9 @@ def next_fire(rule: dict, after: datetime) -> datetime | None:
         if start_tuple > end_tuple:
             raise ValueError("interval start must not be later than end")
         for offset in range(8):
-            base = (after + timedelta(days=offset)).replace(hour=0, minute=0, second=0, microsecond=0)
+            base = (after + timedelta(days=offset)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
             if base.isoweekday() not in days:
                 continue
             start = base.replace(hour=start_h, minute=start_m)
@@ -105,7 +116,9 @@ def describe_rule(rule: dict, tz=None) -> str:
     days = parse_days(rule.get("days"))
     day_suffix = "" if days == ALL_DAYS else " on weekdays " + ",".join(map(str, days))
     if kind == "once":
-        return "once at " + datetime.fromtimestamp(float(rule["at_ts"]), tz).strftime("%Y-%m-%d %H:%M")
+        return "once at " + datetime.fromtimestamp(float(rule["at_ts"]), tz).strftime(
+            "%Y-%m-%d %H:%M"
+        )
     if kind == "weekly":
         return f"at {hhmm(rule['time'])}" + (day_suffix or " every day")
     if kind == "monthly":
@@ -132,7 +145,13 @@ def rule_from_args(args: dict, tz) -> dict:
             start, end = hhmm(first), hhmm(last)
             if parse_hhmm(start) > parse_hhmm(end):
                 raise ValueError("between start must not be later than end")
-        return {"type": "interval", "minutes": minutes, "start": start, "end": end, "days": days}
+        return {
+            "type": "interval",
+            "minutes": minutes,
+            "start": start,
+            "end": end,
+            "days": days,
+        }
     if args.get("monthly_day") is not None:
         day = int(args["monthly_day"])
         if not 1 <= day <= 31:

@@ -380,7 +380,7 @@ def search_memory(query: str, limit: int = 8) -> str:
     memory = load_memory()
     words = [w for w in re.split(r"[^\w]+", (query or "").lower()) if len(w) > 1]
 
-    rows: list[tuple[int, str, str, str]] = []
+    rows: list[tuple[float, str, str, str, str]] = []
     for cat, items in memory.items():
         if not isinstance(items, dict):
             continue  # skip 'sessions', which is a list
@@ -388,9 +388,16 @@ def search_memory(query: str, limit: int = 8) -> str:
             val = _entry_value(entry)
             if not val:
                 continue
-            s = _score(words, cat, key, val) if words else 1
+            s = float(_score(words, cat, key, val) if words else 1)
             if s > 0:
-                rows.append((s, cat, key, val))
+                updated = entry.get("updated", "") if isinstance(entry, dict) else ""
+                if updated:
+                    try:
+                        age = (datetime.now() - datetime.strptime(updated, "%Y-%m-%d")).days
+                        s += max(0.0, 2.0 - (age / 365.0))
+                    except (TypeError, ValueError):
+                        pass
+                rows.append((s, cat, key, val, updated))
 
     if not rows:
         return (
@@ -399,9 +406,10 @@ def search_memory(query: str, limit: int = 8) -> str:
             else "I have not stored anything about this person yet."
         )
 
-    rows.sort(key=lambda r: (-r[0], r[2]))
+    rows.sort(key=lambda r: (r[0], r[4]), reverse=True)
     lines = [
-        f"{cat}/{_pretty(key)}: {val}" for _s, cat, key, val in rows[: max(1, limit)]
+        f"{cat}/{_pretty(key)}: {val}"
+        for _s, cat, key, val, _updated in rows[: max(1, limit)]
     ]
     head = (
         f"Stored facts matching '{query}':" if query else "Everything currently stored:"
@@ -461,6 +469,76 @@ def forget(key: str, category: str = "notes") -> str:
 
 
 forget_memory = forget
+
+
+def purge_expired() -> int:
+    """Remove entries whose explicit expires_on date has passed."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    removed = 0
+    with _lock, file_lock(MEMORY_PATH):
+        memory = load_memory()
+        for category, items in list(memory.items()):
+            if not isinstance(items, dict):
+                continue
+            for key, entry in list(items.items()):
+                if not isinstance(entry, dict):
+                    continue
+                expires = str(entry.get("expires_on") or "").strip()
+                try:
+                    expires_on = datetime.strptime(expires, "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                if expires_on.isoformat() == expires and expires < today:
+                    del items[key]
+                    removed += 1
+        if removed:
+            _write_memory_unlocked(memory)
+    return removed
+
+
+def duplicate_entries() -> list[dict]:
+    """Return normalized duplicate or contradictory entries without modifying data."""
+    memory = load_memory()
+    by_value: dict[tuple[str, str], list[dict]] = {}
+    findings: list[dict] = []
+    for category, items in memory.items():
+        if not isinstance(items, dict):
+            continue
+        for key, entry in items.items():
+            value = _entry_value(entry).strip().casefold()
+            if not value:
+                continue
+            ident = (category, value)
+            row = {
+                "category": category,
+                "key": key,
+                "value": _entry_value(entry),
+            }
+            by_value.setdefault(ident, []).append(row)
+    for rows in by_value.values():
+        if len(rows) > 1:
+            findings.append({"type": "duplicate", "entries": rows})
+
+    for category in ("preferences", "projects", "wishes", "notes"):
+        items = memory.get(category, {}) if isinstance(memory.get(category), dict) else {}
+        keys = list(items)
+        for index, left_key in enumerate(keys):
+            left = _entry_value(items[left_key]).casefold()
+            if not left:
+                continue
+            for right_key in keys[index + 1 :]:
+                right = _entry_value(items[right_key]).casefold()
+                if left and right and left_key == right_key:
+                    continue
+                if left.startswith("not ") and left[4:] == right:
+                    findings.append({
+                        "type": "contradiction",
+                        "entries": [
+                            {"category": category, "key": left_key, "value": _entry_value(items[left_key])},
+                            {"category": category, "key": right_key, "value": _entry_value(items[right_key])},
+                        ],
+                    })
+    return findings
 
 
 # ── Session memory ─────────────────────────────────────────────────────────────

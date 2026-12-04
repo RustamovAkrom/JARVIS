@@ -2,7 +2,14 @@
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from gui.themes.styles import glass_rgba
 from gui.themes.tokens import C, Radius, Space
@@ -22,7 +29,7 @@ def _row_style() -> str:
     return (
         "QFrame#SettingRow { background:transparent; border:0;"
         f" border-bottom:1px solid {C.BORDER}; }}"
-        f"QLabel#SettingTitle {{ color:{C.WHITE}; background:transparent; border:0; }}"
+        f"QLabel#SettingTitle {{ color:{C.TEXT}; background:transparent; border:0; }}"
         f"QLabel#SettingDescription {{ color:{C.TEXT_MED}; background:transparent; border:0; }}"
     )
 
@@ -30,7 +37,13 @@ def _row_style() -> str:
 class SettingRow(QFrame):
     """A readable label/description paired with its existing native control."""
 
-    def __init__(self, title: str, description: str = "", control: QWidget | None = None, parent=None):
+    def __init__(
+        self,
+        title: str,
+        description: str = "",
+        control: QWidget | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.setObjectName("SettingRow")
         self.setStyleSheet(_row_style())
@@ -58,11 +71,15 @@ class SettingRow(QFrame):
         self.control = control
         if control is not None:
             control.setParent(self)
-            control.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            control.setSizePolicy(
+                QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
+            )
             control.setAccessibleName(title)
             if description:
                 control.setAccessibleDescription(description)
-            layout.addWidget(control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(
+                control, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
 
     def refresh_theme(self) -> None:
         self.setStyleSheet(_row_style())

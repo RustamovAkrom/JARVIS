@@ -45,6 +45,8 @@ JARVIS is designed around a separation of responsibilities:
 
 JARVIS is actively developed. The repository's default branch is `main`; this README describes the implementation in the `glm-ui-ux-modernization` development branch. Stable packaged releases are currently produced for Windows. macOS and Linux users can run the application from source, subject to platform-specific limitations.
 
+JARVIS exposes a cross-platform `jarvis` command alongside the desktop application. Source installation registers it in the current user's PATH on Windows, macOS and Linux; the packaged Windows build registers it on first launch. Use `jarvis doctor` to inspect local dependencies, microphone access and platform capabilities. See the [CLI guide](docs/CLI.md) for commands, background listener controls, sign-in startup and configuration.
+
 ## Capabilities
 
 ### Voice and conversation
@@ -151,6 +153,7 @@ flowchart TD
 | `ui.py` | UI entry point and compatibility-facing application imports. |
 | `gui/` | Main window, panels, settings pages and desktop interaction. |
 | `core/` | Runtime services, permissions, confirmations, action/plugin loading, connected-app infrastructure and platform support. |
+| `cli/` | Extensible command parsing and local lifecycle commands shared by the executable and Settings UI. |
 | `actions/` | Built-in assistant tools discovered through the action registry. |
 | `plugins/` | Optional feature modules and integrations. |
 | `providers/` | AI provider contracts, provider discovery and the alternative STT/LLM/TTS pipeline. |
@@ -298,7 +301,11 @@ Approval settings do not override a disabled capability permission.
 
 ### Plugins and MCP servers
 
-Python plugins are not sandboxed. They execute with the permissions of the current user and may access files, processes, network resources and devices available to that user. MCP servers are also external executable services and must be reviewed before use.
+Trusted built-in plugins run in-process for compatibility. User plugins under the user-plugin directory default to a separate worker process with a bounded timeout and POSIX CPU/address-space limits where supported. A bundled plugin can opt in explicitly with `PLUGIN["isolation"] = "process"`.
+
+User plugins are parsed for static literal metadata without executing module code during discovery, then run in a separate worker process with bounded execution time and POSIX CPU/address-space limits where supported. Results use bounded JSON IPC; neither GUI/player objects nor credential settings are sent to the worker. This is **not** a complete OS filesystem or network sandbox: the worker still runs under the current OS account. Trusted bundled plugins remain in-process unless they declare static `PLUGIN["isolation"] = "process"` metadata. Isolated plugins cannot use an in-process `on_app_start` hook.
+
+MCP servers are external executable services. Review their source, arguments and permissions before enabling them. MCP servers are also external executable services and must be reviewed before use.
 
 Before enabling an integration:
 
@@ -360,7 +367,8 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe setup.py
 
-.\.venv\Scripts\python.exe main.py
+# Open a new PowerShell window to load the user PATH updated by setup.py.
+jarvis
 ```
 
 ### macOS and Linux — Bash
@@ -373,10 +381,11 @@ python3.14 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python setup.py
 
-.venv/bin/python main.py
+# Open a new terminal to load the user PATH updated by setup.py.
+jarvis
 ```
 
-The setup script installs the Python dependencies from `requirements.txt` and prepares the browser runtimes used by browser automation. Some Linux features require native packages or desktop utilities provided by the distribution.
+The setup script installs the Python dependencies from `requirements.txt`, prepares the browser runtimes used by browser automation, and registers the `jarvis` CLI in the current user's PATH. Open a new terminal after setup. Some platform integrations also require native packages or desktop permissions provided by the operating system.
 
 ### First launch
 

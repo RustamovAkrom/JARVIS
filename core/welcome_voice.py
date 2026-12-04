@@ -1,5 +1,5 @@
 """
-The clap launcher's greeting as sound, ready before it is needed.
+The built-in listener's greeting as sound, ready before it is needed.
 
 When JARVIS is started by a clap, the welcome line is meant to be heard
 over the opening animation, not seconds later when the conversation engine is
@@ -20,6 +20,7 @@ ONLY THE LOCAL PIPELINE HAS A VOICE TO ASK
     synthesise with ahead of time. prepare() returns None there, and main.py
     greets through the conversation instead, as before.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -34,13 +35,19 @@ _CACHE = Path(__file__).resolve().parent.parent / "cache"
 def _tts():
     """(provider id, its settings, a built provider) for the pipeline's voice,
     or None when there is none."""
-    from memory.config_manager import get_pipeline, get_provider_config, get_provider_mode
+    from memory.config_manager import (
+        get_pipeline,
+        get_provider_config,
+        get_provider_mode,
+    )
+
     if get_provider_mode() != "pipeline":
         return None
     pid = str(get_pipeline().get("tts") or "").strip()
     if not pid:
         return None
     from providers import registry
+
     cfg = dict(get_provider_config(pid))
     return pid, cfg, registry.build(pid, cfg)
 
@@ -56,8 +63,11 @@ def prepare(text: str) -> bytes | None:
             return None
         pid, cfg, tts = found
         settings = {k: v for k, v in cfg.items() if k not in ("api_key", "log")}
-        key = hashlib.sha1(json.dumps([pid, settings, text], sort_keys=True,
-                                      default=str).encode("utf-8")).hexdigest()[:16]
+        key = hashlib.sha1(
+            json.dumps([pid, settings, text], sort_keys=True, default=str).encode(
+                "utf-8"
+            )
+        ).hexdigest()[:16]
         path = _CACHE / f"welcome_{key}.pcm"
         if path.exists() and path.stat().st_size > 4800:
             return path.read_bytes()
@@ -69,12 +79,14 @@ def prepare(text: str) -> bytes | None:
             return bytes(out)
 
         pcm = asyncio.run(collect())
-        if len(pcm) < 4800:                      # under 0.1 s: not a real result
+        if len(pcm) < 4800:  # under 0.1 s: not a real result
             print(f"[Welcome] the voice returned almost nothing ({len(pcm)} bytes)")
             return None
         _CACHE.mkdir(exist_ok=True)
         path.write_bytes(pcm)
-        print(f"[Welcome] greeting synthesised and cached ({len(pcm) / (RATE * 2):.1f}s)")
+        print(
+            f"[Welcome] greeting synthesised and cached ({len(pcm) / (RATE * 2):.1f}s)"
+        )
         return pcm
     except Exception as e:
         print(f"[Welcome] greeting not prepared: {type(e).__name__}: {e}")
@@ -93,6 +105,7 @@ def warm_device() -> None:
     try:
         from core import audio_devices
         from memory.config_manager import get_output_device
+
         _device["index"] = audio_devices.resolve(get_output_device(), "output")
     except Exception as e:
         print(f"[Welcome] speakers not resolved, using the default: {e}")
@@ -108,6 +121,7 @@ def play(pcm: bytes) -> bool:
     try:
         import numpy as np
         import sounddevice as sd
+
         device = _device["index"] if _device["ready"] else None
         samples = np.frombuffer(pcm, dtype="<i2")
         sd.play(samples, RATE, device=device, blocking=True)

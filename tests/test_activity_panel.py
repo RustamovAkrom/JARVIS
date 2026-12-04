@@ -15,10 +15,14 @@ class ActivityPanelTests(unittest.TestCase):
 
     def test_classifies_existing_log_messages(self):
         self.assertEqual(ActivityPanel.classify("ERR: tool failed"), "errors")
-        self.assertEqual(ActivityPanel.classify("WARN: service unavailable"), "warnings")
+        self.assertEqual(
+            ActivityPanel.classify("WARN: service unavailable"), "warnings"
+        )
         self.assertEqual(ActivityPanel.classify("You: hello"), "conversations")
         self.assertEqual(ActivityPanel.classify("SYS: JARVIS online"), "system")
-        self.assertEqual(ActivityPanel.classify("TOOL: browser search started"), "actions")
+        self.assertEqual(
+            ActivityPanel.classify("TOOL: browser search started"), "actions"
+        )
 
     def test_filter_and_search_keep_a_stable_empty_state(self):
         panel = ActivityPanel()
@@ -38,7 +42,9 @@ class ActivityPanelTests(unittest.TestCase):
             self.app.processEvents()
             self.assertEqual(panel.event_count, 3)
             self.assertEqual(panel.event_list.count(), 0)
-            self.assertEqual(panel.empty_label.text(), "No activity matches your search.")
+            self.assertEqual(
+                panel.empty_label.text(), "No activity matches your search."
+            )
             self.assertTrue(panel._content_stack.currentWidget().isVisible())
 
             panel.search_input.clear()
@@ -53,7 +59,9 @@ class ActivityPanelTests(unittest.TestCase):
         try:
             self.assertEqual(
                 panel.event_list.horizontalScrollBarPolicy(),
-                __import__("PyQt6.QtCore", fromlist=["Qt"]).Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+                __import__(
+                    "PyQt6.QtCore", fromlist=["Qt"]
+                ).Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
             )
             style = panel.event_list.styleSheet()
             for expected in (
@@ -73,7 +81,9 @@ class ActivityPanelTests(unittest.TestCase):
         try:
             panel.filter_box.setCurrentIndex(panel.filter_box.findData("errors"))
             self.app.processEvents()
-            self.assertEqual(panel.empty_label.text(), "No activity recorded in this session.")
+            self.assertEqual(
+                panel.empty_label.text(), "No activity recorded in this session."
+            )
             panel.append_event("SYS: JARVIS online")
             self.app.processEvents()
             self.assertEqual(panel.empty_label.text(), "No events in this category.")

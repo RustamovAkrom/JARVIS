@@ -48,13 +48,13 @@ FOR EVERY LANGUAGE
     a fixed order. Contact names are typed through the clipboard, which is the
     only way ş, ü, я and 漢 survive.
 """
+
 from __future__ import annotations
 
 import threading
 
 from plugins import _whatsapp_core as wa
 from memory.config_manager import get_assistant_name
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Tool declaration
@@ -66,7 +66,7 @@ PLUGIN = {
     "summary": "Places WhatsApp calls by voice.",
     "setup": [
         "Needs WhatsApp Desktop installed and signed in.",
-        "Say: \"Call Mom on WhatsApp\" or \"Video call Ali.\"",
+        'Say: "Call Mom on WhatsApp" or "Video call Ali."',
     ],
     "name": "whatsapp_call",
     "description": (
@@ -138,18 +138,42 @@ PLUGIN_SETTINGS = {
     "namespace": wa.NS,
     "title": "📞  WHATSAPP",
     "fields": [
-        {"key": "transport", "label": "How to reach WhatsApp", "type": "choice",
-         "options": ["auto", "desktop", "web"], "default": "auto"},
-        {"key": "app_name", "label": "Desktop app name (how the OS finds it)",
-         "type": "text", "placeholder": "WhatsApp"},
-        {"key": "verify_contact", "label": "Refuse to dial if the wrong chat opened",
-         "type": "toggle", "default": True},
-        {"key": "launch_wait", "label": "Seconds to wait after launching WhatsApp",
-         "type": "text", "placeholder": "8"},
-        {"key": "search_wait", "label": "Seconds to wait for the chat to open",
-         "type": "text", "placeholder": "4"},
+        {
+            "key": "transport",
+            "label": "How to reach WhatsApp",
+            "type": "choice",
+            "options": ["auto", "desktop", "web"],
+            "default": "auto",
+        },
+        {
+            "key": "app_name",
+            "label": "Desktop app name (how the OS finds it)",
+            "type": "text",
+            "placeholder": "WhatsApp",
+        },
+        {
+            "key": "verify_contact",
+            "label": "Refuse to dial if the wrong chat opened",
+            "type": "toggle",
+            "default": True,
+        },
+        {
+            "key": "launch_wait",
+            "label": "Seconds to wait after launching WhatsApp",
+            "type": "text",
+            "placeholder": "8",
+        },
+        {
+            "key": "search_wait",
+            "label": "Seconds to wait for the chat to open",
+            "type": "text",
+            "placeholder": "4",
+        },
     ],
-    "action": {"label": "CHECK WHATSAPP", "run": lambda values: _self_check(values or {})},
+    "action": {
+        "label": "CHECK WHATSAPP",
+        "run": lambda values: _self_check(values or {}),
+    },
 }
 
 
@@ -169,8 +193,10 @@ def _self_check(_values: dict):
     any_ok = False
 
     cls, why = wa.choose(conf)
-    lines.append(f"Transport setting: {conf['transport']}"
-                 + (f"  →  {cls.label}" if cls else "  →  nothing usable"))
+    lines.append(
+        f"Transport setting: {conf['transport']}"
+        + (f"  →  {cls.label}" if cls else "  →  nothing usable")
+    )
     if not cls and why:
         lines.append(f"  ✗ {why}")
     lines.append("")
@@ -190,7 +216,9 @@ def _self_check(_values: dict):
         any_ok = any_ok or ok
         lines.append("")
 
-    lines.append("Ready." if any_ok else "Fix the ✗ lines above, then press CHECK again.")
+    lines.append(
+        "Ready." if any_ok else "Fix the ✗ lines above, then press CHECK again."
+    )
     return any_ok, "\n".join(lines).strip()
 
 
@@ -239,9 +267,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action in ("hangup", "hang_up", "end", "end_call") or not contact:
         return _run_unconfirmed(parameters, player, session_memory)
     from core import confirm
+
     return confirm.request(
-        key="whatsapp_call", title=f"Place a WhatsApp call to {contact}?", detail="",
-        run=lambda: _run_unconfirmed(parameters, player, session_memory))
+        key="whatsapp_call",
+        title=f"Place a WhatsApp call to {contact}?",
+        detail="",
+        run=lambda: _run_unconfirmed(parameters, player, session_memory),
+    )
 
 
 def _run_unconfirmed(parameters: dict, player=None, session_memory=None) -> str:
@@ -293,7 +325,8 @@ def _run_unconfirmed(parameters: dict, player=None, session_memory=None) -> str:
     threading.Thread(
         target=_place_call,
         args=(player, contact, call_type, spoken, confirmed, conf),
-        daemon=True, name="whatsapp-call",
+        daemon=True,
+        name="whatsapp-call",
     ).start()
     # Deliberately a status line, not a sentence. Handing the model a finished
     # first-person sentence in English is an invitation to repeat it, and it
@@ -313,13 +346,16 @@ def _hangup(player, conf: dict) -> str:
             return "Call ended."
     except wa.Unsupported as e:
         return f"I can't end the call here — {e}."
-    return ("I couldn't find the hang-up button — the call window may not be "
-            "open, or it doesn't publish that control. End it from the call "
-            "window and I'll stay out of the way.")
+    return (
+        "I couldn't find the hang-up button — the call window may not be "
+        "open, or it doesn't publish that control. End it from the call "
+        "window and I'll stay out of the way."
+    )
 
 
-def _place_call(player, contact: str, call_type: str, spoken: str,
-                confirmed: bool, conf: dict) -> None:
+def _place_call(
+    player, contact: str, call_type: str, spoken: str, confirmed: bool, conf: dict
+) -> None:
     """The part that takes seconds. Speaks only when something needs saying:
     silence here means it went through, and the panel already shows it."""
     try:
@@ -332,13 +368,16 @@ def _place_call(player, contact: str, call_type: str, spoken: str,
             _busy["running"] = False
 
     if outcome:
-        _say(player, "Tell the user, in one short sentence in their own "
-                     f"language: {outcome}")
+        _say(
+            player,
+            "Tell the user, in one short sentence in their own " f"language: {outcome}",
+        )
         _log(player, f"{get_assistant_name()}: {outcome}")
 
 
-def _do_call(player, contact: str, call_type: str, spoken: str,
-             confirmed: bool, conf: dict) -> str:
+def _do_call(
+    player, contact: str, call_type: str, spoken: str, confirmed: bool, conf: dict
+) -> str:
     """Returns '' when the call was placed, or what to tell the user instead."""
     try:
         _log(player, f"{get_assistant_name()}: Opening WhatsApp…")
@@ -356,23 +395,34 @@ def _do_call(player, contact: str, call_type: str, spoken: str,
             chat = transport.open_chat(contact, conf, before=opened)
 
         if not chat:
-            return (f"the conversation header could not be read, so {contact} "
-                    f"was NOT called and nothing was dialled")
+            return (
+                f"the conversation header could not be read, so {contact} "
+                f"was NOT called and nothing was dialled"
+            )
 
         shown = chat.name(contact)
-        if conf["verify_contact"] and not wa.names_match(contact, chat.raw_title) \
-                and not confirmed:
-            return (f"you searched for '{contact}' but the conversation that "
-                    f"opened is '{shown}', so you have NOT dialled - ask whether "
-                    f"to {spoken} '{shown}' instead")
+        if (
+            conf["verify_contact"]
+            and not wa.names_match(contact, chat.raw_title)
+            and not confirmed
+        ):
+            return (
+                f"you searched for '{contact}' but the conversation that "
+                f"opened is '{shown}', so you have NOT dialled - ask whether "
+                f"to {spoken} '{shown}' instead"
+            )
 
         ok, how = transport.press_call(chat, call_type)
         if not ok:
             if how == "no-button":
-                return (f"'{shown}' is open but offers no {spoken}, so nothing "
-                        f"was dialled")
-            return (f"the {spoken} button for '{shown}' could not be pressed, so "
-                    f"nothing was dialled")
+                return (
+                    f"'{shown}' is open but offers no {spoken}, so nothing "
+                    f"was dialled"
+                )
+            return (
+                f"the {spoken} button for '{shown}' could not be pressed, so "
+                f"nothing was dialled"
+            )
 
     except wa.Unsupported as e:
         return f"{e}, so nothing was dialled"
@@ -383,6 +433,8 @@ def _do_call(player, contact: str, call_type: str, spoken: str,
     # Success says nothing. The user was told the call was being placed before
     # it was, the phone is now ringing in their ear, and a second announcement
     # over the top of it is noise. The panel and the log carry the record.
-    _panel(player, f"{'📹' if call_type == 'video' else '📞'}  {spoken.title()}\n{shown}")
+    _panel(
+        player, f"{'📹' if call_type == 'video' else '📞'}  {spoken.title()}\n{shown}"
+    )
     _log(player, f"{get_assistant_name()}: Calling {shown} on WhatsApp — {spoken}.")
     return ""

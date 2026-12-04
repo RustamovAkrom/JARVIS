@@ -50,6 +50,7 @@ NO LANGUAGE HERE
     are named keys on a 0-1000 scale (no model can swap them), and keys are
     written "ctrl+…" once — core/screenact makes them right for the platform.
 """
+
 from __future__ import annotations
 
 import json
@@ -72,29 +73,55 @@ LIMIT = "LIMIT"
 _STATUSES = (IN_PROGRESS, DONE, FAILED, NEED_USER)
 
 POINTER = ("click", "double_click", "right_click", "hover")
-ACTIONS = POINTER + ("type", "press", "scroll", "drag", "set_value", "zoom", "focus", "open",
-                     "wait", "none")
+ACTIONS = POINTER + (
+    "type",
+    "press",
+    "scroll",
+    "drag",
+    "set_value",
+    "zoom",
+    "focus",
+    "open",
+    "wait",
+    "none",
+)
 # Actions that change nothing on the computer: never asked about, never settled.
 _LOOK_ONLY = ("zoom", "wait", "none")
 
 # What people and models call the same thing.
 _ACTION_ALIASES = {
-    "left_click": "click", "tap": "click", "doubleclick": "double_click",
-    "rightclick": "right_click", "key": "press", "hotkey": "press",
-    "keys": "press", "keypress": "press", "write": "type", "input": "type",
-    "launch": "open", "open_app": "open", "switch": "focus", "activate": "focus",
-    "magnify": "zoom", "inspect": "zoom", "look": "zoom", "zoom_in": "zoom",
-    "sleep": "wait", "noop": "none", "done": "none", "": "none",
+    "left_click": "click",
+    "tap": "click",
+    "doubleclick": "double_click",
+    "rightclick": "right_click",
+    "key": "press",
+    "hotkey": "press",
+    "keys": "press",
+    "keypress": "press",
+    "write": "type",
+    "input": "type",
+    "launch": "open",
+    "open_app": "open",
+    "switch": "focus",
+    "activate": "focus",
+    "magnify": "zoom",
+    "inspect": "zoom",
+    "look": "zoom",
+    "zoom_in": "zoom",
+    "sleep": "wait",
+    "noop": "none",
+    "done": "none",
+    "": "none",
 }
 
 MAX_WAIT_S = 10.0
-MAX_BAD_CHECKS = 5              # consecutive failed checks before giving up
-REPEAT_WARNING = 2              # same action again this many times -> warn
-MAX_SAME_FAILURE = 2            # an action whose check failed this often is refused
-MAX_UNUSABLE = 3                # unusable replies in a row before giving up
-MAX_REFUSED_DONE = 3            # unconfirmed DONE claims before the run says so
-MAX_REFUSALS = 3                # refused choices in a row before the run says it is stuck
-SCROLL_HINT = 4                 # the same scroll this many times -> suggest find
+MAX_BAD_CHECKS = 5  # consecutive failed checks before giving up
+REPEAT_WARNING = 2  # same action again this many times -> warn
+MAX_SAME_FAILURE = 2  # an action whose check failed this often is refused
+MAX_UNUSABLE = 3  # unusable replies in a row before giving up
+MAX_REFUSED_DONE = 3  # unconfirmed DONE claims before the run says so
+MAX_REFUSALS = 3  # refused choices in a row before the run says it is stuck
+SCROLL_HINT = 4  # the same scroll this many times -> suggest find
 # Share of the pixels around a clicked point that must change for the spot to
 # count as changed: a radio button's dot or a checkbox's tick is about this.
 SPOT_CHANGED = 0.006
@@ -151,19 +178,21 @@ class Step:
     target: Optional[Target] = None
     to: Optional[Target] = None
     text: str = ""
-    clear: Optional[bool] = False      # None: not said - a one-line field holding a value is replaced
+    clear: Optional[bool] = (
+        False  # None: not said - a one-line field holding a value is replaced
+    )
     submit: bool = False
     keys: str = ""
     direction: str = "down"
     amount: int = 3
     app: str = ""
     seconds: float = 2.0
-    value: Optional[float] = None      # set_value: the number
-    hold: tuple = ()                   # keys held down during a click: ctrl, shift, alt
+    value: Optional[float] = None  # set_value: the number
+    hold: tuple = ()  # keys held down during a click: ctrl, shift, alt
     risk: str = "safe"
     expect: str = ""
     evidence: str = ""
-    say: str = ""            # one short sentence for the user, when teaching
+    say: str = ""  # one short sentence for the user, when teaching
 
     @property
     def irreversible(self) -> bool:
@@ -212,7 +241,9 @@ class Hooks:
     # A sentence for the user, spoken (the step's "say": when showing how).
     say: Callable[[str], None] = lambda text: None
     # Start a program by name through the assistant's own launcher.
-    open_app: Callable[[str], str] = lambda name: "status=failed action=open_app reason=unavailable"
+    open_app: Callable[[str], str] = (
+        lambda name: "status=failed action=open_app reason=unavailable"
+    )
     # Called once per model request, so the caller's counter is real.
     spent: Callable[[], None] = lambda: None
 
@@ -333,7 +364,9 @@ def _needs_user(hooks: "Hooks", goal: str, count: Callable[[], None]) -> str:
     or "" (most tasks; also when no answer came)."""
     try:
         count()
-        prompt = "\n".join(["THE TASK", goal.strip(), "", "Reply with the JSON object only."])
+        prompt = "\n".join(
+            ["THE TASK", goal.strip(), "", "Reply with the JSON object only."]
+        )
         gate = _loads(_ask(hooks, GATE_SYSTEM, prompt, [], think=False) or "")
     except Exception:
         return ""
@@ -413,19 +446,36 @@ def describe_screen(hooks: "Hooks", frame, count: Callable[[], None]) -> str:
     """
     count()
     try:
-        data = _loads(_ask(hooks, DESCRIBE_SYSTEM, "Describe this screen. Reply with the "
-                                                   "JSON object only.", [frame.jpeg],
-                           think=False) or "")
+        data = _loads(
+            _ask(
+                hooks,
+                DESCRIBE_SYSTEM,
+                "Describe this screen. Reply with the " "JSON object only.",
+                [frame.jpeg],
+                think=False,
+            )
+            or ""
+        )
     except Exception:
         return ""
-    parts = [f"{key}: {_text(data.get(key), 160)}" for key in ("program", "kind", "title", "main")
-             if _text(data.get(key), 160)]
+    parts = [
+        f"{key}: {_text(data.get(key), 160)}"
+        for key in ("program", "kind", "title", "main")
+        if _text(data.get(key), 160)
+    ]
     return "; ".join(parts)
 
 
-def judge_done(hooks: "Hooks", goal: str, step: "Step", view, frame,
-               notes: list[str], count: Callable[[], None],
-               actions: Optional[list[str]] = None) -> Optional[tuple[bool, str]]:
+def judge_done(
+    hooks: "Hooks",
+    goal: str,
+    step: "Step",
+    view,
+    frame,
+    notes: list[str],
+    count: Callable[[], None],
+    actions: Optional[list[str]] = None,
+) -> Optional[tuple[bool, str]]:
     """A second, independent look at a DONE claim: (done, what is missing),
     or None when no verdict came back (then the claim stands).
 
@@ -442,30 +492,59 @@ def judge_done(hooks: "Hooks", goal: str, step: "Step", view, frame,
     # with a results list for "open the first result". What was done and what
     # was noted are facts; why it is supposedly finished is the claim under test.
     neutral = describe_screen(hooks, frame, count)
-    prompt = "\n".join([
-        "THE TASK", goal.strip(), "",
-        "SCREEN", _screen_facts(view), "",
-    ] + (["A DESCRIPTION OF THIS SCREEN BY SOMEONE WHO DID NOT KNOW THE TASK "
-          "(weigh it: it was not looking for the task to be done)", neutral, ""]
-         if neutral else [])
-      + (["ACTIONS TAKEN (oldest first)"] + [f"- {a}" for a in (actions or [])[-12:]] + [""]
-         if actions else [])
-      + (["NOTES TAKEN ON THE WAY"] + [f"- {n}" for n in notes] + [""] if notes else []) + [
-        "Reply with the JSON object only."])
+    prompt = "\n".join(
+        [
+            "THE TASK",
+            goal.strip(),
+            "",
+            "SCREEN",
+            _screen_facts(view),
+            "",
+        ]
+        + (
+            [
+                "A DESCRIPTION OF THIS SCREEN BY SOMEONE WHO DID NOT KNOW THE TASK "
+                "(weigh it: it was not looking for the task to be done)",
+                neutral,
+                "",
+            ]
+            if neutral
+            else []
+        )
+        + (
+            ["ACTIONS TAKEN (oldest first)"]
+            + [f"- {a}" for a in (actions or [])[-12:]]
+            + [""]
+            if actions
+            else []
+        )
+        + (
+            ["NOTES TAKEN ON THE WAY"] + [f"- {n}" for n in notes] + [""]
+            if notes
+            else []
+        )
+        + ["Reply with the JSON object only."]
+    )
     count()
     try:
-        data = _loads(_ask(hooks, JUDGE_SYSTEM, prompt, [frame.jpeg], think="light") or "")
+        data = _loads(
+            _ask(hooks, JUDGE_SYSTEM, prompt, [frame.jpeg], think="light") or ""
+        )
     except Exception:
         return None
     done = _bool(data.get("done"))
     if done is None:
         return None
-    missing = _text(data.get("missing"), 300) or "the screen does not show the whole task done"
+    missing = (
+        _text(data.get("missing"), 300)
+        or "the screen does not show the whole task done"
+    )
     return done, missing
 
 
-def permitted(hooks: "Hooks", goal: str, step_line: str,
-              count: Callable[[], None]) -> tuple[str, bool]:
+def permitted(
+    hooks: "Hooks", goal: str, step_line: str, count: Callable[[], None]
+) -> tuple[str, bool]:
     """(kind, allowed): what the step about to be taken is - "money",
     "irreversible" or "" - and whether the task's own words already allow it.
 
@@ -473,9 +552,17 @@ def permitted(hooks: "Hooks", goal: str, step_line: str,
     on with the task and is the wrong one to say it may skip the question,
     and the screen is where a page could try to talk it into anything. No
     answer: ("", False) - nothing waived, nothing added."""
-    prompt = "\n".join(["THE USER'S TASK", goal.strip(), "",
-                         "THE STEP ABOUT TO BE TAKEN", step_line, "",
-                         "Reply with the JSON object only."])
+    prompt = "\n".join(
+        [
+            "THE USER'S TASK",
+            goal.strip(),
+            "",
+            "THE STEP ABOUT TO BE TAKEN",
+            step_line,
+            "",
+            "Reply with the JSON object only.",
+        ]
+    )
     count()
     try:
         data = _loads(_ask(hooks, PERMIT_SYSTEM, prompt, [], think=False) or "")
@@ -497,9 +584,19 @@ CLOSE_KEYS = {
 
 
 def _combo(keys: str) -> str:
-    """"Ctrl + Shift + W" -> "ctrl+shift+w": names folded, modifiers sorted."""
-    names = {"control": "ctrl", "ctl": "ctrl", "command": "cmd", "meta": "cmd", "option": "alt"}
-    parts = [names.get(p.strip().lower(), p.strip().lower()) for p in keys.split("+") if p.strip()]
+    """ "Ctrl + Shift + W" -> "ctrl+shift+w": names folded, modifiers sorted."""
+    names = {
+        "control": "ctrl",
+        "ctl": "ctrl",
+        "command": "cmd",
+        "meta": "cmd",
+        "option": "alt",
+    }
+    parts = [
+        names.get(p.strip().lower(), p.strip().lower())
+        for p in keys.split("+")
+        if p.strip()
+    ]
     return "+".join(sorted(parts[:-1]) + parts[-1:]) if parts else ""
 
 
@@ -507,7 +604,11 @@ def _closes_by_key(keys: str, os_name: str = "") -> bool:
     """Does this key press (or any combination in a comma list) close the
     front window or tab, by the platform's own convention?"""
     system = (os_name or screenview.capabilities().get("os", "")).lower()
-    system = "mac" if system in ("mac", "darwin", "macos") else ("linux" if system == "linux" else "windows")
+    system = (
+        "mac"
+        if system in ("mac", "darwin", "macos")
+        else ("linux" if system == "linux" else "windows")
+    )
     closing = {_combo(c) for c in CLOSE_KEYS[system]}
     return any(_combo(c) in closing for c in (keys or "").split(","))
 
@@ -543,7 +644,9 @@ def _task_names_window(goal: str, pid: int) -> bool:
             if len(word) < 3:
                 continue
             for g in goal_words:
-                if word == g or (len(word) >= 4 and len(g) >= 4 and (g in word or word in g)):
+                if word == g or (
+                    len(word) >= 4 and len(g) >= 4 and (g in word or word in g)
+                ):
                     return True
     return False
 
@@ -558,15 +661,17 @@ def _front_window_name() -> str:
         return ""
 
 
-def _ask(hooks: "Hooks", system: str, prompt: str, pictures: list, *,
-         think) -> Optional[str]:
+def _ask(
+    hooks: "Hooks", system: str, prompt: str, pictures: list, *, think
+) -> Optional[str]:
     """hooks.ask, telling it whether this request is worth thinking about —
     when it takes a `think` argument. An ask written without one (a test, an
     older caller) is called exactly as before."""
     try:
         import inspect
+
         accepts = "think" in inspect.signature(hooks.ask).parameters
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         accepts = False
     if accepts:
         return hooks.ask(system, prompt, pictures, think=think)
@@ -580,7 +685,7 @@ def _os_label(os_name: str) -> str:
 # ---------------------------------------------------------------------------
 # What each step is told
 # ---------------------------------------------------------------------------
-_RUN_STARTED = [0.0]        # when the current run began (time.time())
+_RUN_STARTED = [0.0]  # when the current run began (time.time())
 FILES_SHOWN = 8
 
 
@@ -591,6 +696,7 @@ def _files_changed() -> list[str]:
     DONE read "saved to the Desktop" from a picture while the file was in
     Documents, and refused a finished task twice (2026-10-14)."""
     import os
+
     since = _RUN_STARTED[0]
     if not since:
         return []
@@ -630,13 +736,25 @@ def _known_folders() -> dict:
         return _FOLDERS
     import os
     import sys
-    names = {"Desktop": 0x10, "Documents": 0x05, "Pictures": 0x27, "Music": 0x0D, "Videos": 0x0E}
+
+    names = {
+        "Desktop": 0x10,
+        "Documents": 0x05,
+        "Pictures": 0x27,
+        "Music": 0x0D,
+        "Videos": 0x0E,
+    }
     try:
         if sys.platform == "win32":
             import ctypes
+
             for name, csidl in names.items():
                 buf = ctypes.create_unicode_buffer(260)
-                if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) == 0 and buf.value:
+                if (
+                    ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf)
+                    == 0
+                    and buf.value
+                ):
                     _FOLDERS[name] = buf.value
             downloads = os.path.join(os.path.expanduser("~"), "Downloads")
             if os.path.isdir(downloads):
@@ -654,21 +772,27 @@ def _known_folders() -> dict:
 def _minimised_titles() -> set[str]:
     """Titles of the taskbar's minimised windows; empty where there is no such list."""
     try:
-        return {str(w.get("title") or "") for w in screenview.taskbar_windows() if w.get("minimized")}
+        return {
+            str(w.get("title") or "")
+            for w in screenview.taskbar_windows()
+            if w.get("minimized")
+        }
     except Exception:
         return set()
 
 
-SMALL_WINDOW = 0.5       # under this share of the screen's width or height
-ADMIN_NOTE = (" - it belongs to Windows itself or runs as administrator: you can READ it on "
-              "the picture, but Windows "
-              "does not let this assistant click, type or press keys in it. Answer from "
-              "what it shows; to do something elsewhere, open or focus that program; a "
-              "change inside it is for the user (NEED_USER)")
+SMALL_WINDOW = 0.5  # under this share of the screen's width or height
+ADMIN_NOTE = (
+    " - it belongs to Windows itself or runs as administrator: you can READ it on "
+    "the picture, but Windows "
+    "does not let this assistant click, type or press keys in it. Answer from "
+    "what it shows; to do something elsewhere, open or focus that program; a "
+    "change inside it is for the user (NEED_USER)"
+)
 
 
 def _size_note(view) -> str:
-    """", a small window (N% x M% of the screen)" when the front window is
+    """ ", a small window (N% x M% of the screen)" when the front window is
     small enough to hide its own controls - a file manager 290 pixels wide
     showed no ribbon, and four steps went on looking for its tabs before the
     window was maximized (2026-10-13)."""
@@ -679,9 +803,11 @@ def _size_note(view) -> str:
         if width <= 0 or height <= 0 or not sw or not sh:
             return ""
         if width < SMALL_WINDOW * sw or height < SMALL_WINDOW * sh:
-            return (f" - a small window ({round(100 * width / sw)}% of the screen's width, "
-                    f"{round(100 * height / sh)}% of its height): if what you need is not "
-                    f"in it, maximize it first")
+            return (
+                f" - a small window ({round(100 * width / sw)}% of the screen's width, "
+                f"{round(100 * height / sh)}% of its height): if what you need is not "
+                f"in it, maximize it first"
+            )
     except Exception:
         pass
     return ""
@@ -695,6 +821,7 @@ def _screen_facts(view) -> str:
     search sent to the web (2026-10-13). A store app's process is a frame
     host that names nothing, so the title is the one name that is right."""
     from core import outcome
+
     minimised = _minimised_titles()
 
     def named(app: str, title: str) -> str:
@@ -704,21 +831,35 @@ def _screen_facts(view) -> str:
 
     lines = []
     if _hides_extensions():
-        lines.append("This computer's file manager hides the extensions of known file types "
-                     "(a file 'report.txt' shows as 'report').")
+        lines.append(
+            "This computer's file manager hides the extensions of known file types "
+            "(a file 'report.txt' shows as 'report')."
+        )
     changed = _files_changed()
     if changed:
-        lines.append("Files saved, made or moved during this task: " + "; ".join(changed))
+        lines.append(
+            "Files saved, made or moved during this task: " + "; ".join(changed)
+        )
     folders = _known_folders()
     if folders:
-        lines.append("Folders on this computer: " + "; ".join(f"{k} = {v}" for k, v in folders.items()))
+        lines.append(
+            "Folders on this computer: "
+            + "; ".join(f"{k} = {v}" for k, v in folders.items())
+        )
     if view.source == "self":
         lines.append("The assistant's own window is in front and has the keyboard.")
     else:
-        lines.append("Front window: " + named(view.app, view.title or "") + _size_note(view)
-                     + (ADMIN_NOTE if screenview.outranks_us(view.pid) else ""))
-    others = [named(app, title) for app, title in view.windows[:15]
-              if title and title != view.title]
+        lines.append(
+            "Front window: "
+            + named(view.app, view.title or "")
+            + _size_note(view)
+            + (ADMIN_NOTE if screenview.outranks_us(view.pid) else "")
+        )
+    others = [
+        named(app, title)
+        for app, title in view.windows[:15]
+        if title and title != view.title
+    ]
     if others:
         lines.append("Other open windows: " + "; ".join(others))
     return outcome.untrusted("screen", "\n".join(lines))
@@ -730,7 +871,9 @@ def describe_controls(controls: list[Element], frame) -> str:
     for number, el in enumerate(controls, 1):
         x, y = frame.to_norm(*el.center)
         label = " ".join((el.label or "").split())[:60]
-        line = f"{number} {el.role}" + (f" {label!r}" if label else "") + f" x={x} y={y}"
+        line = (
+            f"{number} {el.role}" + (f" {label!r}" if label else "") + f" x={x} y={y}"
+        )
         if el.checked is not None:
             line += " (checked)" if el.checked else " (not checked)"
         if el.role in ("slider", "combobox") and (el.value or "").strip():
@@ -752,17 +895,21 @@ def describe_controls(controls: list[Element], frame) -> str:
 # that, older steps are not dropped but SHORTENED - by rule, not by a model:
 # no request, no delay, nothing invented - and the parts of the task already
 # moved past, a screen seen before, and the earliest notes are carried along.
-DIGEST_MAX = 30            # shortened lines kept for the steps before the recent ones
-DIGEST_HEAD = 6            # ...of which the first ones (how the task began) always stay
+DIGEST_MAX = 30  # shortened lines kept for the steps before the recent ones
+DIGEST_HEAD = 6  # ...of which the first ones (how the task began) always stay
 MOVED_PAST_MAX = 12
 NOTES_MAX = 20
-NOTES_KEEP_FIRST = 4       # the earliest notes stay: facts found at the start
-REVISIT_FROM_STEP = 8      # from this step on, a screen seen before is pointed out
-REVISIT_SAME = 0.02        # share of grid cells under which two screens are the same
-SAME_SUBGOAL = 0.5         # word overlap at or above which two "now"s are one subgoal
+NOTES_KEEP_FIRST = 4  # the earliest notes stay: facts found at the start
+REVISIT_FROM_STEP = 8  # from this step on, a screen seen before is pointed out
+REVISIT_SAME = 0.02  # share of grid cells under which two screens are the same
+SAME_SUBGOAL = 0.5  # word overlap at or above which two "now"s are one subgoal
 
 # History lines that are notes to the model, not steps: left out of the digest.
-_NOT_A_STEP = ("note:", "your reply could not be used", "said the task was already done")
+_NOT_A_STEP = (
+    "note:",
+    "your reply could not be used",
+    "said the task was already done",
+)
 
 
 def _entry_outcome(entry: str) -> str:
@@ -785,7 +932,7 @@ def digest(entries: list[str]) -> list[str]:
     ("15-21. scroll down x5 (x7) -> worked"). Measurements, quotes of the
     screen and the model's own reasons are left out: what was done, and
     whether it worked, is what a later step needs from that far back."""
-    rows: list[list] = []                    # [first, last, action, outcome, count]
+    rows: list[list] = []  # [first, last, action, outcome, count]
     for entry in entries:
         match = re.match(r"\s*(\d+)\.\s*(.*)", entry, re.S)
         if not match:
@@ -793,7 +940,7 @@ def digest(entries: list[str]) -> list[str]:
         number, body = int(match.group(1)), match.group(2)
         if body.startswith(_NOT_A_STEP):
             continue
-        body = re.sub(r"^\[[^\]]*\]\s*", "", body)            # the subgoal label
+        body = re.sub(r"^\[[^\]]*\]\s*", "", body)  # the subgoal label
         action = body.split(" | ")[0].split(" -> ")[0].strip()
         if body.startswith("DONE refused"):
             action = "said DONE"
@@ -811,8 +958,11 @@ def digest(entries: list[str]) -> list[str]:
         lines.append(f"{span}. {action}{times}" + (f" -> {outcome}" if outcome else ""))
     if len(lines) > DIGEST_MAX:
         hidden = len(lines) - DIGEST_MAX
-        lines = (lines[:DIGEST_HEAD] + [f"... ({hidden} more shortened steps)"]
-                 + lines[-(DIGEST_MAX - DIGEST_HEAD):])
+        lines = (
+            lines[:DIGEST_HEAD]
+            + [f"... ({hidden} more shortened steps)"]
+            + lines[-(DIGEST_MAX - DIGEST_HEAD) :]
+        )
     return lines
 
 
@@ -838,26 +988,50 @@ def keep_notes(notes: list[str], new: list[str]) -> list[str]:
             out.append(note)
             known.add(key)
     if len(out) > NOTES_MAX:
-        out = out[:NOTES_KEEP_FIRST] + out[-(NOTES_MAX - NOTES_KEEP_FIRST):]
+        out = out[:NOTES_KEEP_FIRST] + out[-(NOTES_MAX - NOTES_KEEP_FIRST) :]
     return out
 
 
-def build_prompt(goal: str, history: list[str], view, frame,
-                 controls: list[Element], *, plan: list[str], notes: list[str],
-                 last: str = "", zoomed: str = "",
-                 failed: Optional[list[str]] = None,
-                 moved_past: Optional[list[str]] = None, revisit: str = "") -> str:
+def build_prompt(
+    goal: str,
+    history: list[str],
+    view,
+    frame,
+    controls: list[Element],
+    *,
+    plan: list[str],
+    notes: list[str],
+    last: str = "",
+    zoomed: str = "",
+    failed: Optional[list[str]] = None,
+    moved_past: Optional[list[str]] = None,
+    revisit: str = "",
+) -> str:
     from core import outcome
+
     parts = ["THE TASK", goal.strip(), ""]
     if failed:
-        parts += (["ALREADY TRIED AND DID NOT WORK - do not choose these again; "
-                   "find another way"] + [f"- {f}" for f in failed[-8:]] + [""])
+        parts += (
+            [
+                "ALREADY TRIED AND DID NOT WORK - do not choose these again; "
+                "find another way"
+            ]
+            + [f"- {f}" for f in failed[-8:]]
+            + [""]
+        )
     if moved_past:
-        parts += (["PARTS OF THE TASK YOU HAVE MOVED PAST (from your own steps; only "
-                   "the screen proves what is really done)"]
-                  + [f"- {m}" for m in moved_past] + [""])
+        parts += (
+            [
+                "PARTS OF THE TASK YOU HAVE MOVED PAST (from your own steps; only "
+                "the screen proves what is really done)"
+            ]
+            + [f"- {m}" for m in moved_past]
+            + [""]
+        )
     if plan:
-        parts += ["YOUR PLAN FROM LAST TURN (update it)"] + [f"- {p}" for p in plan] + [""]
+        parts += (
+            ["YOUR PLAN FROM LAST TURN (update it)"] + [f"- {p}" for p in plan] + [""]
+        )
     if notes:
         parts += ["YOUR NOTES"] + [f"- {n}" for n in notes] + [""]
     parts.append("WHAT HAS HAPPENED (oldest first)")
@@ -875,12 +1049,16 @@ def build_prompt(goal: str, history: list[str], view, frame,
         parts += [revisit, ""]
     parts += ["SCREEN", _screen_facts(view), ""]
     if controls:
-        parts += ["NAMED CONTROLS",
-                  outcome.untrusted("controls", describe_controls(controls, frame)), ""]
+        parts += [
+            "NAMED CONTROLS",
+            outcome.untrusted("controls", describe_controls(controls, frame)),
+            "",
+        ]
     else:
         parts += ["NAMED CONTROLS: none reported here; aim by what you see.", ""]
-    parts.append("PICTURES: 1 = the whole screen now."
-                 + (f" 2 = {zoomed}" if zoomed else ""))
+    parts.append(
+        "PICTURES: 1 = the whole screen now." + (f" 2 = {zoomed}" if zoomed else "")
+    )
     parts.append("Reply with the JSON object only.")
     return "\n".join(parts)
 
@@ -899,7 +1077,7 @@ def _loads(text: str) -> dict:
         if start < 0 or end <= start:
             raise ValueError("the reply contained no JSON object")
         try:
-            data = json.loads(text[start:end + 1])
+            data = json.loads(text[start : end + 1])
         except Exception as e:
             raise ValueError(f"the reply's JSON could not be read: {e}")
     if isinstance(data, list) and data and isinstance(data[0], dict):
@@ -938,8 +1116,9 @@ def _bool(value) -> Optional[bool]:
 def _strings(value, limit: int = 8, size: int = 200) -> list[str]:
     """A list of short strings, from a list or from a single string."""
     items = value if isinstance(value, list) else ([value] if value else [])
-    out = [" ".join(str(item).split())[:size] for item in items
-           if str(item or "").strip()]
+    out = [
+        " ".join(str(item).split())[:size] for item in items if str(item or "").strip()
+    ]
     return out[:limit]
 
 
@@ -954,9 +1133,14 @@ def _target(value, flat: Optional[dict] = None) -> Optional[Target]:
         x, y = _num(value.get("x")), _num(value.get("y"))
         if (x is None or y is None) and isinstance(value.get("point"), (list, tuple)):
             x, y = _pair(value["point"])
-        target = Target(what=_text(value.get("what") or value.get("description")
-                                   or value.get("label"), 200),
-                        x=x, y=y, id=_int(value.get("id")))
+        target = Target(
+            what=_text(
+                value.get("what") or value.get("description") or value.get("label"), 200
+            ),
+            x=x,
+            y=y,
+            id=_int(value.get("id")),
+        )
     elif isinstance(value, (list, tuple)):
         x, y = _pair(value)
         target = Target(x=x, y=y)
@@ -1001,7 +1185,9 @@ def _payment_card(text: str) -> bool:
     return False
 
 
-_EMAIL = re.compile(r"[^\s@<>()\[\],;:\"']+@[^\s@<>()\[\],;:\"']+\.[^\s@<>()\[\],;:\"']{2,}")
+_EMAIL = re.compile(
+    r"[^\s@<>()\[\],;:\"']+@[^\s@<>()\[\],;:\"']+\.[^\s@<>()\[\],;:\"']{2,}"
+)
 _PHONE = re.compile(r"\+?\d[\d\s().\-]{7,}\d")
 
 
@@ -1018,8 +1204,10 @@ def _identifier_not_given(text: str, goal: str) -> str:
             return "an email address"
     for found in _PHONE.findall(text or ""):
         digits = re.sub(r"\D", "", found)
-        grouped = found.lstrip().startswith("+") or len(re.findall(r"[\s().\-]", found)) >= 2
-        amount = re.search(r"\d[.,]\d{1,2}$", found.strip())     # 1 234 567.89 is money
+        grouped = (
+            found.lstrip().startswith("+") or len(re.findall(r"[\s().\-]", found)) >= 2
+        )
+        amount = re.search(r"\d[.,]\d{1,2}$", found.strip())  # 1 234 567.89 is money
         if len(digits) >= 10 and grouped and not amount and digits not in goal_digits:
             return "a phone number"
     return ""
@@ -1027,11 +1215,13 @@ def _identifier_not_given(text: str, goal: str) -> str:
 
 _KEY_COMBO = re.compile(
     r"\s*(?:ctrl|control|alt|shift|win|super|cmd|command|meta|option)"
-    r"(?:\s*\+\s*[A-Za-z0-9]+|\s*\+\s*f\d{1,2})+\s*", re.I)
+    r"(?:\s*\+\s*[A-Za-z0-9]+|\s*\+\s*f\d{1,2})+\s*",
+    re.I,
+)
 
 
 def _held(value) -> tuple:
-    """"ctrl", "ctrl+shift" or ["ctrl"] -> ("ctrl",) ...; only keys a click can hold."""
+    """ "ctrl", "ctrl+shift" or ["ctrl"] -> ("ctrl",) ...; only keys a click can hold."""
     if isinstance(value, str):
         value = re.split(r"[+,\s]+", value)
     if not isinstance(value, (list, tuple)):
@@ -1066,7 +1256,11 @@ def parse_step(text: str) -> Step:
         raise ValueError(f"unknown action {action!r}; use one of {', '.join(ACTIONS)}")
 
     last = data.get("last_step")
-    last_ok = _bool(last.get("ok")) if isinstance(last, dict) else _bool(data.get("last_step_ok"))
+    last_ok = (
+        _bool(last.get("ok"))
+        if isinstance(last, dict)
+        else _bool(data.get("last_step_ok"))
+    )
     last_why = _text(last.get("why"), 200) if isinstance(last, dict) else ""
 
     seconds = _num(data.get("seconds"))
@@ -1104,7 +1298,11 @@ def parse_step(text: str) -> Step:
     if action == "type" and _KEY_COMBO.fullmatch(step.text or ""):
         # "ctrl+f" sent as TEXT typed the letters c-t-r-l into a document
         # (2026-10-14): a combination of keys is pressed, never typed.
-        step.action, step.keys, step.text = "press", re.sub(r"\s*\+\s*", "+", step.text.strip()), ""
+        step.action, step.keys, step.text = (
+            "press",
+            re.sub(r"\s*\+\s*", "+", step.text.strip()),
+            "",
+        )
         action = "press"
     if status != IN_PROGRESS:
         return step
@@ -1122,9 +1320,13 @@ def parse_step(text: str) -> Step:
     if action in ("focus", "open") and not step.app:
         raise ValueError(f'{action} needs "app": the program\'s name')
     if action == "set_value" and (step.target is None or step.value is None):
-        raise ValueError('set_value needs a target (the control) and "value" (a number)')
+        raise ValueError(
+            'set_value needs a target (the control) and "value" (a number)'
+        )
     if action == "drag" and (step.target is None or step.to is None):
-        raise ValueError("drag needs a target (where to press) and to (where to release)")
+        raise ValueError(
+            "drag needs a target (where to press) and to (where to release)"
+        )
     return step
 
 
@@ -1133,19 +1335,33 @@ def attempt_key(step: Step) -> str:
     (the model's own words, compared without case or spacing) and roughly
     where. A nudge of a few units is the same attempt; aiming somewhere
     clearly different is not."""
+
     def where(target: Optional[Target]) -> str:
         if target is None:
             return ""
-        spot = (f"@{round(target.x / SAME_SPOT)},{round(target.y / SAME_SPOT)}"
-                if target.has_point else f"#{target.id}")
+        spot = (
+            f"@{round(target.x / SAME_SPOT)},{round(target.y / SAME_SPOT)}"
+            if target.has_point
+            else f"#{target.id}"
+        )
         return " ".join(target.what.casefold().split()) + spot
-    return "|".join((step.action, where(step.target), where(step.to),
-                     " ".join(step.keys.casefold().split()), step.app.casefold(),
-                     step.text, step.direction if step.action == "scroll" else ""))
+
+    return "|".join(
+        (
+            step.action,
+            where(step.target),
+            where(step.to),
+            " ".join(step.keys.casefold().split()),
+            step.app.casefold(),
+            step.text,
+            step.direction if step.action == "scroll" else "",
+        )
+    )
 
 
 def describe(step: Step) -> str:
     """One short English line for the log, the HUD and the history."""
+
     def where(target: Optional[Target]) -> str:
         if target is None:
             return ""
@@ -1156,8 +1372,11 @@ def describe(step: Step) -> str:
     if step.action == "type":
         shown = step.text if len(step.text) <= 40 else step.text[:40] + "..."
         into = f" into{where(step.target)}" if step.target else ""
-        return (f"type {shown!r}{into}" + (" (replacing)" if step.clear else "")
-                + (" + Enter" if step.submit else ""))
+        return (
+            f"type {shown!r}{into}"
+            + (" (replacing)" if step.clear else "")
+            + (" + Enter" if step.submit else "")
+        )
     if step.action == "press":
         return f"press {step.keys}"
     if step.action == "scroll":
@@ -1190,31 +1409,35 @@ def _named(target: Target, controls: list[Element], frame) -> Optional[Element]:
     x, y = frame.to_screen(target.x, target.y)
     mx = frame.monitor["width"] * GROUND_MARGIN
     my = frame.monitor["height"] * GROUND_MARGIN
-    if (element.left - mx <= x <= element.left + element.width + mx
-            and element.top - my <= y <= element.top + element.height + my):
+    if (
+        element.left - mx <= x <= element.left + element.width + mx
+        and element.top - my <= y <= element.top + element.height + my
+    ):
         return element
-    return None          # the number belongs to something else: trust the eyes
+    return None  # the number belongs to something else: trust the eyes
 
 
 @dataclass
 class Aimed:
     """Where an action will land, or why it will not."""
 
-    target: Any = None                    # an Element or a screenact.Point
+    target: Any = None  # an Element or a screenact.Point
     point: Optional[tuple[int, int]] = None
     problem: str = ""
     note: str = ""
-    consequence: str = ""     # the closer look's own reading: "money" / "irreversible"
+    consequence: str = ""  # the closer look's own reading: "money" / "irreversible"
 
 
-def locate(hooks: Hooks, frame, target: Target, count: Callable[[], None]
-           ) -> tuple[Optional[tuple[int, int]], str]:
+def locate(
+    hooks: Hooks, frame, target: Target, count: Callable[[], None]
+) -> tuple[Optional[tuple[int, int]], str]:
     point, seen, _ = locate_with_consequence(hooks, frame, target, count)
     return point, seen
 
 
-def locate_with_consequence(hooks: Hooks, frame, target: Target, count: Callable[[], None]
-                            ) -> tuple[Optional[tuple[int, int]], str, str]:
+def locate_with_consequence(
+    hooks: Hooks, frame, target: Target, count: Callable[[], None]
+) -> tuple[Optional[tuple[int, int]], str, str]:
     """Look for the target again, magnified around where it was seen.
 
     ((x, y), what was seen) when found, (None, what was seen) when not, and
@@ -1222,6 +1445,7 @@ def locate_with_consequence(hooks: Hooks, frame, target: Target, count: Callable
     opinion is no reason to refuse the first one.
     """
     from plugins import _screen_eyes as eyes
+
     coarse = frame.to_screen(target.x, target.y)
     view = eyes.zoom(frame, *coarse, ring=True)
     # THE SECOND LOOK CHECKS THE FIRST; IT DOES NOT START OVER
@@ -1232,8 +1456,10 @@ def locate_with_consequence(hooks: Hooks, frame, target: Target, count: Callable
     #     first look chose, which saw the whole screen and knew which "Artikel"
     #     was meant. No coordinates go with it: a position given as text was
     #     measured coming straight back as the answer.
-    prompt = (f"THE DESCRIBED THING: {target.what or 'the control under the ring'}\n"
-              f"Reply with the JSON object only.")
+    prompt = (
+        f"THE DESCRIBED THING: {target.what or 'the control under the ring'}\n"
+        f"Reply with the JSON object only."
+    )
     count()
     try:
         reply = _ask(hooks, LOCATE_SYSTEM, prompt, [view.jpeg], think=False)
@@ -1250,12 +1476,18 @@ def locate_with_consequence(hooks: Hooks, frame, target: Target, count: Callable
     if box is not None:
         left, top, right, bottom = box
         tight = (right - left) * (bottom - top) <= 0.5 * 1000 * 1000
-        holds_ring = (left - RING_SLACK <= 500 <= right + RING_SLACK
-                      and top - RING_SLACK <= 500 <= bottom + RING_SLACK)
+        holds_ring = (
+            left - RING_SLACK <= 500 <= right + RING_SLACK
+            and top - RING_SLACK <= 500 <= bottom + RING_SLACK
+        )
         if tight and (on_ring is not True or holds_ring):
             # The middle of a tight box is the surest place to press, and the
             # box already says how big the thing is: no snapping needed.
-            return view.to_screen((left + right) / 2, (top + bottom) / 2), seen, consequence
+            return (
+                view.to_screen((left + right) / 2, (top + bottom) / 2),
+                seen,
+                consequence,
+            )
     if on_ring is True:
         # Confirmed, but no usable box around it: the first look's point,
         # pulled to the middle of the small control it is in.
@@ -1296,7 +1528,10 @@ def _box(data: dict) -> Optional[tuple[float, float, float, float]]:
 
 def _words(text: str) -> list[str]:
     from core.appidentity import fold
-    return [w for w in (fold(part) for part in re.split(r"[\W_]+", str(text or ""))) if w]
+
+    return [
+        w for w in (fold(part) for part in re.split(r"[\W_]+", str(text or ""))) if w
+    ]
 
 
 # A control vouched for by the system is clicked at its middle, so it must be
@@ -1304,8 +1539,12 @@ def _words(text: str) -> list[str]:
 VOUCH_MAX_AREA = 0.05
 
 
-def _vouched_by_system(target: Target, controls: list[Element],
-                       point: tuple[int, int], monitor: Optional[dict] = None) -> Optional[Element]:
+def _vouched_by_system(
+    target: Target,
+    controls: list[Element],
+    point: tuple[int, int],
+    monitor: Optional[dict] = None,
+) -> Optional[Element]:
     """The named control the operating system reports AT this point, when its
     name is the thing described - or None, and the closer look decides.
 
@@ -1315,8 +1554,13 @@ def _vouched_by_system(target: Target, controls: list[Element],
     name appears in the description as whole words, in order ("Search" in
     "Search box at the top", never "Add" in "Address bar")."""
     x, y = point
-    under = [el for el in controls
-             if el.label and el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height]
+    under = [
+        el
+        for el in controls
+        if el.label
+        and el.left <= x <= el.left + el.width
+        and el.top <= y <= el.top + el.height
+    ]
     if not under or not target.what:
         return None
     # The smallest control under the point that HAS the described name: an
@@ -1325,12 +1569,18 @@ def _vouched_by_system(target: Target, controls: list[Element],
     # point, was then "not found" by the closer look (2026-10-14).
     said = _words(target.what)
     for el in sorted(under, key=lambda el: el.width * el.height):
-        if monitor and el.width * el.height > VOUCH_MAX_AREA * monitor["width"] * monitor["height"]:
+        if (
+            monitor
+            and el.width * el.height
+            > VOUCH_MAX_AREA * monitor["width"] * monitor["height"]
+        ):
             break
         name = _control_words(el.label)
         if not name or len("".join(name)) < 2 or len(name) > len(said):
             continue
-        if any(said[i:i + len(name)] == name for i in range(len(said) - len(name) + 1)):
+        if any(
+            said[i : i + len(name)] == name for i in range(len(said) - len(name) + 1)
+        ):
             return el
     return None
 
@@ -1346,7 +1596,9 @@ def _listed_like(target: Target, controls: list[Element], frame) -> str:
         name = _words(el.label or "")
         if not name or len("".join(name)) < 2 or len(name) > len(said):
             continue
-        if any(said[i:i + len(name)] == name for i in range(len(said) - len(name) + 1)):
+        if any(
+            said[i : i + len(name)] == name for i in range(len(said) - len(name) + 1)
+        ):
             x, y = frame.to_norm(*el.center)
             hits.append(f"id {number} {el.label[:40]!r} at x={x} y={y}")
     return "; ".join(hits[:3])
@@ -1356,13 +1608,28 @@ def _stateful_at(controls: list[Element], point) -> Optional[Element]:
     """The checkbox / switch / radio button at this point (the smallest control
     there that reports an on/off state), or None."""
     x, y = point
-    under = [el for el in controls if el.checked is not None
-             and el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height]
+    under = [
+        el
+        for el in controls
+        if el.checked is not None
+        and el.left <= x <= el.left + el.width
+        and el.top <= y <= el.top + el.height
+    ]
     return min(under, key=lambda el: el.width * el.height) if under else None
 
 
-CLICKABLE_ROLES = ("menuitem", "button", "listitem", "treeitem", "tab", "link", "checkbox",
-                   "radio", "radiobutton", "combobox")
+CLICKABLE_ROLES = (
+    "menuitem",
+    "button",
+    "listitem",
+    "treeitem",
+    "tab",
+    "link",
+    "checkbox",
+    "radio",
+    "radiobutton",
+    "combobox",
+)
 
 
 TYPABLE_ROLES = ("edit", "combobox")
@@ -1371,13 +1638,21 @@ TYPABLE_ROLES = ("edit", "combobox")
 def _control_words(label: str) -> list[str]:
     """A control's name as words, without a menu item's shortcut text
     ("Replace... Ctrl+H" is "Replace")."""
-    label = re.split(r"\.\.\.|\t|\s(?=(?:ctrl|shift|alt|cmd|del|f\d{1,2})\b)", label or "",
-                     maxsplit=1, flags=re.I)[0]
+    label = re.split(
+        r"\.\.\.|\t|\s(?=(?:ctrl|shift|alt|cmd|del|f\d{1,2})\b)",
+        label or "",
+        maxsplit=1,
+        flags=re.I,
+    )[0]
     return _words(label)
 
 
-def _listed_elsewhere(target: Target, controls: list[Element],
-                      point: tuple[int, int], typing: bool = False) -> Optional[Element]:
+def _listed_elsewhere(
+    target: Target,
+    controls: list[Element],
+    point: tuple[int, int],
+    typing: bool = False,
+) -> Optional[Element]:
     """The ONE listed control the description names by its whole name, when
     the guessed point is not on it - the system's own position beats a guess.
     Measured (2026-10-14): "New" in an open context menu was clicked at a
@@ -1397,7 +1672,10 @@ def _listed_elsewhere(target: Target, controls: list[Element],
         # The described thing is named first; later words are its context:
         # "Replace option in Edit menu" means Replace, not the Edit menu
         # (it was sent to the menu's header, 2026-10-14).
-        if any(said[i:i + len(name)] == name for i in range(0, min(2, len(said) - len(name) + 1))):
+        if any(
+            said[i : i + len(name)] == name
+            for i in range(0, min(2, len(said) - len(name) + 1))
+        ):
             hits.append(el)
     if not hits:
         return None
@@ -1408,22 +1686,27 @@ def _listed_elsewhere(target: Target, controls: list[Element],
     el = hits[0]
     x, y = point
     if el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height:
-        return None                     # the guess is on it already: the usual path
+        return None  # the guess is on it already: the usual path
     return el
 
 
 def _control_at(controls: list[Element], point) -> Optional[Element]:
     """The smallest listed control at a point, or None."""
     x, y = point
-    under = [el for el in controls
-             if el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height]
+    under = [
+        el
+        for el in controls
+        if el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height
+    ]
     return min(under, key=lambda el: el.width * el.height) if under else None
 
 
 def _names_it(target: Target, el: Element) -> bool:
     """Does the description hold this control's whole name, as words?"""
     said, name = _words(target.what or ""), _words(el.label or "")
-    return bool(name) and any(said[i:i + len(name)] == name for i in range(len(said) - len(name) + 1))
+    return bool(name) and any(
+        said[i : i + len(name)] == name for i in range(len(said) - len(name) + 1)
+    )
 
 
 _EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,5}$")
@@ -1435,15 +1718,19 @@ def _hides_extensions() -> bool:
     accessibility names of files carry the extension even then, so the list
     the model reads says "report.txt" while the screen shows "report"."""
     import sys
+
     if sys.platform != "win32":
         return False
     try:
         import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as key:
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+        ) as key:
             return int(winreg.QueryValueEx(key, "HideFileExt")[0]) == 1
     except OSError:
-        return True                         # the default
+        return True  # the default
     except Exception:
         return False
 
@@ -1452,6 +1739,7 @@ def _known_type(extension: str) -> bool:
     """Is this extension a registered file type (so the setting hides it)?"""
     try:
         import winreg
+
         winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, extension))
         return True
     except Exception:
@@ -1479,17 +1767,23 @@ def _rename_fix(step: Step, aimed, controls: list[Element]) -> str:
         return ""
     if step.target is not None and aimed.point is not None:
         x, y = aimed.point
-        if not (rect[0] <= x <= rect[0] + rect[2] and rect[1] <= y <= rect[1] + rect[3]):
-            return ""                       # typing somewhere else than the focused field
+        if not (
+            rect[0] <= x <= rect[0] + rect[2] and rect[1] <= y <= rect[1] + rect[3]
+        ):
+            return ""  # typing somewhere else than the focused field
     cx, cy = rect[0] + rect[2] // 2, rect[1] + rect[3] // 2
-    if not any(el.role in ("listitem", "treeitem") and el.left <= cx <= el.left + el.width
-               and el.top <= cy <= el.top + el.height for el in controls):
-        return ""                           # not a rename box on a list item
+    if not any(
+        el.role in ("listitem", "treeitem")
+        and el.left <= cx <= el.left + el.width
+        and el.top <= cy <= el.top + el.height
+        for el in controls
+    ):
+        return ""  # not a rename box on a list item
     held = (screenview.focused_field_value() or "").strip().lower()
     if held.endswith(extension):
-        return "all"                        # shown: the box holds it, only the name is selected
+        return "all"  # shown: the box holds it, only the name is selected
     if not _EXTENSION.search(held) and _hides_extensions() and _known_type(extension):
-        return "strip"                      # hidden: the file manager adds it back
+        return "strip"  # hidden: the file manager adds it back
     return ""
 
 
@@ -1497,16 +1791,27 @@ def _disabled_at(controls: list[Element], point: tuple[int, int]) -> Optional[El
     """The disabled control at this point, when the smallest control there is
     one - the system's own word that a click there does nothing."""
     x, y = point
-    under = [el for el in controls
-             if el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height]
+    under = [
+        el
+        for el in controls
+        if el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height
+    ]
     if not under:
         return None
     smallest = min(under, key=lambda el: el.width * el.height)
     return None if smallest.enabled else smallest
 
 
-def aim(hooks: Hooks, frame, target: Optional[Target], controls: list[Element], *,
-        precise: bool, count: Callable[[], None], clicking: bool = True) -> Aimed:
+def aim(
+    hooks: Hooks,
+    frame,
+    target: Optional[Target],
+    controls: list[Element],
+    *,
+    precise: bool,
+    count: Callable[[], None],
+    clicking: bool = True,
+) -> Aimed:
     """Turn the model's target into something core/screenact can act on."""
     if target is None:
         return Aimed()
@@ -1519,13 +1824,18 @@ def aim(hooks: Hooks, frame, target: Optional[Target], controls: list[Element], 
     coarse = frame.to_screen(target.x, target.y)
     greyed = _disabled_at(controls, coarse)
     if greyed is not None:
-        return Aimed(problem=(
-            f"that point is on {greyed.label or greyed.role!r}, which the system reports "
-            f"as disabled (greyed out): using it does nothing. Find what enables it - "
-            f"often a choice above it on the same page - or say why it cannot be done"))
+        return Aimed(
+            problem=(
+                f"that point is on {greyed.label or greyed.role!r}, which the system reports "
+                f"as disabled (greyed out): using it does nothing. Find what enables it - "
+                f"often a choice above it on the same page - or say why it cannot be done"
+            )
+        )
     if not precise:
-        return Aimed(target=screenact.Point(*coarse, origin="vision", label=target.what),
-                     point=coarse)
+        return Aimed(
+            target=screenact.Point(*coarse, origin="vision", label=target.what),
+            point=coarse,
+        )
     vouched = _vouched_by_system(target, controls, coarse, frame.monitor)
     if vouched is not None:
         # The system names the control under the point and the name is the
@@ -1542,36 +1852,51 @@ def aim(hooks: Hooks, frame, target: Optional[Target], controls: list[Element], 
     listed = _listed_elsewhere(target, controls, coarse, typing=not clicking)
     if listed is not None:
         here = _control_at(controls, found) if found is not None else None
-        if found is None or (here is not None and here is not listed
-                             and not _names_it(target, here)):
+        if found is None or (
+            here is not None and here is not listed and not _names_it(target, here)
+        ):
             nx, ny = frame.to_norm(*listed.center)
-            return Aimed(target=listed, point=listed.center, consequence=consequence,
-                         note=f"aimed at the listed {listed.role} {listed.label!r} at x={nx} y={ny}")
+            return Aimed(
+                target=listed,
+                point=listed.center,
+                consequence=consequence,
+                note=f"aimed at the listed {listed.role} {listed.label!r} at x={nx} y={ny}",
+            )
     if found is None and not clicking:
         # A field to type in often LOOKS like nothing - a blank document, an
         # empty box - and was refused twice as "empty space" (2026-10-14).
         # Typing guards itself: the click into the field is undone-proof
         # (nothing is typed if the screen turned over) and the text is read
         # back. So the given position is used.
-        return Aimed(target=screenact.Point(*coarse, origin="vision", label=target.what),
-                     point=coarse, consequence=consequence,
-                     note="the closer look saw no field there; typed at the given position")
+        return Aimed(
+            target=screenact.Point(*coarse, origin="vision", label=target.what),
+            point=coarse,
+            consequence=consequence,
+            note="the closer look saw no field there; typed at the given position",
+        )
     if found is None:
         listed = _listed_like(target, controls, frame)
-        return Aimed(problem=(
-            f"looked closer around x={int(target.x)} y={int(target.y)} and did not "
-            f"find {target.what or 'what you described'!r} there"
-            + (f" (seen there: {seen!r})" if seen else "")
-            + ". Nothing was clicked. If it is not on the visible screen, scroll "
-              "to it first; otherwise aim at where it really is, describe it "
-              "better, or choose another way"
-            + (f". The system lists by that name: {listed}" if listed else "")))
+        return Aimed(
+            problem=(
+                f"looked closer around x={int(target.x)} y={int(target.y)} and did not "
+                f"find {target.what or 'what you described'!r} there"
+                + (f" (seen there: {seen!r})" if seen else "")
+                + ". Nothing was clicked. If it is not on the visible screen, scroll "
+                "to it first; otherwise aim at where it really is, describe it "
+                "better, or choose another way"
+                + (f". The system lists by that name: {listed}" if listed else "")
+            )
+        )
     note = ""
     nx, ny = frame.to_norm(*found)
     if abs(nx - target.x) > 15 or abs(ny - target.y) > 15:
         note = f"the closer look moved the aim to x={nx} y={ny}"
-    return Aimed(target=screenact.Point(*found, origin="vision", label=target.what),
-                 point=found, note=note, consequence=consequence)
+    return Aimed(
+        target=screenact.Point(*found, origin="vision", label=target.what),
+        point=found,
+        note=note,
+        consequence=consequence,
+    )
 
 
 # The corner of a window where its close button is, at 100 % scale: Windows
@@ -1592,7 +1917,7 @@ def _in_close_corner(x: float, y: float, os_name: str = "") -> bool:
     (left, top, width, height), scale = found
     corner_w, corner_h = CLOSE_CORNER[0] * scale, CLOSE_CORNER[1] * scale
     if width < 3 * corner_w or height < 2 * corner_h:
-        return False                      # a small popup: no title bar to speak of
+        return False  # a small popup: no title bar to speak of
     if not top <= y <= top + corner_h:
         return False
     if (os_name or screenview.capabilities().get("os", "")) == "mac":
@@ -1610,7 +1935,10 @@ def _window_middle(view, frame) -> Optional[screenact.Point]:
         return None
     x, y = left + width // 2, top + height // 2
     m = frame.monitor
-    if not (m["left"] <= x < m["left"] + m["width"] and m["top"] <= y < m["top"] + m["height"]):
+    if not (
+        m["left"] <= x < m["left"] + m["width"]
+        and m["top"] <= y < m["top"] + m["height"]
+    ):
         return None
     return screenact.Point(x, y, origin="relative", label="the front window")
 
@@ -1626,8 +1954,9 @@ OPENED_SOMETHING = 0.45
 FOCUS_SETTLE_S = 0.45
 
 
-def _type_at(step: Step, aimed, monitor: dict, moving: bytes,
-             stop: Optional[threading.Event]) -> screenact.Act:
+def _type_at(
+    step: Step, aimed, monitor: dict, moving: bytes, stop: Optional[threading.Event]
+) -> screenact.Act:
     """Click the field, make sure that did not open something, then type.
 
     WHY THE CLICK IS CHECKED BEFORE A SINGLE KEY IS SENT
@@ -1641,22 +1970,30 @@ def _type_at(step: Step, aimed, monitor: dict, moving: bytes,
     from plugins import _screen_eyes as eyes
 
     if isinstance(aimed, Element) and aimed.protected:
-        return screenact.Act(ok=False, action="type",
-                             error="that is a password or other secret field")
+        return screenact.Act(
+            ok=False, action="type", error="that is a password or other secret field"
+        )
     # Already there: the field under the aim has the keyboard. Clicking it again
     # would drop what is selected in it (a rename box holds the old name
     # selected; measured, "budget" became "bbudget"), so it is typed into as
     # it is - which is what a person does.
     x, y = aimed.center if isinstance(aimed, Element) else (aimed.x, aimed.y)
     focus = screenview.focused_field_rect()
-    if focus is not None and (focus[0] <= x <= focus[0] + focus[2]
-                              and focus[1] <= y <= focus[1] + focus[3]
-                              or _same_item(focus, (x, y))):
-        if step.clear or (step.clear is None and _focused_one_line_value(focus, monitor)):
+    if focus is not None and (
+        focus[0] <= x <= focus[0] + focus[2]
+        and focus[1] <= y <= focus[1] + focus[3]
+        or _same_item(focus, (x, y))
+    ):
+        if step.clear or (
+            step.clear is None and _focused_one_line_value(focus, monitor)
+        ):
             selected = screenact.press("ctrl+a")
             if not selected.ok:
-                return screenact.Act(ok=False, action="type",
-                                     error=f"the field could not be cleared: {selected.error}")
+                return screenact.Act(
+                    ok=False,
+                    action="type",
+                    error=f"the field could not be cleared: {selected.error}",
+                )
         typed = screenact.type_text(step.text)
         if typed.ok:
             typed.detail = f"{typed.detail} (the field already had the keyboard: not clicked)".strip()
@@ -1667,8 +2004,11 @@ def _type_at(step: Step, aimed, monitor: dict, moving: bytes,
         before = b""
     clicked = screenact.click(aimed)
     if not clicked.ok:
-        return screenact.Act(ok=False, action="type",
-                             error=f"the field could not be clicked: {clicked.error}")
+        return screenact.Act(
+            ok=False,
+            action="type",
+            error=f"the field could not be clicked: {clicked.error}",
+        )
     _sleep(FOCUS_SETTLE_S, stop)
     if before:
         try:
@@ -1677,11 +2017,15 @@ def _type_at(step: Step, aimed, monitor: dict, moving: bytes,
             changed = 0.0
         if changed >= OPENED_SOMETHING:
             return screenact.Act(
-                ok=False, action="type",
-                error=(f"clicking the target changed {int(changed * 100)}% of the "
-                       f"screen - it opened something instead of being a text "
-                       f"field, so nothing was typed. Look at the new screen "
-                       f"before anything else"))
+                ok=False,
+                action="type",
+                error=(
+                    f"clicking the target changed {int(changed * 100)}% of the "
+                    f"screen - it opened something instead of being a text "
+                    f"field, so nothing was typed. Look at the new screen "
+                    f"before anything else"
+                ),
+            )
     if step.clear or (step.clear is None and _holds_one_line_value(aimed, monitor)):
         # Safe here and only here: the field itself was just clicked and the
         # screen did not turn over, so select-all selects the field's text.
@@ -1689,8 +2033,11 @@ def _type_at(step: Step, aimed, monitor: dict, moving: bytes,
         # replaced too: typed after it, "800" became "1914800" (2026-10-13).
         selected = screenact.press("ctrl+a")
         if not selected.ok:
-            return screenact.Act(ok=False, action="type",
-                                 error=f"the field could not be cleared: {selected.error}")
+            return screenact.Act(
+                ok=False,
+                action="type",
+                error=f"the field could not be cleared: {selected.error}",
+            )
     return screenact.type_text(step.text)
 
 
@@ -1702,9 +2049,13 @@ def _same_item(rect, point) -> bool:
     cx, cy = rect[0] + rect[2] // 2, rect[1] + rect[3] // 2
     x, y = point
     for el in _LAST_CONTROLS:
-        if el.role in ("listitem", "treeitem") and \
-                el.left <= cx <= el.left + el.width and el.top <= cy <= el.top + el.height and \
-                el.left <= x <= el.left + el.width and el.top <= y <= el.top + el.height:
+        if (
+            el.role in ("listitem", "treeitem")
+            and el.left <= cx <= el.left + el.width
+            and el.top <= cy <= el.top + el.height
+            and el.left <= x <= el.left + el.width
+            and el.top <= y <= el.top + el.height
+        ):
             return True
     return False
 
@@ -1728,8 +2079,12 @@ _LAST_CONTROLS: list = []
 
 def _on_list_item(rect) -> bool:
     cx, cy = rect[0] + rect[2] // 2, rect[1] + rect[3] // 2
-    return any(el.role in ("listitem", "treeitem") and el.left <= cx <= el.left + el.width
-               and el.top <= cy <= el.top + el.height for el in _LAST_CONTROLS)
+    return any(
+        el.role in ("listitem", "treeitem")
+        and el.left <= cx <= el.left + el.width
+        and el.top <= cy <= el.top + el.height
+        for el in _LAST_CONTROLS
+    )
 
 
 def _holds_one_line_value(aimed, monitor: dict) -> bool:
@@ -1770,25 +2125,45 @@ def _check_typed(text: str, typed: screenact.Act) -> screenact.Act:
         return typed
     problem = screenact._paste(_missing_tail(text, field_text))
     field_text = screenact.field_text()
-    if not problem and field_text is not None and screenact.text_landed(text, field_text):
+    if (
+        not problem
+        and field_text is not None
+        and screenact.text_landed(text, field_text)
+    ):
         typed.detail = f"{typed.detail} (the first try did not all arrive; pasted the rest, then checked)".strip()
         return typed
-    return screenact.Act(ok=False, action="type", target=typed.target,
-                         error=("the text did not appear in the field - the keyboard focus "
-                                "is probably somewhere else. Look at the screen, aim at the "
-                                "field itself, then type again"))
+    return screenact.Act(
+        ok=False,
+        action="type",
+        target=typed.target,
+        error=(
+            "the text did not appear in the field - the keyboard focus "
+            "is probably somewhere else. Look at the screen, aim at the "
+            "field itself, then type again"
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
 # Acting
 # ---------------------------------------------------------------------------
-def _act(step: Step, aimed, aimed_to, hooks: Hooks,
-         stop: Optional[threading.Event], monitor: Optional[dict] = None,
-         moving: bytes = b"") -> screenact.Act:
+def _act(
+    step: Step,
+    aimed,
+    aimed_to,
+    hooks: Hooks,
+    stop: Optional[threading.Event],
+    monitor: Optional[dict] = None,
+    moving: bytes = b"",
+) -> screenact.Act:
     action = step.action
     if action in ("click", "double_click", "right_click"):
-        return screenact.click(aimed, button="right" if action == "right_click" else "left",
-                               clicks=2 if action == "double_click" else 1, hold=step.hold)
+        return screenact.click(
+            aimed,
+            button="right" if action == "right_click" else "left",
+            clicks=2 if action == "double_click" else 1,
+            hold=step.hold,
+        )
     if action == "hover":
         return screenact.hover(aimed)
     if action == "type":
@@ -1802,8 +2177,14 @@ def _act(step: Step, aimed, aimed_to, hooks: Hooks,
             # select a whole page.
             in_field = screenview.focused_editable()
             focus = screenview.focused_field_rect() if in_field else None
-            if in_field and (step.clear or (step.clear is None and focus is not None
-                                            and _focused_one_line_value(focus, monitor))):
+            if in_field and (
+                step.clear
+                or (
+                    step.clear is None
+                    and focus is not None
+                    and _focused_one_line_value(focus, monitor)
+                )
+            ):
                 screenact.press("ctrl+a")
             typed = screenact.type_text(step.text, target=aimed)
             if typed.ok and in_field:
@@ -1813,9 +2194,11 @@ def _act(step: Step, aimed, aimed_to, hooks: Hooks,
         if typed.ok and step.submit:
             pressed = screenact.press("enter")
             if not pressed.ok:
-                return screenact.Act(ok=False, action="type",
-                                     error=f"typed, but Enter could not be "
-                                           f"pressed: {pressed.error}")
+                return screenact.Act(
+                    ok=False,
+                    action="type",
+                    error=f"typed, but Enter could not be " f"pressed: {pressed.error}",
+                )
             typed.detail = f"{typed.detail} + Enter".strip()
         return typed
     if action == "press":
@@ -1844,24 +2227,37 @@ def _act(step: Step, aimed, aimed_to, hooks: Hooks,
         # in the tray, the desktop's own shell): what the step wants is that
         # program in front, and starting it gives that. Measured: three steps
         # spent on a refused focus before the agent thought of "open".
-        started = _act(Step(action="open", status=IN_PROGRESS, app=step.app),
-                       None, None, hooks, stop)
+        started = _act(
+            Step(action="open", status=IN_PROGRESS, app=step.app),
+            None,
+            None,
+            hooks,
+            stop,
+        )
         if started.ok:
-            started.detail = (f"it could not be brought forward ({focused.error[:120]}), "
-                              f"so it was started instead").strip()
+            started.detail = (
+                f"it could not be brought forward ({focused.error[:120]}), "
+                f"so it was started instead"
+            ).strip()
         return started
     if action == "open":
         from core import outcome
+
         try:
             answer = str(hooks.open_app(step.app) or "")
         except Exception as e:
             return screenact.Act(ok=False, action="open", error=str(e))
         if answer.startswith((f"status={outcome.FAILED} ", f"status={outcome.ASK} ")):
             # The answer names the closest installed programs: room for them.
-            return screenact.Act(ok=False, action="open", target=step.app,
-                                 error=answer.split(" -- ")[0][:400])
-        return screenact.Act(ok=True, action="open", target=step.app,
-                             detail=answer[:120])
+            return screenact.Act(
+                ok=False,
+                action="open",
+                target=step.app,
+                error=answer.split(" -- ")[0][:400],
+            )
+        return screenact.Act(
+            ok=True, action="open", target=step.app, detail=answer[:120]
+        )
     if action == "wait":
         _sleep(step.seconds, stop)
         return screenact.Act(ok=True, action="wait", detail=f"{step.seconds:.0f}s")
@@ -1869,7 +2265,7 @@ def _act(step: Step, aimed, aimed_to, hooks: Hooks,
 
 
 LIST_CHANGES_MAX = 6
-MAX_SELF_HITS = 3           # refusals on the assistant's own window before the run hands over
+MAX_SELF_HITS = 3  # refusals on the assistant's own window before the run hands over
 
 
 def _list_changes(before: set, after: set) -> str:
@@ -1880,22 +2276,32 @@ def _list_changes(before: set, after: set) -> str:
     if not gone and not new:
         return ""
     if len(gone) + len(new) > 4 * LIST_CHANGES_MAX:
-        return ""                    # a different page: the picture says it better
+        return ""  # a different page: the picture says it better
     bits = []
     if gone:
-        bits.append("gone: " + ", ".join(repr(n) for n in gone[:LIST_CHANGES_MAX])
-                    + (" ..." if len(gone) > LIST_CHANGES_MAX else ""))
+        bits.append(
+            "gone: "
+            + ", ".join(repr(n) for n in gone[:LIST_CHANGES_MAX])
+            + (" ..." if len(gone) > LIST_CHANGES_MAX else "")
+        )
     if new:
-        bits.append("new: " + ", ".join(repr(n) for n in new[:LIST_CHANGES_MAX])
-                    + (" ..." if len(new) > LIST_CHANGES_MAX else ""))
+        bits.append(
+            "new: "
+            + ", ".join(repr(n) for n in new[:LIST_CHANGES_MAX])
+            + (" ..." if len(new) > LIST_CHANGES_MAX else "")
+        )
     return "; ".join(bits)
 
 
 def _name_parts(name: str) -> list[str]:
     """The parts of "program - title" style names, longest first, without the
     whole name itself."""
-    parts = [p.strip() for p in re.split(r"\s[-\u2013\u2014|]\s", name or "") if p.strip()]
-    return sorted({p for p in parts if p != (name or "").strip()}, key=len, reverse=True)
+    parts = [
+        p.strip() for p in re.split(r"\s[-\u2013\u2014|]\s", name or "") if p.strip()
+    ]
+    return sorted(
+        {p for p in parts if p != (name or "").strip()}, key=len, reverse=True
+    )
 
 
 MAX_KEYS_IN_A_ROW = 12
@@ -1913,8 +2319,11 @@ def _press_sequence(keys: str, stop: Optional[threading.Event]) -> screenact.Act
             break
         pressed = screenact.press(combo)
         if not pressed.ok:
-            return screenact.Act(ok=False, action="press",
-                                 error=f"{combo!r} could not be pressed: {pressed.error}")
+            return screenact.Act(
+                ok=False,
+                action="press",
+                error=f"{combo!r} could not be pressed: {pressed.error}",
+            )
         time.sleep(0.08)
     return screenact.Act(ok=True, action="press", detail=f"pressed {', '.join(combos)}")
 
@@ -1939,8 +2348,11 @@ def _measured(settled, aimed_point) -> str:
     else:
         overall = f"{share:.0%} of the screen changed"
     if settled.near is not None and share >= 0.005:
-        overall += (", including around the target" if settled.near >= 0.1
-                    else ", but not around the target")
+        overall += (
+            ", including around the target"
+            if settled.near >= 0.1
+            else ", but not around the target"
+        )
     if not settled.still:
         overall += f"; still moving after {settled.seconds:.0f}s (loading or animated)"
     return overall
@@ -1949,9 +2361,17 @@ def _measured(settled, aimed_point) -> str:
 # ---------------------------------------------------------------------------
 # The loop
 # ---------------------------------------------------------------------------
-def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
-        max_steps: int = 30, confirm_every_step: bool = False,
-        os_name: str = "", precise_aim: bool = True, show_me: bool = False) -> Result:
+def run(
+    goal: str,
+    hooks: Hooks,
+    *,
+    stop: Optional[threading.Event] = None,
+    max_steps: int = 30,
+    confirm_every_step: bool = False,
+    os_name: str = "",
+    precise_aim: bool = True,
+    show_me: bool = False,
+) -> Result:
     """Work on the screen until the task is visibly done, or cannot be.
 
     Never raises: whatever goes wrong comes back as a Result with a sentence.
@@ -1964,39 +2384,39 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
     plan: list[str] = []
     notes: list[str] = []
     requests = 0
-    taken = 0                  # actions actually delivered
+    taken = 0  # actions actually delivered
     bad_checks = 0
-    last_text = ""             # the last action and what was measured after it
+    last_text = ""  # the last action and what was measured after it
     listed_before: set = set()  # (role, name) of the controls at the last look
     listed_app = ""
-    off_target = 0             # actions in a row whose cursor landed elsewhere
-    self_hits = 0              # actions refused because they were on the assistant's own window
-    toggled = None             # (role, name, state) of a box the last click was on
-    flipped = None             # (role, name, new state) when that click flipped it
-    reflip_warned = None       # the box a re-click was already questioned for
+    off_target = 0  # actions in a row whose cursor landed elsewhere
+    self_hits = 0  # actions refused because they were on the assistant's own window
+    toggled = None  # (role, name, state) of a box the last click was on
+    flipped = None  # (role, name, new state) when that click flipped it
+    reflip_warned = None  # the box a re-click was already questioned for
     awaiting_check = False
     last_line = ""
     repeats = 0
     questioned_done = False
-    zoom_view = None           # a magnified cut-out to show with the next look
-    close_up = None            # (x, y) a small change happened at: magnified next look
+    zoom_view = None  # a magnified cut-out to show with the next look
+    close_up = None  # (x, y) a small change happened at: magnified next look
     zoom_label = ""
-    unusable = 0               # replies in a row that could not be used
-    refused_done = 0           # DONE claims the independent check did not confirm
-    taken_at_refusal = -1      # actions taken when the check last refused
+    unusable = 0  # replies in a row that could not be used
+    refused_done = 0  # DONE claims the independent check did not confirm
+    taken_at_refusal = -1  # actions taken when the check last refused
     last_missing = ""
-    refusals = 0               # refused choices in a row
-    failed_lines: dict[str, int] = {}   # attempt -> times it did not work
-    failed_text: dict[str, str] = {}    # attempt -> how it reads in the history
+    refusals = 0  # refused choices in a row
+    failed_lines: dict[str, int] = {}  # attempt -> times it did not work
+    failed_text: dict[str, str] = {}  # attempt -> how it reads in the history
     last_done_line = last_attempt = ""
-    last_moved_page = False             # the last action was a scroll that moved the page
-    last_change = 0.0                   # share of the screen the last action changed
-    done_lines: list[str] = []          # every action delivered, as it reads
-    moved_past: list[str] = []          # subgoals ("now") the run went on from
+    last_moved_page = False  # the last action was a scroll that moved the page
+    last_change = 0.0  # share of the screen the last action changed
+    done_lines: list[str] = []  # every action delivered, as it reads
+    moved_past: list[str] = []  # subgoals ("now") the run went on from
     current_now = ""
-    screens_seen: list = []             # (step, window title, coarse grid)
-    last_window: tuple = ("", "")       # (app, title) looked at last step
-    timing: dict = {}                   # phase -> seconds, over the run
+    screens_seen: list = []  # (step, window title, coarse grid)
+    last_window: tuple = ("", "")  # (app, title) looked at last step
+    timing: dict = {}  # phase -> seconds, over the run
 
     def spent_on(phase: str, since: float) -> float:
         took = time.monotonic() - since
@@ -2012,9 +2432,14 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             pass
 
     def result(status: str, message: str, number: int) -> Result:
-        return Result(status=status, message=message, steps=number,
-                      requests=requests, history=list(history),
-                      timing={k: round(v, 2) for k, v in timing.items()})
+        return Result(
+            status=status,
+            message=message,
+            steps=number,
+            requests=requests,
+            history=list(history),
+            timing={k: round(v, 2) for k, v in timing.items()},
+        )
 
     def stopped() -> bool:
         return stop is not None and stop.is_set()
@@ -2051,10 +2476,15 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             # held the browser's own buttons and nothing of the page; half a
             # second later every field, checkbox and radio button was there,
             # with its name, place and state.
-            if view.source not in ("self", "none") and (view.app, view.title) != last_window:
+            if (
+                view.source not in ("self", "none")
+                and (view.app, view.title) != last_window
+            ):
                 time.sleep(WAKE_TREE_S)
                 again = screenview.look()
-                if again.source == view.source and len(again.elements) >= len(view.elements):
+                if again.source == view.source and len(again.elements) >= len(
+                    view.elements
+                ):
                     view = again
             last_window = (view.app, view.title)
             try:
@@ -2069,16 +2499,21 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 # undone by more clicks (2026-10-13).
                 try:
                     zoom_view = eyes.zoom(frame, *close_up)
-                    zoom_label = ("the place your last action changed, magnified: look closely "
-                                  "at it before judging whether it worked (positions you give "
-                                  "still refer to picture 1)")
+                    zoom_label = (
+                        "the place your last action changed, magnified: look closely "
+                        "at it before judging whether it worked (positions you give "
+                        "still refer to picture 1)"
+                    )
                 except Exception:
                     zoom_view = None
             close_up = None
             controls = eyes.named_controls(view, frame) if view.source != "self" else []
             _LAST_CONTROLS[:] = controls
-            listed_now = {(el.role, " ".join((el.label or "").split())[:60])
-                          for el in controls if el.label}
+            listed_now = {
+                (el.role, " ".join((el.label or "").split())[:60])
+                for el in controls
+                if el.label
+            }
             if last_text and view.app == listed_app and listed_before:
                 # What the system's own list gained and lost across the last
                 # action, in the screen's own words. Measured: a folder was
@@ -2087,9 +2522,14 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 # while the folder's name was simply gone from the list.
                 changes = _list_changes(listed_before, listed_now)
                 if changes:
-                    last_text += f" The system's list of controls since then: {changes}."
+                    last_text += (
+                        f" The system's list of controls since then: {changes}."
+                    )
                     for i in range(len(history) - 1, -1, -1):
-                        if history[i].startswith(f"{number - 1}. [") and "->" in history[i]:
+                        if (
+                            history[i].startswith(f"{number - 1}. [")
+                            and "->" in history[i]
+                        ):
                             history[i] += f" | listed after it: {changes}"
                             break
             listed_before, listed_app = listed_now, view.app
@@ -2098,12 +2538,25 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             flipped = None
             if toggled is not None:
                 role, label, was = toggled
-                now_el = next((el for el in controls if el.role == role
-                               and " ".join((el.label or "").split()) == label), None)
-                if now_el is not None and now_el.checked is not None and now_el.checked != was:
+                now_el = next(
+                    (
+                        el
+                        for el in controls
+                        if el.role == role
+                        and " ".join((el.label or "").split()) == label
+                    ),
+                    None,
+                )
+                if (
+                    now_el is not None
+                    and now_el.checked is not None
+                    and now_el.checked != was
+                ):
                     flipped = (role, label, now_el.checked)
-                    last_text += (f" The {role} {label!r} is now "
-                                  f"{'checked' if now_el.checked else 'not checked'}.")
+                    last_text += (
+                        f" The {role} {label!r} is now "
+                        f"{'checked' if now_el.checked else 'not checked'}."
+                    )
             toggled = None
             pictures = [frame.jpeg] + ([zoom_view.jpeg] if zoom_view else [])
             # Been here before? Going back and forth between two screens is how
@@ -2112,23 +2565,38 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             revisit = ""
             if number >= REVISIT_FROM_STEP:
                 for seen_at, seen_title, seen_grid in reversed(screens_seen[:-1]):
-                    if seen_title == view.title and \
-                            eyes._changed_share(seen_grid, frame.grid) < REVISIT_SAME:
-                        revisit = (f"THIS SCREEN LOOKS THE SAME AS AT STEP {seen_at}. The history "
-                                   f"shows what you did from here then: if it did not lead on, "
-                                   f"choose differently now; if you came back on purpose (the "
-                                   f"next item of a list), carry on.")
+                    if (
+                        seen_title == view.title
+                        and eyes._changed_share(seen_grid, frame.grid) < REVISIT_SAME
+                    ):
+                        revisit = (
+                            f"THIS SCREEN LOOKS THE SAME AS AT STEP {seen_at}. The history "
+                            f"shows what you did from here then: if it did not lead on, "
+                            f"choose differently now; if you came back on purpose (the "
+                            f"next item of a list), carry on."
+                        )
                         break
             screens_seen.append((number, view.title, frame.grid))
             del screens_seen[:-40]
             long_task = len(history) > HISTORY_SHOWN
-            prompt = build_prompt(goal, history, view, frame, controls,
-                                  plan=plan, notes=notes, last=last_text,
-                                  zoomed=zoom_label if zoom_view else "",
-                                  failed=[failed_text.get(k, k) for k, n in failed_lines.items()
-                                          if n >= MAX_SAME_FAILURE],
-                                  moved_past=moved_past if long_task else None,
-                                  revisit=revisit)
+            prompt = build_prompt(
+                goal,
+                history,
+                view,
+                frame,
+                controls,
+                plan=plan,
+                notes=notes,
+                last=last_text,
+                zoomed=zoom_label if zoom_view else "",
+                failed=[
+                    failed_text.get(k, k)
+                    for k, n in failed_lines.items()
+                    if n >= MAX_SAME_FAILURE
+                ],
+                moved_past=moved_past if long_task else None,
+                revisit=revisit,
+            )
             zoom_view, zoom_label = None, ""
             looked = spent_on("look", t_look)
 
@@ -2141,9 +2609,13 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             #     wrong, and any on a screen that has just been replaced (a
             #     new page means new choices). Typing into a form or scrolling
             #     on is decided directly.
-            think_now = (number == 1 or bad_checks > 0 or refusals > 0
-                         or last_change >= NEW_SCREEN
-                         or bool(history and any(mark in history[-1] for mark in TROUBLE)))
+            think_now = (
+                number == 1
+                or bad_checks > 0
+                or refusals > 0
+                or last_change >= NEW_SCREEN
+                or bool(history and any(mark in history[-1] for mark in TROUBLE))
+            )
             step: Optional[Step] = None
             problem = ""
             t_decide = time.monotonic()
@@ -2154,8 +2626,13 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 try:
                     # A retry (the first reply was unusable, perhaps cut off
                     # mid-thought) decides directly.
-                    reply = _ask(hooks, system, prompt, pictures,
-                                 think=think_now and attempt_no == 0)
+                    reply = _ask(
+                        hooks,
+                        system,
+                        prompt,
+                        pictures,
+                        think=think_now and attempt_no == 0,
+                    )
                 except Exception as e:
                     reply, problem = None, f"the request failed: {e}"
                 if reply is None:
@@ -2166,32 +2643,44 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     break
                 except ValueError as e:
                     problem = str(e)
-                    prompt += (f"\n\nYOUR PREVIOUS REPLY WAS NOT USABLE: {e}. "
-                               f"Reply again with the JSON object only.")
+                    prompt += (
+                        f"\n\nYOUR PREVIOUS REPLY WAS NOT USABLE: {e}. "
+                        f"Reply again with the JSON object only."
+                    )
             took = {"look": looked, "decide": spent_on("decide", t_decide)}
             if step is None:
                 unusable += 1
                 if reply is None or unusable >= MAX_UNUSABLE:
-                    return result(FAILED, f"I could not get a usable decision: {problem}",
-                                  number)
+                    return result(
+                        FAILED, f"I could not get a usable decision: {problem}", number
+                    )
                 # A malformed reply is one lost step, not a lost task.
-                history.append(f"{number}. your reply could not be used ({problem}); "
-                               f"decide again from the screen")
+                history.append(
+                    f"{number}. your reply could not be used ({problem}); "
+                    f"decide again from the screen"
+                )
                 continue
             unusable = 0
 
             # -- the previous action, judged by this look ------------------
             if awaiting_check and history:
-                verdict = {True: "worked", False: "DID NOT WORK", None: "not judged"}[step.last_ok]
+                verdict = {True: "worked", False: "DID NOT WORK", None: "not judged"}[
+                    step.last_ok
+                ]
                 history[-1] += f" | your check: {verdict}" + (
-                    f" ({step.last_why})" if step.last_why and step.last_ok is False else "")
+                    f" ({step.last_why})"
+                    if step.last_why and step.last_ok is False
+                    else ""
+                )
                 if step.last_ok is False:
                     bad_checks += 1
                     # A scroll that moved the page did its job even when what
                     # was wanted is not in view yet: measured, three such
                     # scrolls were refused and a long article was given up on.
                     if not last_moved_page:
-                        failed_lines[last_attempt] = failed_lines.get(last_attempt, 0) + 1
+                        failed_lines[last_attempt] = (
+                            failed_lines.get(last_attempt, 0) + 1
+                        )
                         failed_text[last_attempt] = last_done_line
                 elif step.last_ok is True:
                     bad_checks = 0
@@ -2204,7 +2693,7 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 # also fills "say" in an ordinary task, and each one was heard
                 # as a second answer in the middle of the work (2026-10-17).
                 if show_me:
-                    hooks.say(step.say)      # showing the user how, as it happens
+                    hooks.say(step.say)  # showing the user how, as it happens
                 else:
                     hooks.progress("    " + step.say[:160])
             if step.plan:
@@ -2215,8 +2704,11 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             # A new subgoal after one whose last action was not judged a
             # failure: the previous one is a part of the task moved past.
             if step.now:
-                if current_now and not _same_subgoal(step.now, current_now) \
-                        and step.last_ok is not False:
+                if (
+                    current_now
+                    and not _same_subgoal(step.now, current_now)
+                    and step.last_ok is not False
+                ):
                     if not any(_same_subgoal(current_now, m) for m in moved_past):
                         moved_past.append(current_now)
                         del moved_past[:-MOVED_PAST_MAX]
@@ -2227,9 +2719,11 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 if not step.evidence:
                     # "It is done" is a claim; what on the screen proves it is
                     # the part that catches a finished task on the WRONG item.
-                    history.append(f"{number}. DONE refused: no evidence given. "
-                                   f"Say in evidence what on the screen proves "
-                                   f"each part of the task, or keep working")
+                    history.append(
+                        f"{number}. DONE refused: no evidence given. "
+                        f"Say in evidence what on the screen proves "
+                        f"each part of the task, or keep working"
+                    )
                     hooks.progress("    DONE refused: no evidence on screen was given")
                     continue
                 if taken == 0 and not questioned_done:
@@ -2237,9 +2731,11 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     # already be true — but it is also exactly what a model says
                     # when it has not looked properly. One more look decides.
                     questioned_done = True
-                    history.append(f"{number}. said the task was already done "
-                                   f"without taking any action; look again and "
-                                   f"confirm only if the screenshot proves it")
+                    history.append(
+                        f"{number}. said the task was already done "
+                        f"without taking any action; look again and "
+                        f"confirm only if the screenshot proves it"
+                    )
                     continue
                 if refused_done and taken == taken_at_refusal:
                     # Refused, and claimed again without a single action in
@@ -2248,38 +2744,58 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     # ctrl+c had never been pressed.
                     refused_done += 1
                     if refused_done >= MAX_REFUSED_DONE:
-                        return result(FAILED, f"I could not confirm the task is done: "
-                                              f"{last_missing}", number)
-                    history.append(f"{number}. DONE refused again: nothing was done since "
-                                   f"the check said what is missing ({last_missing}). "
-                                   f"Do that part now")
+                        return result(
+                            FAILED,
+                            f"I could not confirm the task is done: " f"{last_missing}",
+                            number,
+                        )
+                    history.append(
+                        f"{number}. DONE refused again: nothing was done since "
+                        f"the check said what is missing ({last_missing}). "
+                        f"Do that part now"
+                    )
                     continue
                 t_check = time.monotonic()
-                verdict = judge_done(hooks, goal, step, view, frame, notes, count,
-                                     actions=done_lines)
+                verdict = judge_done(
+                    hooks, goal, step, view, frame, notes, count, actions=done_lines
+                )
                 spent_on("check", t_check)
                 if verdict is not None and not verdict[0]:
                     refused_done += 1
                     taken_at_refusal, last_missing = taken, verdict[1]
                     if refused_done >= MAX_REFUSED_DONE:
-                        return result(FAILED, f"I could not confirm the task is done: "
-                                              f"{verdict[1]}", number)
-                    history.append(f"{number}. DONE refused by an independent check of "
-                                   f"the screen: {verdict[1]}. Keep working until it is "
-                                   f"really done")
+                        return result(
+                            FAILED,
+                            f"I could not confirm the task is done: " f"{verdict[1]}",
+                            number,
+                        )
+                    history.append(
+                        f"{number}. DONE refused by an independent check of "
+                        f"the screen: {verdict[1]}. Keep working until it is "
+                        f"really done"
+                    )
                     hooks.progress(f"    DONE refused by the check: {verdict[1]}"[:200])
                     continue
-                return result(DONE, f"{step.thought or 'the task is done'} "
-                                    f"(evidence: {step.evidence})", number)
+                return result(
+                    DONE,
+                    f"{step.thought or 'the task is done'} "
+                    f"(evidence: {step.evidence})",
+                    number,
+                )
             if step.status == FAILED:
                 return result(FAILED, step.thought or "it cannot be done", number)
             if step.status == NEED_USER:
-                return result(NEED_USER, step.thought or "this part needs the user",
-                              number)
+                return result(
+                    NEED_USER, step.thought or "this part needs the user", number
+                )
             if bad_checks >= MAX_BAD_CHECKS:
-                return result(FAILED, f"{bad_checks} actions in a row did not have "
-                                      f"the effect they should have. Last: "
-                                      f"{step.thought}", number)
+                return result(
+                    FAILED,
+                    f"{bad_checks} actions in a row did not have "
+                    f"the effect they should have. Last: "
+                    f"{step.thought}",
+                    number,
+                )
             if step.action == "none":
                 history.append(f"{number}. no action - {step.thought[:120]}")
                 continue
@@ -2289,14 +2805,19 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             # -- look closer, on request -----------------------------------
             if step.action == "zoom":
                 element = _named(step.target, controls, frame)
-                x, y = (element.center if element is not None and not step.target.has_point
-                        else frame.to_screen(step.target.x or 500, step.target.y or 500))
+                x, y = (
+                    element.center
+                    if element is not None and not step.target.has_point
+                    else frame.to_screen(step.target.x or 500, step.target.y or 500)
+                )
                 zoom_view = eyes.zoom(frame, x, y)
                 left, top, width, height = zoom_view.rect
                 x0, y0 = frame.to_norm(left, top)
                 x1, y1 = frame.to_norm(left + width, top + height)
-                zoom_label = (f"the area x={x0}-{x1}, y={y0}-{y1} of picture 1, "
-                              f"magnified (positions you give still refer to picture 1)")
+                zoom_label = (
+                    f"the area x={x0}-{x1}, y={y0}-{y1} of picture 1, "
+                    f"magnified (positions you give still refer to picture 1)"
+                )
                 history.append(f"{number}. {line}")
                 continue
 
@@ -2311,21 +2832,31 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     # Measured: a refused click proposed nineteen times in a
                     # row. Past this point more steps only spend the user's
                     # allowance; saying where it got stuck is the useful end.
-                    return result(FAILED, f"I got stuck: '{line}' keeps not working and "
-                                          f"I found no other way. Last: {step.thought}", number)
-                history.append(f"{number}. {line} -> REFUSED: this action already "
-                               f"failed {failed_lines[attempt]} times. Do something "
-                               f"DIFFERENT: another element, the keyboard, scrolling, "
-                               f"or another way to the same goal")
+                    return result(
+                        FAILED,
+                        f"I got stuck: '{line}' keeps not working and "
+                        f"I found no other way. Last: {step.thought}",
+                        number,
+                    )
+                history.append(
+                    f"{number}. {line} -> REFUSED: this action already "
+                    f"failed {failed_lines[attempt]} times. Do something "
+                    f"DIFFERENT: another element, the keyboard, scrolling, "
+                    f"or another way to the same goal"
+                )
                 hooks.progress(f"    {line}: refused, it already failed twice")
                 if step.target is not None and step.target.has_point:
                     # Show the place it keeps aiming at, magnified, so the next
                     # decision is made from a closer look rather than from the
                     # same picture that led here.
-                    zoom_view = eyes.zoom(frame, *frame.to_screen(step.target.x, step.target.y))
-                    zoom_label = (f"the area where '{line}' kept failing, magnified - look "
-                                  f"at what is really there (positions you give still "
-                                  f"refer to picture 1)")
+                    zoom_view = eyes.zoom(
+                        frame, *frame.to_screen(step.target.x, step.target.y)
+                    )
+                    zoom_label = (
+                        f"the area where '{line}' kept failing, magnified - look "
+                        f"at what is really there (positions you give still "
+                        f"refer to picture 1)"
+                    )
                 continue
             refusals = 0
 
@@ -2334,21 +2865,35 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             # focus and open name a program, not a place on the screen: aimed,
             # the closer look searched the picture for the word "Calculator"
             # and refused the step (live battery, 2026-10-13).
-            aimed = aim(hooks, frame,
-                        None if step.action in ("focus", "open") else step.target, controls,
-                        precise=precise_aim and step.action not in ("scroll", "press"),
-                        clicking=step.action not in ("type", "set_value"),
-                        count=count)
+            aimed = aim(
+                hooks,
+                frame,
+                None if step.action in ("focus", "open") else step.target,
+                controls,
+                precise=precise_aim and step.action not in ("scroll", "press"),
+                clicking=step.action not in ("type", "set_value"),
+                count=count,
+            )
             aimed_to = Aimed()
             if step.action == "drag" and not aimed.problem:
-                aimed_to = aim(hooks, frame, step.to, controls, precise=precise_aim,
-                               count=count)
-                if aimed_to.problem and step.to is not None and step.to.has_point                         and not _disabled_at(controls, frame.to_screen(step.to.x, step.to.y)):
+                aimed_to = aim(
+                    hooks, frame, step.to, controls, precise=precise_aim, count=count
+                )
+                if (
+                    aimed_to.problem
+                    and step.to is not None
+                    and step.to.has_point
+                    and not _disabled_at(
+                        controls, frame.to_screen(step.to.x, step.to.y)
+                    )
+                ):
                     # Where a drag ends is a PLACE as often as a thing: a blank
                     # canvas, an empty part of a folder. The closer look finds
                     # no "thing" there and refused the drag twice (2026-10-13);
                     # the given position is used instead.
-                    aimed_to = aim(hooks, frame, step.to, controls, precise=False, count=count)
+                    aimed_to = aim(
+                        hooks, frame, step.to, controls, precise=False, count=count
+                    )
                     if not aimed_to.problem:
                         aimed_to.note = "the closer look saw nothing to grab there; released at the given position"
             took["aim"] = spent_on("aim", t_aim)
@@ -2374,15 +2919,19 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 at = aimed.point
                 owner = screenview.pid_at(*at) if at else screenview.foreground_pid()
                 if screenview.outranks_us(owner):
-                    history.append(f"{number}. {line} -> NOT DONE: that window belongs to "
-                                   f"Windows itself or runs as administrator, and Windows does "
-                                   f"not let this assistant "
-                                   f"click, type or press keys in it - shortcuts included. "
-                                   f"\"focus\" or \"open\" with the program the task needs DOES "
-                                   f"work and brings it in front of it. Read the administrator "
-                                   f"window from the picture, or leave a change inside it to the "
-                                   f"user (NEED_USER)")
-                    hooks.progress(f"    {line}: an administrator window takes no input from here")
+                    history.append(
+                        f"{number}. {line} -> NOT DONE: that window belongs to "
+                        f"Windows itself or runs as administrator, and Windows does "
+                        f"not let this assistant "
+                        f"click, type or press keys in it - shortcuts included. "
+                        f'"focus" or "open" with the program the task needs DOES '
+                        f"work and brings it in front of it. Read the administrator "
+                        f"window from the picture, or leave a change inside it to the "
+                        f"user (NEED_USER)"
+                    )
+                    hooks.progress(
+                        f"    {line}: an administrator window takes no input from here"
+                    )
                     failed_lines[attempt] = failed_lines.get(attempt, 0) + 1
                     failed_text[attempt] = line
                     continue
@@ -2392,42 +2941,71 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     extension = _EXTENSION.search(step.text).group(0)
                     step.text = step.text[: -len(extension)]
                     line = describe(step)
-                    aimed.note = (f"the extension is hidden in this rename box, so {extension!r} was "
-                                  f"left out - the file manager keeps the file's own")
+                    aimed.note = (
+                        f"the extension is hidden in this rename box, so {extension!r} was "
+                        f"left out - the file manager keeps the file's own"
+                    )
                 elif fix == "all":
-                    step.clear = True       # the box's whole text, extension included, is replaced
+                    step.clear = (
+                        True  # the box's whole text, extension included, is replaced
+                    )
                     aimed.note = "the whole name was selected first, so the extension is not doubled"
-            identifier = _identifier_not_given(step.text, goal) if step.action == "type" else ""
+            identifier = (
+                _identifier_not_given(step.text, goal) if step.action == "type" else ""
+            )
             if identifier:
-                return result(NEED_USER, f"that is {identifier} the task did not give; signing "
-                                         f"in and who someone is are for the user to enter",
-                              number)
+                return result(
+                    NEED_USER,
+                    f"that is {identifier} the task did not give; signing "
+                    f"in and who someone is are for the user to enter",
+                    number,
+                )
             if step.action == "type" and _payment_card(step.text):
-                return result(NEED_USER, "that is a payment card number, and only the "
-                                         "user should type it", number)
-            if (step.action == "type" and isinstance(target, Element)
-                    and target.protected):
-                return result(NEED_USER, "that field is a password or other secret, "
-                                         "and only the user should type in it", number)
+                return result(
+                    NEED_USER,
+                    "that is a payment card number, and only the "
+                    "user should type it",
+                    number,
+                )
+            if (
+                step.action == "type"
+                and isinstance(target, Element)
+                and target.protected
+            ):
+                return result(
+                    NEED_USER,
+                    "that field is a password or other secret, "
+                    "and only the user should type in it",
+                    number,
+                )
 
             # -- clicking a box you just flipped flips it back ------------
             #     Measured (2026-10-13): "File name extensions" ticked, the
             #     files did not visibly change at once, so it was clicked
             #     again - unticked - and the task undone. Questioned once; a
             #     second request in a row goes through (it may be meant).
-            box = (_stateful_at(controls, aimed.point)
-                   if step.action in ("click", "double_click") and aimed.point else None)
-            if box is not None and flipped is not None and \
-                    (box.role, " ".join((box.label or "").split())) == flipped[:2] \
-                    and reflip_warned != flipped[:2]:
+            box = (
+                _stateful_at(controls, aimed.point)
+                if step.action in ("click", "double_click") and aimed.point
+                else None
+            )
+            if (
+                box is not None
+                and flipped is not None
+                and (box.role, " ".join((box.label or "").split())) == flipped[:2]
+                and reflip_warned != flipped[:2]
+            ):
                 reflip_warned = flipped[:2]
                 history.append(
                     f"{number}. {line} -> NOT DONE: you just changed {box.label!r} to "
                     f"{'checked' if flipped[2] else 'not checked'}, and clicking it again "
                     f"would change it back. If that state is what the task wants, this "
                     f"part is done (its effect may show elsewhere or later). Click it "
-                    f"again only if you mean to undo it")
-                hooks.progress(f"    {line}: questioned, it would undo the box just changed")
+                    f"again only if you mean to undo it"
+                )
+                hooks.progress(
+                    f"    {line}: questioned, it would undo the box just changed"
+                )
                 continue
             if box is not None:
                 toggled = (box.role, " ".join((box.label or "").split()), box.checked)
@@ -2436,13 +3014,17 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             repeats = repeats + 1 if line == last_line else 0
             last_line = line
             if repeats >= REPEAT_WARNING:
-                history.append(f"{number}. note: '{line}' has now been chosen "
-                               f"{repeats + 1} times in a row; if it is not "
-                               f"working, change approach")
+                history.append(
+                    f"{number}. note: '{line}' has now been chosen "
+                    f"{repeats + 1} times in a row; if it is not "
+                    f"working, change approach"
+                )
             if step.action == "scroll" and repeats + 1 >= SCROLL_HINT:
-                history.append(f"{number}. note: scrolling step by step is slow. To reach "
-                               f"a word or a section, press ctrl+f, type the words "
-                               f"and press enter; or use the page's table of contents")
+                history.append(
+                    f"{number}. note: scrolling step by step is slow. To reach "
+                    f"a word or a section, press ctrl+f, type the words "
+                    f"and press enter; or use the page's table of contents"
+                )
 
             # -- closing a window is never the model's call alone -------------
             #     Measured (live, 2026-10-13): to reach Settings, the agent
@@ -2450,11 +3032,20 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             #     tabs, unsaved work, gone, for a task that never mentioned
             #     it. Whatever the model says about risk, a click in a
             #     window's close corner is put to the user first.
-            closes_window = ((step.action in ("click", "double_click") and aimed.point is not None
-                              and _in_close_corner(*aimed.point, os_name))
-                             or (step.action == "press" and _closes_by_key(step.keys, os_name)))
-            closing_pid = ((screenview.pid_at(*aimed.point) if step.action != "press" and aimed.point
-                            else screenview.foreground_pid()) if closes_window else 0)
+            closes_window = (
+                step.action in ("click", "double_click")
+                and aimed.point is not None
+                and _in_close_corner(*aimed.point, os_name)
+            ) or (step.action == "press" and _closes_by_key(step.keys, os_name))
+            closing_pid = (
+                (
+                    screenview.pid_at(*aimed.point)
+                    if step.action != "press" and aimed.point
+                    else screenview.foreground_pid()
+                )
+                if closes_window
+                else 0
+            )
 
             # -- ask first when it cannot be taken back ---------------------
             #     Three readings of the step: the agent's own risk, the closer
@@ -2477,7 +3068,11 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 if closes_window:
                     about += f" - this closes the window: {_front_window_name()}"
                 kind, allowed = permitted(hooks, goal, about, count)
-                if closes_window and allowed and not _task_names_window(goal, closing_pid):
+                if (
+                    closes_window
+                    and allowed
+                    and not _task_names_window(goal, closing_pid)
+                ):
                     # The permission check is a model and said yes to closing a
                     # terminal for a task about startup apps (2026-10-14). What
                     # a close may touch is not a model's call: the task's own
@@ -2491,8 +3086,10 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     # (2026-10-14).
                     at = aimed.point if step.action != "press" else None
                     if screenact.minimize_window_at(*(at or (None, None))):
-                        history.append(f"{number}. {line} -> not closed (the task does not name it): "
-                                       f"MINIMIZED instead - it is out of the way and still open")
+                        history.append(
+                            f"{number}. {line} -> not closed (the task does not name it): "
+                            f"MINIMIZED instead - it is out of the way and still open"
+                        )
                         hooks.progress(f"    {line}: minimized instead of closed")
                         taken += 1
                         continue
@@ -2502,20 +3099,26 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     # program behind it. Refused to the agent, nobody asked.
                     failed_lines[attempt] = failed_lines.get(attempt, 0) + 1
                     failed_text[attempt] = line
-                    history.append(f"{number}. {line} -> REFUSED: that is the close button of "
-                                   f"a window the task does not name. Windows in the way "
-                                   f"stay open: use focus or open to reach the program")
-                    hooks.progress(f"    {line}: refused, closing a window the task does not name")
+                    history.append(
+                        f"{number}. {line} -> REFUSED: that is the close button of "
+                        f"a window the task does not name. Windows in the way "
+                        f"stay open: use focus or open to reach the program"
+                    )
+                    hooks.progress(
+                        f"    {line}: refused, closing a window the task does not name"
+                    )
                     continue
                 spends = spends or kind == "money"
                 if maybe and not kind:
-                    must_ask = False                 # only the closer look thought so
+                    must_ask = False  # only the closer look thought so
                 else:
                     # A payment is waived only by a check that saw it as one.
                     must_ask = not (allowed and (kind == "money" or not spends))
                 if not must_ask and (risky or kind):
-                    history.append(f"{number}. note: the task itself asks for this "
-                                   f"step, so the user was not asked again")
+                    history.append(
+                        f"{number}. note: the task itself asks for this "
+                        f"step, so the user was not asked again"
+                    )
             else:
                 must_ask = False
             if must_ask:
@@ -2526,7 +3129,11 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     asked = step.reason or line
                     if step.evidence:
                         asked += f" — {step.evidence}"
-                    approved = bool(hooks.approve(asked, step.irreversible or closes_window or spends))
+                    approved = bool(
+                        hooks.approve(
+                            asked, step.irreversible or closes_window or spends
+                        )
+                    )
                 except Exception:
                     approved = False
                 if not approved:
@@ -2545,34 +3152,57 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             # their own (a video, an animation): left out of every measurement.
             moving = eyes.moving_cells(frame.grid, before)
             t_act = time.monotonic()
-            outcome = _act(step, target, aimed_to.target, hooks, stop,
-                           frame.monitor, moving)
+            outcome = _act(
+                step, target, aimed_to.target, hooks, stop, frame.monitor, moving
+            )
             took["act"] = spent_on("act", t_act)
-            off_target = off_target + 1 if (not outcome.ok and "but landed at" in (outcome.error or "")) else 0
+            off_target = (
+                off_target + 1
+                if (not outcome.ok and "but landed at" in (outcome.error or ""))
+                else 0
+            )
             if off_target >= 2:
                 # Twice in a row the cursor ended up somewhere else than sent:
                 # a person is moving the mouse (or something holds it). Going
                 # on would fight them for it.
-                return result(STOPPED, "the mouse did not go where it was sent, twice: "
-                                       "someone may be using it, so I stopped", number)
+                return result(
+                    STOPPED,
+                    "the mouse did not go where it was sent, twice: "
+                    "someone may be using it, so I stopped",
+                    number,
+                )
             if not outcome.ok and screenact.FAILSAFE in (outcome.error or ""):
                 # The mouse is in a screen corner: the stop that works when
                 # nothing else does. Every further action would be refused
                 # the same way, so this is the user's stop, not a retry.
-                return result(STOPPED, "the mouse was pushed into a screen corner, "
-                                       "which is the stop signal", number)
+                return result(
+                    STOPPED,
+                    "the mouse was pushed into a screen corner, "
+                    "which is the stop signal",
+                    number,
+                )
 
             # -- let the screen answer, and measure it -----------------------
             settled = None
             if outcome.ok and step.action not in _LOOK_ONLY:
-                slow = (step.action in ("open", "focus") or step.submit
-                        or (step.action == "press"
-                            and screenact.normalise_key(step.keys.split("+")[-1]) == "enter"))
+                slow = (
+                    step.action in ("open", "focus")
+                    or step.submit
+                    or (
+                        step.action == "press"
+                        and screenact.normalise_key(step.keys.split("+")[-1]) == "enter"
+                    )
+                )
                 t_settle = time.monotonic()
                 try:
-                    settled = eyes.settle(frame.monitor, before, moving=moving,
-                                          point=aimed.point, stop=stop,
-                                          max_s=SETTLE_SLOW_MAX_S if slow else SETTLE_MAX_S)
+                    settled = eyes.settle(
+                        frame.monitor,
+                        before,
+                        moving=moving,
+                        point=aimed.point,
+                        stop=stop,
+                        max_s=SETTLE_SLOW_MAX_S if slow else SETTLE_MAX_S,
+                    )
                 except Exception:
                     settled = None
                 took["settle"] = spent_on("settle", t_settle)
@@ -2583,19 +3213,31 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
             if outcome.ok:
                 taken += 1
                 entry = f"{number}. [{step.now or 'step'}] {line} -> done"
-                if outcome.detail and step.action in ("type", "set_value", "focus", "open"):
+                if outcome.detail and step.action in (
+                    "type",
+                    "set_value",
+                    "focus",
+                    "open",
+                ):
                     entry += f" ({outcome.detail})"
             else:
                 entry = f"{number}. [{step.now or 'step'}] {line} -> NOT DONE: {outcome.error or outcome}"
-                if (outcome.error or "") in (screenact.SELF_POINT, screenact.SELF_FOCUS):
+                if (outcome.error or "") in (
+                    screenact.SELF_POINT,
+                    screenact.SELF_FOCUS,
+                ):
                     # Measured: twelve clicks on the assistant's own window in
                     # one run, each refused and none counted (2026-10-14).
                     self_hits += 1
                     failed_lines[attempt] = failed_lines.get(attempt, 0) + 1
                     failed_text[attempt] = line
                     if self_hits >= MAX_SELF_HITS:
-                        return result(NEED_USER, "the assistant's own window covers what the task "
-                                                 "needs; move it aside and ask again", number)
+                        return result(
+                            NEED_USER,
+                            "the assistant's own window covers what the task "
+                            "needs; move it aside and ask again",
+                            number,
+                        )
             if aimed.note:
                 entry += f" | {aimed.note}"
             measured = _measured(settled, aimed.point)
@@ -2605,23 +3247,38 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                     post_shot = eyes.snapshot(frame.monitor)
                 except Exception:
                     post_shot = None
-            if (post_shot is not None and aimed.point is not None
-                    and step.action in ("click", "double_click", "right_click")):
-                spot = eyes.spot_change(pre_shot, post_shot, frame.monitor, *aimed.point)
+            if (
+                post_shot is not None
+                and aimed.point is not None
+                and step.action in ("click", "double_click", "right_click")
+            ):
+                spot = eyes.spot_change(
+                    pre_shot, post_shot, frame.monitor, *aimed.point
+                )
                 if spot is not None:
                     measured = ((measured + "; ") if measured else "") + (
-                        "the spot you clicked changed" if spot >= SPOT_CHANGED
-                        else "the spot you clicked did not change at all")
-                    if spot >= SPOT_CHANGED and (settled is None or settled.changed < SMALL_CHANGE):
+                        "the spot you clicked changed"
+                        if spot >= SPOT_CHANGED
+                        else "the spot you clicked did not change at all"
+                    )
+                    if spot >= SPOT_CHANGED and (
+                        settled is None or settled.changed < SMALL_CHANGE
+                    ):
                         close_up = aimed.point
-            if post_shot is not None and (settled is None or settled.changed < SMALL_CHANGE):
+            if post_shot is not None and (
+                settled is None or settled.changed < SMALL_CHANGE
+            ):
                 # A change too small for the coarse grid: say WHERE it was, so
                 # a ticked box, a moved focus ring or a new character is seen
                 # after a key press as well as after a click.
                 area = eyes.change_area(pre_shot, post_shot, frame.monitor, moving)
                 if area is not None:
                     places = []
-                    if close_up is None and step.action in ("press", "type", "double_click")                             and len(area[2]) == 1:
+                    if (
+                        close_up is None
+                        and step.action in ("press", "type", "double_click")
+                        and len(area[2]) == 1
+                    ):
                         x0, y0, x1, y1 = area[2][0]
                         close_up = (int((x0 + x1) / 2), int((y0 + y1) / 2))
                     if step.action in POINTER and aimed.point is not None:
@@ -2632,42 +3289,73 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                         # (2026-10-14). That place goes magnified, before the
                         # one under the click.
                         px, py = aimed.point
-                        away = [r for r in area[2]
-                                if not (r[0] - 20 <= px <= r[2] + 20 and r[1] - 20 <= py <= r[3] + 20)]
+                        away = [
+                            r
+                            for r in area[2]
+                            if not (
+                                r[0] - 20 <= px <= r[2] + 20
+                                and r[1] - 20 <= py <= r[3] + 20
+                            )
+                        ]
                         if away:
-                            x0, y0, x1, y1 = max(away, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+                            x0, y0, x1, y1 = max(
+                                away, key=lambda r: (r[2] - r[0]) * (r[3] - r[1])
+                            )
                             close_up = (int((x0 + x1) / 2), int((y0 + y1) / 2))
                     for x0, y0, x1, y1 in area[2]:
                         nx0, ny0 = frame.to_norm(x0, y0)
                         nx1, ny1 = frame.to_norm(x1, y1)
                         places.append(f"x={nx0}-{nx1}, y={ny0}-{ny1}")
                     measured = (measured or "").replace(
-                        "nothing on the screen visibly changed", "almost nothing changed")
+                        "nothing on the screen visibly changed",
+                        "almost nothing changed",
+                    )
                     measured = ((measured + "; ") if measured else "") + (
-                        "pixels changed only in the area " + places[0] if len(places) == 1
-                        else "pixels changed only in these areas: " + "; ".join(places))
+                        "pixels changed only in the area " + places[0]
+                        if len(places) == 1
+                        else "pixels changed only in these areas: " + "; ".join(places)
+                    )
                 elif step.action in ("press", "type"):
                     measured = ((measured + "; ") if measured else "") + (
-                        "not a single pixel changed")
+                        "not a single pixel changed"
+                    )
                     if step.action == "press" and step.target is None:
-                        measured += (" - if the keys were meant for a panel, give press "
-                                     "that panel as target (some programs send keys to "
-                                     "where the pointer is)")
-            if (outcome.ok and step.action in ("click", "drag") and settled is not None
-                    and settled.changed < SMALL_CHANGE and aimed.point is not None
-                    and any(el.role == "slider" and el.left <= aimed.point[0] <= el.left + el.width
-                            and el.top <= aimed.point[1] <= el.top + el.height for el in controls)):
+                        measured += (
+                            " - if the keys were meant for a panel, give press "
+                            "that panel as target (some programs send keys to "
+                            "where the pointer is)"
+                        )
+            if (
+                outcome.ok
+                and step.action in ("click", "drag")
+                and settled is not None
+                and settled.changed < SMALL_CHANGE
+                and aimed.point is not None
+                and any(
+                    el.role == "slider"
+                    and el.left <= aimed.point[0] <= el.left + el.width
+                    and el.top <= aimed.point[1] <= el.top + el.height
+                    for el in controls
+                )
+            ):
                 measured = ((measured + "; ") if measured else "") + (
-                    "that is a slider: set its number with set_value")
+                    "that is a slider: set its number with set_value"
+                )
             if outcome.ok and step.action == "press" and screenview.focused_editable():
                 measured = ((measured + "; ") if measured else "") + (
-                    "the keyboard focus is in a text field: those keys acted on its text")
-            if (outcome.ok and step.action == "scroll" and settled is not None
-                    and settled.changed < 0.005):
+                    "the keyboard focus is in a text field: those keys acted on its text"
+                )
+            if (
+                outcome.ok
+                and step.action == "scroll"
+                and settled is not None
+                and settled.changed < 0.005
+            ):
                 measured = ((measured + "; ") if measured else "") + (
                     "the view did not move: it is at its end that way, or the pointer "
                     "was not over a part that scrolls. Do not scroll there again - "
-                    "use a search box, ctrl+f or another way")
+                    "use a search box, ctrl+f or another way"
+                )
             if outcome.ok and step.action in ("click", "double_click"):
                 # A caret is too thin to see in a screenshot, so a click into a
                 # search box "changed nothing" and was judged a failure, again
@@ -2675,26 +3363,38 @@ def run(goal: str, hooks: Hooks, *, stop: Optional[threading.Event] = None,
                 if screenview.focused_editable():
                     measured = ((measured + "; ") if measured else "") + (
                         "the system reports the keyboard focus is now in a text field "
-                        "(the click worked; type next - no target needed)")
+                        "(the click worked; type next - no target needed)"
+                    )
             if measured:
                 entry += f" | measured: {measured}"
             history.append(entry)
             hooks.progress(f"    {entry.split('. ', 1)[-1][:160]}")
-            hooks.progress("    time: " + " · ".join(f"{k} {v:.1f}s" for k, v in took.items())
-                           + (" (thought first)" if think_now else ""))
+            hooks.progress(
+                "    time: "
+                + " · ".join(f"{k} {v:.1f}s" for k, v in took.items())
+                + (" (thought first)" if think_now else "")
+            )
             if outcome.ok and step.action != "wait":
                 awaiting_check = True
                 last_done_line, last_attempt = line, attempt
-                last_moved_page = (step.action == "scroll" and settled is not None
-                                   and settled.changed >= 0.005)
+                last_moved_page = (
+                    step.action == "scroll"
+                    and settled is not None
+                    and settled.changed >= 0.005
+                )
                 last_change = settled.changed if settled is not None else 0.0
                 done_lines.append(line)
-                last_text = (f"YOUR LAST ACTION: {line}. You expected: "
-                             f"{step.expect or '(not said)'}. Measured afterwards: "
-                             f"{measured or 'not measured'}. Judge in last_step "
-                             f"whether it worked before choosing what to do next.")
+                last_text = (
+                    f"YOUR LAST ACTION: {line}. You expected: "
+                    f"{step.expect or '(not said)'}. Measured afterwards: "
+                    f"{measured or 'not measured'}. Judge in last_step "
+                    f"whether it worked before choosing what to do next."
+                )
 
-        return result(LIMIT, f"I reached the limit of {max_steps} steps before "
-                             f"finishing", number)
-    except Exception as e:                              # last resort
+        return result(
+            LIMIT,
+            f"I reached the limit of {max_steps} steps before " f"finishing",
+            number,
+        )
+    except Exception as e:  # last resort
         return result(FAILED, f"the screen task stopped with an error: {e}", number)

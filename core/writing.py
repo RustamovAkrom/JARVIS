@@ -7,6 +7,7 @@ languages or words: LATIN, ARABIC, CYRILLIC, GREEK, HEBREW, DEVANAGARI, CJK...
 come straight from each character's Unicode name. Same-script drift (English
 to French) is not caught by this, on purpose: that would need word lists.
 """
+
 from __future__ import annotations
 
 import unicodedata

@@ -1,10 +1,10 @@
-
 """Failure-safe boundary around the optional plugin subsystem.
 
 Core code imports this module, never the plugin loader directly. The loader is
 imported lazily and all discovery/startup failures are converted into an
 unavailable registry, allowing built-in actions and the rest of JARVIS to run.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,7 +24,10 @@ class DisabledPluginRegistry:
     """No-op registry used when plugins are disabled or unavailable."""
 
     def __init__(self, reason: str = "Plugin subsystem disabled") -> None:
-        self.status = PluginSubsystemStatus(enabled=False, available=False, error=reason)
+        self.status = PluginSubsystemStatus(
+            enabled=False, available=False, error=reason
+        )
+
     def get_tool_declarations(self) -> list[dict]:
         return []
 
@@ -103,7 +106,21 @@ def shutdown_optional_plugin_services(
     stop/shutdown APIs and isolates every failure.
     """
     try:
+        from core.plugin_isolation import shutdown_plugin_workers
+
+        if not shutdown_plugin_workers(timeout=timeout):
+            logger("[Shutdown] A plugin worker did not stop before timeout.")
+    except Exception as exc:
+        try:
+            logger(
+                f"[Shutdown] Plugin worker cleanup failed: {type(exc).__name__}: {exc}"
+            )
+        except Exception:
+            pass
+
+    try:
         from memory.config_manager import get_plugins_system_enabled
+
         if not get_plugins_system_enabled():
             return
     except Exception:
@@ -119,7 +136,9 @@ def shutdown_optional_plugin_services(
             stop()
     except Exception as exc:
         try:
-            logger(f"[Shutdown] Gesture Control cleanup failed: {type(exc).__name__}: {exc}")
+            logger(
+                f"[Shutdown] Gesture Control cleanup failed: {type(exc).__name__}: {exc}"
+            )
         except Exception:
             pass
 
@@ -133,6 +152,8 @@ def shutdown_optional_plugin_services(
                 logger("[Shutdown] Hand tracking worker did not stop before timeout.")
     except Exception as exc:
         try:
-            logger(f"[Shutdown] Hand service cleanup failed: {type(exc).__name__}: {exc}")
+            logger(
+                f"[Shutdown] Hand service cleanup failed: {type(exc).__name__}: {exc}"
+            )
         except Exception:
             pass

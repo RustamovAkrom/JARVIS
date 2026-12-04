@@ -15,6 +15,7 @@ in English (reported 2026-10-22). Now, first to last:
 The news is searched in that language and in the country the operating system
 says the user lives in (core/region), so the headlines are theirs too.
 """
+
 from __future__ import annotations
 
 
@@ -26,6 +27,7 @@ def language(options: dict | None, remembered: str = "") -> tuple[str, str]:
     def setting() -> str:
         try:
             from memory.config_manager import get_speaking_language
+
             return get_speaking_language()
         except Exception:
             return ""
@@ -33,11 +35,17 @@ def language(options: dict | None, remembered: str = "") -> tuple[str, str]:
     def interface() -> str:
         try:
             from core import i18n
+
             return i18n.current()
         except Exception:
             return ""
 
-    for get in (lambda: (options or {}).get("language"), setting, lambda: remembered, interface):
+    for get in (
+        lambda: (options or {}).get("language"),
+        setting,
+        lambda: remembered,
+        interface,
+    ):
         value = " ".join(str(get() or "").split())[:60]
         if not value:
             continue
@@ -67,6 +75,7 @@ def country() -> str:
     """Where the user lives (ISO code), or "" when the system does not say."""
     try:
         from core.region import home_country
+
         return home_country()
     except Exception:
         return ""

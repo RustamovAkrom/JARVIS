@@ -47,6 +47,7 @@ TEXT IS DRAWN ON THE GUI THREAD
     draws text, runs on the GUI thread because fonts share the application's
     caches (the rule _build_diagram.py follows too).
 """
+
 from __future__ import annotations
 
 import json
@@ -79,14 +80,21 @@ _TEX_W, _TEX_H = 4096, 2048
 _EARTH_M = 6_371_000.0
 _EARTH_KM = 6371.0
 _MERC_LAT = 85.05112878
-GLOBE_R = 440.0                  # disc radius in px when the whole hemisphere shows
-GLOBE_SPAN_KM = 6371.0           # ... which is this "span" (half the view's height)
+GLOBE_R = 440.0  # disc radius in px when the whole hemisphere shows
+GLOBE_SPAN_KM = 6371.0  # ... which is this "span" (half the view's height)
 
 # Earthquake age colours: under an hour, under a day, older.
 AGE_COLOURS = ("#ff3b3b", "#ff8a1f", "#ffd23f")
 LEVEL_COLOURS = {"green": "#3ddc84", "orange": "#ff9f1c", "red": "#ff3b3b"}
-EVENT_COLOURS = {"cyclone": "#c49bff", "storm": "#c49bff", "volcano": "#ff5a36",
-                 "wildfire": "#ffb020", "flood": "#3ea8ff", "drought": "#c8a36a", "ice": "#e6f4ff"}
+EVENT_COLOURS = {
+    "cyclone": "#c49bff",
+    "storm": "#c49bff",
+    "volcano": "#ff5a36",
+    "wildfire": "#ffb020",
+    "flood": "#3ea8ff",
+    "drought": "#c8a36a",
+    "ice": "#e6f4ff",
+}
 
 
 def _print(text: str) -> None:
@@ -100,7 +108,7 @@ def _print(text: str) -> None:
 # Qt plumbing
 # ─────────────────────────────────────────────────────────────────────────────
 
-_calls: set = set()          # calls waiting for the GUI thread, kept alive until they run
+_calls: set = set()  # calls waiting for the GUI thread, kept alive until they run
 
 
 def _on_gui_thread(job: Callable[[], Any], timeout: float = 20.0) -> Any:
@@ -137,7 +145,7 @@ def _on_gui_thread(job: Callable[[], Any], timeout: float = 20.0) -> Any:
                 _print(f"GUI job failed: {type(exc).__name__}: {exc}")
             finally:
                 self.done.set()
-                _calls.discard(self)        # released on the GUI thread, where it lives
+                _calls.discard(self)  # released on the GUI thread, where it lives
 
     call = _Call()
     call.moveToThread(app.thread())
@@ -153,6 +161,7 @@ def _on_gui_thread(job: Callable[[], Any], timeout: float = 20.0) -> Any:
 def _qimage_from_array(arr: np.ndarray):
     """RGBA uint8 (h, w, 4) → an independent QImage."""
     from PyQt6.QtGui import QImage
+
     arr = np.ascontiguousarray(arr, dtype=np.uint8)
     h, w = arr.shape[:2]
     img = QImage(arr.data, w, h, w * 4, QImage.Format.Format_RGBA8888)
@@ -162,6 +171,7 @@ def _qimage_from_array(arr: np.ndarray):
 def _rgba_from_qimage(img) -> np.ndarray:
     """A QImage → RGBA uint8 (h, w, 4)."""
     from PyQt6.QtGui import QImage
+
     img = img.convertToFormat(QImage.Format.Format_RGBA8888)
     w, h = img.width(), img.height()
     ptr = img.constBits()
@@ -174,7 +184,7 @@ def _rgb(hex_colour: str) -> tuple[int, int, int]:
     h = hex_colour.lstrip("#")
     try:
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         return 56, 214, 255
 
 
@@ -210,7 +220,7 @@ def _decode_topology(topo: dict) -> dict:
         pts = []
         x = y = 0.0
         for p in arc:
-            if tr:                                   # quantized: delta-encoded
+            if tr:  # quantized: delta-encoded
                 x += p[0]
                 y += p[1]
                 pts.append((x * sx + tx, y * sy + ty))
@@ -235,9 +245,11 @@ def _decode_topology(topo: dict) -> dict:
             polys.append([ring(r) for r in g.get("arcs") or []])
         elif kind == "MultiPolygon":
             polys.extend([ring(r) for r in p] for p in g.get("arcs") or [])
-    return {"polys": polys,
-            "coast": [arcs[i] for i, n in enumerate(uses) if n == 1],
-            "border": [arcs[i] for i, n in enumerate(uses) if n >= 2]}
+    return {
+        "polys": polys,
+        "coast": [arcs[i] for i, n in enumerate(uses) if n == 1],
+        "border": [arcs[i] for i, n in enumerate(uses) if n >= 2],
+    }
 
 
 def load_world() -> Optional[dict]:
@@ -260,7 +272,9 @@ def load_world() -> Optional[dict]:
                     WORLD_FILE.write_bytes(raw)
                     break
                 except Exception as exc:
-                    _print(f"world outlines not fetched from {url}: {type(exc).__name__}")
+                    _print(
+                        f"world outlines not fetched from {url}: {type(exc).__name__}"
+                    )
         try:
             data = _decode_topology(topo) if topo else None
         except Exception as exc:
@@ -337,7 +351,9 @@ def _texture(accent: str) -> tuple[np.ndarray, bool]:
                     if not rings:
                         continue
                     for r in rings:
-                        if abs(r[-1][0] - r[0][0]) > 180:     # wraps a pole: close along it
+                        if (
+                            abs(r[-1][0] - r[0][0]) > 180
+                        ):  # wraps a pole: close along it
                             pole = -90.0 if sum(q[1] for q in r) < 0 else 90.0
                             r.extend([[r[-1][0], pole], [r[0][0], pole]])
                     lo = min(q[0] for r in rings for q in r)
@@ -355,14 +371,16 @@ def _texture(accent: str) -> tuple[np.ndarray, bool]:
                         p.drawPath(path)
 
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                for lines, colour, width in ((world["border"], QColor(*acc, 80), 1.5),
-                                             (world["coast"], QColor(*acc, 185), 2.2)):
+                for lines, colour, width in (
+                    (world["border"], QColor(*acc, 80), 1.5),
+                    (world["coast"], QColor(*acc, 185), 2.2),
+                ):
                     p.setPen(QPen(colour, width))
                     for arc in lines:
                         path = QPainterPath()
                         path.moveTo(pt(*arc[0]))
                         for (l0, _), (l1, lat) in zip(arc, arc[1:]):
-                            if abs(l1 - l0) > 180:           # the date line: lift the pen
+                            if abs(l1 - l0) > 180:  # the date line: lift the pen
                                 path.moveTo(pt(l1, lat))
                             else:
                                 path.lineTo(pt(l1, lat))
@@ -370,7 +388,7 @@ def _texture(accent: str) -> tuple[np.ndarray, bool]:
         finally:
             p.end()
         result = (_rgba_from_qimage(img)[..., :3].copy(), bool(world))
-        _tex_cache.clear()                        # one accent at a time (24 MB)
+        _tex_cache.clear()  # one accent at a time (24 MB)
         _tex_cache[accent] = result
         return result
 
@@ -388,11 +406,15 @@ def _sample(tex: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.nda
     v0 = v0.astype(np.int64)
     ua, ub = u0 % tw, (u0 + 1) % tw
     va, vb = np.clip(v0, 0, th - 1), np.clip(v0 + 1, 0, th - 1)
-    return ((tex[va, ua] * (1 - fu) + tex[va, ub] * fu) * (1 - fv)
-            + (tex[vb, ua] * (1 - fu) + tex[vb, ub] * fu) * fv).astype(np.float32)
+    return (
+        (tex[va, ua] * (1 - fu) + tex[va, ub] * fu) * (1 - fv)
+        + (tex[vb, ua] * (1 - fu) + tex[vb, ub] * fu) * fv
+    ).astype(np.float32)
 
 
-def _sample_grid(grid: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
+def _sample_grid(
+    grid: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray
+) -> np.ndarray:
     """Bilinear lookup in a 1° grid: rows latitude −90…90, columns longitude 0…359."""
     r = np.clip(lat_deg + 90.0, 0.0, 180.0)
     c = np.mod(lon_deg, 360.0)
@@ -401,22 +423,35 @@ def _sample_grid(grid: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray) -> 
     fr, fc = (r - r0).astype(np.float32), (c - np.floor(c)).astype(np.float32)
     r1 = np.minimum(r0 + 1, 180)
     c1 = (c0 + 1) % 360
-    return ((grid[r0, c0] * (1 - fc) + grid[r0, c1] * fc) * (1 - fr)
-            + (grid[r1, c0] * (1 - fc) + grid[r1, c1] * fc) * fr)
+    return (grid[r0, c0] * (1 - fc) + grid[r0, c1] * fc) * (1 - fr) + (
+        grid[r1, c0] * (1 - fc) + grid[r1, c1] * fc
+    ) * fr
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Geometry
 # ─────────────────────────────────────────────────────────────────────────────
 
-def destination(lat: float, lon: float, bearing: float, metres: float) -> tuple[float, float]:
+
+def destination(
+    lat: float, lon: float, bearing: float, metres: float
+) -> tuple[float, float]:
     d = metres / _EARTH_M
     b = math.radians(bearing)
     p1, l1 = math.radians(lat), math.radians(lon)
-    p2 = math.asin(max(-1.0, min(1.0, math.sin(p1) * math.cos(d)
-                                 + math.cos(p1) * math.sin(d) * math.cos(b))))
-    l2 = l1 + math.atan2(math.sin(b) * math.sin(d) * math.cos(p1),
-                         math.cos(d) - math.sin(p1) * math.sin(p2))
+    p2 = math.asin(
+        max(
+            -1.0,
+            min(
+                1.0,
+                math.sin(p1) * math.cos(d) + math.cos(p1) * math.sin(d) * math.cos(b),
+            ),
+        )
+    )
+    l2 = l1 + math.atan2(
+        math.sin(b) * math.sin(d) * math.cos(p1),
+        math.cos(d) - math.sin(p1) * math.sin(p2),
+    )
     return math.degrees(p2), (math.degrees(l2) + 540) % 360 - 180
 
 
@@ -426,9 +461,13 @@ def small_circle(lat: float, lon: float, metres: float, n: int = 120) -> list:
 
 def great_circle(a: tuple, b: tuple, n: int = 160) -> list:
     """Points along the shortest path on the sphere from a to b."""
+
     def vec(lat, lon):
         p, l = math.radians(lat), math.radians(lon)
-        return np.array([math.cos(p) * math.cos(l), math.cos(p) * math.sin(l), math.sin(p)])
+        return np.array(
+            [math.cos(p) * math.cos(l), math.cos(p) * math.sin(l), math.sin(p)]
+        )
+
     v1, v2 = vec(*a), vec(*b)
     om = math.acos(max(-1.0, min(1.0, float(v1 @ v2))))
     if om < 1e-9:
@@ -437,12 +476,18 @@ def great_circle(a: tuple, b: tuple, n: int = 160) -> list:
     for i in range(n + 1):
         t = i / n
         v = (math.sin((1 - t) * om) * v1 + math.sin(t * om) * v2) / math.sin(om)
-        out.append((math.degrees(math.asin(max(-1.0, min(1.0, v[2])))),
-                    math.degrees(math.atan2(v[1], v[0]))))
+        out.append(
+            (
+                math.degrees(math.asin(max(-1.0, min(1.0, v[2])))),
+                math.degrees(math.atan2(v[1], v[0])),
+            )
+        )
     return out
 
 
-def _ortho(lat: float, lon: float, lat0: float, lon0: float) -> tuple[float, float, bool]:
+def _ortho(
+    lat: float, lon: float, lat0: float, lon0: float
+) -> tuple[float, float, bool]:
     p, l = math.radians(lat), math.radians(lon)
     p0, l0 = math.radians(lat0), math.radians(lon0)
     cosc = math.sin(p0) * math.sin(p) + math.cos(p0) * math.cos(p) * math.cos(l - l0)
@@ -459,8 +504,10 @@ def globe_radius(span_km: float) -> float:
 # Drawing primitives
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _fonts():
     from PyQt6.QtGui import QFont, QGuiApplication
+
     base = QFont(QGuiApplication.font())
     big, mid, small = QFont(base), QFont(base), QFont(base)
     big.setPixelSize(30)
@@ -473,6 +520,7 @@ def _fonts():
 def _background(p, accent) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QBrush, QColor, QPen, QRadialGradient
+
     p.fillRect(0, 0, W, H, QColor("#03070b"))
     p.setPen(QPen(QColor(*accent, 16), 1))
     for x in range(0, W, 40):
@@ -488,9 +536,15 @@ def _background(p, accent) -> None:
 def _frame(p, accent) -> None:
     """Corner brackets and a ruler of ticks along the top and bottom edges."""
     from PyQt6.QtGui import QColor, QPen
+
     p.setPen(QPen(QColor(*accent, 210), 3))
     m, L = 18, 46
-    for (x, y, dx, dy) in ((m, m, 1, 1), (W - m, m, -1, 1), (m, H - m, 1, -1), (W - m, H - m, -1, -1)):
+    for x, y, dx, dy in (
+        (m, m, 1, 1),
+        (W - m, m, -1, 1),
+        (m, H - m, 1, -1),
+        (W - m, H - m, -1, -1),
+    ):
         p.drawLine(x, y, x + dx * L, y)
         p.drawLine(x, y, x, y + dy * L)
     p.setPen(QPen(QColor(*accent, 90), 1))
@@ -503,30 +557,38 @@ def _frame(p, accent) -> None:
 def _glass(p, rect, accent) -> None:
     """The HUD's panel: dark, translucent, a hairline of the accent."""
     from PyQt6.QtGui import QColor, QPen
+
     p.setPen(QPen(QColor(*accent, 70), 1.2))
     p.setBrush(QColor(3, 8, 14, 196))
     p.drawRoundedRect(rect, 8, 8)
 
 
-def _panel_text(p, x: float, y: float, lines: list, align_right: bool = False,
-                accent=None) -> float:
+def _panel_text(
+    p, x: float, y: float, lines: list, align_right: bool = False, accent=None
+) -> float:
     """Stacked readouts: [(font, QColor, text), ...] from (x, y) downwards, on a
     glass panel so a map's own labels never run through them. Returns the
     bottom edge."""
     from PyQt6.QtCore import QRectF, Qt
     from PyQt6.QtGui import QFontMetricsF
+
     lines = [ln for ln in lines if ln[2]]
     if not lines:
         return y
     width = max(QFontMetricsF(f).horizontalAdvance(t) for f, _, t in lines)
     height = sum(f.pixelSize() + 10 for f, _, _ in lines)
     pad = 14
-    box = QRectF((x - width - pad) if align_right else (x - pad), y - pad / 2,
-                 width + 2 * pad, height + pad)
+    box = QRectF(
+        (x - width - pad) if align_right else (x - pad),
+        y - pad / 2,
+        width + 2 * pad,
+        height + pad,
+    )
     if accent is not None:
         _glass(p, box, accent)
-    flags = (Qt.AlignmentFlag.AlignRight if align_right else Qt.AlignmentFlag.AlignLeft) \
-        | Qt.AlignmentFlag.AlignVCenter
+    flags = (
+        Qt.AlignmentFlag.AlignRight if align_right else Qt.AlignmentFlag.AlignLeft
+    ) | Qt.AlignmentFlag.AlignVCenter
     for font, colour, text in lines:
         p.setFont(font)
         h = font.pixelSize() + 10
@@ -537,13 +599,14 @@ def _panel_text(p, x: float, y: float, lines: list, align_right: bool = False,
     return box.bottom()
 
 
-_halo_paths: dict = {}           # (text, font) → outline path; used on the GUI thread only
+_halo_paths: dict = {}  # (text, font) → outline path; used on the GUI thread only
 
 
 def _halo_text(p, rect, flags, text: str, colour) -> None:
     """Text with a dark outline, legible on any map or photo underneath."""
     from PyQt6.QtCore import QPointF, Qt
     from PyQt6.QtGui import QColor, QFontMetricsF, QPainterPath, QPen
+
     fm = QFontMetricsF(p.font())
     w = fm.horizontalAdvance(text)
     if flags & Qt.AlignmentFlag.AlignRight:
@@ -555,7 +618,7 @@ def _halo_text(p, rect, flags, text: str, colour) -> None:
     y = rect.center().y() + (fm.ascent() - fm.descent()) / 2
     key = (text, p.font().key())
     path = _halo_paths.get(key)
-    if path is None:                  # glyph outlines are the costly part: make them once
+    if path is None:  # glyph outlines are the costly part: make them once
         path = QPainterPath()
         path.addText(QPointF(0, 0), p.font(), text)
         if len(_halo_paths) > 600:
@@ -572,13 +635,21 @@ def _halo_text(p, rect, flags, text: str, colour) -> None:
     p.restore()
 
 
-def _place_label(p, placed: list, x: float, y: float, r: float, text: str, colour, font) -> None:
+def _place_label(
+    p, placed: list, x: float, y: float, r: float, text: str, colour, font
+) -> None:
     """A label beside a marker, in the first spot no earlier label occupies."""
     from PyQt6.QtCore import QRectF, Qt
+
     p.setFont(font)
     w = p.fontMetrics().horizontalAdvance(text) + 8
     h = font.pixelSize() + 8
-    for dx, dy in ((r + 6, -h / 2), (-r - 6 - w, -h / 2), (-w / 2, r + 3), (-w / 2, -r - h - 3)):
+    for dx, dy in (
+        (r + 6, -h / 2),
+        (-r - 6 - w, -h / 2),
+        (-w / 2, r + 3),
+        (-w / 2, -r - h - 3),
+    ):
         rect = QRectF(x + dx, y + dy, w, h)
         if not any(rect.intersects(o) for o in placed):
             placed.append(rect)
@@ -587,13 +658,20 @@ def _place_label(p, placed: list, x: float, y: float, r: float, text: str, colou
 
 
 def quake_style(mag: float, age_s: float) -> tuple[str, float]:
-    colour = AGE_COLOURS[0] if age_s < 3600 else AGE_COLOURS[1] if age_s < 86400 else AGE_COLOURS[2]
+    colour = (
+        AGE_COLOURS[0]
+        if age_s < 3600
+        else AGE_COLOURS[1] if age_s < 86400 else AGE_COLOURS[2]
+    )
     return colour, max(4.0, min(30.0, 4.0 + (mag - 2.0) * 3.4))
 
 
-def _draw_quake(p, x: float, y: float, mag: float, age_s: float, focus: bool = False) -> None:
+def _draw_quake(
+    p, x: float, y: float, mag: float, age_s: float, focus: bool = False
+) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QPen
+
     colour, r = quake_style(mag, age_s)
     c = QColor(colour)
     if age_s < 3600 or focus:
@@ -614,9 +692,12 @@ def _event_path(kind: str, s: float):
     """The glyph for a kind of event, centred on 0,0, about 2s across."""
     from PyQt6.QtCore import QPointF, QRectF
     from PyQt6.QtGui import QPainterPath, QPolygonF
+
     path = QPainterPath()
     if kind == "volcano":
-        path.addPolygon(QPolygonF([QPointF(0, -s), QPointF(s, s * 0.8), QPointF(-s, s * 0.8)]))
+        path.addPolygon(
+            QPolygonF([QPointF(0, -s), QPointF(s, s * 0.8), QPointF(-s, s * 0.8)])
+        )
         path.closeSubpath()
     elif kind == "wildfire":
         path.moveTo(0, -s * 1.1)
@@ -633,10 +714,13 @@ def _event_path(kind: str, s: float):
             path.moveTo(-s, k * s)
             path.cubicTo(-s * 0.5, (k - 0.35) * s, s * 0.5, (k + 0.35) * s, s, k * s)
     elif kind == "ice":
-        pts = [QPointF(s * math.cos(math.radians(a)), s * math.sin(math.radians(a))) for a in range(30, 390, 60)]
+        pts = [
+            QPointF(s * math.cos(math.radians(a)), s * math.sin(math.radians(a)))
+            for a in range(30, 390, 60)
+        ]
         path.addPolygon(QPolygonF(pts))
         path.closeSubpath()
-    else:                                   # drought and anything unknown: a square
+    else:  # drought and anything unknown: a square
         path.addRect(QRectF(-s * 0.8, -s * 0.8, s * 1.6, s * 1.6))
     return path
 
@@ -644,6 +728,7 @@ def _event_path(kind: str, s: float):
 def _draw_event(p, x: float, y: float, kind: str, level: str, s: float = 10.0) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QPen
+
     colour = QColor(EVENT_COLOURS.get(kind, "#ffffff"))
     ring = LEVEL_COLOURS.get(level or "")
     if ring and level != "green":
@@ -669,6 +754,7 @@ def _draw_event(p, x: float, y: float, kind: str, level: str, s: float = 10.0) -
 
 def _draw_plane(p, x: float, y: float, track: Optional[float], colour) -> None:
     from PyQt6.QtGui import QColor, QPainterPath, QPen
+
     p.save()
     p.translate(x, y)
     p.rotate(track or 0.0)
@@ -687,14 +773,25 @@ def _draw_plane(p, x: float, y: float, track: Optional[float], colour) -> None:
 def _draw_pin(p, x: float, y: float, accent) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QPen, QPolygonF
+
     p.setPen(QPen(QColor("#ffffff"), 2))
     p.setBrush(QColor(*_mix(accent, (255, 255, 255), 0.3)))
-    p.drawPolygon(QPolygonF([QPointF(x, y - 11), QPointF(x + 8, y), QPointF(x, y + 11), QPointF(x - 8, y)]))
+    p.drawPolygon(
+        QPolygonF(
+            [
+                QPointF(x, y - 11),
+                QPointF(x + 8, y),
+                QPointF(x, y + 11),
+                QPointF(x - 8, y),
+            ]
+        )
+    )
 
 
 def _draw_home(p, x: float, y: float, accent) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QPen
+
     col = QColor(*accent)
     p.setPen(QPen(QColor("#ffffff"), 2))
     p.setBrush(col)
@@ -710,6 +807,7 @@ def _draw_iss(p, x: float, y: float, heading: float, accent) -> None:
     """A small station: a body and two solar wings, turned along its track."""
     from PyQt6.QtCore import QPointF, QRectF
     from PyQt6.QtGui import QBrush, QColor, QPen, QRadialGradient
+
     glow = QRadialGradient(QPointF(x, y), 40)
     glow.setColorAt(0, QColor(*accent, 130))
     glow.setColorAt(1, QColor(*accent, 0))
@@ -731,6 +829,7 @@ def _draw_iss(p, x: float, y: float, heading: float, accent) -> None:
 def _draw_runs(p, runs: list, pen) -> None:
     from PyQt6.QtCore import QPointF
     from PyQt6.QtGui import QColor, QPainterPath
+
     p.setPen(pen)
     p.setBrush(QColor(0, 0, 0, 0))
     for run in runs:
@@ -747,11 +846,13 @@ def _draw_runs(p, runs: list, pen) -> None:
 # Layers — one drawing pass shared by the globe and the map
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def _draw_layers(p, layers: dict, acc, where: Callable, runs: Callable, fonts) -> None:
     """`where(lat, lon)` → (x, y) or None when not on screen; `runs(points)` →
     screen polylines, already split at the horizon or the date line."""
     from PyQt6.QtCore import QRectF, Qt
     from PyQt6.QtGui import QColor, QPen
+
     big, mid, small = fonts
     light = _mix(acc, (255, 255, 255), 0.45)
 
@@ -760,14 +861,22 @@ def _draw_layers(p, layers: dict, acc, where: Callable, runs: Callable, fonts) -
         if iss.get("footprint_m"):
             pen = QPen(QColor(*acc, 120), 1.6)
             pen.setStyle(Qt.PenStyle.DashLine)
-            _draw_runs(p, runs(small_circle(iss["lat"], iss["lon"], iss["footprint_m"])), pen)
-        _draw_runs(p, runs(iss.get("track_past") or []), QPen(QColor(*acc, 110), 2.2, Qt.PenStyle.DotLine))
+            _draw_runs(
+                p, runs(small_circle(iss["lat"], iss["lon"], iss["footprint_m"])), pen
+            )
+        _draw_runs(
+            p,
+            runs(iss.get("track_past") or []),
+            QPen(QColor(*acc, 110), 2.2, Qt.PenStyle.DotLine),
+        )
         _draw_runs(p, runs(iss.get("track_next") or []), QPen(QColor(*light, 230), 2.6))
     home = layers.get("home")
     if home and layers.get("radius_m"):
         pen = QPen(QColor(*acc, 170), 2)
         pen.setStyle(Qt.PenStyle.DashLine)
-        _draw_runs(p, runs(small_circle(home["lat"], home["lon"], layers["radius_m"])), pen)
+        _draw_runs(
+            p, runs(small_circle(home["lat"], home["lon"], layers["radius_m"])), pen
+        )
     for line in layers.get("lines") or []:
         pen = QPen(QColor(*_mix(acc, (255, 255, 255), 0.6)), 3.2)
         _draw_runs(p, runs(line), QPen(QColor(2, 6, 10, 200), 6.5))
@@ -779,16 +888,32 @@ def _draw_layers(p, layers: dict, acc, where: Callable, runs: Callable, fonts) -
             _draw_event(p, pos[0], pos[1], e["kind"], e.get("level", ""))
     quakes = layers.get("quakes") or []
     focus = layers.get("focus")
-    for q in sorted(quakes, key=lambda q: -q["age_s"]):          # newest on top
+    for q in sorted(quakes, key=lambda q: -q["age_s"]):  # newest on top
         pos = where(q["lat"], q["lon"])
         if pos:
-            _draw_quake(p, pos[0], pos[1], q["mag"] or 0, q["age_s"], focus is not None and q is focus)
+            _draw_quake(
+                p,
+                pos[0],
+                pos[1],
+                q["mag"] or 0,
+                q["age_s"],
+                focus is not None and q is focus,
+            )
     planes = layers.get("aircraft") or []
     for a in planes:
         pos = where(a["lat"], a["lon"])
         if pos:
-            _draw_plane(p, pos[0], pos[1], a.get("track"),
-                        "#ffb020" if a.get("military") else "#f2f8fc" if not a.get("on_ground") else "#61717d")
+            _draw_plane(
+                p,
+                pos[0],
+                pos[1],
+                a.get("track"),
+                (
+                    "#ffb020"
+                    if a.get("military")
+                    else "#f2f8fc" if not a.get("on_ground") else "#61717d"
+                ),
+            )
 
     placed: list = []
     for pin in layers.get("pins") or []:
@@ -808,7 +933,9 @@ def _draw_layers(p, layers: dict, acc, where: Callable, runs: Callable, fonts) -
             for lat, lon in iss.get("track_next") or []:
                 nxt = where(lat, lon)
                 if nxt and math.hypot(nxt[0] - pos[0], nxt[1] - pos[1]) > 6:
-                    heading = math.degrees(math.atan2(nxt[0] - pos[0], -(nxt[1] - pos[1])))
+                    heading = math.degrees(
+                        math.atan2(nxt[0] - pos[0], -(nxt[1] - pos[1]))
+                    )
                     break
             _draw_iss(p, pos[0], pos[1], heading, acc)
             placed.append(QRectF(pos[0] - 24, pos[1] - 24, 48, 48))
@@ -830,11 +957,23 @@ def _draw_layers(p, layers: dict, acc, where: Callable, runs: Callable, fonts) -
     for e in sorted(layers.get("events") or [], key=lambda e: -e.get("rank", 0))[:6]:
         pos = where(e["lat"], e["lon"])
         if pos and e.get("label"):
-            _place_label(p, placed, pos[0], pos[1], 16, e["label"], EVENT_COLOURS.get(e["kind"], "#fff"), small)
+            _place_label(
+                p,
+                placed,
+                pos[0],
+                pos[1],
+                16,
+                e["label"],
+                EVENT_COLOURS.get(e["kind"], "#fff"),
+                small,
+            )
     center = (W / 2, H / 2)
-    near_first = sorted((a for a in planes if not a.get("on_ground")),
-                        key=lambda a: math.hypot(*[(where(a["lat"], a["lon"]) or (1e9, 1e9))[i] - center[i]
-                                                   for i in (0, 1)]))
+    near_first = sorted(
+        (a for a in planes if not a.get("on_ground")),
+        key=lambda a: math.hypot(
+            *[(where(a["lat"], a["lon"]) or (1e9, 1e9))[i] - center[i] for i in (0, 1)]
+        ),
+    )
     for a in near_first[:18]:
         pos = where(a["lat"], a["lon"])
         if pos and a.get("label"):
@@ -845,13 +984,14 @@ def _legends(p, layers: dict, acc, small) -> None:
     """Bottom-left: what the colours and glyphs mean, as symbols and counts."""
     from PyQt6.QtCore import QPointF, QRectF, Qt
     from PyQt6.QtGui import QColor, QFontMetricsF, QPen
+
     rows = []
     quakes = layers.get("quakes") or []
     if quakes:
         rows.append("quakes")
     kinds: dict = {}
     for e in layers.get("events") or []:
-        kind = "cyclone" if e["kind"] == "storm" else e["kind"]        # one glyph, one row
+        kind = "cyclone" if e["kind"] == "storm" else e["kind"]  # one glyph, one row
         kinds[kind] = kinds.get(kind, 0) + 1
     if kinds:
         rows.append("events")
@@ -869,9 +1009,14 @@ def _legends(p, layers: dict, acc, small) -> None:
         cx = x0
         if row == "quakes":
             ages = [q["age_s"] for q in quakes]
-            present = (any(a < 3600 for a in ages), any(3600 <= a < 86400 for a in ages),
-                       any(a >= 86400 for a in ages))
-            for colour, label, show in zip(AGE_COLOURS, ("< 1 h", "< 24 h", "> 24 h"), present):
+            present = (
+                any(a < 3600 for a in ages),
+                any(3600 <= a < 86400 for a in ages),
+                any(a >= 86400 for a in ages),
+            )
+            for colour, label, show in zip(
+                AGE_COLOURS, ("< 1 h", "< 24 h", "> 24 h"), present
+            ):
                 if not show:
                     continue
                 c = QColor(colour)
@@ -881,12 +1026,16 @@ def _legends(p, layers: dict, acc, small) -> None:
                 p.setBrush(f)
                 p.drawEllipse(QPointF(cx + 8, y + 12), 8, 8)
                 p.setPen(QColor("#b9cbd8"))
-                p.drawText(QRectF(cx + 24, y, 160, 24), Qt.AlignmentFlag.AlignVCenter, label)
+                p.drawText(
+                    QRectF(cx + 24, y, 160, 24), Qt.AlignmentFlag.AlignVCenter, label
+                )
                 cx += 30 + fm.horizontalAdvance(label) + 24
             y += 34
             mags = [q["mag"] for q in quakes if q.get("mag") is not None]
             p.setPen(QColor("#8ea6b8"))
-            text = f"●  {len(quakes)}" + (f"   ·   M {min(mags):.1f} – {max(mags):.1f}" if mags else "")
+            text = f"●  {len(quakes)}" + (
+                f"   ·   M {min(mags):.1f} – {max(mags):.1f}" if mags else ""
+            )
             p.drawText(QRectF(x0, y, 500, 24), Qt.AlignmentFlag.AlignVCenter, text)
         elif row == "events":
             for kind, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
@@ -894,41 +1043,69 @@ def _legends(p, layers: dict, acc, small) -> None:
                 p.setPen(QColor("#b9cbd8"))
                 p.setFont(small)
                 label = f"× {n}"
-                p.drawText(QRectF(cx + 24, y, 80, 24), Qt.AlignmentFlag.AlignVCenter, label)
+                p.drawText(
+                    QRectF(cx + 24, y, 80, 24), Qt.AlignmentFlag.AlignVCenter, label
+                )
                 cx += 34 + fm.horizontalAdvance(label) + 18
         elif row == "aircraft":
             _draw_plane(p, cx + 10, y + 12, 45.0, "#f2f8fc")
             p.setPen(QColor("#b9cbd8"))
-            p.drawText(QRectF(cx + 26, y, 200, 24), Qt.AlignmentFlag.AlignVCenter, f"× {len(planes)}")
+            p.drawText(
+                QRectF(cx + 26, y, 200, 24),
+                Qt.AlignmentFlag.AlignVCenter,
+                f"× {len(planes)}",
+            )
         y += 34
 
 
 def _card(p, layers: dict, acc, fonts) -> None:
     """Top-right readouts, given as [(size, colour or None, text)]."""
     from PyQt6.QtGui import QColor
+
     size = {"big": fonts[0], "mid": fonts[1], "small": fonts[2]}
-    lines = [(size.get(s, fonts[2]), QColor(c) if c else QColor("#8ea6b8"), t)
-             for s, c, t in layers.get("card") or []]
+    lines = [
+        (size.get(s, fonts[2]), QColor(c) if c else QColor("#8ea6b8"), t)
+        for s, c, t in layers.get("card") or []
+    ]
     if lines:
         _panel_text(p, W - 44, 40, lines, align_right=True, accent=acc)
 
 
 def _stamp_panel(p, layers: dict, acc, fonts, lat0: float, lon0: float) -> None:
     from PyQt6.QtGui import QColor
+
     big, mid, small = fonts
     white, dim = QColor("#eaf6ff"), QColor("#8ea6b8")
-    _panel_text(p, 44, 40, [(big, white, layers.get("stamp_time") or ""),
-                            (small, dim, layers.get("stamp_date") or ""),
-                            (small, dim, f"◉ {lat0:.4f}, {lon0:.4f}"),
-                            (small, dim, layers.get("stamp_extra") or "")], accent=acc)
+    _panel_text(
+        p,
+        44,
+        40,
+        [
+            (big, white, layers.get("stamp_time") or ""),
+            (small, dim, layers.get("stamp_date") or ""),
+            (small, dim, f"◉ {lat0:.4f}, {lon0:.4f}"),
+            (small, dim, layers.get("stamp_extra") or ""),
+        ],
+        accent=acc,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Globe
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _globe_layer(tex: np.ndarray, lat0: float, lon0: float, R: float, cx: float, cy: float,
-                 sun: Optional[tuple], accent, aurora: Optional[np.ndarray]) -> np.ndarray:
+
+def _globe_layer(
+    tex: np.ndarray,
+    lat0: float,
+    lon0: float,
+    R: float,
+    cx: float,
+    cy: float,
+    sun: Optional[tuple],
+    accent,
+    aurora: Optional[np.ndarray],
+) -> np.ndarray:
     """The lit globe and its atmosphere as a W×H RGBA layer. Only the part of
     the disc that lands on the canvas is computed — close up, most is not."""
     atm = 1.09
@@ -944,7 +1121,7 @@ def _globe_layer(tex: np.ndarray, lat0: float, lon0: float, R: float, cx: float,
     region = np.zeros((y1 - y0, x1 - x0, 4), np.float32)
 
     acc = np.array(accent, np.float32)
-    ring = (rho > 1.0) & (rho < atm)                         # atmosphere behind the disc
+    ring = (rho > 1.0) & (rho < atm)  # atmosphere behind the disc
     region[ring, :3] = acc
     region[ring, 3] = np.clip(1.0 - (rho[ring] - 1.0) / (atm - 1.0), 0, 1) ** 2.4 * 0.55
 
@@ -957,29 +1134,34 @@ def _globe_layer(tex: np.ndarray, lat0: float, lon0: float, R: float, cx: float,
     lat_d, lon_d = np.degrees(lat), np.degrees(lon)
     colour = _sample(tex, lat_d, lon_d)
 
-    shade = 0.58 + 0.42 * np.sqrt(nz)                          # limb darkening
+    shade = 0.58 + 0.42 * np.sqrt(nz)  # limb darkening
     night = np.zeros_like(nz)
     if sun is not None:
         sl, sn = math.radians(sun[0]), math.radians(sun[1])
-        d = (np.cos(lat) * np.cos(lon) * math.cos(sl) * math.cos(sn)
-             + np.cos(lat) * np.sin(lon) * math.cos(sl) * math.sin(sn)
-             + np.sin(lat) * math.sin(sl))
+        d = (
+            np.cos(lat) * np.cos(lon) * math.cos(sl) * math.cos(sn)
+            + np.cos(lat) * np.sin(lon) * math.cos(sl) * math.sin(sn)
+            + np.sin(lat) * math.sin(sl)
+        )
         day = np.clip((d + 0.10) / 0.18, 0, 1)
-        day = day * day * (3 - 2 * day)                        # smoothstep through twilight
+        day = day * day * (3 - 2 * day)  # smoothstep through twilight
         night = 1.0 - day
         shade = shade * (0.30 + 0.70 * day)
         colour = colour + (night * 0.05)[:, None] * acc
     colour = colour * shade[:, None]
     if aurora is not None:
         glow = np.clip(_sample_grid(aurora, lat_d, lon_d), 0, 1) * (0.25 + 0.75 * night)
-        colour = colour + glow[:, None] * np.array((60.0, 255.0, 150.0), np.float32) * 0.95
-    colour = colour + (np.clip(1.0 - nz, 0, 1) ** 3 * 0.45)[:, None] * acc   # rim light
+        colour = (
+            colour + glow[:, None] * np.array((60.0, 255.0, 150.0), np.float32) * 0.95
+        )
+    colour = colour + (np.clip(1.0 - nz, 0, 1) ** 3 * 0.45)[:, None] * acc  # rim light
     edge = np.clip((1.0 - rho[inside]) * R + 0.5, 0.0, 1.0)
 
     prev_rgb, prev_a = region[inside, :3], region[inside, 3]
     a = edge + prev_a * (1 - edge)
-    region[inside, :3] = (colour * edge[:, None] + prev_rgb * (prev_a * (1 - edge))[:, None]) \
-        / np.maximum(a, 1e-6)[:, None]
+    region[inside, :3] = (
+        colour * edge[:, None] + prev_rgb * (prev_a * (1 - edge))[:, None]
+    ) / np.maximum(a, 1e-6)[:, None]
     region[inside, 3] = a
     region[..., :3] = np.clip(region[..., :3], 0, 255)
     region[..., 3] = np.clip(region[..., 3] * 255, 0, 255)
@@ -987,8 +1169,14 @@ def _globe_layer(tex: np.ndarray, lat0: float, lon0: float, R: float, cx: float,
     return out
 
 
-def render_globe(out_path: Path, *, center: tuple, layers: dict, accent: str,
-                 span_km: float = GLOBE_SPAN_KM) -> Optional[str]:
+def render_globe(
+    out_path: Path,
+    *,
+    center: tuple,
+    layers: dict,
+    accent: str,
+    span_km: float = GLOBE_SPAN_KM,
+) -> Optional[str]:
     """The globe centred on `center` (lat, lon). `span_km` is how much of the
     Earth the view's half-height covers: 6371 shows the whole hemisphere,
     smaller comes closer until the curve fills the screen."""
@@ -998,7 +1186,9 @@ def render_globe(out_path: Path, *, center: tuple, layers: dict, accent: str,
     cx, cy = W / 2.0, H / 2.0 + 10
     try:
         tex, _ = _texture(accent)
-        globe = _globe_layer(tex, lat0, lon0, R, cx, cy, layers.get("sun"), acc, layers.get("aurora"))
+        globe = _globe_layer(
+            tex, lat0, lon0, R, cx, cy, layers.get("sun"), acc, layers.get("aurora")
+        )
     except Exception as exc:
         _print(f"globe not drawn: {type(exc).__name__}: {exc}")
         return None
@@ -1026,6 +1216,7 @@ def render_globe(out_path: Path, *, center: tuple, layers: dict, accent: str,
 
     def job():
         from PyQt6.QtGui import QImage, QPainter
+
         img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(img)
         try:
@@ -1062,10 +1253,16 @@ _ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services/"
 # keyless tile with "API KEY REQUIRED". Esri's export draws exactly the view
 # asked for in one request, which also avoids stitching dozens of tiles.
 MAP_STYLES = {
-    "dark": {"base": "Canvas/World_Dark_Gray_Base", "labels": "Canvas/World_Dark_Gray_Reference",
-             "tint": True},
-    "satellite": {"base": "World_Imagery", "labels": "Reference/World_Boundaries_and_Places",
-                  "tint": False},
+    "dark": {
+        "base": "Canvas/World_Dark_Gray_Base",
+        "labels": "Canvas/World_Dark_Gray_Reference",
+        "tint": True,
+    },
+    "satellite": {
+        "base": "World_Imagery",
+        "labels": "Reference/World_Boundaries_and_Places",
+        "tint": False,
+    },
 }
 _MAP_DIR = BASE_DIR / "reports" / "planet_watch" / "basemaps"
 _MAP_KEEP = 80
@@ -1076,26 +1273,40 @@ _credits: dict = {}
 
 def _merc(lat: float, lon: float) -> tuple[float, float]:
     lat = max(-_MERC_LAT, min(_MERC_LAT, lat))
-    return (_MERC_R * math.radians(lon),
-            _MERC_R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+    return (
+        _MERC_R * math.radians(lon),
+        _MERC_R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)),
+    )
 
 
 def map_view(lat0: float, lon0: float, radius_m: float) -> dict:
     """The Web-Mercator window, W×H px, that shows `radius_m` around a point."""
     lat0 = max(-80.0, min(80.0, lat0))
-    ground = max(0.25, 2.0 * radius_m / (0.82 * H))              # metres per pixel
+    ground = max(0.25, 2.0 * radius_m / (0.82 * H))  # metres per pixel
     mpp = min(ground / max(0.05, math.cos(math.radians(lat0))), 2 * _MERC_MAX / H)
     cx, cy = _merc(lat0, lon0)
     cy = max(-_MERC_MAX + H / 2 * mpp, min(_MERC_MAX - H / 2 * mpp, cy))
-    return {"x0": cx - W / 2 * mpp, "y1": cy + H / 2 * mpp, "mpp": mpp,
-            "lat0": lat0, "lon0": lon0, "ground_mpp": mpp * math.cos(math.radians(lat0))}
+    return {
+        "x0": cx - W / 2 * mpp,
+        "y1": cy + H / 2 * mpp,
+        "mpp": mpp,
+        "lat0": lat0,
+        "lon0": lon0,
+        "ground_mpp": mpp * math.cos(math.radians(lat0)),
+    }
 
 
 def _credit(service: str) -> str:
     if service not in _credits:
         try:
-            meta = json.loads(_download(_ESRI + service + "/MapServer?f=json", timeout=8).decode("utf-8"))
-            _credits[service] = str(meta.get("copyrightText") or "Esri").replace("(c)", "©").strip()
+            meta = json.loads(
+                _download(_ESRI + service + "/MapServer?f=json", timeout=8).decode(
+                    "utf-8"
+                )
+            )
+            _credits[service] = (
+                str(meta.get("copyrightText") or "Esri").replace("(c)", "©").strip()
+            )
         except Exception:
             return "Esri"
     return _credits[service]
@@ -1103,7 +1314,9 @@ def _credit(service: str) -> str:
 
 def _prune_maps() -> None:
     try:
-        files = sorted(_MAP_DIR.glob("*.img"), key=lambda f: f.stat().st_mtime, reverse=True)
+        files = sorted(
+            _MAP_DIR.glob("*.img"), key=lambda f: f.stat().st_mtime, reverse=True
+        )
         for old in files[_MAP_KEEP:]:
             old.unlink(missing_ok=True)
     except Exception:
@@ -1118,11 +1331,17 @@ def _export(service: str, bbox: tuple, size: tuple, transparent: bool):
     """
     import hashlib
     from PyQt6.QtGui import QImage
+
     fmt = "png32" if transparent else "jpg"
-    query = (f"export?bbox={bbox[0]:.1f},{bbox[1]:.1f},{bbox[2]:.1f},{bbox[3]:.1f}"
-             f"&bboxSR=3857&imageSR=3857&size={int(size[0])},{int(size[1])}&format={fmt}"
-             + ("&transparent=true" if transparent else "") + "&f=image")
-    path = _MAP_DIR / (hashlib.sha1((service + query).encode()).hexdigest()[:20] + ".img")
+    query = (
+        f"export?bbox={bbox[0]:.1f},{bbox[1]:.1f},{bbox[2]:.1f},{bbox[3]:.1f}"
+        f"&bboxSR=3857&imageSR=3857&size={int(size[0])},{int(size[1])}&format={fmt}"
+        + ("&transparent=true" if transparent else "")
+        + "&f=image"
+    )
+    path = _MAP_DIR / (
+        hashlib.sha1((service + query).encode()).hexdigest()[:20] + ".img"
+    )
     try:
         if path.is_file() and time.time() - path.stat().st_mtime < 30 * 86400:
             img = QImage.fromData(path.read_bytes())
@@ -1131,12 +1350,14 @@ def _export(service: str, bbox: tuple, size: tuple, transparent: bool):
     except Exception:
         pass
     try:
-        raw = _download(_ESRI + service + "/MapServer/" + query, timeout=20, limit=12_000_000)
+        raw = _download(
+            _ESRI + service + "/MapServer/" + query, timeout=20, limit=12_000_000
+        )
     except Exception as exc:
         _print(f"map layer {service} not fetched: {type(exc).__name__}")
         return None
     img = QImage.fromData(raw)
-    if img.isNull():                                      # an error page, not a picture
+    if img.isNull():  # an error page, not a picture
         return None
     try:
         _MAP_DIR.mkdir(parents=True, exist_ok=True)
@@ -1147,13 +1368,16 @@ def _export(service: str, bbox: tuple, size: tuple, transparent: bool):
     return img
 
 
-def _layer(service: str, view: dict, scale: int, transparent: bool) -> Optional[np.ndarray]:
+def _layer(
+    service: str, view: dict, scale: int, transparent: bool
+) -> Optional[np.ndarray]:
     """The view as one RGBA array, drawn by the server at 1/scale resolution.
 
     A window that crosses the date line is asked for in two pieces — the
     service draws nothing past ±180° (measured: the far half came back white).
     """
     from PyQt6.QtCore import Qt
+
     mpp = view["mpp"]
     x0, y1 = view["x0"], view["y1"]
     y0 = y1 - H * mpp
@@ -1172,12 +1396,16 @@ def _layer(service: str, view: dict, scale: int, transparent: bool) -> Optional[
         if img is None:
             return None
         if img.width() != px1 - px0 or img.height() != H:
-            img = img.scaled(px1 - px0, H, Qt.AspectRatioMode.IgnoreAspectRatio,
-                             Qt.TransformationMode.SmoothTransformation)
+            img = img.scaled(
+                px1 - px0,
+                H,
+                Qt.AspectRatioMode.IgnoreAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
         out[:, px0:px1] = _rgba_from_qimage(img)[:, : px1 - px0]
         seams.extend(x for x in (px0, px1) if 0 < x < W)
         got = True
-    for x in seams:                   # each server picture has an edge column of its own
+    for x in seams:  # each server picture has an edge column of its own
         out[:, x - 1] = out[:, max(0, x - 2)]
         out[:, x] = out[:, min(W - 1, x + 1)]
     return out if got else None
@@ -1206,8 +1434,16 @@ def _offline_layer(view: dict, accent: str) -> np.ndarray:
     return np.clip(col, 0, 255).astype(np.uint8)
 
 
-def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, accent: str,
-               style: str = "dark", units: str = "metric") -> tuple[Optional[str], str]:
+def render_map(
+    out_path: Path,
+    *,
+    center: tuple,
+    radius_m: float,
+    layers: dict,
+    accent: str,
+    style: str = "dark",
+    units: str = "metric",
+) -> tuple[Optional[str], str]:
     """(path, basemap used: 'dark' | 'satellite' | 'offline')."""
     acc = _rgb(accent)
     lat0, lon0 = float(center[0]), float(center[1])
@@ -1223,7 +1459,11 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
                 fl = pool.submit(_layer, spec["labels"], view, 2, True)
                 b, lab = fb.result(), fl.result()
             if b is not None:
-                rgb = _tint(b, acc).astype(np.float32) if spec["tint"] else b[..., :3].astype(np.float32) * 0.82
+                rgb = (
+                    _tint(b, acc).astype(np.float32)
+                    if spec["tint"]
+                    else b[..., :3].astype(np.float32) * 0.82
+                )
                 if lab is not None:
                     a = lab[..., 3:4].astype(np.float32) / 255.0
                     txt = lab[..., :3].astype(np.float32)
@@ -1243,7 +1483,9 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
     rgba = np.dstack([base, np.full((H, W), 255, np.uint8)])
 
     def proj(lat, lon):
-        lon = lon0 + ((lon - lon0 + 540.0) % 360.0 - 180.0)   # the copy nearest the centre
+        lon = lon0 + (
+            (lon - lon0 + 540.0) % 360.0 - 180.0
+        )  # the copy nearest the centre
         X, Y = _merc(lat, lon)
         return (X - view["x0"]) / view["mpp"], (view["y1"] - Y) / view["mpp"]
 
@@ -1255,7 +1497,7 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
         out, cur = [], []
         for lat, lon in points:
             x, y = proj(lat, lon)
-            if cur and abs(x - cur[-1][0]) > W:               # jumped to the next world copy
+            if cur and abs(x - cur[-1][0]) > W:  # jumped to the next world copy
                 out.append(cur)
                 cur = []
             cur.append((x, y))
@@ -1265,7 +1507,16 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
 
     def job():
         from PyQt6.QtCore import QPointF, QRectF, Qt
-        from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF, QRadialGradient
+        from PyQt6.QtGui import (
+            QBrush,
+            QColor,
+            QImage,
+            QPainter,
+            QPen,
+            QPolygonF,
+            QRadialGradient,
+        )
+
         img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(img)
         try:
@@ -1291,8 +1542,16 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
             # north: the triangle aircraft_report uses — no letter
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(*acc))
-            nx, ny = W - 70, H - 180                           # above the scale bar
-            p.drawPolygon(QPolygonF([QPointF(nx, ny), QPointF(nx - 11, ny + 26), QPointF(nx + 11, ny + 26)]))
+            nx, ny = W - 70, H - 180  # above the scale bar
+            p.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(nx, ny),
+                        QPointF(nx - 11, ny + 26),
+                        QPointF(nx + 11, ny + 26),
+                    ]
+                )
+            )
             if credit:
                 tiny = _fonts()[2]
                 tiny.setPixelSize(14)
@@ -1302,8 +1561,11 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
                 p.setBrush(QColor(3, 8, 14, 170))
                 p.drawRoundedRect(QRectF(W - 60 - cw, H - 48, cw + 10, 26), 5, 5)
                 p.setPen(QColor(200, 214, 224, 190))
-                p.drawText(QRectF(W - 1260, H - 46, 1200, 22),
-                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, credit)
+                p.drawText(
+                    QRectF(W - 1260, H - 46, 1200, 22),
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                    credit,
+                )
         finally:
             p.end()
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1319,6 +1581,7 @@ def render_map(out_path: Path, *, center: tuple, radius_m: float, layers: dict, 
 def _scale_bar(p, right: float, y: float, mpp: float, units: str, font, acc) -> None:
     from PyQt6.QtCore import QRectF, Qt
     from PyQt6.QtGui import QColor, QPen
+
     unit_m, unit = (1609.344, "mi") if units == "imperial" else (1000.0, "km")
     if units != "imperial" and 220 * mpp < 1000:
         unit_m, unit = 1.0, "m"
@@ -1336,16 +1599,29 @@ def _scale_bar(p, right: float, y: float, mpp: float, units: str, font, acc) -> 
     p.drawLine(int(right - px), int(y - 8), int(right - px), int(y + 8))
     p.drawLine(int(right), int(y - 8), int(right), int(y + 8))
     p.setFont(font)
-    _halo_text(p, QRectF(right - px, y - 34, px, 24), Qt.AlignmentFlag.AlignCenter,
-               f"{step:g} {unit}", "#dbe9f3")
+    _halo_text(
+        p,
+        QRectF(right - px, y - 34, px, 24),
+        Qt.AlignmentFlag.AlignCenter,
+        f"{step:g} {unit}",
+        "#dbe9f3",
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Sky
 # ─────────────────────────────────────────────────────────────────────────────
 
-def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
-               stamp_date: str = "", brightness: str = "") -> Optional[str]:
+
+def render_sky(
+    out_path: Path,
+    *,
+    track: list,
+    marks: list,
+    accent: str,
+    stamp_date: str = "",
+    brightness: str = "",
+) -> Optional[str]:
     """The sky as a disc.
 
     track  [(az, el, visible)] every few seconds across the pass.
@@ -1363,8 +1639,16 @@ def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
 
     def job():
         from PyQt6.QtCore import QPointF, QRectF, Qt
-        from PyQt6.QtGui import (QBrush, QColor, QImage, QPainter, QPen, QPolygonF,
-                                 QRadialGradient)
+        from PyQt6.QtGui import (
+            QBrush,
+            QColor,
+            QImage,
+            QPainter,
+            QPen,
+            QPolygonF,
+            QRadialGradient,
+        )
+
         img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(img)
         try:
@@ -1378,14 +1662,17 @@ def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
             p.setPen(QPen(QColor(*acc, 200), 2.5))
             p.setBrush(QBrush(g))
             p.drawEllipse(QPointF(cx, cy), R, R)
-            rnd = random.Random(7)                       # the same stars every time
+            rnd = random.Random(7)  # the same stars every time
             for _ in range(260):
                 a, r = rnd.random() * 2 * math.pi, R * math.sqrt(rnd.random())
                 s = rnd.random()
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(255, 255, 255, int(40 + 150 * s * s)))
-                p.drawEllipse(QPointF(cx + r * math.cos(a), cy + r * math.sin(a)), 0.6 + 1.3 * s * s,
-                              0.6 + 1.3 * s * s)
+                p.drawEllipse(
+                    QPointF(cx + r * math.cos(a), cy + r * math.sin(a)),
+                    0.6 + 1.3 * s * s,
+                    0.6 + 1.3 * s * s,
+                )
             p.setBrush(QColor(0, 0, 0, 0))
             p.setFont(small)
             for el in (30, 60):
@@ -1393,30 +1680,49 @@ def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
                 p.setPen(QPen(QColor(*acc, 70), 1.3, Qt.PenStyle.DashLine))
                 p.drawEllipse(QPointF(cx, cy), rr, rr)
                 p.setPen(QColor("#6f8798"))
-                p.drawText(QRectF(cx + 6, cy - rr - 2, 80, 22),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"{el}°")
+                p.drawText(
+                    QRectF(cx + 6, cy - rr - 2, 80, 22),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    f"{el}°",
+                )
             for az in range(0, 360, 45):
                 x1, y1 = pos(az, 90)
                 x2, y2 = pos(az, 0)
                 p.setPen(QPen(QColor(*acc, 45 if az % 90 else 80), 1.2))
                 p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-                lx, ly = cx + (R + 34) * math.sin(math.radians(az)), cy - (R + 34) * math.cos(math.radians(az))
+                lx, ly = cx + (R + 34) * math.sin(math.radians(az)), cy - (
+                    R + 34
+                ) * math.cos(math.radians(az))
                 if az:
                     p.setPen(QColor("#8ea6b8"))
-                    p.drawText(QRectF(lx - 40, ly - 12, 80, 24), Qt.AlignmentFlag.AlignCenter, f"{az}°")
+                    p.drawText(
+                        QRectF(lx - 40, ly - 12, 80, 24),
+                        Qt.AlignmentFlag.AlignCenter,
+                        f"{az}°",
+                    )
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(*acc))
             top = cy - R - 16
-            p.drawPolygon(QPolygonF([QPointF(cx, top - 28), QPointF(cx - 12, top), QPointF(cx + 12, top)]))
+            p.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(cx, top - 28),
+                        QPointF(cx - 12, top),
+                        QPointF(cx + 12, top),
+                    ]
+                )
+            )
             p.setBrush(QColor("#ffffff"))
             p.drawEllipse(QPointF(cx, cy), 3, 3)
 
             # the pass: dim where it cannot be seen, bright where it can
             pts = [(pos(az, el), vis) for az, el, vis in track if el >= 0]
-            for want_vis, pen in ((False, QPen(QColor(*acc, 90), 2.4, Qt.PenStyle.DashLine)),
-                                  (True, QPen(QColor(*_mix(acc, (255, 255, 255), 0.55)), 4.5))):
+            for want_vis, pen in (
+                (False, QPen(QColor(*acc, 90), 2.4, Qt.PenStyle.DashLine)),
+                (True, QPen(QColor(*_mix(acc, (255, 255, 255), 0.55)), 4.5)),
+            ):
                 runs, cur = [], []
-                for (xy, vis) in pts:
+                for xy, vis in pts:
                     if vis == want_vis:
                         cur.append(xy)
                     elif cur:
@@ -1427,16 +1733,27 @@ def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
                     runs.append(cur)
                 _draw_runs(p, [r for r in runs if len(r) > 1], pen)
             vis_pts = [xy for xy, vis in pts if vis] or [xy for xy, _ in pts]
-            if len(vis_pts) >= 2:                      # arrowhead: which way it moves
+            if len(vis_pts) >= 2:  # arrowhead: which way it moves
                 (x1, y1), (x2, y2) = vis_pts[-2], vis_pts[-1]
                 ang = math.atan2(y2 - y1, x2 - x1)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor("#ffffff"))
                 tip = QPointF(x2 + 14 * math.cos(ang), y2 + 14 * math.sin(ang))
-                p.drawPolygon(QPolygonF([
-                    tip,
-                    QPointF(x2 + 12 * math.cos(ang + 2.5), y2 + 12 * math.sin(ang + 2.5)),
-                    QPointF(x2 + 12 * math.cos(ang - 2.5), y2 + 12 * math.sin(ang - 2.5))]))
+                p.drawPolygon(
+                    QPolygonF(
+                        [
+                            tip,
+                            QPointF(
+                                x2 + 12 * math.cos(ang + 2.5),
+                                y2 + 12 * math.sin(ang + 2.5),
+                            ),
+                            QPointF(
+                                x2 + 12 * math.cos(ang - 2.5),
+                                y2 + 12 * math.sin(ang - 2.5),
+                            ),
+                        ]
+                    )
+                )
             placed: list = []
             for az, el, text in marks:
                 x, y = pos(az, el)
@@ -1446,9 +1763,18 @@ def render_sky(out_path: Path, *, track: list, marks: list, accent: str,
                 _place_label(p, placed, x, y, 12, text, "#eaf6ff", mid)
             _frame(p, acc)
             white, dim = QColor("#eaf6ff"), QColor("#8ea6b8")
-            _panel_text(p, 44, 40, [(big, white, "ISS"), (small, dim, stamp_date)], accent=acc)
+            _panel_text(
+                p, 44, 40, [(big, white, "ISS"), (small, dim, stamp_date)], accent=acc
+            )
             if brightness:
-                _panel_text(p, W - 44, 40, [(big, white, brightness)], align_right=True, accent=acc)
+                _panel_text(
+                    p,
+                    W - 44,
+                    40,
+                    [(big, white, brightness)],
+                    align_right=True,
+                    accent=acc,
+                )
         finally:
             p.end()
         out_path.parent.mkdir(parents=True, exist_ok=True)

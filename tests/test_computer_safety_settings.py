@@ -73,8 +73,16 @@ class ComputerSafetySettingsTests(unittest.TestCase):
     def test_full_access_grant_duration_is_clamped_to_sixty_minutes(self):
         persisted = {}
         with (
-            patch.object(config_manager, "load_api_keys", return_value={"computer_access_level": "approve"}),
-            patch.object(config_manager, "_patch_config", side_effect=lambda **values: persisted.update(values)),
+            patch.object(
+                config_manager,
+                "load_api_keys",
+                return_value={"computer_access_level": "approve"},
+            ),
+            patch.object(
+                config_manager,
+                "_patch_config",
+                side_effect=lambda **values: persisted.update(values),
+            ),
             patch.object(config_manager.time, "time", return_value=1_000),
         ):
             config_manager.save_computer_access_settings(

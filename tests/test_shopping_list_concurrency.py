@@ -12,8 +12,10 @@ class ShoppingListConcurrencyTests(unittest.TestCase):
     def test_concurrent_adds_do_not_overwrite_each_other(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_file = Path(tmp) / "shopping_list.json"
-            with patch.object(shopping_list, "STATE_FILE", state_file), \
-                 patch.object(shopping_list, "_remember"):
+            with (
+                patch.object(shopping_list, "STATE_FILE", state_file),
+                patch.object(shopping_list, "_remember"),
+            ):
                 barrier = threading.Barrier(3)
                 results = []
 

@@ -4,6 +4,7 @@ Discovery and configuration for the providers folder.
 Providers are declared explicitly and imported only when requested. A broken
 optional provider must never prevent discovery or use of other providers.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -59,8 +60,11 @@ def discover(kind: str = "") -> list[dict]:
     with _discovery_lock:
         for name in names:
             found = next(
-                (decl for decl in _declarations.values()
-                 if decl.get("_module") == name),
+                (
+                    decl
+                    for decl in _declarations.values()
+                    if decl.get("_module") == name
+                ),
                 None,
             )
             out.append(found or _load(name))

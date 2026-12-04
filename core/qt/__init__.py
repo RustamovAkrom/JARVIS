@@ -22,6 +22,7 @@ WHY `import PyQt6` IS REDIRECTED WHEN PYSIDE6 IS SELECTED
     explicitly selected, `PyQt6.*` resolves to PySide6 behind a thin module
     that also answers `pyqtSignal`/`pyqtSlot`/`pyqtProperty` and `PyQt6.sip`.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -61,8 +62,10 @@ def isdeleted(obj) -> bool:
     """True when the C++ object behind `obj` is gone (PyQt6's sip.isdeleted)."""
     if BINDING == "PySide6":
         import shiboken6
+
         return not shiboken6.isValid(obj)
     from PyQt6 import sip
+
     return sip.isdeleted(obj)
 
 
@@ -91,8 +94,11 @@ def set_uniform(program, name: str, *values) -> None:
     loc = program.uniformLocation(name)
     if len(values) == 1 and type(values[0]) in (int, float):
         value = values[0]
-        single = getattr(program, "setUniformValue1i" if type(value) is int
-                         else "setUniformValue1f", None)
+        single = getattr(
+            program,
+            "setUniformValue1i" if type(value) is int else "setUniformValue1f",
+            None,
+        )
         if single is not None:
             single(loc, value)
             return
@@ -109,8 +115,9 @@ class _Alias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
     def find_spec(self, fullname, path=None, target=None):
         if fullname == "PyQt6" or fullname.startswith("PyQt6."):
-            return importlib.util.spec_from_loader(fullname, self,
-                                                   is_package=fullname == "PyQt6")
+            return importlib.util.spec_from_loader(
+                fullname, self, is_package=fullname == "PyQt6"
+            )
         return None
 
     def create_module(self, spec):

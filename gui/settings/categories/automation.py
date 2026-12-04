@@ -1,22 +1,29 @@
 """Settings for privacy-preserving presence, routines, and clap activation."""
+
 from __future__ import annotations
 
-import subprocess
-import sys
-from pathlib import Path
-
-from PyQt6.QtCore import QTimer, QUrl, Qt
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtWidgets import (
-    QCheckBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
-    QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
 )
 from gui.components.settings import SettingRow, SettingsSection
 from gui.themes.tokens import C, Space
 from memory.config_manager import get_presence_settings, save_presence_settings
-from core.runtime_paths import PATHS
-
-CLAP_RELEASES_URL = "https://github.com/RustamovAkrom/JARVIS/releases/latest"
+from cli.commands.clap import (
+    autostart_enabled,
+    listener_status,
+    set_autostart_enabled,
+    start_listener,
+    stop_listener,
+)
 
 
 class AutomationSettingsPage(QWidget):
@@ -24,7 +31,6 @@ class AutomationSettingsPage(QWidget):
         super().__init__(parent)
         self._presence_changed = presence_changed
         self._loading = True
-        self._clap_process = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.LG)
@@ -45,9 +51,27 @@ class AutomationSettingsPage(QWidget):
         self.greet = QCheckBox("Welcome me back")
         self.greet.setObjectName("presence_greet")
         self.greet.setChecked(cfg["greet"])
-        presence.add_row(SettingRow("Detection", "Enable or disable automatic away/back detection.", self.enabled))
-        presence.add_row(SettingRow("Away threshold", "Minutes without input before JARVIS considers you away.", self.away_minutes))
-        presence.add_row(SettingRow("Return greeting", "Speak a brief greeting or queued notification digest when you return.", self.greet))
+        presence.add_row(
+            SettingRow(
+                "Detection",
+                "Enable or disable automatic away/back detection.",
+                self.enabled,
+            )
+        )
+        presence.add_row(
+            SettingRow(
+                "Away threshold",
+                "Minutes without input before JARVIS considers you away.",
+                self.away_minutes,
+            )
+        )
+        presence.add_row(
+            SettingRow(
+                "Return greeting",
+                "Speak a brief greeting or queued notification digest when you return.",
+                self.greet,
+            )
+        )
         layout.addWidget(presence)
 
         self.status = QLabel("")
@@ -55,24 +79,37 @@ class AutomationSettingsPage(QWidget):
         self.status.setStyleSheet(f"color:{C.TEXT_MED};")
         presence.add_row(SettingRow("Status", "", self.status))
 
-        # Optional standalone double-clap companion.
+        # Double-clap detection is a mode of JARVIS.exe, not a companion app.
         clap = SettingsSection(
             "Double-clap activation",
-            "Optional companion app that listens locally for a clap pattern and starts JARVIS. "
-            "Audio is analysed on this device; it is not recorded or uploaded.",
+            "JARVIS can listen locally in the background and open its main interface "
+            "when it detects your configured clap pattern. Audio is analysed in "
+            "memory only; it is never recorded or uploaded.",
         )
-        self.clap_enabled = QCheckBox("Enable double-clap launcher")
-        self.clap_enabled.setObjectName("clap_launcher_enabled")
+        self.clap_enabled = QCheckBox("Enable double-clap activation now")
+        self.clap_enabled.setObjectName("clap_listener_enabled")
         self.clap_status = QLabel("")
-        self.clap_status.setObjectName("clap_launcher_status")
+        self.clap_status.setObjectName("clap_listener_status")
         self.clap_status.setWordWrap(True)
         self.clap_status.setStyleSheet(f"color:{C.TEXT_MED};")
-        self.clap_download = QPushButton("Download Clap Launcher")
-        self.clap_download.setObjectName("clap_launcher_download")
-        self.clap_download.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(CLAP_RELEASES_URL)))
-        clap.add_row(SettingRow("Activation", "Start or stop the optional background listener.", self.clap_enabled))
+        self.clap_autostart = QCheckBox("Start the listener automatically when I sign in")
+        self.clap_autostart.setObjectName("clap_listener_autostart")
+        clap.add_row(
+            SettingRow(
+                "Listener",
+                "Runs independently of the JARVIS window. You can stop it at any time.",
+                self.clap_enabled,
+            )
+        )
         clap.add_row(SettingRow("Status", "", self.clap_status))
-        clap.add_row(SettingRow("Installation", "If the companion EXE is missing, download JARVISClapLauncher.exe from the latest GitHub release and place it beside JARVIS.exe.", self.clap_download))
+        clap.add_row(
+            SettingRow(
+                "Startup",
+                "Optional. Disabled by default; enable this only when you want "
+                "double-clap activation available after sign-in.",
+                self.clap_autostart,
+            )
+        )
         layout.addWidget(clap)
 
         routines = SettingsSection(
@@ -107,7 +144,13 @@ class AutomationSettingsPage(QWidget):
         self.save_quiet.setObjectName("automation_save_quiet")
         quiet_row.addWidget(self.quiet_hours)
         quiet_row.addWidget(self.save_quiet)
-        routines.add_row(SettingRow("Quiet hours", "Routine notifications can be deferred during this interval.", quiet))
+        routines.add_row(
+            SettingRow(
+                "Quiet hours",
+                "Routine notifications can be deferred during this interval.",
+                quiet,
+            )
+        )
         self.routine_status = QLabel("")
         self.routine_status.setWordWrap(True)
         self.routine_status.setStyleSheet(f"color:{C.TEXT_MED};")
@@ -118,7 +161,8 @@ class AutomationSettingsPage(QWidget):
         self.enabled.toggled.connect(self._save_presence)
         self.away_minutes.valueChanged.connect(self._save_presence)
         self.greet.toggled.connect(self._save_presence)
-        self.clap_enabled.toggled.connect(self._toggle_clap_launcher)
+        self.clap_enabled.toggled.connect(self._toggle_clap_listener)
+        self.clap_autostart.toggled.connect(self._toggle_clap_autostart)
         self.refresh_button.clicked.connect(self.refresh_routines)
         self.toggle_button.clicked.connect(self.toggle_selected)
         self.remove_button.clicked.connect(self.remove_selected)
@@ -133,72 +177,51 @@ class AutomationSettingsPage(QWidget):
         self._clap_timer.timeout.connect(self._refresh_clap_status)
         self._clap_timer.start()
 
-    def _clap_executable(self) -> Path | None:
-        if getattr(sys, "frozen", False):
-            candidate = PATHS.app_root / "JARVISClapLauncher.exe"
-            return candidate if candidate.is_file() else None
-        script = PATHS.app_root / "clap_launcher.pyw"
-        return script if script.is_file() else None
-
-    def _clap_running(self) -> bool:
-        try:
-            from core.clap_ipc import status
-            return status() is not None
-        except Exception:
-            return False
-
     def _refresh_clap_status(self):
-        executable = self._clap_executable()
-        running = self._clap_running()
-        self.clap_enabled.blockSignals(True)
-        self.clap_enabled.setChecked(running)
-        self.clap_enabled.blockSignals(False)
-        if executable is None:
-            self.clap_enabled.setEnabled(False)
-            self.clap_status.setText("Not installed. Download the optional launcher from the latest JARVIS release.")
-            self.clap_download.setVisible(True)
-        else:
-            self.clap_enabled.setEnabled(True)
-            self.clap_download.setVisible(False)
-            if running:
-                try:
-                    from core.clap_ipc import status
-                    live = status() or {}
-                    self.clap_status.setText(str(live.get("text") or "Running."))
-                except Exception:
-                    self.clap_status.setText("Running.")
-            else:
-                self.clap_status.setText("Stopped.")
-        self.clap_download.setEnabled(executable is None)
-
-    def _toggle_clap_launcher(self, enabled: bool):
-        executable = self._clap_executable()
-        if executable is None:
-            self._refresh_clap_status()
-            return
         try:
-            if enabled:
-                if getattr(sys, "frozen", False):
-                    command = [str(executable)]
-                else:
-                    python = Path(sys.executable)
-                    pythonw = python.with_name("pythonw.exe")
-                    command = [str(pythonw if pythonw.exists() else python), str(executable)]
-                self._clap_process = subprocess.Popen(
-                    command,
-                    cwd=str(PATHS.app_root),
-                    close_fds=True,
+            live = listener_status()
+            self.clap_enabled.blockSignals(True)
+            self.clap_enabled.setChecked(live is not None)
+            self.clap_enabled.blockSignals(False)
+
+            startup = autostart_enabled()
+            self.clap_autostart.blockSignals(True)
+            self.clap_autostart.setChecked(startup)
+            self.clap_autostart.blockSignals(False)
+
+            if live is None:
+                self.clap_status.setText(
+                    "Stopped. The listener can run without keeping the JARVIS window open."
                 )
-                self.clap_status.setText("Starting Clap Launcher…")
             else:
-                from core.clap_ipc import ask
-                reply = ask("quit", timeout_ms=1200)
-                if reply != "ok":
-                    self.clap_status.setText("Could not stop the launcher. Try quitting it from the system tray.")
-            QTimer.singleShot(500, self._refresh_clap_status)
+                self.clap_status.setText(str(live.get("text") or "Running in the background."))
         except Exception as exc:
-            self.clap_status.setText(f"Could not change Clap Launcher state: {exc}")
+            self.clap_status.setText(f"Could not read listener status: {exc}")
+
+    def _toggle_clap_listener(self, enabled: bool):
+        try:
+            ok, message = start_listener() if enabled else stop_listener()
+            self.clap_status.setText(message)
+            if not ok:
+                self.clap_enabled.blockSignals(True)
+                self.clap_enabled.setChecked(listener_status() is not None)
+                self.clap_enabled.blockSignals(False)
+            QTimer.singleShot(700, self._refresh_clap_status)
+        except Exception as exc:
+            self.clap_status.setText(f"Could not change listener state: {exc}")
             self._refresh_clap_status()
+
+    def _toggle_clap_autostart(self, enabled: bool):
+        try:
+            actual = set_autostart_enabled(enabled)
+            self.clap_status.setText(
+                "Listener will start automatically at sign-in."
+                if actual
+                else "Automatic startup is disabled."
+            )
+        except Exception as exc:
+            self.clap_status.setText(f"Could not update startup setting: {exc}")
+        self._refresh_clap_status()
 
     def _save_presence(self, *_):
         if self._loading:
@@ -225,6 +248,7 @@ class AutomationSettingsPage(QWidget):
     def _engine(self):
         try:
             from core.routines.runtime import get_engine
+
             return get_engine()
         except Exception:
             return None
@@ -233,7 +257,9 @@ class AutomationSettingsPage(QWidget):
         self.routine_list.clear()
         engine = self._engine()
         if engine is None:
-            self.routine_status.setText("Routine engine is not available in this session.")
+            self.routine_status.setText(
+                "Routine engine is not available in this session."
+            )
             return
         try:
             quiet = engine.quiet_hours()
@@ -245,9 +271,13 @@ class AutomationSettingsPage(QWidget):
                 label = f"{'●' if routine.get('enabled') else '○'} {routine.get('name')}  ·  {routine.get('kind')}  ·  {typ}"
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, routine.get("id"))
-                item.setToolTip(str(routine.get("text") or routine.get("builtin") or ""))
+                item.setToolTip(
+                    str(routine.get("text") or routine.get("builtin") or "")
+                )
                 self.routine_list.addItem(item)
-            self.routine_status.setText(f"{len(rows)} routine(s) · quiet hours: {quiet or 'off'}")
+            self.routine_status.setText(
+                f"{len(rows)} routine(s) · quiet hours: {quiet or 'off'}"
+            )
         except Exception as exc:
             self.routine_status.setText(f"Could not load routines: {exc}")
 
@@ -279,7 +309,9 @@ class AutomationSettingsPage(QWidget):
             return
         try:
             removed = engine.remove(rid)
-            self.routine_status.setText("Routine removed." if removed else "Routine not found.")
+            self.routine_status.setText(
+                "Routine removed." if removed else "Routine not found."
+            )
             self.refresh_routines()
         except Exception as exc:
             self.routine_status.setText(f"Could not remove routine: {exc}")

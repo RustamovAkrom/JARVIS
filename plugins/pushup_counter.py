@@ -34,7 +34,7 @@ from memory.config_manager import get_assistant_name
 # Same deferral, and the same reason for keeping the guard at module scope, as
 # calorie_counter.py — see core/lazyimport.py. A pushup counter that cannot see
 # should not be offered as a tool that can.
-if not installed("cv2"):        # pragma: no cover
+if not installed("cv2"):  # pragma: no cover
     raise ImportError(
         "pushup_counter needs OpenCV, which is not installed. "
         "Run: pip install opencv-python"
@@ -44,7 +44,7 @@ cv2 = LazyModule("cv2")
 
 try:
     from core.paths import data_dir as _data_dir
-except ImportError:          # a core older than core/paths.py
+except ImportError:  # a core older than core/paths.py
     _data_dir = lambda: Path(__file__).resolve().parent.parent
 
 BASE_DIR = _data_dir()
@@ -56,7 +56,7 @@ PLUGIN = {
     "summary": "Counts your push-ups through the camera.",
     "setup": [
         "Needs a webcam that can see you.",
-        "Say: \"Count my push-ups.\"",
+        'Say: "Count my push-ups."',
     ],
     "name": "pushup_counter",
     "description": (
@@ -87,16 +87,17 @@ PLUGIN = {
     },
 }
 
-_COUNTDOWN_SECONDS   = 5
+_COUNTDOWN_SECONDS = 5
 _MAX_SESSION_SECONDS = 180
-_IDLE_END_SECONDS    = 20    # end after this long without a rep (once started)
-_IDLE_ABORT_SECONDS  = 40    # abort if NO rep ever happens
-_FPS                 = 20
-_CYAN   = (255, 190, 40)     # JARVIS cyan-blue (BGR)
+_IDLE_END_SECONDS = 20  # end after this long without a rep (once started)
+_IDLE_ABORT_SECONDS = 40  # abort if NO rep ever happens
+_FPS = 20
+_CYAN = (255, 190, 40)  # JARVIS cyan-blue (BGR)
 _BRIGHT = (255, 235, 130)
 
 
 # ── config / camera (same pattern as calorie_counter) ───────────────────────
+
 
 def _config() -> dict:
     try:
@@ -109,6 +110,7 @@ def _config() -> dict:
 
 def _open_camera():
     import platform
+
     try:
         backend = cv2.CAP_DSHOW if platform.system() == "Windows" else cv2.CAP_ANY
     except AttributeError:
@@ -131,6 +133,7 @@ def _emit_frame(frame_sig, frame: np.ndarray) -> None:
 
 # ── rep counting state machine ───────────────────────────────────────────────
 
+
 class _RepCounter:
     """Counts full down→up cycles of a raw 'down-ness' signal (bigger =
     lower). Tracks the signal's own min/max range (with slow decay) so it
@@ -152,7 +155,7 @@ class _RepCounter:
         self.hi = max(self.hi + (v - self.hi) * 0.002, v)
         rng = self.hi - self.lo
         if rng < max(abs(self.hi), 1e-6) * self._min_rel:
-            return False   # not enough movement observed yet
+            return False  # not enough movement observed yet
         pos = (v - self.lo) / rng
         if self.state == "up" and pos > 0.70:
             self.state = "down"
@@ -165,14 +168,18 @@ class _RepCounter:
 
 # ── detectors: return a 'down-ness' signal (bigger = lower), or None ────────
 
+
 def _make_pose_detector():
     """MediaPipe elbow-angle tracking. Returns fn(frame)->float|None,
     or None if mediapipe isn't installed."""
     try:
         import mediapipe as mp
-        pose = mp.solutions.pose.Pose(model_complexity=0,
-                                      min_detection_confidence=0.5,
-                                      min_tracking_confidence=0.5)
+
+        pose = mp.solutions.pose.Pose(
+            model_complexity=0,
+            min_detection_confidence=0.5,
+            min_tracking_confidence=0.5,
+        )
         L = mp.solutions.pose.PoseLandmark
     except Exception:
         # mediapipe missing, or an incompatible version without the
@@ -192,12 +199,14 @@ def _make_pose_detector():
             return None
         pts = lm.landmark
         best = None
-        for s, e, w in ((L.LEFT_SHOULDER, L.LEFT_ELBOW, L.LEFT_WRIST),
-                        (L.RIGHT_SHOULDER, L.RIGHT_ELBOW, L.RIGHT_WRIST)):
+        for s, e, w in (
+            (L.LEFT_SHOULDER, L.LEFT_ELBOW, L.LEFT_WRIST),
+            (L.RIGHT_SHOULDER, L.RIGHT_ELBOW, L.RIGHT_WRIST),
+        ):
             vis = min(pts[s].visibility, pts[e].visibility, pts[w].visibility)
             if vis < 0.5:
                 continue
-            ang = _angle(pts[s], pts[e], pts[w])   # 180 = arm straight
+            ang = _angle(pts[s], pts[e], pts[w])  # 180 = arm straight
             if best is None or vis > best[1]:
                 best = (ang, vis)
         if best is None:
@@ -222,12 +231,13 @@ def _make_face_detector():
         if len(faces) == 0:
             return None
         x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
-        return float(w * h)   # bigger face = closer = down
+        return float(w * h)  # bigger face = closer = down
 
     return _signal
 
 
 # ── on-frame overlay (ASCII/digits only — cv2.putText can't render more) ────
+
 
 def _draw_overlay(frame, reps, target, state, flash_until, countdown=None):
     out = frame.copy()
@@ -235,15 +245,31 @@ def _draw_overlay(frame, reps, target, state, flash_until, countdown=None):
     if countdown is not None:
         txt = str(countdown)
         size = cv2.getTextSize(txt, cv2.FONT_HERSHEY_DUPLEX, 6.0, 8)[0]
-        cv2.putText(out, txt, ((w - size[0]) // 2, (h + size[1]) // 2),
-                    cv2.FONT_HERSHEY_DUPLEX, 6.0, _BRIGHT, 8, cv2.LINE_AA)
+        cv2.putText(
+            out,
+            txt,
+            ((w - size[0]) // 2, (h + size[1]) // 2),
+            cv2.FONT_HERSHEY_DUPLEX,
+            6.0,
+            _BRIGHT,
+            8,
+            cv2.LINE_AA,
+        )
         return out
     big = time.time() < flash_until
     scale = 4.0 if big else 2.8
     color = _BRIGHT if big else _CYAN
     label = f"{reps}" + (f"/{int(target)}" if target else "")
-    cv2.putText(out, label, (24, 90), cv2.FONT_HERSHEY_DUPLEX,
-                scale, color, 6 if big else 4, cv2.LINE_AA)
+    cv2.putText(
+        out,
+        label,
+        (24, 90),
+        cv2.FONT_HERSHEY_DUPLEX,
+        scale,
+        color,
+        6 if big else 4,
+        cv2.LINE_AA,
+    )
     # state hint bar at the bottom: fills while DOWN
     bar_w = int(w * (0.9 if state == "down" else 0.15))
     cv2.rectangle(out, (0, h - 10), (bar_w, h), _CYAN, -1)
@@ -252,11 +278,13 @@ def _draw_overlay(frame, reps, target, state, flash_until, countdown=None):
 
 # ── persistence (memory/long_term.json, additive — other keys preserved) ────
 
+
 def _record_session(reps: int, seconds: float) -> int:
     """Append session, return today's total reps. Never raises."""
     try:
         # Through memory_manager: the file is sealed on Windows.
         from memory.memory_manager import load_memory, save_memory
+
         data = load_memory()
         sessions = data.get("pushup_sessions")
         if not isinstance(sessions, list):
@@ -272,6 +300,7 @@ def _record_session(reps: int, seconds: float) -> int:
 
 # ── entry point ──────────────────────────────────────────────────────────────
 
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         target = int(parameters.get("target") or 0)
@@ -285,8 +314,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             except Exception:
                 pass
 
-    win        = getattr(player, "_win", None) if player else None
-    frame_sig  = getattr(win, "_cam_frame_sig", None)
+    win = getattr(player, "_win", None) if player else None
+    frame_sig = getattr(win, "_cam_frame_sig", None)
     stream_sig = getattr(win, "_cam_stream_sig", None)
 
     detector = _make_pose_detector()
@@ -297,8 +326,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     cap = _open_camera()
     if cap is None:
-        return ("I couldn't access the camera — it may be in use by another "
-                "feature or application.")
+        return (
+            "I couldn't access the camera — it may be in use by another "
+            "feature or application."
+        )
 
     counter = _RepCounter()
     flash_until = 0.0
@@ -307,6 +338,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     stop_evt = threading.Event()
     try:
         from core import sensors as _sensors
+
         _sensors.start("pushup_counter", "camera", stop=stop_evt.set)
     except ImportError:
         _sensors = None
@@ -325,9 +357,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             ok, frm = cap.read()
             if ok and frm is not None and frame_sig:
                 remaining = _COUNTDOWN_SECONDS - int(time.time() - t0)
-                _emit_frame(frame_sig,
-                            _draw_overlay(frm, 0, target, "up", 0,
-                                          countdown=max(1, remaining)))
+                _emit_frame(
+                    frame_sig,
+                    _draw_overlay(frm, 0, target, "up", 0, countdown=max(1, remaining)),
+                )
             time.sleep(1.0 / _FPS)
 
         # Phase 2 — count
@@ -363,9 +396,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 if counter.reps % 10 == 0 or (target and counter.reps == target):
                     _log(f"{get_assistant_name()}: Pushup {counter.reps} 💪")
             if frame_sig:
-                _emit_frame(frame_sig,
-                            _draw_overlay(frm, counter.reps, target,
-                                          counter.state, flash_until))
+                _emit_frame(
+                    frame_sig,
+                    _draw_overlay(
+                        frm, counter.reps, target, counter.state, flash_until
+                    ),
+                )
             time.sleep(1.0 / _FPS)
     finally:
         if _sensors is not None:
@@ -381,10 +417,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     seconds = max(1.0, time.time() - started)
 
     if reps == 0:
-        return ("The session ended without a single detected pushup "
-                f"({end_reason}). Tell the user — with gentle teasing — that "
-                "zero pushups were counted, and remind them the camera must "
-                "clearly see them (or their face, in face-tracking mode).")
+        return (
+            "The session ended without a single detected pushup "
+            f"({end_reason}). Tell the user — with gentle teasing — that "
+            "zero pushups were counted, and remind them the camera must "
+            "clearly see them (or their face, in face-tracking mode)."
+        )
 
     today_total = _record_session(reps, seconds)
     pace = reps / (seconds / 60.0)
@@ -393,19 +431,23 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         try:
             player.show_content(
                 "💪 PUSHUP SESSION",
-                (f"Reps: {reps}" + (f" / {target}" if target else "") + "\n"
-                 f"Duration: {int(seconds)} s\n"
-                 f"Pace: {pace:.1f} reps/min\n"
-                 f"Today's total: {today_total}\n"
-                 f"Ended: {end_reason}\n"
-                 f"Mode: {mode}"),
+                (
+                    f"Reps: {reps}" + (f" / {target}" if target else "") + "\n"
+                    f"Duration: {int(seconds)} s\n"
+                    f"Pace: {pace:.1f} reps/min\n"
+                    f"Today's total: {today_total}\n"
+                    f"Ended: {end_reason}\n"
+                    f"Mode: {mode}"
+                ),
             )
         except Exception:
             pass
 
-    return (f"Pushup session finished ({end_reason}). Reps: {reps}"
-            + (f" of the {target} targeted" if target else "")
-            + f". Duration: {int(seconds)} seconds ({pace:.1f} reps/min)."
-            f" Today's total: {today_total}. Deliver this to the user in "
-            "their language with playful, lightly teasing motivational "
-            "commentary about the number.")
+    return (
+        f"Pushup session finished ({end_reason}). Reps: {reps}"
+        + (f" of the {target} targeted" if target else "")
+        + f". Duration: {int(seconds)} seconds ({pace:.1f} reps/min)."
+        f" Today's total: {today_total}. Deliver this to the user in "
+        "their language with playful, lightly teasing motivational "
+        "commentary about the number."
+    )

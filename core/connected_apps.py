@@ -15,6 +15,7 @@ Optional:
 The module is intentionally dependency-free and safe to import when no adapters
 are installed. Connected Apps remains optional.
 """
+
 from __future__ import annotations
 
 import threading
@@ -72,7 +73,8 @@ class ConnectedAppsService:
             # Match get(): allow friendly display-name unregister, but do not
             # silently remove an adapter when display names are ambiguous.
             matches = [
-                adapter_key for adapter_key, adapter in self._adapters.items()
+                adapter_key
+                for adapter_key, adapter in self._adapters.items()
                 if self.normalize(getattr(adapter, "display_name", "")) == key
             ]
             if len(matches) != 1:
@@ -87,7 +89,8 @@ class ConnectedAppsService:
                 return adapter
             # Friendly lookup by display name, without accepting ambiguous matches.
             matches = [
-                item for item in self._adapters.values()
+                item
+                for item in self._adapters.values()
                 if self.normalize(getattr(item, "display_name", "")) == key
             ]
             return matches[0] if len(matches) == 1 else None
@@ -100,7 +103,9 @@ class ConnectedAppsService:
                 "name": str(adapter.name),
                 "display_name": str(getattr(adapter, "display_name", adapter.name)),
             }
-            for adapter in sorted(adapters, key=lambda item: str(item.display_name).casefold())
+            for adapter in sorted(
+                adapters, key=lambda item: str(item.display_name).casefold()
+            )
         ]
 
     def summary(self) -> str:
@@ -149,11 +154,19 @@ class ConnectedAppsAgent:
         def launch() -> str:
             with self._lock:
                 current = self._tasks.get(key)
-                if current is not None and current.thread is not None and current.thread.is_alive():
+                if (
+                    current is not None
+                    and current.thread is not None
+                    and current.thread.is_alive()
+                ):
                     return outcome.failed(
-                        "connected_apps", f"A task is already running for {app_name}.", app=app_name
+                        "connected_apps",
+                        f"A task is already running for {app_name}.",
+                        app=app_name,
                     )
-                state = AppTask(app=app_name, task=task_text, cancel_event=threading.Event())
+                state = AppTask(
+                    app=app_name, task=task_text, cancel_event=threading.Event()
+                )
                 worker = threading.Thread(
                     target=self._worker,
                     args=(key, state, adapter, say),
@@ -173,8 +186,10 @@ class ConnectedAppsAgent:
                         app=app_name,
                     )
             return outcome.done(
-                "connected_apps.start", app=app_name, task="started",
-                instruction="Tell the user the task has started in the background."
+                "connected_apps.start",
+                app=app_name,
+                task="started",
+                instruction="Tell the user the task has started in the background.",
             )
 
         # Unknown adapters are treated as write-capable. A provider must
@@ -191,6 +206,7 @@ class ConnectedAppsAgent:
 
         try:
             from core import confirm
+
             return confirm.request(
                 key=f"connected_apps.{key}",
                 title=f"CONNECTED APP — {app_name}",
@@ -204,8 +220,13 @@ class ConnectedAppsAgent:
                 app=app_name,
             )
 
-    def _worker(self, key: str, state: AppTask, adapter: ConnectedAppAdapter,
-                say: Callable[[str], None] | None) -> None:
+    def _worker(
+        self,
+        key: str,
+        state: AppTask,
+        adapter: ConnectedAppAdapter,
+        say: Callable[[str], None] | None,
+    ) -> None:
         try:
             if state.cancel_event.is_set():
                 return
@@ -219,7 +240,9 @@ class ConnectedAppsAgent:
                 except Exception:
                     pass
         except Exception as exc:
-            print(f"[ConnectedApps] task failed ({state.app}): {type(exc).__name__}: {exc}")
+            print(
+                f"[ConnectedApps] task failed ({state.app}): {type(exc).__name__}: {exc}"
+            )
             traceback.print_exc()
             if say and not state.cancel_event.is_set():
                 try:
@@ -246,21 +269,30 @@ class ConnectedAppsAgent:
             if task is None and not app:
                 tasks = list(self._tasks.values())
             elif task is None:
-                return outcome.failed("connected_apps.stop", f"No running task for '{app}'.")
+                return outcome.failed(
+                    "connected_apps.stop", f"No running task for '{app}'."
+                )
             else:
                 tasks = [task]
             for item in tasks:
                 item.cancel_event.set()
         names = ", ".join(item.app for item in tasks)
-        return outcome.done("connected_apps.stop", stopped=names,
-                           instruction="Tell the user cancellation was requested; it may take a moment.")
+        return outcome.done(
+            "connected_apps.stop",
+            stopped=names,
+            instruction="Tell the user cancellation was requested; it may take a moment.",
+        )
 
     def active_tasks(self) -> list[dict]:
         with self._lock:
             tasks = tuple(self._tasks.values())
         return [
-            {"app": item.app, "task": item.task, "started_at": item.started_at,
-             "cancel_requested": item.cancel_event.is_set()}
+            {
+                "app": item.app,
+                "task": item.task,
+                "started_at": item.started_at,
+                "cancel_requested": item.cancel_event.is_set(),
+            }
             for item in tasks
         ]
 

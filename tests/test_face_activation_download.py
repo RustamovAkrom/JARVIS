@@ -21,10 +21,12 @@ class FakeResponse(io.BytesIO):
 class CameraFrameValidationTests(unittest.TestCase):
     def test_valid_bgr_frame(self):
         import numpy as np
+
         self.assertTrue(face._valid_frame(np.zeros((480, 640, 3), dtype=np.uint8), np))
 
     def test_invalid_camera_frames(self):
         import numpy as np
+
         cases = [
             None,
             np.zeros((480, 640), dtype=np.uint8),
@@ -69,7 +71,9 @@ class ModelDownloadTests(unittest.TestCase):
 
         with (
             patch.object(face, "_DATA_DIR", self.directory),
-            patch.object(face, "_MODELS", {"test.onnx": ("https://example.invalid/model", 10)}),
+            patch.object(
+                face, "_MODELS", {"test.onnx": ("https://example.invalid/model", 10)}
+            ),
             patch.object(face.urllib.request, "urlopen", side_effect=self._urlopen),
         ):
             threads = [threading.Thread(target=worker) for _ in range(2)]
@@ -92,7 +96,9 @@ class ModelDownloadTests(unittest.TestCase):
         model.write_bytes(self.data)
         with (
             patch.object(face, "_DATA_DIR", self.directory),
-            patch.object(face, "_MODELS", {"test.onnx": ("https://example.invalid/model", 10)}),
+            patch.object(
+                face, "_MODELS", {"test.onnx": ("https://example.invalid/model", 10)}
+            ),
             patch.object(face.urllib.request, "urlopen") as urlopen,
         ):
             result = face._model_paths()

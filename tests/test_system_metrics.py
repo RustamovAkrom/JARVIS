@@ -46,7 +46,9 @@ class SystemMetricsTests(unittest.TestCase):
                 create=True,
                 side_effect=RuntimeError("unsupported"),
             ),
-            patch.object(metrics_module.psutil, "net_io_counters", return_value=counters),
+            patch.object(
+                metrics_module.psutil, "net_io_counters", return_value=counters
+            ),
             patch.object(metrics_module.psutil, "pids", return_value=[1, 2, 3]),
         ):
             sampler._update()

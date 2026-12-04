@@ -17,29 +17,31 @@ class LegacyBackgroundTaskMigrationTests(unittest.TestCase):
             databases.mkdir()
             legacy = databases / "background_tasks.json"
             legacy.write_text(
-                json.dumps({
-                    "version": 1,
-                    "tasks": [
-                        {
-                            "id": "old-done",
-                            "query": "Completed legacy research",
-                            "status": "done",
-                            "created": 10,
-                            "updated": 20,
-                            "result": "Saved result",
-                            "error": "",
-                        },
-                        {
-                            "id": "old-running",
-                            "query": "Interrupted legacy research",
-                            "status": "running",
-                            "created": 30,
-                            "updated": 35,
-                            "result": "",
-                            "error": "",
-                        },
-                    ],
-                }),
+                json.dumps(
+                    {
+                        "version": 1,
+                        "tasks": [
+                            {
+                                "id": "old-done",
+                                "query": "Completed legacy research",
+                                "status": "done",
+                                "created": 10,
+                                "updated": 20,
+                                "result": "Saved result",
+                                "error": "",
+                            },
+                            {
+                                "id": "old-running",
+                                "query": "Interrupted legacy research",
+                                "status": "running",
+                                "created": 30,
+                                "updated": 35,
+                                "result": "",
+                                "error": "",
+                            },
+                        ],
+                    }
+                ),
                 encoding="utf-8",
             )
             engine = TaskEngine(

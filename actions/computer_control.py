@@ -229,10 +229,81 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
+def _prepare_pointer_coordinates(x: int, y: int) -> tuple[int, int]:
+    """Use the same per-monitor DPI coordinate space as screen capture.
+
+    Legacy computer_control used PyAutoGUI directly, which could inherit a
+    system-DPI coordinate space from the packaged Qt process. On a wide or
+    scaled display that made otherwise valid model coordinates land elsewhere.
+    """
+    from core import screenview
+
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness. "
+            "Pointer movement was refused to prevent an inaccurate click."
+        )
+    x, y = int(x), int(y)
+    rect = screenview.virtual_rect()
+    left, top = int(rect["left"]), int(rect["top"])
+    width, height = int(rect["width"]), int(rect["height"])
+    if width <= 0 or height <= 0:
+        width, height = map(int, pyautogui.size())
+        left = top = 0
+    if width <= 0 or height <= 0:
+        raise RuntimeError("The desktop dimensions could not be determined.")
+    if not (left <= x < left + width and top <= y < top + height):
+        raise ValueError(
+            f"Coordinates ({x}, {y}) are outside the virtual desktop "
+            f"({left}, {top}, {width}, {height})."
+        )
+    return x, y
+
+
+def _primary_monitor_center() -> tuple[int, int]:
+    """Return the real centre of the primary monitor in mouse coordinates."""
+    from core import screenview
+
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness. "
+            "Pointer movement was refused to prevent an inaccurate click."
+        )
+    primary = screenview.primary_monitor_rect()
+    left = int(primary.get("left", 0) or 0)
+    top = int(primary.get("top", 0) or 0)
+    width = int(primary.get("width", 0) or 0)
+    height = int(primary.get("height", 0) or 0)
+    if width <= 0 or height <= 0:
+        _require_pyautogui()
+        width, height = map(int, pyautogui.size())
+        left = top = 0
+    if width <= 0 or height <= 0:
+        raise RuntimeError("Primary monitor dimensions could not be determined.")
+    return left + width // 2, top + height // 2
+
+
+def _verify_pointer_position(x: int, y: int) -> None:
+    """Refuse to report success when Windows moved the pointer elsewhere."""
+    try:
+        actual_x, actual_y = pyautogui.position()
+    except Exception as exc:
+        raise RuntimeError("Could not verify the actual pointer position.") from exc
+    tolerance = 3
+    if abs(int(actual_x) - x) > tolerance or abs(int(actual_y) - y) > tolerance:
+        raise RuntimeError(
+            f"Pointer position mismatch: requested ({x}, {y}), "
+            f"actual ({actual_x}, {actual_y}). No click was sent."
+        )
+
+
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
     _require_pyautogui()
     if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
+        x, y = _prepare_pointer_coordinates(x, y)
+        pyautogui.moveTo(x, y, duration=0)
+        _verify_pointer_position(x, y)
+        pyautogui.click(button=button, clicks=clicks)
         return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
     pyautogui.click(button=button, clicks=clicks)
     return f"Clicked at current position [{button}]"
@@ -260,15 +331,27 @@ def _scroll(direction: str = "down", amount: int = 3) -> str:
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
     _require_pyautogui()
+    x, y = _prepare_pointer_coordinates(x, y)
+    from core import screenview
+
+    screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    _verify_pointer_position(x, y)
+    return f"Mouse → ({x}, {y}) (position verified)"
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     _require_pyautogui()
+    x1, y1 = _prepare_pointer_coordinates(x1, y1)
+    x2, y2 = _prepare_pointer_coordinates(x2, y2)
+    from core import screenview
+
+    screenview.ensure_per_monitor_dpi()
     pyautogui.moveTo(x1, y1, duration=0.2)
+    _verify_pointer_position(x1, y1)
     pyautogui.dragTo(x2, y2, duration=duration, button="left")
-    return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+    _verify_pointer_position(x2, y2)
+    return f"Dragged ({x1},{y1}) → ({x2},{y2}) (position verified)"
 
 
 def _clipboard_get() -> str:
@@ -515,14 +598,30 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         from google.genai import types as gtypes
 
         _require_pyautogui()
-        w, h = pyautogui.size()
-        img = pyautogui.screenshot()
+        from core import screenview
+
+        if not screenview.ensure_per_monitor_dpi():
+            return None
+        # Capture the whole virtual desktop with MSS, not PyAutoGUI's primary-
+        # monitor screenshot. The image and its monitor rectangle now describe
+        # the same surface, including secondary displays and negative origins.
+        rect = screenview.virtual_rect()
+        left, top = int(rect["left"]), int(rect["top"])
+        w, h = int(rect["width"]), int(rect["height"])
+        if w <= 0 or h <= 0:
+            return None
+        img, captured_rect, _pixel_ratio = screenview.capture(rect)
+        left, top = int(captured_rect["left"]), int(captured_rect["top"])
+        w, h = int(captured_rect["width"]), int(captured_rect["height"])
+        image_w, image_h = img.size
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         image_bytes = buf.getvalue()
 
         prompt = (
-            f"This is a screenshot of a {w}×{h} pixel screen. "
+            f"This screenshot shows a virtual desktop of {w}×{h} mouse-coordinate units "
+            f"(origin {left},{top}); the supplied image is {image_w}×{image_h} pixels. "
+            f"Return coordinates relative to the image's top-left pixel. "
             f"Locate the UI element described as: '{description}'. "
             f"Reply with ONLY the center coordinates as: x,y "
             f"If the element is not visible, reply: NOT_FOUND"
@@ -542,12 +641,22 @@ def _screen_find(description: str) -> tuple[int, int] | None:
         if "NOT_FOUND" in text.upper():
             return None
 
-        match = re.search(r"(\d+)\s*,\s*(\d+)", text)
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", text)
         if match:
-            return int(match.group(1)), int(match.group(2))
+            x, y = int(round(float(match.group(1)))), int(round(float(match.group(2))))
+            # Translate screenshot pixels to desktop mouse units and include
+            # the virtual desktop origin (negative on monitors left/above primary).
+            if image_w > 0 and image_h > 0 and 0 <= x < image_w and 0 <= y < image_h:
+                x = left + int(round(x * w / image_w))
+                y = top + int(round(y * h / image_h))
+            else:
+                return None
+            if left <= x < left + w and top <= y < top + h:
+                return x, y
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
+
         print(f"[ComputerControl] ⚠️ screen_find failed: {redact_sensitive_text(e)}")
 
     return None
@@ -585,7 +694,8 @@ def computer_control(
       click         — left click
       double_click  — double left click
       right_click   — right click
-      move          — move mouse
+      move          — move mouse to explicit coordinates
+      center        — move to the actual primary-monitor centre
       drag          — click-drag between two points
       hotkey        — key combination
       press         — single key
@@ -604,9 +714,7 @@ def computer_control(
     params = parameters or {}
     from core.computer_permissions import normalize_computer_action
 
-    action = normalize_computer_action(
-        "computer_control", params.get("action", "")
-    )
+    action = normalize_computer_action("computer_control", params.get("action", ""))
 
     if not action:
         return "No action specified for computer_control."
@@ -616,6 +724,7 @@ def computer_control(
         "screen_find": ("find_elements",),
         "focus_window": ("find_elements",),
         "move": ("move_mouse",),
+        "center": ("move_mouse",),
         "scroll": ("move_mouse",),
         "drag": ("move_mouse", "click"),
         "click": ("click",),
@@ -647,21 +756,40 @@ def computer_control(
             )
 
     from memory.config_manager import get_computer_safety_settings
+
     safety = get_computer_safety_settings()
     application_actions = {
-        "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "scroll", "drag", "click", "left_click", "double_click",
-        "right_click", "type", "smart_type", "hotkey", "press",
-        "clear_field", "close_app",
+        "screenshot",
+        "screen_find",
+        "screen_click",
+        "focus_window",
+        "move",
+        "center",
+        "scroll",
+        "drag",
+        "click",
+        "left_click",
+        "double_click",
+        "right_click",
+        "type",
+        "smart_type",
+        "hotkey",
+        "press",
+        "clear_field",
+        "close_app",
     }
     if safety["application_rules_enabled"] and action in application_actions:
         from core.computer_permissions import application_rule_decision
+
         if action == "close_app":
-            target_application = str(params.get("app_name") or params.get("text") or "").strip()
+            target_application = str(
+                params.get("app_name") or params.get("text") or ""
+            ).strip()
         elif action == "focus_window":
             target_application = str(params.get("title") or "").strip()
         else:
             from core.appidentity import foreground_application
+
             target_application = foreground_application()
         allowed, reason = application_rule_decision(target_application, safety)
         if not allowed:
@@ -670,22 +798,42 @@ def computer_control(
     microphone_locked = False
     input_lock = None
     microphone_gated_actions = {
-        "screenshot", "screen_find", "screen_click", "focus_window",
-        "move", "scroll", "drag", "click", "left_click", "double_click",
-        "right_click", "type", "smart_type", "hotkey", "press", "clear_field",
+        "screenshot",
+        "screen_find",
+        "screen_click",
+        "focus_window",
+        "move",
+        "center",
+        "scroll",
+        "drag",
+        "click",
+        "left_click",
+        "double_click",
+        "right_click",
+        "type",
+        "smart_type",
+        "hotkey",
+        "press",
+        "clear_field",
     }
-    if safety["microphone_during_screen_actions"] and action in microphone_gated_actions:
+    if (
+        safety["microphone_during_screen_actions"]
+        and action in microphone_gated_actions
+    ):
         try:
             from core import inputlock as input_lock
+
             microphone_locked = input_lock.hold(
                 "computer-screen-action",
                 title="SCREEN ACTION",
                 line="Microphone input is paused while JARVIS controls the screen.",
                 fallback=False,
-                tone="active",
+                tone="busy",
             )
             if not microphone_locked:
-                return "Screen action paused: microphone protection could not be acquired."
+                return (
+                    "Screen action paused: microphone protection could not be acquired."
+                )
         except Exception as exc:
             return f"Screen action paused: microphone protection could not start ({type(exc).__name__})."
 
@@ -716,6 +864,10 @@ def computer_control(
 
         if action == "right_click":
             return _click(params.get("x"), params.get("y"), "right", 1)
+
+        if action == "center":
+            center_x, center_y = _primary_monitor_center()
+            return _move(center_x, center_y)
 
         if action == "move":
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
@@ -786,6 +938,7 @@ def computer_control(
             dt = params.get("type", "name")
             result = _random_data(dt)
             from core.security_logging import redact_sensitive_text
+
             print("[ComputerControl] Random data generated.")
             return result
 
@@ -795,13 +948,16 @@ def computer_control(
             value = profile.get(field, "")
             if not value:
                 value = _random_data(field)
-                print("[ComputerControl] User data was unavailable; a generated value was used.")
+                print(
+                    "[ComputerControl] User data was unavailable; a generated value was used."
+                )
             return value
 
         return f"Unknown action: '{action}'"
 
     except Exception as e:
         from core.security_logging import redact_sensitive_text
+
         print(f"[ComputerControl] ❌ {action}: {redact_sensitive_text(e)}")
         return f"computer_control '{action}' failed: {type(e).__name__}"
     finally:
@@ -813,7 +969,10 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control: type, click, hotkeys, scroll, move mouse, "
+        "Direct computer control: type, click, hotkeys, scroll, and move the mouse. "
+        "For any request to move to the screen centre, use action='center' and never "
+        "guess coordinates with action='move'. The move action is only for explicit "
+        "coordinates observed from the current screen. "
         "screenshots, find elements on screen, and CLOSE an application. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome'. "
@@ -828,14 +987,18 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer: type, click, hotkeys, scroll, screenshots, and close_app to close a named application (put its name in 'app_name'). Use open_app to open one."
+        "Controls the computer. Use action='center' for screen-centre requests; "
+        "never guess coordinates with action='move'. Use open_app to open applications."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data",
+                "description": (
+                    "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | center | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. "
+                    "Use center for any request to move to the screen centre; use move only with coordinates observed from the current screen."
+                ),
             },
             "app_name": {
                 "type": "STRING",
@@ -854,8 +1017,14 @@ TOOL = {
                 ),
             },
             "text": {"type": "STRING", "description": "Text to type or paste"},
-            "x": {"type": "INTEGER", "description": "X coordinate"},
-            "y": {"type": "INTEGER", "description": "Y coordinate"},
+            "x": {
+                "type": "INTEGER",
+                "description": "X coordinate in the current desktop mouse-coordinate space; only use values observed from the current screen.",
+            },
+            "y": {
+                "type": "INTEGER",
+                "description": "Y coordinate in the current desktop mouse-coordinate space; only use values observed from the current screen.",
+            },
             "keys": {"type": "STRING", "description": "Key combination e.g. 'ctrl+c'"},
             "key": {"type": "STRING", "description": "Single key e.g. 'enter'"},
             "direction": {"type": "STRING", "description": "up | down | left | right"},

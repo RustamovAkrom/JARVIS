@@ -761,7 +761,9 @@ def get_output_volume(name: str = "") -> Optional[int]:
         try:
             return max(0, min(100, round(endpoint.GetMasterVolumeLevelScalar() * 100)))
         except Exception:
-            print("[Audio] could not read selected output volume; falling back to system level.")
+            print(
+                "[Audio] could not read selected output volume; falling back to system level."
+            )
     try:
         from actions.computer_settings import volume_get
 
@@ -785,9 +787,13 @@ def set_output_volume(percent: int, name: str = "") -> bool:
             endpoint.SetMasterVolumeLevelScalar(percent / 100.0, None)
             return True
         except Exception:
-            print("[Audio] could not set selected output volume; falling back to system level.")
+            print(
+                "[Audio] could not set selected output volume; falling back to system level."
+            )
     if name:
-        print("[Audio] selected output has no separate volume control here — setting the system level instead.")
+        print(
+            "[Audio] selected output has no separate volume control here — setting the system level instead."
+        )
     try:
         from actions.computer_settings import volume_set, volume_get
 

@@ -34,6 +34,7 @@ How a user sets one up (put this in each plugin's field placeholders / docs):
   3. Credentials → Create → OAuth client ID → "Desktop app"
   4. Paste the Client ID + Client secret into the plugin settings, press AUTHORIZE
 """
+
 from __future__ import annotations
 
 import json
@@ -63,12 +64,12 @@ class GoogleDependencyError(GoogleError):
     """A required Google library is not installed."""
 
 
-_TOKEN_KEY = "token"          # where the serialized OAuth credentials live, per namespace
+_TOKEN_KEY = "token"  # where the serialized OAuth credentials live, per namespace
 _SINCE_KEY = "authorized_at"  # when that token was granted (epoch seconds)
 _TOKEN_URI = "https://oauth2.googleapis.com/token"
-_ID_SUFFIX = ".apps.googleusercontent.com"   # every Google OAuth client id ends so
+_ID_SUFFIX = ".apps.googleusercontent.com"  # every Google OAuth client id ends so
 _CONSOLE = "https://console.cloud.google.com"
-_WAIT = 180                   # seconds the sign-in may take before we say why it didn't come back
+_WAIT = 180  # seconds the sign-in may take before we say why it didn't come back
 # While a consent screen is in "Testing", Google ends its grants after 7 days.
 _TESTING_LIFE = 7 * 86400
 
@@ -106,10 +107,18 @@ def read_client(values: dict) -> tuple[str, str, str]:
             try:
                 blob = json.loads(raw)
             except ValueError:
-                return cid, sec, ("The text pasted into the settings looks like the downloaded "
-                                  "client file but isn't complete. Paste the whole file, or just "
-                                  "the Client ID and Client Secret.")
-            kind = next((k for k in ("installed", "web") if isinstance(blob.get(k), dict)), "")
+                return (
+                    cid,
+                    sec,
+                    (
+                        "The text pasted into the settings looks like the downloaded "
+                        "client file but isn't complete. Paste the whole file, or just "
+                        "the Client ID and Client Secret."
+                    ),
+                )
+            kind = next(
+                (k for k in ("installed", "web") if isinstance(blob.get(k), dict)), ""
+            )
             inner = blob.get(kind) or blob
             cid = _clean(inner.get("client_id"))
             sec = _clean(inner.get("client_secret"))
@@ -121,14 +130,22 @@ def read_client(values: dict) -> tuple[str, str, str]:
     if not cid or not sec:
         return cid, sec, "Enter your OAuth Client ID and Client Secret first."
     if not cid.endswith(_ID_SUFFIX) or " " in cid:
-        return cid, sec, ("That Client ID doesn't look like one from Google — it ends in "
-                          f"'{_ID_SUFFIX}'. Copy it again from Google Cloud → Credentials.")
+        return (
+            cid,
+            sec,
+            (
+                "That Client ID doesn't look like one from Google — it ends in "
+                f"'{_ID_SUFFIX}'. Copy it again from Google Cloud → Credentials."
+            ),
+        )
     return cid, sec, ""
 
 
-_WRONG_TYPE = ("This OAuth client is a 'Web application'. Torvis needs a 'Desktop app' client: "
-               "in Google Cloud → Credentials press Create credentials → OAuth client ID → "
-               "Desktop app, and paste that one's Client ID and Secret.")
+_WRONG_TYPE = (
+    "This OAuth client is a 'Web application'. Torvis needs a 'Desktop app' client: "
+    "in Google Cloud → Credentials press Create credentials → OAuth client ID → "
+    "Desktop app, and paste that one's Client ID and Secret."
+)
 
 
 def check_client(client_id: str, client_secret: str) -> str:
@@ -137,17 +154,27 @@ def check_client(client_id: str, client_secret: str) -> str:
     'invalid_client'. Returns a plain sentence, or "" when fine or unsure."""
     try:
         import requests
-        r = requests.post(_TOKEN_URI, timeout=10, data={
-            "grant_type": "authorization_code", "code": "check",
-            "client_id": client_id, "client_secret": client_secret,
-            "redirect_uri": "http://localhost"})
+
+        r = requests.post(
+            _TOKEN_URI,
+            timeout=10,
+            data={
+                "grant_type": "authorization_code",
+                "code": "check",
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": "http://localhost",
+            },
+        )
         err = (r.json() or {}).get("error", "")
     except Exception:
-        return ""                       # offline or odd answer: the sign-in will tell
+        return ""  # offline or odd answer: the sign-in will tell
     if err == "invalid_client":
-        return ("Google doesn't accept this Client ID and Secret together. Copy both again from "
-                "the same 'Desktop app' client in Google Cloud → Credentials (the secret is "
-                "shown when you open the client).")
+        return (
+            "Google doesn't accept this Client ID and Secret together. Copy both again from "
+            "the same 'Desktop app' client in Google Cloud → Credentials (the secret is "
+            "shown when you open the client)."
+        )
     return ""
 
 
@@ -157,6 +184,7 @@ def build_settings(namespace: str, title: str, scopes: list[str]) -> dict:
     AUTHORIZE button that runs the browser consent flow for `scopes` and stores
     the token under `namespace`. Each plugin just assigns the result to its
     module-level PLUGIN_SETTINGS constant."""
+
     def _authorize(values: dict):
         return authorize(namespace, scopes, values or {})
 
@@ -164,10 +192,18 @@ def build_settings(namespace: str, title: str, scopes: list[str]) -> dict:
         "namespace": namespace,
         "title": title,
         "fields": [
-            {"key": "client_id", "label": "OAuth Client ID", "type": "text",
-             "placeholder": "…apps.googleusercontent.com  (Google Cloud → Desktop app)"},
-            {"key": "client_secret", "label": "OAuth Client Secret", "type": "password",
-             "placeholder": "GOCSPX-…  (from the same OAuth client)"},
+            {
+                "key": "client_id",
+                "label": "OAuth Client ID",
+                "type": "text",
+                "placeholder": "…apps.googleusercontent.com  (Google Cloud → Desktop app)",
+            },
+            {
+                "key": "client_secret",
+                "label": "OAuth Client Secret",
+                "type": "password",
+                "placeholder": "GOCSPX-…  (from the same OAuth client)",
+            },
         ],
         "action": {"label": "AUTHORIZE (opens your browser)", "run": _authorize},
     }
@@ -175,11 +211,13 @@ def build_settings(namespace: str, title: str, scopes: list[str]) -> dict:
 
 # ── OAuth: the AUTHORIZE button ──────────────────────────────────────────────
 def _blocked_advice(client_id: str) -> str:
-    return ("Google didn't send the sign-in back. If the browser said 'Access blocked' or "
-            "'Error 403: access_denied': open Google Auth Platform → Audience and add the Google "
-            "address you signed in with under Test users (or press Publish app), then try again. "
-            "If it said 'redirect_uri_mismatch', the client must be a 'Desktop app' one. "
-            f"The page is: {console_url('auth/audience', client_id)}")
+    return (
+        "Google didn't send the sign-in back. If the browser said 'Access blocked' or "
+        "'Error 403: access_denied': open Google Auth Platform → Audience and add the Google "
+        "address you signed in with under Test users (or press Publish app), then try again. "
+        "If it said 'redirect_uri_mismatch', the client must be a 'Desktop app' one. "
+        f"The page is: {console_url('auth/audience', client_id)}"
+    )
 
 
 def _missing_scopes(token: dict, scopes: list[str]) -> list[str]:
@@ -198,14 +236,21 @@ def authorize(namespace: str, scopes: list[str], values: dict, open_help: bool =
     client_id, client_secret, problem = read_client(cfg)
     if problem:
         return False, problem
-    if (client_id, client_secret) != (_clean(cfg.get("client_id")), _clean(cfg.get("client_secret"))):
-        save_plugin_config(namespace, {"client_id": client_id, "client_secret": client_secret})
+    if (client_id, client_secret) != (
+        _clean(cfg.get("client_id")),
+        _clean(cfg.get("client_secret")),
+    ):
+        save_plugin_config(
+            namespace, {"client_id": client_id, "client_secret": client_secret}
+        )
 
     try:
         from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
     except ImportError:
-        return False, ("Missing library. Run:  pip install google-auth-oauthlib "
-                       "google-api-python-client")
+        return False, (
+            "Missing library. Run:  pip install google-auth-oauthlib "
+            "google-api-python-client"
+        )
 
     problem = check_client(client_id, client_secret)
     if problem:
@@ -226,8 +271,12 @@ def authorize(namespace: str, scopes: list[str], values: dict, open_help: bool =
     try:
         flow = InstalledAppFlow.from_client_config(client_config, scopes=scopes)
         # port=0 → pick any free port; opens the browser, waits for consent.
-        creds = flow.run_local_server(port=0, prompt="consent", timeout_seconds=_WAIT,
-                                      authorization_prompt_message="")
+        creds = flow.run_local_server(
+            port=0,
+            prompt="consent",
+            timeout_seconds=_WAIT,
+            authorization_prompt_message="",
+        )
     except WSGITimeoutError:
         print(f"[Google] {namespace}: sign-in never came back")
         if open_help:
@@ -237,19 +286,25 @@ def authorize(namespace: str, scopes: list[str], values: dict, open_help: bool =
         code = str(getattr(e, "error", "") or "")
         print(f"[Google] {namespace}: sign-in failed ({type(e).__name__}: {code or e})")
         if code == "access_denied":
-            return False, ("Google's page was cancelled or access wasn't allowed. Press Authorize "
-                           "again and press Continue / Allow on every step.")
+            return False, (
+                "Google's page was cancelled or access wasn't allowed. Press Authorize "
+                "again and press Continue / Allow on every step."
+            )
         if code == "invalid_client":
             return False, check_client(client_id, client_secret) or _WRONG_TYPE
         return False, f"Authorization failed or was cancelled: {e}"
 
     missing = _missing_scopes(getattr(flow.oauth2session, "token", None) or {}, scopes)
     if missing:
-        return False, ("Google connected, but not every permission was ticked. Press Authorize "
-                       "again and tick every box on Google's page.")
+        return False, (
+            "Google connected, but not every permission was ticked. Press Authorize "
+            "again and tick every box on Google's page."
+        )
 
     try:
-        save_plugin_config(namespace, {_TOKEN_KEY: creds.to_json(), _SINCE_KEY: int(time.time())})
+        save_plugin_config(
+            namespace, {_TOKEN_KEY: creds.to_json(), _SINCE_KEY: int(time.time())}
+        )
     except Exception as e:
         return False, f"Authorized, but couldn't save the token: {e}"
     _last_failure.pop(namespace, None)
@@ -276,7 +331,9 @@ def reconnect(namespace: str, scopes: list[str]) -> bool:
             if not ok:
                 _last_failure[namespace] = msg
 
-        t = threading.Thread(target=work, daemon=True, name=f"google-signin-{namespace}")
+        t = threading.Thread(
+            target=work, daemon=True, name=f"google-signin-{namespace}"
+        )
         _running[namespace] = t
         t.start()
         return True
@@ -309,7 +366,9 @@ def get_service(namespace: str, api_name: str, api_version: str, scopes: list[st
         raise GoogleAuthError("not authorized yet")
 
     try:
-        info = json.loads(token_json) if isinstance(token_json, str) else dict(token_json)
+        info = (
+            json.loads(token_json) if isinstance(token_json, str) else dict(token_json)
+        )
     except Exception as e:
         raise GoogleAuthError(f"stored token is unreadable: {e}") from e
 
@@ -345,7 +404,7 @@ def _expired_reason(cfg: dict, e: Exception) -> str:
         return f"session couldn't be renewed ({e})"
     try:
         age = time.time() - float(cfg.get(_SINCE_KEY) or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         age = 0
     if cfg.get(_SINCE_KEY) and age >= _TESTING_LIFE - 3600:
         return "testing_expired"
@@ -360,10 +419,18 @@ def is_configured(namespace: str) -> bool:
 # ── turning any failure into one plain sentence ──────────────────────────────
 def _http_parts(e) -> tuple[int, set[str], str, str]:
     """(status, reasons, message, fix_url) from a googleapiclient HttpError."""
-    status = int(getattr(e, "status_code", 0) or getattr(getattr(e, "resp", None), "status", 0) or 0)
+    status = int(
+        getattr(e, "status_code", 0)
+        or getattr(getattr(e, "resp", None), "status", 0)
+        or 0
+    )
     reasons, message, url = set(), "", ""
     try:
-        content = e.content.decode("utf-8", "replace") if isinstance(e.content, bytes) else str(e.content)
+        content = (
+            e.content.decode("utf-8", "replace")
+            if isinstance(e.content, bytes)
+            else str(e.content)
+        )
         err = (json.loads(content) or {}).get("error") or {}
     except Exception:
         err, content = {}, str(e)
@@ -379,7 +446,10 @@ def _http_parts(e) -> tuple[int, set[str], str, str]:
             for link in d.get("links") or []:
                 url = url or str(link.get("url") or "")
     if not url:
-        m = re.search(r"https://console\.(?:developers|cloud)\.google\.com/\S+", message or content)
+        m = re.search(
+            r"https://console\.(?:developers|cloud)\.google\.com/\S+",
+            message or content,
+        )
         url = m.group(0).rstrip(".,)") if m else ""
     reasons.discard("")
     return status, reasons, message, url
@@ -390,47 +460,74 @@ def explain(e: Exception, namespace: str, scopes: list[str], what: str) -> str:
     being the product the user knows ("calendar", "Gmail"). Opens the sign-in
     or the fixing page in the browser when that is the next step."""
     if isinstance(e, GoogleDependencyError):
-        return ("I need the Google libraries first. Run: pip install "
-                "google-api-python-client google-auth-oauthlib")
+        return (
+            "I need the Google libraries first. Run: pip install "
+            "google-api-python-client google-auth-oauthlib"
+        )
     if isinstance(e, GoogleConfigError):
         detail = str(e) if str(e).endswith(".") else ""
-        return (f"Your {what} isn't set up yet. " + (detail + " " if detail else "")
-                + "Open the plugin settings (the ? button shows the steps), add your Google "
-                  "OAuth Client ID and Secret, then press Authorize.")
+        return (
+            f"Your {what} isn't set up yet. "
+            + (detail + " " if detail else "")
+            + "Open the plugin settings (the ? button shows the steps), add your Google "
+            "OAuth Client ID and Secret, then press Authorize."
+        )
     if isinstance(e, GoogleAuthError):
         earlier = _last_failure.pop(namespace, "")
         if earlier:
-            return f"Last time the Google sign-in for your {what} didn't finish. {earlier}"
+            return (
+                f"Last time the Google sign-in for your {what} didn't finish. {earlier}"
+            )
         reason = str(e)
         if reason == "testing_expired":
-            why = ("Google ends access every 7 days while your Google Cloud app is in Testing "
-                   "(Google Auth Platform → Audience → Publish app stops that). ")
+            why = (
+                "Google ends access every 7 days while your Google Cloud app is in Testing "
+                "(Google Auth Platform → Audience → Publish app stops that). "
+            )
         elif reason == "revoked":
             why = "Google withdrew access (a password change or a removed permission does that). "
         else:
             why = ""
         if reconnect(namespace, scopes):
-            return (f"{why}I opened Google's sign-in page in your browser to connect your {what} — "
-                    "choose your account, allow access, then ask me again.")
-        return (f"{why}Google's sign-in page is already open in your browser — finish it there, "
-                "then ask me again.")
+            return (
+                f"{why}I opened Google's sign-in page in your browser to connect your {what} — "
+                "choose your account, allow access, then ask me again."
+            )
+        return (
+            f"{why}Google's sign-in page is already open in your browser — finish it there, "
+            "then ask me again."
+        )
     if type(e).__name__ == "HttpError":
         status, reasons, message, url = _http_parts(e)
         print(f"[Google] {namespace}: HTTP {status} {sorted(reasons)} {message[:200]}")
         if reasons & {"accessNotConfigured", "SERVICE_DISABLED"}:
             if url:
                 _open(url)
-            return (f"The Google {what} API is switched off in your Google Cloud project. "
-                    + ("I opened its page — press Enable, " if url else
-                       "Open Google Cloud → APIs & Services → Library, enable it, ")
-                    + "wait a minute, then ask me again.")
-        if status == 401 or reasons & {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions",
-                                       "authError"}:
+            return (
+                f"The Google {what} API is switched off in your Google Cloud project. "
+                + (
+                    "I opened its page — press Enable, "
+                    if url
+                    else "Open Google Cloud → APIs & Services → Library, enable it, "
+                )
+                + "wait a minute, then ask me again."
+            )
+        if status == 401 or reasons & {
+            "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+            "insufficientPermissions",
+            "authError",
+        }:
             reconnect(namespace, scopes)
-            return (f"Google didn't give me every permission for your {what}. I opened the sign-in "
-                    "page — tick every box and allow it, then ask me again.")
-        if status == 429 or reasons & {"rateLimitExceeded", "userRateLimitExceeded",
-                                       "RATE_LIMIT_EXCEEDED", "quotaExceeded"}:
+            return (
+                f"Google didn't give me every permission for your {what}. I opened the sign-in "
+                "page — tick every box and allow it, then ask me again."
+            )
+        if status == 429 or reasons & {
+            "rateLimitExceeded",
+            "userRateLimitExceeded",
+            "RATE_LIMIT_EXCEEDED",
+            "quotaExceeded",
+        }:
             return f"Google says your {what} had too many requests just now — try again in a minute."
         if status >= 500:
             return f"Google's {what} service had a problem on its side — try again in a moment."
@@ -440,5 +537,7 @@ def explain(e: Exception, namespace: str, scopes: list[str], what: str) -> str:
     except ImportError:
         _NetError = OSError
     if isinstance(e, (OSError, _NetError)):
-        return f"I couldn't reach Google for your {what} — check the internet connection."
+        return (
+            f"I couldn't reach Google for your {what} — check the internet connection."
+        )
     return f"Sorry, the {what} request failed: {e}"

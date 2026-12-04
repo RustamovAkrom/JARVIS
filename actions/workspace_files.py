@@ -124,7 +124,7 @@ def read_active_project_file() -> str:
 
 
 def open_project_folder(path: str, player=None) -> str:
-    raw = (path or "").strip().strip('"\'')
+    raw = (path or "").strip().strip("\"'")
     if not raw:
         return "Provide the folder path to open in JARVIS Project Files."
     folder = Path(raw).expanduser()

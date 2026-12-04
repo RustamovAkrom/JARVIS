@@ -4,6 +4,7 @@ JARVIS plugin — Video to MP3 Audio Extractor (audio_ripper.py).
 Extracts high-quality MP3 audio from any YouTube, reel, clip, or video URL
 (or clipboard link) and saves it directly to the user's Music folder.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -14,6 +15,7 @@ from typing import Any, Optional
 
 try:
     from core.user_dirs import folder as _user_folder
+
     _MUSIC_DIR = Path(_user_folder("Music") or (Path.home() / "Music"))
 except Exception:
     _MUSIC_DIR = Path.home() / "Music"
@@ -78,17 +80,21 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
         import yt_dlp
     except ImportError:
         if player and hasattr(player, "request_say"):
-            player.request_say("yt-dlp is not installed. Please run pip install yt-dlp.")
+            player.request_say(
+                "yt-dlp is not installed. Please run pip install yt-dlp."
+            )
         return
 
     ydl_opts = {
         "format": "bestaudio/best",
         "outtmpl": str(out_dir / "%(title).100s.%(ext)s"),
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": bitrate,
-        }],
+        "postprocessors": [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "mp3",
+                "preferredquality": bitrate,
+            }
+        ],
         "quiet": True,
         "no_warnings": True,
     }
@@ -98,7 +104,9 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
             info = ydl.extract_info(url, download=True)
             title = info.get("title", "Song")
             if player and hasattr(player, "request_say"):
-                player.request_say(f"Audio extracted: {title}. Saved to your Music folder.")
+                player.request_say(
+                    f"Audio extracted: {title}. Saved to your Music folder."
+                )
             if player and hasattr(player, "write_log"):
                 player.write_log(f"Audio Ripper: Saved MP3 '{title}' to {out_dir}")
     except Exception as e:
@@ -113,7 +121,9 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
                 info = fallback_ydl.extract_info(url, download=True)
                 title = info.get("title", "Audio")
                 if player and hasattr(player, "request_say"):
-                    player.request_say(f"Audio downloaded: {title}. Saved to your Music folder.")
+                    player.request_say(
+                        f"Audio downloaded: {title}. Saved to your Music folder."
+                    )
         except Exception as e2:
             if player and hasattr(player, "request_say"):
                 player.request_say(f"Audio extraction failed: {str(e2)[:100]}")
@@ -129,7 +139,9 @@ def run(parameters: dict[str, Any], player=None) -> str:
     if not url:
         return "Please provide a video link or copy a link to your clipboard first."
 
-    t = threading.Thread(target=_rip_task, args=(url, bitrate, _MUSIC_DIR, player), daemon=True)
+    t = threading.Thread(
+        target=_rip_task, args=(url, bitrate, _MUSIC_DIR, player), daemon=True
+    )
     t.start()
 
     return f"Extracting MP3 audio from {url} at {bitrate} kbps to your Music folder. I will alert you when it's ready."

@@ -34,6 +34,7 @@ def test_start_stop_lifecycle(monkeypatch):
     class FakeModel:
         def __init__(self, **kwargs):
             calls.append(("init", kwargs))
+
         def predict(self, frame):
             return {"hey_jarvis": 0.0}
 
@@ -60,8 +61,11 @@ def test_detection_uses_threshold_and_cooldown(monkeypatch):
     detected = threading.Event()
 
     class FakeModel:
-        def __init__(self, **kwargs): pass
-        def predict(self, frame): return {"hey_jarvis": 0.9}
+        def __init__(self, **kwargs):
+            pass
+
+        def predict(self, frame):
+            return {"hey_jarvis": 0.9}
 
     package = types.ModuleType("openwakeword")
     package.__path__ = []
@@ -70,7 +74,9 @@ def test_detection_uses_threshold_and_cooldown(monkeypatch):
     monkeypatch.setitem(sys.modules, "openwakeword", package)
     monkeypatch.setitem(sys.modules, "openwakeword.model", model_module)
 
-    detector = WakeWordDetector(lambda: (calls.append(1), detected.set()), threshold=0.8)
+    detector = WakeWordDetector(
+        lambda: (calls.append(1), detected.set()), threshold=0.8
+    )
     assert detector.start()
     detector.feed(np.zeros(1024, dtype=np.int16))
     assert detected.wait(1)

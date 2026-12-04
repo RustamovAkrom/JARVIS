@@ -58,6 +58,7 @@ NO LANGUAGE, ANYWHERE
     because a key-press typist produces what a US keyboard produces and most of
     the world does not use one.
 """
+
 from __future__ import annotations
 
 import os
@@ -97,14 +98,14 @@ pyperclip = LazyModule("pyperclip")
 # waits that the input stack itself needs, and making them generous here would
 # be paying twice.
 # ---------------------------------------------------------------------------
-MOVE_S = 0.16          # cursor travel, long enough for hover states to fire
-HOVER_S = 0.05         # let a hover-activated control notice the cursor
+MOVE_S = 0.16  # cursor travel, long enough for hover states to fire
+HOVER_S = 0.05  # let a hover-activated control notice the cursor
 AFTER_CLICK_S = 0.05
-DRAG_HOLD_S = 0.12     # held still at the end of a drag before letting go
+DRAG_HOLD_S = 0.12  # held still at the end of a drag before letting go
 AFTER_KEY_S = 0.03
-CHORD_GAP_S = 0.025    # between the keys of a chord, going down and coming up
-KEY_HOLD_S = 0.05      # how long the last key is held
-CLIPBOARD_S = 0.07     # the clipboard is asynchronous on every platform
+CHORD_GAP_S = 0.025  # between the keys of a chord, going down and coming up
+KEY_HOLD_S = 0.05  # how long the last key is held
+CLIPBOARD_S = 0.07  # the clipboard is asynchronous on every platform
 ASCII_INTERVAL = 0.012
 
 
@@ -156,8 +157,8 @@ class Act:
     action: str
     detail: str = ""
     error: str = ""
-    target: str = ""          # what we aimed at, in the screen's own language
-    origin: str = ""          # where the coordinate came from
+    target: str = ""  # what we aimed at, in the screen's own language
+    origin: str = ""  # where the coordinate came from
     point: tuple[int, int] = (0, 0)
     warnings: list[str] = field(default_factory=list)
 
@@ -200,16 +201,19 @@ def _permitted() -> tuple[bool, str]:
         if _support is None:
             try:
                 from core import platform_support
+
                 _support = platform_support.detect()
             except Exception:
-                _support = False        # sentinel: could not tell, assume yes
+                _support = False  # sentinel: could not tell, assume yes
     if _support is False or _support is None:
         return True, ""
     if getattr(_support, "can_control_input", True):
         return True, ""
     notes = "; ".join(getattr(_support, "notes", []) or [])
-    return False, (notes or "this session does not permit programs to drive "
-                            "the keyboard and mouse")
+    return False, (
+        notes
+        or "this session does not permit programs to drive " "the keyboard and mouse"
+    )
 
 
 def available() -> tuple[bool, str]:
@@ -239,6 +243,7 @@ def _on_screen(x: int, y: int) -> bool:
     """
     try:
         from core import screenview
+
         rect = screenview.virtual_rect()
         left, top = int(rect["left"]), int(rect["top"])
         width, height = int(rect["width"]), int(rect["height"])
@@ -246,7 +251,7 @@ def _on_screen(x: int, y: int) -> bool:
         left, top = 0, 0
         width, height = _screen_size()
     if not (width and height):
-        return True               # nobody could say; the OS clamps anyway
+        return True  # nobody could say; the OS clamps anyway
     return left <= x < left + width and top <= y < top + height
 
 
@@ -260,17 +265,22 @@ def _on_screen(x: int, y: int) -> bool:
 # the HUD is shown exactly the words it is looking for. So these two checks run
 # before input is delivered, on every platform, and refuse rather than warn.
 # ---------------------------------------------------------------------------
-SELF_POINT = ("that spot is on the assistant's own window, which you cannot click, move or "
-              "minimise; reach what is under it another way (the file manager's folder, or "
-              "focus/open the program you need)")
-SELF_FOCUS = ("the assistant's own window has the keyboard, so keys would go to "
-              "the assistant; bring the program the task is in to the front "
-              "first")
+SELF_POINT = (
+    "that spot is on the assistant's own window, which you cannot click, move or "
+    "minimise; reach what is under it another way (the file manager's folder, or "
+    "focus/open the program you need)"
+)
+SELF_FOCUS = (
+    "the assistant's own window has the keyboard, so keys would go to "
+    "the assistant; bring the program the task is in to the front "
+    "first"
+)
 
 
 def _lands_on_self(x: int, y: int) -> bool:
     try:
         from core import screenview
+
         pid = screenview.window_pid_at(int(x), int(y))
         return bool(pid) and screenview.is_own_pid(pid)
     except Exception:
@@ -280,14 +290,16 @@ def _lands_on_self(x: int, y: int) -> bool:
 def _self_has_keyboard() -> bool:
     try:
         from core import screenview
+
         pid = screenview.foreground_pid()
         return bool(pid) and screenview.is_own_pid(pid)
     except Exception:
         return False
 
 
-def _resolve(target: Target, action: str, *, for_typing: bool = False
-             ) -> tuple[Optional[Point], Optional[Act]]:
+def _resolve(
+    target: Target, action: str, *, for_typing: bool = False
+) -> tuple[Optional[Point], Optional[Act]]:
     """A target to a point, or a refusal that says exactly what was wrong.
 
     Every guard here answers a failure that has actually been seen in screen
@@ -298,20 +310,30 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         # A bare point has already skipped every check an element allows, which
         # is precisely why its origin is recorded and surfaced.
         if not _on_screen(target.x, target.y):
-            return None, _fail(action, "that point is off the screen",
-                               origin=target.origin, point=(target.x, target.y))
+            return None, _fail(
+                action,
+                "that point is off the screen",
+                origin=target.origin,
+                point=(target.x, target.y),
+            )
         return target, None
 
     el = target
     if el.width < 2 or el.height < 2:
-        return None, _fail(action, "that control has no clickable area",
-                           target=el.label, origin="element")
+        return None, _fail(
+            action,
+            "that control has no clickable area",
+            target=el.label,
+            origin="element",
+        )
 
     if not el.enabled:
         return None, _fail(
             action,
             "that control is disabled, so clicking it would do nothing",
-            target=el.label, origin="element")
+            target=el.label,
+            origin="element",
+        )
 
     if for_typing and el.protected:
         # The one refusal with no override. See the module docstring.
@@ -319,15 +341,19 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             action,
             "that is a password or other secret field; the user has to type "
             "in it themselves",
-            target=el.label, origin="element")
+            target=el.label,
+            origin="element",
+        )
 
     cx, cy = el.center
     if not _on_screen(cx, cy):
         return None, _fail(
             action,
-            "that control is outside the visible screen; scroll it into view "
-            "first",
-            target=el.label, origin="element", point=(cx, cy))
+            "that control is outside the visible screen; scroll it into view " "first",
+            target=el.label,
+            origin="element",
+            point=(cx, cy),
+        )
 
     return Point.from_element(el), None
 
@@ -347,8 +373,10 @@ def _aim_warnings(target: Target) -> list[str]:
     if not (width and height):
         return []
     if target.area >= OVERSIZED_FRACTION * width * height:
-        return ["that control covers most of the screen, so its centre is not "
-                "a precise place to click"]
+        return [
+            "that control covers most of the screen, so its centre is not "
+            "a precise place to click"
+        ]
     return []
 
 
@@ -369,10 +397,12 @@ def _occluding_process(point: Point) -> str:
     """
     try:
         from core import screenview
+
         pid = screenview.window_pid_at(int(point.x), int(point.y))
         if not pid:
             return ""
         import psutil
+
         return str(psutil.Process(int(pid)).name() or "")
     except Exception:
         return ""
@@ -394,14 +424,18 @@ def _off_the_stop(x: int, y: int) -> tuple[int, int]:
     stops at the exact corner pixels; a target there (a model's guess, a hot
     corner) would park the cursor on the stop and lock every later action."""
     try:
-        points = {(int(a), int(b)) for a, b in getattr(pyautogui, "FAILSAFE_POINTS", [])}
+        points = {
+            (int(a), int(b)) for a, b in getattr(pyautogui, "FAILSAFE_POINTS", [])
+        }
     except Exception:
         points = {(0, 0)}
     if (x, y) not in points:
         return x, y
     w, h = pyautogui.size()
-    return (x + 1 if x <= 0 else x - 1 if x >= w - 1 else x,
-            y + 1 if y <= 0 else y - 1 if y >= h - 1 else y)
+    return (
+        x + 1 if x <= 0 else x - 1 if x >= w - 1 else x,
+        y + 1 if y <= 0 else y - 1 if y >= h - 1 else y,
+    )
 
 
 class OffTarget(RuntimeError):
@@ -421,7 +455,12 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
         is told about. Same pixel space first (core/screenview), then check.
     """
     from core import screenview
-    screenview.ensure_per_monitor_dpi()
+
+    if not screenview.ensure_per_monitor_dpi():
+        raise RuntimeError(
+            "Windows could not enable per-monitor DPI awareness; "
+            "the pointer action was refused to prevent a misclick."
+        )
     x, y = _off_the_stop(int(x), int(y))
     # A JUMP, not a glide (beta 2026-10-12). Gliding from "Mesh" to
     # "Cylinder" in a cascading menu crossed "Curve" and "Surface" on the way,
@@ -434,11 +473,16 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
     try:
         at_x, at_y = pyautogui.position()
     except Exception:
-        return                       # the platform will not say; nothing to check
-    if abs(int(at_x) - int(x)) > LANDING_SLACK_PX or abs(int(at_y) - int(y)) > LANDING_SLACK_PX:
-        raise OffTarget(f"the cursor was sent to {x},{y} but landed at {at_x},{at_y}; "
-                        f"the screen's scaling or a locked cursor is in the way, so "
-                        f"nothing was pressed")
+        return  # the platform will not say; nothing to check
+    if (
+        abs(int(at_x) - int(x)) > LANDING_SLACK_PX
+        or abs(int(at_y) - int(y)) > LANDING_SLACK_PX
+    ):
+        raise OffTarget(
+            f"the cursor was sent to {x},{y} but landed at {at_x},{at_y}; "
+            f"the screen's scaling or a locked cursor is in the way, so "
+            f"nothing was pressed"
+        )
 
 
 def _move_to(point: Point) -> None:
@@ -450,8 +494,14 @@ def _move_to(point: Point) -> None:
 # ---------------------------------------------------------------------------
 # Pointer
 # ---------------------------------------------------------------------------
-def click(target: Target, *, button: str = "left", clicks: int = 1,
-          expect_process: str = "", hold: tuple = ()) -> Act:
+def click(
+    target: Target,
+    *,
+    button: str = "left",
+    clicks: int = 1,
+    expect_process: str = "",
+    hold: tuple = (),
+) -> Act:
     """Click a control.
 
     `expect_process` is the executable the caller believes owns this control.
@@ -477,35 +527,58 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
         _move_to(point)
 
         if _lands_on_self(point.x, point.y):
-            return _fail(action, SELF_POINT, target=point.label,
-                         origin=point.origin, point=(point.x, point.y))
+            return _fail(
+                action,
+                SELF_POINT,
+                target=point.label,
+                origin=point.origin,
+                point=(point.x, point.y),
+            )
 
         if expect_process:
             actual = _occluding_process(point)
             if actual and _differs(actual, expect_process):
                 warnings.append(
                     f"the window at that point belongs to {actual}, not "
-                    f"{expect_process}; something may be covering it")
+                    f"{expect_process}; something may be covering it"
+                )
 
         held = _hold_keys(hold)
         try:
-            pyautogui.click(button=button, clicks=max(1, clicks),
-                            interval=0.06 if clicks > 1 else 0.0)
+            pyautogui.click(
+                button=button,
+                clicks=max(1, clicks),
+                interval=0.06 if clicks > 1 else 0.0,
+            )
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
-            return _fail(action, FAILSAFE,
-                         target=point.label, origin=point.origin,
-                         point=(point.x, point.y))
-        return _fail(action, f"the click could not be delivered: {e}",
-                     target=point.label, origin=point.origin,
-                     point=(point.x, point.y))
+            return _fail(
+                action,
+                FAILSAFE,
+                target=point.label,
+                origin=point.origin,
+                point=(point.x, point.y),
+            )
+        return _fail(
+            action,
+            f"the click could not be delivered: {e}",
+            target=point.label,
+            origin=point.origin,
+            point=(point.x, point.y),
+        )
 
-    return Act(ok=True, action=action, target=point.label, origin=point.origin,
-               point=(point.x, point.y), warnings=warnings,
-               detail=f"at {point.x},{point.y}")
+    return Act(
+        ok=True,
+        action=action,
+        target=point.label,
+        origin=point.origin,
+        point=(point.x, point.y),
+        warnings=warnings,
+        detail=f"at {point.x},{point.y}",
+    )
 
 
 def double_click(target: Target, **kw) -> Act:
@@ -528,6 +601,7 @@ def minimize_window_at(x: Optional[int] = None, y: Optional[int] = None) -> bool
         import ctypes
         from ctypes import wintypes
         from core import screenview
+
         user32 = ctypes.WinDLL("user32")
         user32.WindowFromPoint.restype = wintypes.HWND
         user32.WindowFromPoint.argtypes = (wintypes.POINT,)
@@ -536,17 +610,21 @@ def minimize_window_at(x: Optional[int] = None, y: Optional[int] = None) -> bool
         if x is None or y is None:
             hwnd = user32.GetForegroundWindow()
         else:
-            hwnd = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2)
+            hwnd = user32.GetAncestor(
+                user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2
+            )
         if not hwnd or user32.IsIconic(hwnd):
             return False
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if screenview.is_own_pid(int(pid.value)) or screenview.outranks_us(int(pid.value)):
+        if screenview.is_own_pid(int(pid.value)) or screenview.outranks_us(
+            int(pid.value)
+        ):
             return False
         user32.GetWindowLongW.restype = ctypes.c_long
-        if not user32.GetWindowLongW(hwnd, -16) & 0x00020000:        # WS_MINIMIZEBOX
+        if not user32.GetWindowLongW(hwnd, -16) & 0x00020000:  # WS_MINIMIZEBOX
             return False
-        user32.ShowWindow(hwnd, 6)                                    # SW_MINIMIZE
+        user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
         time.sleep(0.3)
         return bool(user32.IsIconic(hwnd))
     except Exception:
@@ -562,6 +640,7 @@ def step_aside() -> bool:
         return False
     try:
         from core import screenview
+
         windows = screenview.front_windows(30)
         if not windows or not screenview.is_own_pid(int(windows[0][0])):
             return False
@@ -573,7 +652,7 @@ def step_aside() -> bool:
     return False
 
 
-SMALL_SHARE = 0.5     # a window under half the screen's width or height is "small"
+SMALL_SHARE = 0.5  # a window under half the screen's width or height is "small"
 
 
 def maximize_front_if_small() -> bool:
@@ -590,6 +669,7 @@ def maximize_front_if_small() -> bool:
         import ctypes
         from ctypes import wintypes
         from core import screenview
+
         user32 = ctypes.WinDLL("user32")
         user32.GetForegroundWindow.restype = wintypes.HWND
         hwnd = user32.GetForegroundWindow()
@@ -597,11 +677,15 @@ def maximize_front_if_small() -> bool:
             return False
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if screenview.is_own_pid(int(pid.value)) or screenview.outranks_us(int(pid.value)):
+        if screenview.is_own_pid(int(pid.value)) or screenview.outranks_us(
+            int(pid.value)
+        ):
             return False
         user32.GetWindowLongW.restype = ctypes.c_long
-        style = user32.GetWindowLongW(hwnd, -16)                         # GWL_STYLE
-        if not (style & 0x00010000) or not (style & 0x00040000):        # MAXIMIZEBOX, THICKFRAME
+        style = user32.GetWindowLongW(hwnd, -16)  # GWL_STYLE
+        if not (style & 0x00010000) or not (
+            style & 0x00040000
+        ):  # MAXIMIZEBOX, THICKFRAME
             return False
         rect = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
@@ -609,11 +693,21 @@ def maximize_front_if_small() -> bool:
         mons = screenview.monitors()
         screens = mons[1:] or mons
         cx, cy = (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
-        mon = next((m for m in screens if m["left"] <= cx < m["left"] + m["width"]
-                    and m["top"] <= cy < m["top"] + m["height"]), screens[0] if screens else None)
-        if not mon or (width >= SMALL_SHARE * mon["width"] and height >= SMALL_SHARE * mon["height"]):
+        mon = next(
+            (
+                m
+                for m in screens
+                if m["left"] <= cx < m["left"] + m["width"]
+                and m["top"] <= cy < m["top"] + m["height"]
+            ),
+            screens[0] if screens else None,
+        )
+        if not mon or (
+            width >= SMALL_SHARE * mon["width"]
+            and height >= SMALL_SHARE * mon["height"]
+        ):
             return False
-        user32.ShowWindow(hwnd, 3)                                       # SW_MAXIMIZE
+        user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
         time.sleep(0.3)
         return bool(user32.IsZoomed(hwnd))
     except Exception:
@@ -641,22 +735,39 @@ def set_value(target: Target, value: float) -> Act:
         return refusal
     assert point is not None
     if _OS != "windows":
-        return _fail("set_value", "not available on this system: click the control, then "
-                     "use the arrow keys", target=point.label)
+        return _fail(
+            "set_value",
+            "not available on this system: click the control, then "
+            "use the arrow keys",
+            target=point.label,
+        )
     try:
         from ctypes import wintypes
         from pywinauto.uia_defines import IUIA
         import comtypes.gen.UIAutomationClient as UIA
-        element = IUIA().iuia.ElementFromPoint(wintypes.POINT(int(point.x), int(point.y)))
-        raw = element.GetCurrentPattern(UIA.UIA_RangeValuePatternId) if element else None
+
+        element = IUIA().iuia.ElementFromPoint(
+            wintypes.POINT(int(point.x), int(point.y))
+        )
+        raw = (
+            element.GetCurrentPattern(UIA.UIA_RangeValuePatternId) if element else None
+        )
         if not raw:
-            return _fail("set_value", "that control has no number to set; use the keyboard "
-                         "or the mouse", target=point.label, point=(point.x, point.y))
+            return _fail(
+                "set_value",
+                "that control has no number to set; use the keyboard " "or the mouse",
+                target=point.label,
+                point=(point.x, point.y),
+            )
         ranged = raw.QueryInterface(UIA.IUIAutomationRangeValuePattern)
         low, high = ranged.CurrentMinimum, ranged.CurrentMaximum
         if not low <= value <= high:
-            return _fail("set_value", f"{value:g} is outside this control's range "
-                         f"({low:g} to {high:g})", target=point.label, point=(point.x, point.y))
+            return _fail(
+                "set_value",
+                f"{value:g} is outside this control's range " f"({low:g} to {high:g})",
+                target=point.label,
+                point=(point.x, point.y),
+            )
         if ranged.CurrentIsReadOnly:
             return _fail("set_value", "this control is read-only", target=point.label)
         framework = str(getattr(element, "CurrentFrameworkId", "") or "").lower()
@@ -668,8 +779,11 @@ def set_value(target: Target, value: float) -> Act:
             step = float(ranged.CurrentSmallChange or 1) or 1.0
             presses = int(round((value - low) / step))
             if presses > 400:
-                return _fail("set_value", "too many steps for this slider; use its arrow keys",
-                             target=point.label)
+                return _fail(
+                    "set_value",
+                    "too many steps for this slider; use its arrow keys",
+                    target=point.label,
+                )
             element.SetFocus()
             time.sleep(0.1)
             press("home")
@@ -680,12 +794,24 @@ def set_value(target: Target, value: float) -> Act:
         time.sleep(0.3)
         now = ranged.CurrentValue
         if abs(now - value) > max(1e-6, (high - low) * 0.001):
-            return _fail("set_value", f"asked for {value:g}, the control now says {now:g}",
-                         target=point.label, point=(point.x, point.y))
-        return Act(ok=True, action="set_value", target=point.label, origin=point.origin,
-                   point=(point.x, point.y), detail=f"set to {now:g} (range {low:g}-{high:g}), read back")
+            return _fail(
+                "set_value",
+                f"asked for {value:g}, the control now says {now:g}",
+                target=point.label,
+                point=(point.x, point.y),
+            )
+        return Act(
+            ok=True,
+            action="set_value",
+            target=point.label,
+            origin=point.origin,
+            point=(point.x, point.y),
+            detail=f"set to {now:g} (range {low:g}-{high:g}), read back",
+        )
     except Exception as e:
-        return _fail("set_value", f"the value could not be set: {e}", target=point.label)
+        return _fail(
+            "set_value", f"the value could not be set: {e}", target=point.label
+        )
 
 
 def hover(target: Target) -> Act:
@@ -706,10 +832,19 @@ def hover(target: Target) -> Act:
     try:
         _move_to(point)
     except Exception as e:
-        return _fail("hover", f"the cursor could not be moved: {e}",
-                     target=point.label, origin=point.origin)
-    return Act(ok=True, action="hover", target=point.label, origin=point.origin,
-               point=(point.x, point.y))
+        return _fail(
+            "hover",
+            f"the cursor could not be moved: {e}",
+            target=point.label,
+            origin=point.origin,
+        )
+    return Act(
+        ok=True,
+        action="hover",
+        target=point.label,
+        origin=point.origin,
+        point=(point.x, point.y),
+    )
 
 
 def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
@@ -742,8 +877,11 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         try:
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
-                pyautogui.moveTo(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps,
-                                 duration=0)
+                pyautogui.moveTo(
+                    a.x + (b.x - a.x) * i / steps,
+                    a.y + (b.y - a.y) * i / steps,
+                    duration=0,
+                )
                 time.sleep(max(0.1, duration) / steps)
             pyautogui.moveTo(b.x, b.y, duration=0)
             time.sleep(DRAG_HOLD_S)
@@ -752,10 +890,20 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
             return _fail("drag", FAILSAFE)
-        return _fail("drag", f"the drag could not be delivered: {e}",
-                     target=a.label, origin=a.origin)
-    return Act(ok=True, action="drag", target=a.label, origin=a.origin,
-               point=(b.x, b.y), detail=f"{a.x},{a.y} -> {b.x},{b.y}")
+        return _fail(
+            "drag",
+            f"the drag could not be delivered: {e}",
+            target=a.label,
+            origin=a.origin,
+        )
+    return Act(
+        ok=True,
+        action="drag",
+        target=a.label,
+        origin=a.origin,
+        point=(b.x, b.y),
+        detail=f"{a.x},{a.y} -> {b.x},{b.y}",
+    )
 
 
 # What one notch of a mouse wheel is, in the unit each platform's scroll call
@@ -786,13 +934,15 @@ def _wheel(direction: str, notches: int) -> None:
         # horizontal request scrolled the page down. MOUSEEVENTF_HWHEEL is the
         # real horizontal wheel.
         import ctypes
+
         ctypes.WinDLL("user32").mouse_event(0x01000, 0, 0, int(amount), 0)
         return
     pyautogui.hscroll(amount)
 
 
-def scroll(direction: str = "down", amount: int = 3, *,
-           target: Optional[Target] = None) -> Act:
+def scroll(
+    direction: str = "down", amount: int = 3, *, target: Optional[Target] = None
+) -> Act:
     """Scroll, optionally with the cursor parked over a particular container.
 
     Where the cursor is matters: a page with a scrollable sidebar scrolls
@@ -824,8 +974,13 @@ def scroll(direction: str = "down", amount: int = 3, *,
     except Exception as e:
         return _fail("scroll", f"the scroll could not be delivered: {e}")
 
-    return Act(ok=True, action="scroll", target=label, origin=origin,
-               detail=f"{direction} x{clicks}")
+    return Act(
+        ok=True,
+        action="scroll",
+        target=label,
+        origin=origin,
+        detail=f"{direction} x{clicks}",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -839,19 +994,35 @@ def scroll(direction: str = "down", amount: int = 3, *,
 _OS = {"Windows": "windows", "Darwin": "mac"}.get(_platform.system(), "linux")
 
 _KEY_ALIASES = {
-    "return": "enter", "cr": "enter", "newline": "enter",
+    "return": "enter",
+    "cr": "enter",
+    "newline": "enter",
     "escape": "esc",
-    "del": "delete", "ins": "insert",
-    "pgup": "pageup", "pgdn": "pagedown", "pagedn": "pagedown",
-    "control": "ctrl", "ctl": "ctrl",
-    "option": "alt", "opt": "alt",
-    "cmd": "command", "meta": "command", "apple": "command",
-    "super": "winleft", "win": "winleft", "windows": "winleft", "start": "winleft",
-    "spacebar": "space", "spc": "space",
+    "del": "delete",
+    "ins": "insert",
+    "pgup": "pageup",
+    "pgdn": "pagedown",
+    "pagedn": "pagedown",
+    "control": "ctrl",
+    "ctl": "ctrl",
+    "option": "alt",
+    "opt": "alt",
+    "cmd": "command",
+    "meta": "command",
+    "apple": "command",
+    "super": "winleft",
+    "win": "winleft",
+    "windows": "winleft",
+    "start": "winleft",
+    "spacebar": "space",
+    "spc": "space",
     "caps": "capslock",
-    "back": "backspace", "bksp": "backspace",
-    "arrowup": "up", "arrowdown": "down",
-    "arrowleft": "left", "arrowright": "right",
+    "back": "backspace",
+    "bksp": "backspace",
+    "arrowup": "up",
+    "arrowdown": "down",
+    "arrowleft": "left",
+    "arrowright": "right",
 }
 
 
@@ -881,8 +1052,26 @@ def normalise_key(name: str) -> str:
 
 # Keys that sit in the extended block: without the flag their scan code is the
 # number pad's (an arrow would arrive as 4, 6, 8, 2 with Num Lock on).
-_EXTENDED_VK = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E,
-                0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5}
+_EXTENDED_VK = {
+    0x21,
+    0x22,
+    0x23,
+    0x24,
+    0x25,
+    0x26,
+    0x27,
+    0x28,
+    0x2C,
+    0x2D,
+    0x2E,
+    0x5B,
+    0x5C,
+    0x5D,
+    0x6F,
+    0x90,
+    0xA3,
+    0xA5,
+}
 
 
 # Keys a click may be made with: Ctrl adds an item to a selection, Shift
@@ -898,13 +1087,22 @@ def _hold_keys(keys) -> list:
     held = []
     for raw in keys or ():
         key = normalise_key(str(raw))
-        name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
+        name = {
+            "control": "ctrl",
+            "command": "cmd",
+            "option": "alt",
+            "winleft": "win",
+        }.get(key, key)
         if name not in HOLDABLE:
             continue
         # "ctrl" is the platform's selection key: Command on macOS.
-        pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
-                "alt": "option" if _OS == "mac" else "alt",
-                "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
+        pkey = {
+            "ctrl": "command" if _OS == "mac" else "ctrl",
+            "shift": "shift",
+            "alt": "option" if _OS == "mac" else "alt",
+            "cmd": "command" if _OS == "mac" else "winleft",
+            "win": "winleft",
+        }[name]
         pyautogui.keyDown(pkey)
         held.append(pkey)
     if held:
@@ -926,12 +1124,23 @@ def _send_keys(events: list) -> bool:
     from ctypes import wintypes
 
     class KI(ctypes.Structure):
-        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
-                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
 
     class MI(ctypes.Structure):
-        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
-                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
 
     class U(ctypes.Union):
         _fields_ = [("ki", KI), ("mi", MI)]
@@ -940,8 +1149,13 @@ def _send_keys(events: list) -> bool:
         _fields_ = [("type", wintypes.DWORD), ("u", U)]
 
     for vk, scan, flags in events:
-        one = INPUT(type=1, u=U(ki=KI(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
-        if ctypes.windll.user32.SendInput(1, ctypes.byref(one), ctypes.sizeof(INPUT)) != 1:
+        one = INPUT(
+            type=1, u=U(ki=KI(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0))
+        )
+        if (
+            ctypes.windll.user32.SendInput(1, ctypes.byref(one), ctypes.sizeof(INPUT))
+            != 1
+        ):
             return False
         time.sleep(CHORD_GAP_S if not (flags & 2) else CHORD_GAP_S / 2)
     return True
@@ -949,7 +1163,8 @@ def _send_keys(events: list) -> bool:
 
 def _scan_of(vk: int) -> int:
     import ctypes
-    return int(ctypes.windll.user32.MapVirtualKeyW(vk, 0)) & 0xFF   # MAPVK_VK_TO_VSC
+
+    return int(ctypes.windll.user32.MapVirtualKeyW(vk, 0)) & 0xFF  # MAPVK_VK_TO_VSC
 
 
 def _chord_windows(parts: list) -> bool:
@@ -968,6 +1183,7 @@ def _chord_windows(parts: list) -> bool:
         return False
     try:
         from pyautogui import _pyautogui_win as W
+
         vks = []
         for k in parts:
             code = W.keyboardMapping.get(k)
@@ -975,16 +1191,20 @@ def _chord_windows(parts: list) -> bool:
                 return False
             mods, vk = divmod(int(code), 0x100)
             if mods or not vk:
-                return False            # a character that needs Shift itself: keep pyautogui's way
+                return (
+                    False  # a character that needs Shift itself: keep pyautogui's way
+                )
             vks.append(vk)
         down = [(vk, _scan_of(vk), 1 if vk in _EXTENDED_VK else 0) for vk in vks]
-        up = [(vk, scan, flags | 2) for vk, scan, flags in reversed(down)]   # KEYEVENTF_KEYUP
+        up = [
+            (vk, scan, flags | 2) for vk, scan, flags in reversed(down)
+        ]  # KEYEVENTF_KEYUP
         if not _send_keys(down):
-            _send_keys(up)              # never leave a modifier held down
+            _send_keys(up)  # never leave a modifier held down
             return False
         time.sleep(KEY_HOLD_S)
         _send_keys(up)
-        return True                     # it was pressed: never press it a second time
+        return True  # it was pressed: never press it a second time
     except Exception:
         return False
 
@@ -995,7 +1215,9 @@ def press(keys: str, *, presses: int = 1) -> Act:
     if not ok:
         return _fail("press", why)
 
-    parts = [normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()]
+    parts = [
+        normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()
+    ]
     if not parts:
         return _fail("press", "no key was given")
     if _self_has_keyboard():
@@ -1016,8 +1238,12 @@ def press(keys: str, *, presses: int = 1) -> Act:
         return _fail("press", f"the keystroke could not be delivered: {e}")
 
     shown = "+".join(parts)
-    return Act(ok=True, action="press", target=shown,
-               detail=shown if presses == 1 else f"{shown} x{presses}")
+    return Act(
+        ok=True,
+        action="press",
+        target=shown,
+        detail=shown if presses == 1 else f"{shown} x{presses}",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1031,8 +1257,9 @@ def _is_ascii(text: str) -> bool:
         return False
 
 
-def type_text(text: str, *, target: Optional[Target] = None,
-              clear_first: bool = False) -> Act:
+def type_text(
+    text: str, *, target: Optional[Target] = None, clear_first: bool = False
+) -> Act:
     """Type into the focused field, or into `target` after clicking it.
 
     TEXT IS SENT AS CHARACTERS, NOT AS KEYS
@@ -1079,17 +1306,23 @@ def type_text(text: str, *, target: Optional[Target] = None,
         label, origin = point.label, point.origin
         clicked = click(target)
         if not clicked.ok:
-            return _fail("type", f"the field could not be focused: {clicked.error}",
-                         target=label, origin=origin)
+            return _fail(
+                "type",
+                f"the field could not be focused: {clicked.error}",
+                target=label,
+                origin=origin,
+            )
         time.sleep(HOVER_S)
     elif _self_has_keyboard():
         return _fail("type", SELF_FOCUS)
 
     if clear_first:
         if target is None:
-            warnings.append("nothing was cleared first, because no field was "
-                            "named and select-all would have hit whatever has "
-                            "the keyboard")
+            warnings.append(
+                "nothing was cleared first, because no field was "
+                "named and select-all would have hit whatever has "
+                "the keyboard"
+            )
         else:
             cleared = press("ctrl+a")
             if cleared.ok:
@@ -1102,13 +1335,19 @@ def type_text(text: str, *, target: Optional[Target] = None,
             return _fail("type", FAILSAFE)
         how, error = "", str(e)
     if error:
-        return _fail("type", f"the text could not be typed: {error}",
-                     target=label, origin=origin)
+        return _fail(
+            "type", f"the text could not be typed: {error}", target=label, origin=origin
+        )
 
     shown = text if len(text) <= 40 else text[:40] + "..."
-    return Act(ok=True, action="type", target=label, origin=origin,
-               warnings=warnings,
-               detail=f"typed {shown!r} ({len(text)} chars, {how})")
+    return Act(
+        ok=True,
+        action="type",
+        target=label,
+        origin=origin,
+        warnings=warnings,
+        detail=f"typed {shown!r} ({len(text)} chars, {how})",
+    )
 
 
 def _deliver_text(text: str) -> tuple[str, str]:
@@ -1116,8 +1355,7 @@ def _deliver_text(text: str) -> tuple[str, str]:
     if not text:
         return "nothing to type", ""
     reasons: list[str] = []
-    native = {"windows": _type_windows, "mac": _type_mac,
-              "linux": _type_linux}.get(_OS)
+    native = {"windows": _type_windows, "mac": _type_mac, "linux": _type_linux}.get(_OS)
     if native is not None:
         try:
             problem = native(text)
@@ -1151,10 +1389,15 @@ def _layout_keys():
     try:
         import ctypes
         from ctypes import wintypes
+
         user32 = ctypes.WinDLL("user32")
         user32.VkKeyScanExW.argtypes = (wintypes.WCHAR, ctypes.c_void_p)
         user32.VkKeyScanExW.restype = ctypes.c_short
-        user32.MapVirtualKeyExW.argtypes = (wintypes.UINT, wintypes.UINT, ctypes.c_void_p)
+        user32.MapVirtualKeyExW.argtypes = (
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.c_void_p,
+        )
         user32.MapVirtualKeyExW.restype = wintypes.UINT
         user32.GetKeyboardLayout.restype = ctypes.c_void_p
         thread = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
@@ -1170,12 +1413,13 @@ def _layout_keys():
         if code == -1:
             return None
         vk, mods = code & 0xFF, (code >> 8) & 0xFF
-        if mods & ~1:                     # anything but Shift: AltGr, Ctrl, Alt
+        if mods & ~1:  # anything but Shift: AltGr, Ctrl, Alt
             return None
-        if user32.MapVirtualKeyExW(vk, 2, hkl) & 0x80000000:      # a dead key
+        if user32.MapVirtualKeyExW(vk, 2, hkl) & 0x80000000:  # a dead key
             return None
         scan = user32.MapVirtualKeyExW(vk, 0, hkl) & 0xFF
         return vk, scan, bool(mods & 1)
+
     return as_key
 
 
@@ -1194,14 +1438,23 @@ def _type_windows(text: str) -> Optional[str]:
     ulong_ptr = ctypes.c_size_t
 
     class KEYBDINPUT(ctypes.Structure):
-        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
-                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
-                    ("dwExtraInfo", ulong_ptr)]
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
 
     class MOUSEINPUT(ctypes.Structure):
-        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG),
-                    ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
-                    ("time", wintypes.DWORD), ("dwExtraInfo", ulong_ptr)]
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
 
     class _UNION(ctypes.Union):
         # MOUSEINPUT is the largest member, and the union has to be that size
@@ -1224,8 +1477,7 @@ def _type_windows(text: str) -> Optional[str]:
 
     def key(vk: int = 0, scan: int = 0, flags: int = 0) -> None:
         record = INPUT(type=INPUT_KEYBOARD)
-        record.ki = KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0,
-                               dwExtraInfo=0)
+        record.ki = KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)
         records.append(record)
 
     for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
@@ -1250,7 +1502,7 @@ def _type_windows(text: str) -> Optional[str]:
             continue
         data = ch.encode("utf-16-le")
         for i in range(0, len(data), 2):
-            unit = int.from_bytes(data[i:i + 2], "little")
+            unit = int.from_bytes(data[i : i + 2], "little")
             key(scan=unit, flags=UNICODE)
             key(scan=unit, flags=UNICODE | KEYUP)
 
@@ -1258,12 +1510,14 @@ def _type_windows(text: str) -> Optional[str]:
     # message queue slowly drops characters from one enormous burst.
     batch = 64
     for start in range(0, len(records), batch):
-        chunk = records[start:start + batch]
+        chunk = records[start : start + batch]
         array = (INPUT * len(chunk))(*chunk)
         sent = user32.SendInput(len(chunk), array, ctypes.sizeof(INPUT))
         if sent != len(chunk):
-            return (f"Windows accepted {sent} of {len(chunk)} input records "
-                    f"(error {ctypes.get_last_error()})")
+            return (
+                f"Windows accepted {sent} of {len(chunk)} input records "
+                f"(error {ctypes.get_last_error()})"
+            )
         time.sleep(0.01)
     return None
 
@@ -1272,7 +1526,7 @@ def _type_mac(text: str) -> Optional[str]:
     """Quartz keyboard events carrying Unicode strings. None on success."""
     import Quartz
 
-    RETURN, TAB = 36, 48          # virtual key codes; positions, not letters
+    RETURN, TAB = 36, 48  # virtual key codes; positions, not letters
 
     def post_string(chunk: str) -> None:
         units = len(chunk.encode("utf-16-le")) // 2
@@ -1284,8 +1538,10 @@ def _type_mac(text: str) -> Optional[str]:
 
     def post_key(code: int) -> None:
         for down in (True, False):
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap,
-                               Quartz.CGEventCreateKeyboardEvent(None, code, down))
+            Quartz.CGEventPost(
+                Quartz.kCGHIDEventTap,
+                Quartz.CGEventCreateKeyboardEvent(None, code, down),
+            )
         time.sleep(0.008)
 
     # macOS reads at most 20 UTF-16 units from one event, so text goes in short
@@ -1319,10 +1575,13 @@ def _type_linux(text: str) -> Optional[str]:
         return "xdotool is not installed"
     result = subprocess.run(
         [tool, "type", "--clearmodifiers", "--delay", "8", "--", text],
-        capture_output=True, timeout=max(10.0, len(text) * 0.05))
+        capture_output=True,
+        timeout=max(10.0, len(text) * 0.05),
+    )
     if result.returncode != 0:
-        return (result.stderr or b"").decode("utf-8", "replace").strip() \
-            or f"xdotool exited with {result.returncode}"
+        return (result.stderr or b"").decode(
+            "utf-8", "replace"
+        ).strip() or f"xdotool exited with {result.returncode}"
     return None
 
 
@@ -1345,7 +1604,7 @@ def field_text() -> Optional[str]:
         previous = pyperclip.paste()
     except Exception:
         previous = None
-    marker = "⁣" + str(time.monotonic_ns())       # invisible: tells "nothing was copied"
+    marker = "⁣" + str(time.monotonic_ns())  # invisible: tells "nothing was copied"
     try:
         pyperclip.copy(marker)
         time.sleep(CLIPBOARD_S)
@@ -1370,8 +1629,10 @@ def field_text() -> Optional[str]:
 def text_landed(wanted: str, field: str) -> bool:
     """Is what was typed in the field? Spaces and case aside, and as a part of
     it: a search box or an address bar may hold more than was typed."""
+
     def norm(s: str) -> str:
         return " ".join(str(s).split()).casefold()
+
     return bool(norm(wanted)) and norm(wanted) in norm(field)
 
 
@@ -1419,6 +1680,7 @@ def _paste(text: str) -> Optional[str]:
 # ---------------------------------------------------------------------------
 def _differs(a: str, b: str) -> bool:
     from core.appidentity import fold
+
     sa = fold(str(a).rsplit(".", 1)[0])
     sb = fold(str(b).rsplit(".", 1)[0])
     if not sa or not sb:
@@ -1429,6 +1691,7 @@ def _differs(a: str, b: str) -> bool:
 def _wanted(name: str, process: str, title: str) -> bool:
     """Is this window the one somebody asked for, by process name or by title?"""
     from core.appidentity import fold
+
     want = fold(str(name).rsplit(".", 1)[0])
     if not want:
         return False
@@ -1448,6 +1711,7 @@ def _came_forward(name: str) -> bool:
     """
     try:
         from core import screenview
+
         for pid, process, title in screenview.front_windows(1):
             return _wanted(name, process, title)
     except Exception:
@@ -1458,7 +1722,10 @@ def _came_forward(name: str) -> bool:
 def _name_words(text: str) -> list[str]:
     """A name as whole words, each folded (core/appidentity.fold)."""
     from core.appidentity import fold
-    return [w for w in (fold(part) for part in re.split(r"[\W_]+", str(text or ""))) if w]
+
+    return [
+        w for w in (fold(part) for part in re.split(r"[\W_]+", str(text or ""))) if w
+    ]
 
 
 def _holds_words(words: list[str], wanted: list[str]) -> bool:
@@ -1469,7 +1736,7 @@ def _holds_words(words: list[str], wanted: list[str]) -> bool:
         return False
     n, joined = len(wanted), "".join(wanted)
     for i in range(len(words)):
-        if words[i:i + n] == wanted:
+        if words[i : i + n] == wanted:
             return True
         for j in range(i + 1, len(words) + 1):
             run = "".join(words[i:j])
@@ -1521,6 +1788,7 @@ def _from_taskbar(name: str) -> Optional[Act]:
     only when that very window is in front. None when no taskbar window answers
     to the name (the caller then tries by process), or off Windows."""
     from core import appidentity, screenview
+
     windows = screenview.taskbar_windows()
     scored = [(_taskbar_score(name, w), i, w) for i, w in enumerate(windows)]
     scored = [s for s in scored if s[0] > 0]
@@ -1528,20 +1796,32 @@ def _from_taskbar(name: str) -> Optional[Act]:
         return None
     best = max(s[0] for s in scored)
     # The front-most of the best matches: the one the user used last.
-    for _, _, window in sorted((s for s in scored if s[0] == best), key=lambda s: s[1])[:3]:
+    for _, _, window in sorted((s for s in scored if s[0] == best), key=lambda s: s[1])[
+        :3
+    ]:
         appidentity.raise_hwnd(window["hwnd"])
         # The answer to the request is not evidence either way: measured with
         # an administrator window in front, Windows said "refused" and brought
         # the window forward half a second later. The window stack decides.
-        if _until(lambda: _front_hwnd() == window["hwnd"] and not _iconic(window["hwnd"])):
+        if _until(
+            lambda: _front_hwnd() == window["hwnd"] and not _iconic(window["hwnd"])
+        ):
             if _stays_cloaked(window["hwnd"]):
                 # In front by every API and still not drawn: a suspended
                 # store app's frame (measured: "focused", and not one pixel
                 # of the screen changed). Starting it wakes it.
-                return _fail("focus_app", "its window is kept hidden by the system "
-                             "(a suspended app); start it instead", target=name)
-            return Act(ok=True, action="focus_app", target=name,
-                       detail="its window on the taskbar was brought to the front and checked")
+                return _fail(
+                    "focus_app",
+                    "its window is kept hidden by the system "
+                    "(a suspended app); start it instead",
+                    target=name,
+                )
+            return Act(
+                ok=True,
+                action="focus_app",
+                target=name,
+                detail="its window on the taskbar was brought to the front and checked",
+            )
     return None
 
 
@@ -1566,6 +1846,7 @@ def _iconic(hwnd: int) -> bool:
     """Still minimised - "the foreground window" and not on the screen."""
     try:
         import ctypes
+
         return bool(ctypes.WinDLL("user32").IsIconic(hwnd))
     except Exception:
         return False
@@ -1580,12 +1861,20 @@ def _stays_cloaked(hwnd: int) -> bool:
     try:
         import ctypes
         from ctypes import wintypes
+
         dwm = ctypes.WinDLL("dwmapi")
         deadline = time.monotonic() + CLOAK_WAIT_S
         while True:
             cloaked = wintypes.DWORD(0)
-            if dwm.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked),
-                                         ctypes.sizeof(cloaked)) != 0:
+            if (
+                dwm.DwmGetWindowAttribute(
+                    wintypes.HWND(hwnd),
+                    14,
+                    ctypes.byref(cloaked),
+                    ctypes.sizeof(cloaked),
+                )
+                != 0
+            ):
                 return False
             if not cloaked.value:
                 return False
@@ -1600,9 +1889,10 @@ def _front_hwnd() -> int:
     """The top-level window in front now (Windows), 0 when unknown."""
     try:
         import ctypes
+
         user32 = ctypes.WinDLL("user32")
         hwnd = user32.GetForegroundWindow()
-        root = user32.GetAncestor(hwnd, 2) if hwnd else 0          # GA_ROOT
+        root = user32.GetAncestor(hwnd, 2) if hwnd else 0  # GA_ROOT
         return int(root or hwnd or 0)
     except Exception:
         return 0
@@ -1634,6 +1924,7 @@ def focus_app(name: str) -> Act:
         return _fail("focus_app", why)
     try:
         from core import appidentity, screenview
+
         # The taskbar first: what a person looks at to switch programs, and it
         # names a program by its own name ("Opera GX"), not by its file
         # (opera.exe) - matching by process alone missed minimised windows and
@@ -1644,16 +1935,22 @@ def focus_app(name: str) -> Act:
                 return raised
         matches = appidentity.running(name)
         if not matches:
-            return _fail("focus_app", f"nothing called {name!r} appears to be running",
-                         target=name)
-        on_screen = [w for w in screenview.front_windows(30)
-                     if _wanted(name, w[1], w[2])]
+            return _fail(
+                "focus_app",
+                f"nothing called {name!r} appears to be running",
+                target=name,
+            )
+        on_screen = [
+            w for w in screenview.front_windows(30) if _wanted(name, w[1], w[2])
+        ]
         if not on_screen:
             return _fail(
                 "focus_app",
                 f"{name!r} is running but has no window on this desktop - it is "
                 f"suspended, minimised to the tray, or on another desktop. "
-                f"Start it instead of focusing it", target=name)
+                f"Start it instead of focusing it",
+                target=name,
+            )
         raised = False
         # The processes that own the windows just seen come first. A browser,
         # an Electron app or a game launcher runs as many processes (one
@@ -1661,21 +1958,31 @@ def focus_app(name: str) -> Act:
         # arbitrary — trying "the first three" could miss the one with the
         # window, and the program stayed behind (seen in a beta log).
         shown = {w[0] for w in on_screen}
-        ordered = ([m for m in matches if m.pid in shown]
-                   + [m for m in matches if m.pid not in shown])
+        ordered = [m for m in matches if m.pid in shown] + [
+            m for m in matches if m.pid not in shown
+        ]
         for match in ordered[:4]:
             raised = bool(appidentity.focus(match)) or raised
             if _until(lambda: _came_forward(name)):
-                return Act(ok=True, action="focus_app", target=name,
-                           detail="window raised and checked")
+                return Act(
+                    ok=True,
+                    action="focus_app",
+                    target=name,
+                    detail="window raised and checked",
+                )
         if raised:
-            return _fail("focus_app",
-                         "the window was asked to come forward and did not; it "
-                         "may be suspended or on another desktop. Start it "
-                         "instead of focusing it", target=name)
-        return _fail("focus_app",
-                     "the window could not be raised; the system refused the "
-                     "request", target=name)
+            return _fail(
+                "focus_app",
+                "the window was asked to come forward and did not; it "
+                "may be suspended or on another desktop. Start it "
+                "instead of focusing it",
+                target=name,
+            )
+        return _fail(
+            "focus_app",
+            "the window could not be raised; the system refused the " "request",
+            target=name,
+        )
     except Exception as e:
         return _fail("focus_app", f"the window could not be raised: {e}", target=name)
 
@@ -1692,25 +1999,44 @@ def focus_window(pid: int, name: str = "", title: str = "") -> Act:
         return _fail("focus_window", why)
     try:
         from core import appidentity, screenview
+
         if not pid or screenview.is_own_pid(int(pid)):
-            return _fail("focus_window", "that window belongs to the assistant",
-                         target=name or title)
-        match = appidentity.Match(pid=int(pid), name=name or "", score=0,
-                                  is_self=False, titles=[title] if title else [])
+            return _fail(
+                "focus_window",
+                "that window belongs to the assistant",
+                target=name or title,
+            )
+        match = appidentity.Match(
+            pid=int(pid),
+            name=name or "",
+            score=0,
+            is_self=False,
+            titles=[title] if title else [],
+        )
         if appidentity.focus(match):
             # Checked, not assumed — see focus_app.
             time.sleep(0.35)
             if _came_forward(name or title):
-                return Act(ok=True, action="focus_window", target=name or title,
-                           detail="window raised and checked")
-            return _fail("focus_window",
-                         "the window was asked to come forward and did not",
-                         target=name or title)
-        return _fail("focus_window", "the system refused to raise the window",
-                     target=name or title)
+                return Act(
+                    ok=True,
+                    action="focus_window",
+                    target=name or title,
+                    detail="window raised and checked",
+                )
+            return _fail(
+                "focus_window",
+                "the window was asked to come forward and did not",
+                target=name or title,
+            )
+        return _fail(
+            "focus_window",
+            "the system refused to raise the window",
+            target=name or title,
+        )
     except Exception as e:
-        return _fail("focus_window", f"the window could not be raised: {e}",
-                     target=name or title)
+        return _fail(
+            "focus_window", f"the window could not be raised: {e}", target=name or title
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1725,10 +2051,14 @@ def _self_test() -> None:
 
     ok, why = available()
     print(f"actuation available: {ok}" + (f" ({why})" if why else ""))
-    print(f"platform key mapping: ctrl+s -> "
-          f"{'+'.join(normalise_key(k) for k in ('ctrl', 's'))}")
-    print(f"                      cmd+q  -> "
-          f"{'+'.join(normalise_key(k) for k in ('cmd', 'q'))}")
+    print(
+        f"platform key mapping: ctrl+s -> "
+        f"{'+'.join(normalise_key(k) for k in ('ctrl', 's'))}"
+    )
+    print(
+        f"                      cmd+q  -> "
+        f"{'+'.join(normalise_key(k) for k in ('cmd', 'q'))}"
+    )
     if not ok:
         return
 
@@ -1745,20 +2075,25 @@ def _self_test() -> None:
     # exactly the target this module warns about rather than a fair test of aim.
     named = [el for el in buttons if el.label and el.area < 120_000] or buttons
     biggest = max(named, key=lambda el: el.area)
-    print(f"\naiming at [{biggest.eid}] {biggest.role} {biggest.label[:50]!r} "
-          f"rect={biggest.rect}")
+    print(
+        f"\naiming at [{biggest.eid}] {biggest.role} {biggest.label[:50]!r} "
+        f"rect={biggest.rect}"
+    )
     result = hover(biggest)
     print(f"  {result}")
 
     print("\nguards (nothing is clicked):")
-    disabled = Element(999, screenview.ROLE_BUTTON, "pretend", "", 10, 10, 40, 20,
-                       enabled=False)
+    disabled = Element(
+        999, screenview.ROLE_BUTTON, "pretend", "", 10, 10, 40, 20, enabled=False
+    )
     print(f"  disabled control -> {click(disabled)}")
-    secret = Element(998, screenview.ROLE_EDIT, "pretend", "", 10, 10, 40, 20,
-                     protected=True)
+    secret = Element(
+        998, screenview.ROLE_EDIT, "pretend", "", 10, 10, 40, 20, protected=True
+    )
     print(f"  secret field     -> {type_text('hunter2', target=secret)}")
-    offscreen = Element(997, screenview.ROLE_BUTTON, "pretend", "",
-                        -5000, -5000, 40, 20)
+    offscreen = Element(
+        997, screenview.ROLE_BUTTON, "pretend", "", -5000, -5000, 40, 20
+    )
     print(f"  off screen       -> {click(offscreen)}")
 
     # Resolved but NOT clicked. A self test that proves it can click by

@@ -3,6 +3,7 @@
 Native adapters expose first-party API integrations through a stable tool contract.
 They are intentionally independent from MCP transport/runtime.
 """
+
 from __future__ import annotations
 
 import threading

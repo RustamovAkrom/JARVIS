@@ -14,8 +14,10 @@ class PrinterControlConfirmationTests(unittest.TestCase):
             captured.update(kwargs)
             return "pending"
 
-        with patch("core.confirm.request", side_effect=request), \
-             patch.object(printer_control, "get_active_backend", return_value=backend):
+        with (
+            patch("core.confirm.request", side_effect=request),
+            patch.object(printer_control, "get_active_backend", return_value=backend),
+        ):
             result = printer_control.run({"action": "stop", "confirm": True})
             self.assertEqual(result, "pending")
             backend.stop.assert_not_called()
@@ -34,8 +36,10 @@ class PrinterControlConfirmationTests(unittest.TestCase):
             captured.update(kwargs)
             return "pending"
 
-        with patch("core.confirm.request", side_effect=request), \
-             patch.object(printer_control, "get_active_backend", return_value=backend):
+        with (
+            patch("core.confirm.request", side_effect=request),
+            patch.object(printer_control, "get_active_backend", return_value=backend),
+        ):
             result = printer_control.run({"action": "home"})
             self.assertEqual(result, "pending")
             self.assertIn("CONFIRM", captured["title"])

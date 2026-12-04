@@ -63,7 +63,10 @@ class ConnectedAppsCoreTests(unittest.TestCase):
         adapter = Adapter(read_only=False)
         self.service.register(adapter)
         captured = {}
-        with patch("core.confirm.request", side_effect=lambda **kw: captured.update(kw) or "pending"):
+        with patch(
+            "core.confirm.request",
+            side_effect=lambda **kw: captured.update(kw) or "pending",
+        ):
             result = self.agent.start("test-app", "create a page")
         self.assertEqual(result, "pending")
         self.assertFalse(adapter.started.is_set())

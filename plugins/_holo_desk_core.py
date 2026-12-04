@@ -47,6 +47,7 @@ PANELS
     thread. Each panel can say what it shows in words (describe) - that is how
     "read this" works. The layout is kept, and whole desks can be saved by name.
 """
+
 from __future__ import annotations
 
 import json
@@ -61,13 +62,23 @@ from typing import Callable, Optional
 import numpy as np
 
 from core.qt.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal, Slot
-from core.qt.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QPixmap, QRadialGradient)
+from core.qt.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 from core.qt.QtWidgets import QApplication, QWidget
 
 try:
     from plugins import _hands as H
-except ImportError:             # loaded outside the package
+except ImportError:  # loaded outside the package
     import _hands as H  # type: ignore
 
 CYAN = QColor(0, 212, 255)
@@ -79,19 +90,23 @@ ORANGE = QColor(255, 140, 0)
 AMBER = QColor(255, 204, 0)
 RED = QColor(255, 51, 85)
 
-FOLLOW = 24.0           # how fast a held panel reaches the hand (1/s)
-FRICTION = 3.0          # how fast a thrown panel slows (1/s)
+FOLLOW = 24.0  # how fast a held panel reaches the hand (1/s)
+FRICTION = 3.0  # how fast a thrown panel slows (1/s)
 # Speeds are screen widths per second: the same hand movement on any screen.
 # A throw: the PEAK speed of the last THROW_WINDOW before the fingers opened
 # is over THROW_SPEED, and the hand still carries FOLLOW_THROUGH of it as it
 # lets go (a throw goes through the release; a drag that stopped first is a
 # put-down). Grips shorter than GRIP_MIN never throw (a blur "pinch").
 THROW_SPEED = 0.5
-THROW_WINDOW = 0.22     # s
+THROW_WINDOW = 0.22  # s
 FOLLOW_THROUGH = 0.5
-GRIP_MIN = 0.12         # s
-STRETCH_QUIET = 0.7     # s after a two-hand resize a release never throws (the hands end fast)
-FLICK_SPEED = 2.2       # while still holding, over FLICK_FRAMES camera frames in one direction
+GRIP_MIN = 0.12  # s
+STRETCH_QUIET = (
+    0.7  # s after a two-hand resize a release never throws (the hands end fast)
+)
+FLICK_SPEED = (
+    2.2  # while still holding, over FLICK_FRAMES camera frames in one direction
+)
 FLICK_FRAMES = 3
 # A pinch born on a hand moving faster than GHOST_SPEED is motion blur, not a
 # pinch: it grabs nothing until the hand slows below GHOST_HEAL.
@@ -111,34 +126,35 @@ GHOST_HEAL = 0.3
 # one is no clap). Measured: claps close at 19-36 hand sizes a second, hands
 # brought together at ~3.
 CLAP_APART = 3.0
-CLAP_TIME = 0.35        # s
+CLAP_TIME = 0.35  # s
 CLAP_TOUCH = 1.5
 CLAP_MERGE = 4.5
-CLAP_CLOSING = 10.0     # hand sizes a second
+CLAP_CLOSING = 10.0  # hand sizes a second
 CLAP_EACH = 0.4
-OUT_SPEED = 0.33        # a panel leaving the screen faster than this is thrown away
-GLIDE = 0.25            # how much of the hand's speed a put-down panel keeps (it settles, it does not fly)
-DEPTH_DEAD = 0.15       # a held hand's size must change by this much (log) before the panel grows or shrinks
-THROWN_FRICTION = 1.6   # a thrown panel glides further than one put down
-RING_HOLD = 0.45        # s: a pinch held still on empty space opens the panel ring
-RING_R = 150.0          # px: the ring's radius
-PAIR_FAR, PAIR_NEAR = 0.40, 0.16   # of the width: two open hands apart / together
-TAP_SECONDS = 0.45      # from the pinch to the fingers opening
-TAP_MOVE = 0.022        # of the screen's width
+OUT_SPEED = 0.33  # a panel leaving the screen faster than this is thrown away
+GLIDE = 0.25  # how much of the hand's speed a put-down panel keeps (it settles, it does not fly)
+DEPTH_DEAD = 0.15  # a held hand's size must change by this much (log) before the panel grows or shrinks
+THROWN_FRICTION = 1.6  # a thrown panel glides further than one put down
+RING_HOLD = 0.45  # s: a pinch held still on empty space opens the panel ring
+RING_R = 150.0  # px: the ring's radius
+PAIR_FAR, PAIR_NEAR = 0.40, 0.16  # of the width: two open hands apart / together
+TAP_SECONDS = 0.45  # from the pinch to the fingers opening
+TAP_MOVE = 0.022  # of the screen's width
 HEADER = 38.0
 MIN_SCALE, MAX_SCALE = 0.5, 2.6
-GRAB_MARGIN = 18.0      # px around a panel that still take it
-HOVER_KEEP = 34.0       # px a hand must leave a target by before another is hot
-MAGNET = 46.0           # px: the cursor leans onto a button this close
-SNAP = 26.0             # px: a panel let go this close to another lines up
+GRAB_MARGIN = 18.0  # px around a panel that still take it
+HOVER_KEEP = 34.0  # px a hand must leave a target by before another is hot
+MAGNET = 46.0  # px: the cursor leans onto a button this close
+SNAP = 26.0  # px: a panel let go this close to another lines up
 SNAP_GAP = 16.0
-FOCUS_SECONDS = 5.0     # "this" stays the last panel pointed at this long
-DEPTH = 1.4             # how strongly pulling a held panel towards you grows it (past DEPTH_DEAD)
+FOCUS_SECONDS = 5.0  # "this" stays the last panel pointed at this long
+DEPTH = 1.4  # how strongly pulling a held panel towards you grows it (past DEPTH_DEAD)
 
 
 def _font(size: float, bold: bool = False) -> QFont:
     try:
         from gui.style import hud_font
+
         return hud_font(size, QFont.Weight.Bold if bold else None)
     except Exception:
         f = QFont()
@@ -151,6 +167,7 @@ def _say(english: str, **values) -> str:
     """English in the interface language (core/i18n.phrase), placeholders filled."""
     try:
         from core import i18n
+
         text = i18n.phrase(english)
     except Exception:
         text = english
@@ -194,7 +211,10 @@ def on_gui(job: Callable[[], object], timeout: float = 10.0):
             try:
                 self.result = job()
             except Exception as e:
-                print(f"[HoloDesk] GUI callback failed: {type(e).__name__}: {e}", flush=True)
+                print(
+                    f"[HoloDesk] GUI callback failed: {type(e).__name__}: {e}",
+                    flush=True,
+                )
                 traceback.print_exc()
             finally:
                 self.done.set()
@@ -210,6 +230,7 @@ def on_gui(job: Callable[[], object], timeout: float = 10.0):
 
 
 # ── sounds ───────────────────────────────────────────────────────────────────
+
 
 class Sounds:
     """Short sounds made here (no files shipped): a tick to take, a soft drop,
@@ -259,13 +280,19 @@ class Sounds:
             "grab": self._tone([1320], 0.05, decay=0.015),
             "drop": self._tone([660], 0.07, decay=0.025),
             "tap": self._tone([1760, 2640], 0.035, decay=0.008),
-            "open": np.concatenate([self._tone([880], 0.07, decay=0.05), self._tone([1320], 0.12, decay=0.06)]),
+            "open": np.concatenate(
+                [
+                    self._tone([880], 0.07, decay=0.05),
+                    self._tone([1320], 0.12, decay=0.06),
+                ]
+            ),
             "close": self._tone([990], 0.16, decay=0.06, sweep=0.5),
             "throw": self._tone([200], 0.22, decay=0.09, noise=1.6, sweep=3.0) * 0.6,
         }
 
     def _write(self, path: Path, wave: np.ndarray) -> None:
         import wave as wavmod
+
         pcm = (np.clip(wave, -1, 1) * 32000).astype("<i2").tobytes()
         with wavmod.open(str(path), "wb") as f:
             f.setnchannels(1)
@@ -284,6 +311,7 @@ class Sounds:
 
 # ── panels ───────────────────────────────────────────────────────────────────
 
+
 class Panel:
     """A floating glass panel. Subclasses draw their content (paint_body),
     answer a tap (tap), may fetch data (load: off the window's thread, every
@@ -297,20 +325,20 @@ class Panel:
 
     def __init__(self, x: float, y: float, **options):
         self.x, self.y = float(x), float(y)
-        self.tx = self.ty = None               # where it is settling (snap, back on screen)
+        self.tx = self.ty = None  # where it is settling (snap, back on screen)
         self.vx = self.vy = 0.0
         self.scale = 0.25
         self.scale_target = 1.0
         self.alpha = 0.0
-        self.lift = 0.0                        # 0..1: hovered or held (it rises a little)
+        self.lift = 0.0  # 0..1: hovered or held (it rises a little)
         self.closing = False
         self.held_by: list[int] = []
-        self.focused = 0.0                     # when it was last pointed at
+        self.focused = 0.0  # when it was last pointed at
         self.options = dict(options)
         self.data = None
         self.scroll = 0.0
         self.scroll_v = 0.0
-        self.focus_row = -1                    # the list row pointed at (for "read this")
+        self.focus_row = -1  # the list row pointed at (for "read this")
         self._loaded_at = -1e9
         self._loading = False
         self._tries = 0
@@ -328,10 +356,16 @@ class Panel:
         return QRectF(self.x - w / 2, self.y - h / 2, w, h)
 
     def grab_rect(self) -> QRectF:
-        return self.rect().adjusted(-GRAB_MARGIN, -GRAB_MARGIN, GRAB_MARGIN, GRAB_MARGIN)
+        return self.rect().adjusted(
+            -GRAB_MARGIN, -GRAB_MARGIN, GRAB_MARGIN, GRAB_MARGIN
+        )
 
     def contains(self, x: float, y: float, margin: float = 0.0) -> bool:
-        return self.rect().adjusted(-margin, -margin, margin, margin).contains(QPointF(x, y))
+        return (
+            self.rect()
+            .adjusted(-margin, -margin, margin, margin)
+            .contains(QPointF(x, y))
+        )
 
     def close_box(self) -> QRectF:
         r = self.rect()
@@ -352,8 +386,8 @@ class Panel:
         return QRectF(16, HEADER + 10, self.size[0] - 32, self.size[1] - HEADER - 22)
 
     # data
-    RETRY_FIRST = 4.0                          # s: a failed or empty fetch is tried again,
-                                               # doubling, up to `refresh`
+    RETRY_FIRST = 4.0  # s: a failed or empty fetch is tried again,
+    # doubling, up to `refresh`
 
     def incomplete(self) -> bool:
         """The last fetch failed (or, for a list, found nothing)."""
@@ -364,7 +398,10 @@ class Panel:
             return
         wait = self.refresh
         if self.data is not None and self.incomplete():
-            wait = min(self.refresh or 1e9, self.RETRY_FIRST * 2 ** min(6, max(0, self._tries - 1)))
+            wait = min(
+                self.refresh or 1e9,
+                self.RETRY_FIRST * 2 ** min(6, max(0, self._tries - 1)),
+            )
         if self.data is None or (wait and now - self._loaded_at > wait):
             self._loading = True
 
@@ -373,12 +410,16 @@ class Panel:
                     self.data = self.load()
                 except Exception as e:
                     self.data = {"error": f"{type(e).__name__}: {e}"}
-                    print(f"[HoloDesk] {self.kind} panel load failed: {type(e).__name__}: {e}", flush=True)
+                    print(
+                        f"[HoloDesk] {self.kind} panel load failed: {type(e).__name__}: {e}",
+                        flush=True,
+                    )
                     traceback.print_exc()
                 finally:
                     self._tries = self._tries + 1 if self.incomplete() else 0
                     self._loaded_at = time.monotonic()
                     self._loading = False
+
             _background(work, f"holo-{self.kind}")
 
     def load(self):
@@ -413,7 +454,7 @@ class Panel:
         s = self.shown_scale
         p.save()
         p.setOpacity(max(0.0, min(1.0, self.alpha)))
-        if self.lift > 0.02:                                   # it rises: a shadow under it
+        if self.lift > 0.02:  # it rises: a shadow under it
             sh = QPainterPath()
             sh.addRoundedRect(r.translated(0, 10 * self.lift), 14 * s, 14 * s)
             p.fillPath(sh, QColor(0, 0, 0, int(90 * self.lift)))
@@ -427,7 +468,7 @@ class Panel:
         edge.setAlpha(255 if (hot or self.held_by or focus) else 140)
         p.setPen(QPen(edge, 2.4 if (hot or self.held_by or focus) else 1.3))
         p.drawPath(path)
-        if focus:                                              # "this": a pulse around it
+        if focus:  # "this": a pulse around it
             pulse = QColor(AMBER)
             pulse.setAlpha(int(70 + 60 * math.sin(t * 6)))
             p.setPen(QPen(pulse, 1.5))
@@ -445,8 +486,11 @@ class Panel:
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(CYAN)
         p.setFont(_font(10, True))
-        p.drawText(QRectF(34, 0, self.size[0] - 80, HEADER), Qt.AlignmentFlag.AlignVCenter,
-                   _say(self.title).upper())
+        p.drawText(
+            QRectF(34, 0, self.size[0] - 80, HEADER),
+            Qt.AlignmentFlag.AlignVCenter,
+            _say(self.title).upper(),
+        )
         cx, cy = self.size[0] - HEADER / 2, HEADER / 2
         if getattr(self, "_close_hot", False):
             p.setBrush(QBrush(QColor(255, 51, 85, 70)))
@@ -467,23 +511,32 @@ class Panel:
                 self.paint_body(p, body, t)
         except Exception as e:
             self._message(p, body, f"{type(e).__name__}: {e}")
-            print(f"[HoloDesk] {self.kind} panel render failed: {type(e).__name__}: {e}", flush=True)
+            print(
+                f"[HoloDesk] {self.kind} panel render failed: {type(e).__name__}: {e}",
+                flush=True,
+            )
             traceback.print_exc()
         p.setClipping(False)
-        if self.can_scroll():                                  # where in the list
+        if self.can_scroll():  # where in the list
             top = max(1.0, self.content_height() - body.height())
             frac = max(0.0, min(1.0, self.scroll / top))
             bar_h = max(24.0, body.height() * body.height() / self.content_height())
             y = body.top() + (body.height() - bar_h) * frac
             p.setPen(QPen(CYAN_DIM, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawLine(QPointF(self.size[0] - 8, y), QPointF(self.size[0] - 8, y + bar_h))
+            p.drawLine(
+                QPointF(self.size[0] - 8, y), QPointF(self.size[0] - 8, y + bar_h)
+            )
         p.restore()
 
     @staticmethod
     def _message(p: QPainter, body: QRectF, text: str) -> None:
         p.setPen(TEXT_DIM)
         p.setFont(_font(9))
-        p.drawText(body, int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap), text)
+        p.drawText(
+            body,
+            int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+            text,
+        )
 
     def paint_body(self, p: QPainter, body: QRectF, t: float) -> None:
         pass
@@ -551,7 +604,11 @@ class ListPanel(Panel):
         pass
 
     def row_text(self, row: dict) -> str:
-        return " - ".join(str(v) for k, v in row.items() if k in ("title", "name", "when", "line", "source") and v)
+        return " - ".join(
+            str(v)
+            for k, v in row.items()
+            if k in ("title", "name", "when", "line", "source") and v
+        )
 
     def describe(self) -> str:
         rows = self.rows()
@@ -562,51 +619,83 @@ class ListPanel(Panel):
 
 # ── the built-in kinds ───────────────────────────────────────────────────────
 
+
 class ClockPanel(Panel):
     kind, title, size, refresh = "clock", "Clock", (360.0, 230.0), -1
 
     def paint_body(self, p, body, t):
         from datetime import datetime
+
         try:
             from core.qt.QtCore import QLocale
+
             loc = QLocale.system()
         except Exception:
             loc = None
         now = datetime.now()
         p.setPen(TEXT)
         p.setFont(_font(40, True))
-        p.drawText(QRectF(body.left(), body.top(), body.width(), 86), Qt.AlignmentFlag.AlignCenter,
-                   now.strftime("%H:%M"))
+        p.drawText(
+            QRectF(body.left(), body.top(), body.width(), 86),
+            Qt.AlignmentFlag.AlignCenter,
+            now.strftime("%H:%M"),
+        )
         p.setPen(TEXT_DIM)
         p.setFont(_font(11))
-        date = loc.toString(now.date(), QLocale.FormatType.LongFormat) if loc else now.strftime("%A, %d %B %Y")
-        p.drawText(QRectF(body.left(), body.top() + 86, body.width(), 30), Qt.AlignmentFlag.AlignCenter, date)
+        date = (
+            loc.toString(now.date(), QLocale.FormatType.LongFormat)
+            if loc
+            else now.strftime("%A, %d %B %Y")
+        )
+        p.drawText(
+            QRectF(body.left(), body.top() + 86, body.width(), 30),
+            Qt.AlignmentFlag.AlignCenter,
+            date,
+        )
         frac = (now.second + now.microsecond / 1e6) / 60.0
         r = QRectF(body.center().x() - 120, body.bottom() - 26, 240, 8)
         p.setPen(QPen(CYAN_DIM, 2))
-        p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()))
+        p.drawLine(
+            QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y())
+        )
         p.setPen(QPen(CYAN, 4))
-        p.drawLine(QPointF(r.left(), r.center().y()), QPointF(r.left() + r.width() * frac, r.center().y()))
+        p.drawLine(
+            QPointF(r.left(), r.center().y()),
+            QPointF(r.left() + r.width() * frac, r.center().y()),
+        )
 
     def describe(self):
         from datetime import datetime
+
         return f"The time is {datetime.now().strftime('%H:%M')}, {datetime.now().strftime('%A %d %B %Y')}."
 
 
-def _ring(p: QPainter, c: QPointF, radius: float, value: float, label: str, text: str) -> None:
+def _ring(
+    p: QPainter, c: QPointF, radius: float, value: float, label: str, text: str
+) -> None:
     p.setPen(QPen(QColor(0, 60, 80), 7))
     p.drawEllipse(c, radius, radius)
     col = RED if value > 0.9 else ORANGE if value > 0.75 else CYAN
     p.setPen(QPen(col, 7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    p.drawArc(QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius), 90 * 16,
-              int(-360 * 16 * max(0.0, min(1.0, value))))
+    p.drawArc(
+        QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius),
+        90 * 16,
+        int(-360 * 16 * max(0.0, min(1.0, value))),
+    )
     p.setPen(TEXT)
     p.setFont(_font(12, True))
-    p.drawText(QRectF(c.x() - radius, c.y() - 14, 2 * radius, 22), Qt.AlignmentFlag.AlignCenter, text)
+    p.drawText(
+        QRectF(c.x() - radius, c.y() - 14, 2 * radius, 22),
+        Qt.AlignmentFlag.AlignCenter,
+        text,
+    )
     p.setPen(TEXT_DIM)
     p.setFont(_font(7))
-    p.drawText(QRectF(c.x() - radius - 10, c.y() + radius + 6, 2 * radius + 20, 16),
-               Qt.AlignmentFlag.AlignCenter, label)
+    p.drawText(
+        QRectF(c.x() - radius - 10, c.y() + radius + 6, 2 * radius + 20, 16),
+        Qt.AlignmentFlag.AlignCenter,
+        label,
+    )
 
 
 class SystemPanel(Panel):
@@ -614,10 +703,14 @@ class SystemPanel(Panel):
 
     def load(self):
         import psutil
-        out = {"cpu": psutil.cpu_percent(interval=None) / 100.0,
-               "ram": psutil.virtual_memory().percent / 100.0}
+
+        out = {
+            "cpu": psutil.cpu_percent(interval=None) / 100.0,
+            "ram": psutil.virtual_memory().percent / 100.0,
+        }
         try:
             from plugins import _live_panels_core as lb
+
             out["disk"] = psutil.disk_usage(lb.system_drive()).percent / 100.0
             g = lb.gpu_load()
             if g is not None:
@@ -634,16 +727,29 @@ class SystemPanel(Panel):
             return
         step = body.width() / len(items)
         for i, (label, v) in enumerate(items):
-            c = QPointF(body.left() + step * (i + 0.5), body.top() + body.height() * 0.42)
+            c = QPointF(
+                body.left() + step * (i + 0.5), body.top() + body.height() * 0.42
+            )
             _ring(p, c, min(46.0, step * 0.36), v, label, f"{v * 100:.0f}%")
 
     def describe(self):
         d = self.data or {}
-        return ", ".join(f"{k.upper()} {v * 100:.0f}%" for k, v in d.items() if isinstance(v, float))
+        return ", ".join(
+            f"{k.upper()} {v * 100:.0f}%" for k, v in d.items() if isinstance(v, float)
+        )
 
 
-_SYMBOL_GLYPH = (("thunder", "⛈"), ("snow", "❄"), ("sleet", "🌨"), ("rain", "🌧"), ("fog", "🌫"),
-                 ("partlycloudy", "⛅"), ("fair", "🌤"), ("cloudy", "☁"), ("clearsky", "☀"))
+_SYMBOL_GLYPH = (
+    ("thunder", "⛈"),
+    ("snow", "❄"),
+    ("sleet", "🌨"),
+    ("rain", "🌧"),
+    ("fog", "🌫"),
+    ("partlycloudy", "⛅"),
+    ("fair", "🌤"),
+    ("cloudy", "☁"),
+    ("clearsky", "☀"),
+)
 
 
 def _glyph(symbol: str) -> str:
@@ -664,13 +770,22 @@ class WeatherPanel(Panel):
             weather_report = None
         self._city_shown = city
         if not city:
-            return {"error": _say("Say which city: \"show the weather in Paris on the holo desk\"")}
+            return {
+                "error": _say(
+                    'Say which city: "show the weather in Paris on the holo desk"'
+                )
+            }
         from core import cloud
+
         fc = cloud.forecast_days(city)
         now_t = str(fc["now"].get("time") or "")
         hours = [h for h in fc["hourly"] if str(h.get("time") or "") >= now_t][:12]
-        return {"place": str(fc.get("place") or city).split(",")[0], "now": fc["now"], "hours": hours,
-                "days": fc["daily"][:4]}
+        return {
+            "place": str(fc.get("place") or city).split(",")[0],
+            "now": fc["now"],
+            "hours": hours,
+            "days": fc["daily"][:4],
+        }
 
     def paint_body(self, p, body, t):
         d = self.data or {}
@@ -678,25 +793,43 @@ class WeatherPanel(Panel):
             p.setPen(TEXT_DIM)
             p.setFont(_font(10))
             message = d.get("error") or _say("Weather data is unavailable.")
-            p.drawText(body, int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap), str(message))
+            p.drawText(
+                body,
+                int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+                str(message),
+            )
             return
         now = d["now"]
         p.setPen(TEXT)
         p.setFont(_font(34))
-        p.drawText(QRectF(body.left(), body.top(), 120, 70), Qt.AlignmentFlag.AlignCenter,
-                   _glyph(now.get("symbol")))
+        p.drawText(
+            QRectF(body.left(), body.top(), 120, 70),
+            Qt.AlignmentFlag.AlignCenter,
+            _glyph(now.get("symbol")),
+        )
         p.setFont(_font(30, True))
         temp = now.get("temp_c")
-        p.drawText(QRectF(body.left() + 110, body.top(), 160, 70),
-                   int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.AlignmentFlag.AlignLeft),
-                   f"{temp:.0f}°" if isinstance(temp, (int, float)) else "–")
+        p.drawText(
+            QRectF(body.left() + 110, body.top(), 160, 70),
+            int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.AlignmentFlag.AlignLeft),
+            f"{temp:.0f}°" if isinstance(temp, (int, float)) else "–",
+        )
         p.setPen(TEXT_DIM)
         p.setFont(_font(11, True))
-        p.drawText(QRectF(body.left() + 230, body.top(), body.width() - 230, 70),
-                   int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.AlignmentFlag.AlignRight), d["place"])
-        temps = [h.get("temp_c") for h in d["hours"] if isinstance(h.get("temp_c"), (int, float))]
+        p.drawText(
+            QRectF(body.left() + 230, body.top(), body.width() - 230, 70),
+            int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.AlignmentFlag.AlignRight),
+            d["place"],
+        )
+        temps = [
+            h.get("temp_c")
+            for h in d["hours"]
+            if isinstance(h.get("temp_c"), (int, float))
+        ]
         if len(temps) >= 2:
-            g = QRectF(body.left() + 6, body.top() + 86, body.width() - 12, body.height() - 112)
+            g = QRectF(
+                body.left() + 6, body.top() + 86, body.width() - 12, body.height() - 112
+            )
             lo, hi = min(temps), max(temps)
             span = max(1.0, hi - lo)
             path = QPainterPath()
@@ -708,14 +841,20 @@ class WeatherPanel(Panel):
             p.drawPath(path)
             p.setFont(_font(7))
             p.setPen(TEXT_DIM)
-            for i, h in enumerate(d["hours"][:len(temps)]):
+            for i, h in enumerate(d["hours"][: len(temps)]):
                 if i % 3:
                     continue
                 x = g.left() + g.width() * i / (len(temps) - 1)
-                p.drawText(QRectF(x - 24, g.bottom() + 4, 48, 14), Qt.AlignmentFlag.AlignCenter,
-                           str(h.get("time") or "")[11:16])
-                p.drawText(QRectF(x - 24, g.top() - 16, 48, 14), Qt.AlignmentFlag.AlignCenter,
-                           f"{temps[i]:.0f}°")
+                p.drawText(
+                    QRectF(x - 24, g.bottom() + 4, 48, 14),
+                    Qt.AlignmentFlag.AlignCenter,
+                    str(h.get("time") or "")[11:16],
+                )
+                p.drawText(
+                    QRectF(x - 24, g.top() - 16, 48, 14),
+                    Qt.AlignmentFlag.AlignCenter,
+                    f"{temps[i]:.0f}°",
+                )
 
     def tick(self, now: float) -> None:
         # Refresh according to the panel's normal lifecycle.
@@ -726,9 +865,14 @@ class WeatherPanel(Panel):
         if not d.get("now"):
             return ""
         now = d["now"]
-        hours = ", ".join(f"{str(h.get('time'))[11:16]} {h.get('temp_c')}°C" for h in d.get("hours", [])[:8])
-        return (f"Weather in {d.get('place')}: now {now.get('temp_c')}°C, {now.get('symbol')}, "
-                f"feels like {now.get('feels_c')}°C, wind {now.get('wind_kmh')} km/h. Next hours: {hours}.")
+        hours = ", ".join(
+            f"{str(h.get('time'))[11:16]} {h.get('temp_c')}°C"
+            for h in d.get("hours", [])[:8]
+        )
+        return (
+            f"Weather in {d.get('place')}: now {now.get('temp_c')}°C, {now.get('symbol')}, "
+            f"feels like {now.get('feels_c')}°C, wind {now.get('wind_kmh')} km/h. Next hours: {hours}."
+        )
 
 
 class NewsPanel(ListPanel):
@@ -738,8 +882,10 @@ class NewsPanel(ListPanel):
     def load(self):
         from actions import web_search
         from core import briefing
+
         try:
             from core import i18n
+
             lang = i18n.current()
         except Exception:
             lang = ""
@@ -750,23 +896,41 @@ class NewsPanel(ListPanel):
         # code expected a removed news_results() API. Keep this panel decoupled
         # from the action's conversational return format.
         rows = web_search._ddg_news(query, 12)
-        return {"rows": [{"title": str(r.get("title") or "").strip(), "source": str(r.get("source") or ""),
-                          "snippet": str(r.get("snippet") or "").strip(), "url": str(r.get("url") or "")}
-                         for r in rows if r.get("title")][:12]}
+        return {
+            "rows": [
+                {
+                    "title": str(r.get("title") or "").strip(),
+                    "source": str(r.get("source") or ""),
+                    "snippet": str(r.get("snippet") or "").strip(),
+                    "url": str(r.get("url") or ""),
+                }
+                for r in rows
+                if r.get("title")
+            ][:12]
+        }
 
     def empty(self):
         return _say("No news right now.")
 
     def paint_row(self, p, r, row):
         p.setPen(QPen(CYAN_DIM, 1))
-        p.drawLine(QPointF(r.left(), r.bottom() - 1), QPointF(r.right(), r.bottom() - 1))
+        p.drawLine(
+            QPointF(r.left(), r.bottom() - 1), QPointF(r.right(), r.bottom() - 1)
+        )
         p.setPen(TEXT)
         p.setFont(_font(9, True))
-        p.drawText(QRectF(r.left(), r.top() + 3, r.width(), r.height() - 19),
-                   int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap), row["title"])
+        p.drawText(
+            QRectF(r.left(), r.top() + 3, r.width(), r.height() - 19),
+            int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap),
+            row["title"],
+        )
         p.setPen(TEXT_DIM)
         p.setFont(_font(7))
-        p.drawText(QRectF(r.left(), r.bottom() - 17, r.width(), 14), Qt.AlignmentFlag.AlignLeft, row["source"])
+        p.drawText(
+            QRectF(r.left(), r.bottom() - 17, r.width(), 14),
+            Qt.AlignmentFlag.AlignLeft,
+            row["source"],
+        )
 
     def row_text(self, row):
         return f"{row.get('title')} ({row.get('source')}). {row.get('snippet') or ''} {row.get('url') or ''}".strip()
@@ -774,8 +938,11 @@ class NewsPanel(ListPanel):
     def tap(self, pt):
         i = self.row_at(pt)
         rows = self.rows()
-        if 0 <= i < len(rows) and rows[i].get("url", "").startswith(("http://", "https://")):
+        if 0 <= i < len(rows) and rows[i].get("url", "").startswith(
+            ("http://", "https://")
+        ):
             import webbrowser
+
             webbrowser.open(rows[i]["url"])
 
 
@@ -786,17 +953,29 @@ class NotesPanel(ListPanel):
     def load(self):
         try:
             from plugins import obsidian_vault as ov
+
             vault = ov._vault()
         except Exception:
             vault = None
         if vault is None:
-            return {"error": _say("Connect your Obsidian vault in Obsidian's plugin settings to see your notes here.")}
+            return {
+                "error": _say(
+                    "Connect your Obsidian vault in Obsidian's plugin settings to see your notes here."
+                )
+            }
         files = sorted(ov._walk(vault), key=ov._mtime, reverse=True)[:15]
         out = []
         for f in files:
             text = " ".join(ov._read_text(f).split())
-            out.append({"name": f.stem, "line": text[:110], "text": text[:4000],
-                        "path": ov._rel(vault, f), "vault": vault.name})
+            out.append(
+                {
+                    "name": f.stem,
+                    "line": text[:110],
+                    "text": text[:4000],
+                    "path": ov._rel(vault, f),
+                    "vault": vault.name,
+                }
+            )
         return {"rows": out}
 
     def empty(self):
@@ -805,11 +984,18 @@ class NotesPanel(ListPanel):
     def paint_row(self, p, r, row):
         p.setPen(TEXT)
         p.setFont(_font(9, True))
-        p.drawText(QRectF(r.left(), r.top() + 2, r.width(), 18), Qt.AlignmentFlag.AlignLeft, row["name"])
+        p.drawText(
+            QRectF(r.left(), r.top() + 2, r.width(), 18),
+            Qt.AlignmentFlag.AlignLeft,
+            row["name"],
+        )
         p.setPen(TEXT_DIM)
         p.setFont(_font(7))
-        p.drawText(QRectF(r.left(), r.top() + 20, r.width(), r.height() - 22),
-                   int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap), row["line"])
+        p.drawText(
+            QRectF(r.left(), r.top() + 20, r.width(), r.height() - 22),
+            int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap),
+            row["line"],
+        )
 
     def row_text(self, row):
         return f"Note '{row.get('name')}': {row.get('text') or row.get('line')}"
@@ -822,11 +1008,15 @@ class NotesPanel(ListPanel):
 
     def tap(self, pt):
         from urllib.parse import quote
+
         i = self.row_at(pt)
         rows = self.rows()
         if 0 <= i < len(rows):
             import webbrowser
-            webbrowser.open(f"obsidian://open?vault={quote(rows[i]['vault'])}&file={quote(rows[i]['path'])}")
+
+            webbrowser.open(
+                f"obsidian://open?vault={quote(rows[i]['vault'])}&file={quote(rows[i]['path'])}"
+            )
 
 
 class RoutinesPanel(ListPanel):
@@ -836,6 +1026,7 @@ class RoutinesPanel(ListPanel):
     def load(self):
         from datetime import datetime
         from core.routines import desktop
+
         eng = desktop.engine()
         if eng is None:
             return {"rows": []}
@@ -845,20 +1036,31 @@ class RoutinesPanel(ListPanel):
                 continue
             rows.append((float(r["next_ts"]), r.get("name") or r.get("text") or ""))
         rows.sort()
-        return {"rows": [{"when": datetime.fromtimestamp(ts).strftime("%a %H:%M"), "name": n}
-                         for ts, n in rows[:20]]}
+        return {
+            "rows": [
+                {"when": datetime.fromtimestamp(ts).strftime("%a %H:%M"), "name": n}
+                for ts, n in rows[:20]
+            ]
+        }
 
     def empty(self):
-        return _say("Nothing scheduled. Say: \"remind me at 6 to call mom\".")
+        return _say('Nothing scheduled. Say: "remind me at 6 to call mom".')
 
     def paint_row(self, p, r, row):
         p.setPen(CYAN)
         p.setFont(_font(9, True))
-        p.drawText(QRectF(r.left(), r.top(), 90, r.height()), Qt.AlignmentFlag.AlignVCenter, row["when"])
+        p.drawText(
+            QRectF(r.left(), r.top(), 90, r.height()),
+            Qt.AlignmentFlag.AlignVCenter,
+            row["when"],
+        )
         p.setPen(TEXT)
         p.setFont(_font(9))
-        p.drawText(QRectF(r.left() + 96, r.top(), r.width() - 96, r.height()), Qt.AlignmentFlag.AlignVCenter,
-                   row["name"])
+        p.drawText(
+            QRectF(r.left() + 96, r.top(), r.width() - 96, r.height()),
+            Qt.AlignmentFlag.AlignVCenter,
+            row["name"],
+        )
 
 
 def _fallback_hologram_mesh() -> tuple[np.ndarray, np.ndarray]:
@@ -914,7 +1116,7 @@ class ModelPanel(Panel):
             self.title = "3D hologram"
         verts = verts - verts.mean(axis=0)
         verts /= max(1e-9, float(np.abs(verts).max()))
-        if len(edges) > 9000:                               # keep it light to draw
+        if len(edges) > 9000:  # keep it light to draw
             edges = edges[np.linspace(0, len(edges) - 1, 9000).astype(int)]
         self._mesh = (verts, edges)
         return self._mesh
@@ -932,7 +1134,9 @@ class ModelPanel(Panel):
             return
         cy, sy = math.cos(self.yaw), math.sin(self.yaw)
         cp, sp = math.cos(self.pitch), math.sin(self.pitch)
-        rot = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]])
+        rot = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array(
+            [[1, 0, 0], [0, cp, -sp], [0, sp, cp]]
+        )
         v = verts @ rot.T
         s = min(body.width(), body.height()) * 0.42
         z = v[:, 2]
@@ -945,12 +1149,21 @@ class ModelPanel(Panel):
         # separate QPainter lines cost a whole frame.
         w, h = int(body.width()), int(body.height())
         buf = np.zeros((h, w, 4), np.uint8)
-        seg = np.stack([np.c_[xs[edges[:, 0]] - body.left(), ys[edges[:, 0]] - body.top()],
-                        np.c_[xs[edges[:, 1]] - body.left(), ys[edges[:, 1]] - body.top()]], axis=1)
-        seg = np.round(seg * 4).astype(np.int32)          # 2 bits of sub-pixel precision
+        seg = np.stack(
+            [
+                np.c_[xs[edges[:, 0]] - body.left(), ys[edges[:, 0]] - body.top()],
+                np.c_[xs[edges[:, 1]] - body.left(), ys[edges[:, 1]] - body.top()],
+            ],
+            axis=1,
+        )
+        seg = np.round(seg * 4).astype(np.int32)  # 2 bits of sub-pixel precision
         cv2 = H.cv2
-        cv2.polylines(buf, list(seg[~near]), False, (255, 212, 0, 60), 1, cv2.LINE_AA, shift=2)
-        cv2.polylines(buf, list(seg[near]), False, (255, 212, 0, 170), 1, cv2.LINE_AA, shift=2)
+        cv2.polylines(
+            buf, list(seg[~near]), False, (255, 212, 0, 60), 1, cv2.LINE_AA, shift=2
+        )
+        cv2.polylines(
+            buf, list(seg[near]), False, (255, 212, 0, 170), 1, cv2.LINE_AA, shift=2
+        )
         img = QImage(buf.data, w, h, 4 * w, QImage.Format.Format_ARGB32).copy()
         p.drawImage(QRectF(body.left(), body.top(), w, h), img)
         band = body.top() + body.height() * ((t * 0.35) % 1.0)
@@ -1002,7 +1215,9 @@ class ImagePanel(Panel):
         img = self.data["image"]
         s = min(body.width() / img.width(), body.height() / img.height())
         w, h = img.width() * s, img.height() * s
-        p.drawImage(QRectF(body.center().x() - w / 2, body.center().y() - h / 2, w, h), img)
+        p.drawImage(
+            QRectF(body.center().x() - w / 2, body.center().y() - h / 2, w, h), img
+        )
 
     def describe(self):
         return f"A picture: {Path(str(self.options.get('path') or '')).name}."
@@ -1022,6 +1237,7 @@ class VideoPanel(Panel):
         src = str(options.get("path") or options.get("url") or "").strip()
         try:
             from core.qt.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
+
             self.player = QMediaPlayer()
             self.sink = QVideoSink()
             self.audio = QAudioOutput()
@@ -1029,11 +1245,15 @@ class VideoPanel(Panel):
             self.player.setAudioOutput(self.audio)
             self.player.setVideoSink(self.sink)
             self.sink.videoFrameChanged.connect(self._frame)
-            self.player.errorOccurred.connect(lambda *_a: setattr(self, "error", self.player.errorString()))
+            self.player.errorOccurred.connect(
+                lambda *_a: setattr(self, "error", self.player.errorString())
+            )
             url = QUrl(src) if re.match(r"^https?://", src) else QUrl.fromLocalFile(src)
             self.player.setSource(url)
             self.player.play()
-            self.title = str(options.get("title") or Path(url.path()).name or "Video")[:60]
+            self.title = str(options.get("title") or Path(url.path()).name or "Video")[
+                :60
+            ]
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
 
@@ -1052,26 +1272,39 @@ class VideoPanel(Panel):
         img = self.frame
         s = min(body.width() / img.width(), body.height() / img.height())
         w, h = img.width() * s, img.height() * s
-        p.drawImage(QRectF(body.center().x() - w / 2, body.center().y() - h / 2, w, h), img)
+        p.drawImage(
+            QRectF(body.center().x() - w / 2, body.center().y() - h / 2, w, h), img
+        )
         if self.player is not None:
             from core.qt.QtMultimedia import QMediaPlayer
+
             if self.player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
                 p.setPen(QPen(TEXT, 3))
                 c = body.center()
-                p.drawLine(QPointF(c.x() - 8, c.y() - 14), QPointF(c.x() - 8, c.y() + 14))
-                p.drawLine(QPointF(c.x() + 8, c.y() - 14), QPointF(c.x() + 8, c.y() + 14))
+                p.drawLine(
+                    QPointF(c.x() - 8, c.y() - 14), QPointF(c.x() - 8, c.y() + 14)
+                )
+                p.drawLine(
+                    QPointF(c.x() + 8, c.y() - 14), QPointF(c.x() + 8, c.y() + 14)
+                )
             dur = max(1, self.player.duration())
             frac = self.player.position() / dur
             p.setPen(QPen(CYAN_DIM, 3))
-            p.drawLine(QPointF(body.left(), body.bottom() + 6), QPointF(body.right(), body.bottom() + 6))
+            p.drawLine(
+                QPointF(body.left(), body.bottom() + 6),
+                QPointF(body.right(), body.bottom() + 6),
+            )
             p.setPen(QPen(CYAN, 3))
-            p.drawLine(QPointF(body.left(), body.bottom() + 6),
-                       QPointF(body.left() + body.width() * frac, body.bottom() + 6))
+            p.drawLine(
+                QPointF(body.left(), body.bottom() + 6),
+                QPointF(body.left() + body.width() * frac, body.bottom() + 6),
+            )
 
     def tap(self, pt):
         if self.player is None:
             return
         from core.qt.QtMultimedia import QMediaPlayer
+
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         else:
@@ -1110,7 +1343,16 @@ class TextPanel(Panel):
         flags = int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap)
         need = p.boundingRect(QRectF(0, 0, body.width() - 10, 100000), flags, text)
         self._height = need.height()
-        p.drawText(QRectF(body.left(), body.top() - self.scroll, body.width() - 10, need.height() + 4), flags, text)
+        p.drawText(
+            QRectF(
+                body.left(),
+                body.top() - self.scroll,
+                body.width() - 10,
+                need.height() + 4,
+            ),
+            flags,
+            text,
+        )
 
     def describe(self):
         return f"{self.title}: {self.options.get('text') or ''}"
@@ -1122,10 +1364,13 @@ GUIDE = (
     ("↕", "Pinch inside a list and move up or down to scroll"),
     ("🙌", "Pinch one panel with both hands, pull apart or together to resize"),
     ("⤢", "Pull a held panel towards you to make it bigger"),
-    ("👏", "Clap both open hands together fast, like catching a fly, to close everything; pull them apart to bring it back"),
+    (
+        "👏",
+        "Clap both open hands together fast, like catching a fly, to close everything; pull them apart to bring it back",
+    ),
     ("⏳", "Pinch and hold on empty space: a ring of panels opens around your hand"),
     ("👆", "A quick pinch presses buttons, headlines, notes and ✕"),
-    ("👉", "Point at a panel and say \"close this\", \"read this\" or \"make this bigger\""),
+    ("👉", 'Point at a panel and say "close this", "read this" or "make this bigger"'),
     ("🔄", "Turn your hand while holding the 3D model to rotate it"),
     ("◐", "Overlay: the panels float over your own screen and the mouse is yours"),
     ("⌨", "Alt+Tab switches to other programs; Esc or ✕ leaves the desk"),
@@ -1150,27 +1395,48 @@ class GuidePanel(Panel):
                 continue
             p.setPen(CYAN)
             p.setFont(_font(14))
-            p.drawText(QRectF(body.left(), y, 40, self.row_h), Qt.AlignmentFlag.AlignCenter, icon)
+            p.drawText(
+                QRectF(body.left(), y, 40, self.row_h),
+                Qt.AlignmentFlag.AlignCenter,
+                icon,
+            )
             p.setPen(TEXT)
             p.setFont(_font(9))
-            p.drawText(QRectF(body.left() + 48, y, body.width() - 58, self.row_h),
-                       int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.TextFlag.TextWordWrap), _say(line))
+            p.drawText(
+                QRectF(body.left() + 48, y, body.width() - 58, self.row_h),
+                int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.TextFlag.TextWordWrap),
+                _say(line),
+            )
 
     def describe(self):
-        return "How the Holo Desk is used: " + " ".join(f"{line}." for _i, line in GUIDE)
+        return "How the Holo Desk is used: " + " ".join(
+            f"{line}." for _i, line in GUIDE
+        )
 
 
 KINDS: dict[str, dict] = {}
 
 
-def register_panel(kind: str, label: str, icon: str, factory: Callable[..., Panel],
-                   in_dock: bool = True) -> None:
+def register_panel(
+    kind: str,
+    label: str,
+    icon: str,
+    factory: Callable[..., Panel],
+    in_dock: bool = True,
+) -> None:
     """Add a kind of panel (another plugin may). factory(x, y, **options) -> Panel."""
     KINDS[kind] = {"label": label, "icon": icon, "factory": factory, "dock": in_dock}
 
 
-for _cls, _icon in ((ClockPanel, "◷"), (SystemPanel, "▣"), (WeatherPanel, "☀"), (NewsPanel, "≣"),
-                    (NotesPanel, "✎"), (RoutinesPanel, "⏰"), (ModelPanel, "◈")):
+for _cls, _icon in (
+    (ClockPanel, "◷"),
+    (SystemPanel, "▣"),
+    (WeatherPanel, "☀"),
+    (NewsPanel, "≣"),
+    (NotesPanel, "✎"),
+    (RoutinesPanel, "⏰"),
+    (ModelPanel, "◈"),
+):
     register_panel(_cls.kind, _cls.title, _icon, _cls)
 register_panel("image", "Picture", "▧", ImagePanel, in_dock=False)
 register_panel("video", "Video", "▶", VideoPanel, in_dock=False)
@@ -1178,10 +1444,15 @@ register_panel("text", "Note", "▤", TextPanel, in_dock=False)
 register_panel("help", "Guide", "?", GuidePanel, in_dock=False)
 
 # The dock's own buttons, after the panel kinds.
-DOCK_EXTRA = (("__help__", "?", "Guide"), ("__mode__", "◐", "Overlay"), ("__close__", "✕", "Close"))
+DOCK_EXTRA = (
+    ("__help__", "?", "Guide"),
+    ("__mode__", "◐", "Overlay"),
+    ("__close__", "✕", "Close"),
+)
 
 
 # ── the desk ─────────────────────────────────────────────────────────────────
+
 
 class _Grip:
     """One hand's pinch: what it holds and how it started."""
@@ -1189,13 +1460,13 @@ class _Grip:
     def __init__(self, hand_id, x, y, t, target):
         self.hand_id = hand_id
         self.start = (x, y, t)
-        self.target = target                   # ("dock", kind) | ("close", panel) | (part, panel) | None
+        self.target = target  # ("dock", kind) | ("close", panel) | (part, panel) | None
         self.panel: Optional[Panel] = None
-        self.mode = ""                         # "move" | "scroll" | "dock" | "close"
+        self.mode = ""  # "move" | "scroll" | "dock" | "close"
         self.offset = (0.0, 0.0)
         self.moved = False
         self.roll = None
-        self.size0 = None                      # the hand's size at the grab (depth)
+        self.size0 = None  # the hand's size at the grab (depth)
         self.scale0 = 1.0
         self.last_y = y
         self.pair = None
@@ -1203,21 +1474,32 @@ class _Grip:
 
 class HoloDesk(QWidget):
 
-    def __init__(self, layout_file: Path, on_close: Callable[[], None], sounds: bool = True,
-                 depth: bool = True, mode: str = "camera", on_focus: Optional[Callable[[bool], None]] = None,
-                 show_help: bool = False):
+    def __init__(
+        self,
+        layout_file: Path,
+        on_close: Callable[[], None],
+        sounds: bool = True,
+        depth: bool = True,
+        mode: str = "camera",
+        on_focus: Optional[Callable[[bool], None]] = None,
+        show_help: bool = False,
+    ):
         super().__init__(None)
         self.setWindowTitle("Holo Desk")
         self.mode = mode if mode in ("camera", "overlay") else "camera"
         self.on_focus = on_focus
         self.show_help = show_help
         self._active = True
-        self._stash: list[dict] = []           # what the two-hand squeeze put away
+        self._stash: list[dict] = []  # what the two-hand squeeze put away
         self._stash_at = 0.0
-        self._pair_hist: list = []             # (t, distance, midpoint, both open) of two free hands
+        self._pair_hist: list = (
+            []
+        )  # (t, distance, midpoint, both open) of two free hands
         self._pair_fired = 0.0
-        self._clap_hist: list = []             # (t, wrists apart, knuckles apart, open, wrist A, wrist B)
-        self._waves: list[dict] = []           # the squeeze's and the spread's rings
+        self._clap_hist: list = (
+            []
+        )  # (t, wrists apart, knuckles apart, open, wrist A, wrist B)
+        self._waves: list[dict] = []  # the squeeze's and the spread's rings
         self._apply_mode()
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.BlankCursor)
@@ -1233,16 +1515,24 @@ class HoloDesk(QWidget):
         self.focus: Optional[Panel] = None
         self._frame_t = 0.0
         self._frame_hw = (480, 640)
-        self._map = (1.0, 0.0, 0.0)            # shown width, dx, dy: picture -> screen
-        self._bg: Optional[QImage] = None      # the finished background, one per camera frame
+        self._map = (1.0, 0.0, 0.0)  # shown width, dx, dy: picture -> screen
+        self._bg: Optional[QImage] = (
+            None  # the finished background, one per camera frame
+        )
         self._bg_lock = threading.Lock()
         self._bg_size = (0, 0)
-        self._shade = None                     # (multiply, add): tint, vignette and grid
+        self._shade = None  # (multiply, add): tint, vignette and grid
         self._bg_frame = None
         self._bg_new = threading.Event()
         self._bg_stop = threading.Event()
         self._bg_thread: Optional[threading.Thread] = None
-        self._mouse = {"down": False, "panel": None, "offset": (0, 0), "pos": (0.0, 0.0), "t": 0.0}
+        self._mouse = {
+            "down": False,
+            "panel": None,
+            "offset": (0, 0),
+            "pos": (0.0, 0.0),
+            "t": 0.0,
+        }
         self._last = time.monotonic()
         self._t0 = self._last
         self._timer = QTimer(self)
@@ -1259,8 +1549,11 @@ class HoloDesk(QWidget):
         overlay = self.mode == "overlay"
         flags = Qt.WindowType.FramelessWindowHint
         if overlay:
-            flags |= (Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
-                      | Qt.WindowType.WindowTransparentForInput)
+            flags |= (
+                Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool
+                | Qt.WindowType.WindowTransparentForInput
+            )
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, overlay)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, not overlay)
@@ -1316,7 +1609,11 @@ class HoloDesk(QWidget):
         self._bg_stop.set()
         self._bg_new.set()  # wake worker before bounded join
         worker = self._bg_thread
-        if worker is not None and worker.is_alive() and worker is not threading.current_thread():
+        if (
+            worker is not None
+            and worker.is_alive()
+            and worker is not threading.current_thread()
+        ):
             worker.join(timeout=1.0)
         self._save()
         for pn in self.panels:
@@ -1327,22 +1624,41 @@ class HoloDesk(QWidget):
 
     def _rows(self) -> list[dict]:
         w, h = max(1, self.width()), max(1, self.height())
-        return [{"kind": pn.kind, "x": round(pn.x / w, 4), "y": round(pn.y / h, 4),
-                 "scale": round(pn.scale_target, 3),
-                 "options": {k: v for k, v in pn.state().items() if isinstance(v, (str, int, float, bool))}}
-                for pn in self.panels if not pn.closing and pn.kind in KINDS]
+        return [
+            {
+                "kind": pn.kind,
+                "x": round(pn.x / w, 4),
+                "y": round(pn.y / h, 4),
+                "scale": round(pn.scale_target, 3),
+                "options": {
+                    k: v
+                    for k, v in pn.state().items()
+                    if isinstance(v, (str, int, float, bool))
+                },
+            }
+            for pn in self.panels
+            if not pn.closing and pn.kind in KINDS
+        ]
 
     def _save(self, path: Optional[Path] = None) -> None:
         try:
             target = path or self.layout_file
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps({"panels": self._rows()}, ensure_ascii=False), encoding="utf-8")
+            target.write_text(
+                json.dumps({"panels": self._rows()}, ensure_ascii=False),
+                encoding="utf-8",
+            )
         except Exception as e:
             print(f"[HoloDesk] layout not saved: {e}")
 
     def _restore(self, path: Optional[Path] = None, replace: bool = False) -> bool:
         try:
-            rows = json.loads((path or self.layout_file).read_text(encoding="utf-8")).get("panels") or []
+            rows = (
+                json.loads((path or self.layout_file).read_text(encoding="utf-8")).get(
+                    "panels"
+                )
+                or []
+            )
         except Exception:
             rows = []
         if path is not None and not rows:
@@ -1350,14 +1666,22 @@ class HoloDesk(QWidget):
         if replace:
             self.clear()
         if not rows:
-            rows = [{"kind": "clock", "x": 0.2, "y": 0.28}, {"kind": "system", "x": 0.8, "y": 0.28},
-                    {"kind": "model", "x": 0.8, "y": 0.62}]
+            rows = [
+                {"kind": "clock", "x": 0.2, "y": 0.28},
+                {"kind": "system", "x": 0.8, "y": 0.28},
+                {"kind": "model", "x": 0.8, "y": 0.62},
+            ]
         for i, row in enumerate(rows):
-            pn = self.add(row.get("kind"), row.get("x", 0.5) * self.width(), row.get("y", 0.5) * self.height(),
-                          sound=False, **(row.get("options") or {}))
+            pn = self.add(
+                row.get("kind"),
+                row.get("x", 0.5) * self.width(),
+                row.get("y", 0.5) * self.height(),
+                sound=False,
+                **(row.get("options") or {}),
+            )
             if pn is not None:
                 pn.scale_target = float(row.get("scale") or 1.0)
-                pn.born += i * 0.07                        # they come in one after another
+                pn.born += i * 0.07  # they come in one after another
         return True
 
     def save_as(self, path: Path) -> int:
@@ -1374,16 +1698,33 @@ class HoloDesk(QWidget):
             for gx in (0.2, 0.4, 0.6, 0.8):
                 x, y = gx * self.width(), gy * self.height()
                 # a panel still flying in counts where it is going
-                cost = sum(max(0.0, 1 - math.hypot((pn.x if pn.tx is None else pn.tx) - x,
-                                                   (pn.y if pn.ty is None else pn.ty) - y) / 420.0)
-                           for pn in self.panels if not pn.closing)
+                cost = sum(
+                    max(
+                        0.0,
+                        1
+                        - math.hypot(
+                            (pn.x if pn.tx is None else pn.tx) - x,
+                            (pn.y if pn.ty is None else pn.ty) - y,
+                        )
+                        / 420.0,
+                    )
+                    for pn in self.panels
+                    if not pn.closing
+                )
                 cost += abs(gx - 0.5) * 0.2
                 if cost < best_cost:
                     best, best_cost = (x, y), cost
         return best
 
-    def add(self, kind: str, x: float | None = None, y: float | None = None, sound: bool = True,
-            origin: tuple[float, float] | None = None, **options) -> Optional[Panel]:
+    def add(
+        self,
+        kind: str,
+        x: float | None = None,
+        y: float | None = None,
+        sound: bool = True,
+        origin: tuple[float, float] | None = None,
+        **options,
+    ) -> Optional[Panel]:
         """A new panel. It flies from `origin` (its dock button, by default)
         to (x, y) (a free spot, by default) and grows to its size."""
         spec = KINDS.get(str(kind or ""))
@@ -1392,8 +1733,14 @@ class HoloDesk(QWidget):
         if x is None or y is None:
             x, y = self._free_spot()
         if origin is None:
-            origin = next(((r.center().x(), r.center().y()) for k, r in self._dock_items() if k == kind),
-                          (self.width() / 2, self.height() * 0.9))
+            origin = next(
+                (
+                    (r.center().x(), r.center().y())
+                    for k, r in self._dock_items()
+                    if k == kind
+                ),
+                (self.width() / 2, self.height() * 0.9),
+            )
         pn = spec["factory"](origin[0], origin[1], **options)
         pn.tx, pn.ty = x, y
         self.panels.append(pn)
@@ -1436,7 +1783,9 @@ class HoloDesk(QWidget):
             pn.tx, pn.ty = mid
             pn.scale_target = pn.scale_target * 0.15
             self._close(pn, sound=False)
-        self._waves.append({"x": mid[0], "y": mid[1], "t": time.monotonic(), "inward": True})
+        self._waves.append(
+            {"x": mid[0], "y": mid[1], "t": time.monotonic(), "inward": True}
+        )
         self.sounds.play("close")
 
     def spread(self, mid) -> bool:
@@ -1445,13 +1794,21 @@ class HoloDesk(QWidget):
         if not self._stash:
             return False
         for i, row in enumerate(self._stash):
-            pn = self.add(row.get("kind"), row.get("x", 0.5) * self.width(), row.get("y", 0.5) * self.height(),
-                          sound=False, origin=mid, **(row.get("options") or {}))
+            pn = self.add(
+                row.get("kind"),
+                row.get("x", 0.5) * self.width(),
+                row.get("y", 0.5) * self.height(),
+                sound=False,
+                origin=mid,
+                **(row.get("options") or {}),
+            )
             if pn is not None:
                 pn.scale_target = float(row.get("scale") or 1.0)
                 pn.born += i * 0.04
         self._stash = []
-        self._waves.append({"x": mid[0], "y": mid[1], "t": time.monotonic(), "inward": False})
+        self._waves.append(
+            {"x": mid[0], "y": mid[1], "t": time.monotonic(), "inward": False}
+        )
         self.sounds.play("open")
         return True
 
@@ -1463,11 +1820,18 @@ class HoloDesk(QWidget):
         pn.held_by.clear()
         if self.focus is pn:
             self.focus = None
-        for i in range(14):                                   # a small burst where it was
+        for i in range(14):  # a small burst where it was
             a = i / 14 * 2 * math.pi
             sp = 220 + 160 * ((i * 7) % 5) / 5
-            self.sparks.append({"x": pn.x, "y": pn.y, "vx": math.cos(a) * sp, "vy": math.sin(a) * sp,
-                                "life": 0.5})
+            self.sparks.append(
+                {
+                    "x": pn.x,
+                    "y": pn.y,
+                    "vx": math.cos(a) * sp,
+                    "vy": math.sin(a) * sp,
+                    "life": 0.5,
+                }
+            )
         if sound:
             self.sounds.play("throw" if thrown else "close")
 
@@ -1493,7 +1857,7 @@ class HoloDesk(QWidget):
         keep = 0.53 * vig
         mul = np.repeat((keep * 255).astype(np.uint8)[:, :, None], 3, axis=2)
         add = np.zeros((H_, W, 3), np.float32)
-        add[:] = np.array([18, 10, 0], np.float32) * 0.47      # BGR tint
+        add[:] = np.array([18, 10, 0], np.float32) * 0.47  # BGR tint
         add *= vig[:, :, None]
         grid = np.zeros((H_, W), bool)
         grid[:, ::64] = True
@@ -1513,7 +1877,7 @@ class HoloDesk(QWidget):
             if self._bg_new.wait(0.5):
                 self._bg_new.clear()
                 if not self._active:
-                    continue                           # another program is in front: rest
+                    continue  # another program is in front: rest
                 try:
                     self._compose(self._bg_frame)
                 except Exception as e:
@@ -1529,7 +1893,7 @@ class HoloDesk(QWidget):
         cv2 = H.cv2
         h, w = frame.shape[:2]
         s = max(W / w, H_ / h)
-        if self.mode == "overlay":                     # no picture: only where hands are
+        if self.mode == "overlay":  # no picture: only where hands are
             with self._bg_lock:
                 self._frame_hw = (h, w)
                 self._map = (s * w, (W - s * w) / 2, (H_ - s * h) / 2)
@@ -1537,7 +1901,7 @@ class HoloDesk(QWidget):
         sw, sh = int(round(w * s)), int(round(h * s))
         big = cv2.resize(frame, (sw, sh), interpolation=cv2.INTER_LINEAR)
         x0, y0 = (sw - W) // 2, (sh - H_) // 2
-        big = big[y0:y0 + H_, x0:x0 + W]
+        big = big[y0 : y0 + H_, x0 : x0 + W]
         if big.shape[:2] != (H_, W):
             return
         mul, add = self._shading(W, H_)
@@ -1555,7 +1919,14 @@ class HoloDesk(QWidget):
         ahead = max(0.0, min(0.05, now - t)) if t else 0.0
         for hd in hands:
             ax, ay = hd.aim
-            out.append((hd, *self._to_screen(ax + hd.velocity[0] * ahead, ay + hd.velocity[1] * ahead)))
+            out.append(
+                (
+                    hd,
+                    *self._to_screen(
+                        ax + hd.velocity[0] * ahead, ay + hd.velocity[1] * ahead
+                    ),
+                )
+            )
         return out
 
     def _magnet(self, x: float, y: float) -> tuple[float, float]:
@@ -1585,15 +1956,27 @@ class HoloDesk(QWidget):
             kind, obj = keep
             if kind == "dock":
                 r = dict(self._dock_items()).get(obj)
-                if r is not None and r.adjusted(-HOVER_KEEP, -HOVER_KEEP, HOVER_KEEP, HOVER_KEEP).contains(QPointF(x, y)):
+                if r is not None and r.adjusted(
+                    -HOVER_KEEP, -HOVER_KEEP, HOVER_KEEP, HOVER_KEEP
+                ).contains(QPointF(x, y)):
                     return keep
             elif kind == "close":
-                if not obj.closing and obj.close_box().adjusted(-HOVER_KEEP / 2, -HOVER_KEEP / 2, HOVER_KEEP / 2,
-                                                                HOVER_KEEP / 2).contains(QPointF(x, y)):
+                if not obj.closing and obj.close_box().adjusted(
+                    -HOVER_KEEP / 2, -HOVER_KEEP / 2, HOVER_KEEP / 2, HOVER_KEEP / 2
+                ).contains(QPointF(x, y)):
                     return keep
-            elif obj in self.panels and not obj.closing and obj.contains(x, y, HOVER_KEEP):
-                part = "header" if obj.header_rect().adjusted(0, -GRAB_MARGIN, 0, 6).contains(QPointF(x, y)) \
+            elif (
+                obj in self.panels
+                and not obj.closing
+                and obj.contains(x, y, HOVER_KEEP)
+            ):
+                part = (
+                    "header"
+                    if obj.header_rect()
+                    .adjusted(0, -GRAB_MARGIN, 0, 6)
+                    .contains(QPointF(x, y))
                     else "body"
+                )
                 return (part, obj)
         for k, r in self._dock_items():
             if r.adjusted(-14, -14, 14, 14).contains(QPointF(x, y)):
@@ -1604,8 +1987,13 @@ class HoloDesk(QWidget):
             if pn.close_box().adjusted(-10, -10, 10, 10).contains(QPointF(x, y)):
                 return ("close", pn)
             if pn.grab_rect().contains(QPointF(x, y)):
-                part = "header" if pn.header_rect().adjusted(0, -GRAB_MARGIN, 0, 6).contains(QPointF(x, y)) \
+                part = (
+                    "header"
+                    if pn.header_rect()
+                    .adjusted(0, -GRAB_MARGIN, 0, 6)
+                    .contains(QPointF(x, y))
                     else "body"
+                )
                 return (part, pn)
         return None
 
@@ -1614,15 +2002,36 @@ class HoloDesk(QWidget):
         pointing = None
         for hd, sx, sy in self._hands_now(now):
             seen.add(hd.id)
-            cur = self.cursors.setdefault(hd.id, {"x": sx, "y": sy, "vx": 0.0, "vy": 0.0, "pinch_n": 0,
-                                                  "target": None, "hist": []})
+            cur = self.cursors.setdefault(
+                hd.id,
+                {
+                    "x": sx,
+                    "y": sy,
+                    "vx": 0.0,
+                    "vy": 0.0,
+                    "pinch_n": 0,
+                    "target": None,
+                    "hist": [],
+                },
+            )
             k = 1 - math.exp(-40 * dt)
             rx, ry = cur["x"] + (sx - cur["x"]) * k, cur["y"] + (sy - cur["y"]) * k
             cur["vx"] = 0.7 * cur["vx"] + 0.3 * (rx - cur["x"]) / max(dt, 1e-3)
             cur["vy"] = 0.7 * cur["vy"] + 0.3 * (ry - cur["y"]) / max(dt, 1e-3)
             mx, my = (rx, ry) if self.grips.get(hd.id) else self._magnet(rx, ry)
-            cur.update(x=rx, y=ry, mx=mx, my=my, pinch=hd.pinching, gap=hd.pinch, roll=hd.roll(),
-                       pts=hd.pts, seen=now, size=hd.size, pose=hd.pose)
+            cur.update(
+                x=rx,
+                y=ry,
+                mx=mx,
+                my=my,
+                pinch=hd.pinching,
+                gap=hd.pinch,
+                roll=hd.roll(),
+                pts=hd.pts,
+                seen=now,
+                size=hd.size,
+                pose=hd.pose,
+            )
             # How fast the hand moves: from the camera's own frames (the screen
             # draws each one twice or more) and never across a moment it was
             # not seen - a hand found again is not a hand thrown.
@@ -1630,15 +2039,27 @@ class HoloDesk(QWidget):
             if getattr(hd, "gap", 0.0) > 0:
                 cur["hist"] = []
             if not cur["hist"] or ft > cur["hist"][-1][0]:
-                hx, hy = self._to_screen(*hd.aim)          # where it is, not where it is heading
-                cur["hist"] = [h_ for h_ in cur["hist"] if ft - h_[0] < 0.4] + [(ft, hx, hy)]
+                hx, hy = self._to_screen(
+                    *hd.aim
+                )  # where it is, not where it is heading
+                cur["hist"] = [h_ for h_ in cur["hist"] if ft - h_[0] < 0.4] + [
+                    (ft, hx, hy)
+                ]
             # for the clap: wrist and knuckles on screen, the hand's own size
             # there, whether it is open (three fingers out, thumb away)
             cur["wrist"] = self._to_screen(*hd.pts[0, :2])
             cur["knuckle"] = self._to_screen(*hd.pts[9, :2])
-            cur["hand_px"] = max(1.0, math.hypot(cur["knuckle"][0] - cur["wrist"][0],
-                                                 cur["knuckle"][1] - cur["wrist"][1]))
-            if getattr(hd, "extended", 4 if hd.pose == "open" else 0) >= 3 and hd.pinch > 0.7:
+            cur["hand_px"] = max(
+                1.0,
+                math.hypot(
+                    cur["knuckle"][0] - cur["wrist"][0],
+                    cur["knuckle"][1] - cur["wrist"][1],
+                ),
+            )
+            if (
+                getattr(hd, "extended", 4 if hd.pose == "open" else 0) >= 3
+                and hd.pinch > 0.7
+            ):
                 cur["open_at"] = now
             if hd.pinching:
                 cur["pinch_at"] = now
@@ -1650,8 +2071,13 @@ class HoloDesk(QWidget):
             if not hd.pinching:
                 cur["ghost"] = False
             elif cur["pinch_n"] == 1:
-                cur["ghost"] = math.hypot(*self._recent_speed(cur, now, 0.2)) > GHOST_SPEED * W
-            elif cur.get("ghost") and math.hypot(*self._recent_speed(cur, now, 0.12)) < GHOST_HEAL * W:
+                cur["ghost"] = (
+                    math.hypot(*self._recent_speed(cur, now, 0.2)) > GHOST_SPEED * W
+                )
+            elif (
+                cur.get("ghost")
+                and math.hypot(*self._recent_speed(cur, now, 0.12)) < GHOST_HEAL * W
+            ):
                 cur["ghost"] = False
             if hd.pose == "point":
                 tip = self._to_screen(*hd.index_tip)
@@ -1659,8 +2085,12 @@ class HoloDesk(QWidget):
                 if t_ is not None and t_[0] in ("header", "body", "close"):
                     pointing = (t_[1], tip)
             grip = self.grips.get(hd.id)
-            if grip is None and cur["pinch_n"] >= 2 and not cur.get("ghost") \
-                    and now - cur.get("flung", -9) > 0.4:
+            if (
+                grip is None
+                and cur["pinch_n"] >= 2
+                and not cur.get("ghost")
+                and now - cur.get("flung", -9) > 0.4
+            ):
                 self._grab(hd.id, mx, my, now, hd.roll(), hd.size, cur["target"])
             elif grip is not None and not hd.pinching:
                 opened = getattr(hd, "let_go_at", None)
@@ -1681,12 +2111,20 @@ class HoloDesk(QWidget):
     def _clap(self, now: float) -> None:
         """Both hands clapped together fast - catching a fly: every panel is
         put away (squeeze). In hand sizes, near the camera or far."""
-        live = [c for c in self.cursors.values() if now - c.get("seen", 0) <= 0.25 and "wrist" in c]
-        if (self.grips or now - self._pair_fired < 1.5 or len(live) != 2
-                or not any(not p.closing for p in self.panels)):
+        live = [
+            c
+            for c in self.cursors.values()
+            if now - c.get("seen", 0) <= 0.25 and "wrist" in c
+        ]
+        if (
+            self.grips
+            or now - self._pair_fired < 1.5
+            or len(live) != 2
+            or not any(not p.closing for p in self.panels)
+        ):
             self._clap_hist.clear()
             return
-        seen = [c for c in live if now - c["seen"] < 1e-6]   # in the newest camera frame
+        seen = [c for c in live if now - c["seen"] < 1e-6]  # in the newest camera frame
         if len(seen) == 2:
             # left and right on screen, not by id: a hand found again mid-clap
             # gets a new one
@@ -1699,8 +2137,9 @@ class HoloDesk(QWidget):
             # more: a copy would read as hands that stopped)
             ft = max((c["hist"][-1][0] if c.get("hist") else now) for c in seen)
             if not self._clap_hist or self._clap_hist[-1][0] < ft:
-                self._clap_hist = [h for h in self._clap_hist if ft - h[0] <= CLAP_TIME + 0.3] + [
-                    (ft, wd, kd, pinched, a["wrist"], b["wrist"], hand)]
+                self._clap_hist = [
+                    h for h in self._clap_hist if ft - h[0] <= CLAP_TIME + 0.3
+                ] + [(ft, wd, kd, pinched, a["wrist"], b["wrist"], hand)]
             if min(wd, kd) < CLAP_TOUCH and self._clapped(len(self._clap_hist) - 1):
                 self._clap_fire(a, b)
         elif self._clap_hist:
@@ -1710,8 +2149,14 @@ class HoloDesk(QWidget):
                 self._clap_hist.clear()
                 return
             prev = self._clap_hist[-2] if len(self._clap_hist) >= 2 else None
-            closing = (prev[1] - last[1]) / (last[0] - prev[0]) if prev is not None else 0.0
-            if last[1] < CLAP_MERGE and closing >= CLAP_CLOSING and self._clapped(len(self._clap_hist) - 1):
+            closing = (
+                (prev[1] - last[1]) / (last[0] - prev[0]) if prev is not None else 0.0
+            )
+            if (
+                last[1] < CLAP_MERGE
+                and closing >= CLAP_CLOSING
+                and self._clapped(len(self._clap_hist) - 1)
+            ):
                 self._clap_fire(*live)
                 return
             self._clap_hist.clear()
@@ -1724,8 +2169,10 @@ class HoloDesk(QWidget):
             if last[0] - t > CLAP_TIME or wd < CLAP_APART or pinched:
                 continue
             if (wd - min(last[1], last[2])) / max(1e-3, last[0] - t) < CLAP_CLOSING:
-                continue                                  # brought together, not clapped
-            ux, uy = (wb[0] - wa[0]) / max(1e-6, wd * hand), (wb[1] - wa[1]) / max(1e-6, wd * hand)
+                continue  # brought together, not clapped
+            ux, uy = (wb[0] - wa[0]) / max(1e-6, wd * hand), (wb[1] - wa[1]) / max(
+                1e-6, wd * hand
+            )
             a_in = ((last[4][0] - wa[0]) * ux + (last[4][1] - wa[1]) * uy) / hand
             b_in = -((last[5][0] - wb[0]) * ux + (last[5][1] - wb[1]) * uy) / hand
             if a_in >= CLAP_EACH and b_in >= CLAP_EACH:
@@ -1736,7 +2183,9 @@ class HoloDesk(QWidget):
         self._pair_fired = time.monotonic()
         self._clap_hist.clear()
         self._pair_hist.clear()
-        self.squeeze(((a["wrist"][0] + b["wrist"][0]) / 2, (a["wrist"][1] + b["wrist"][1]) / 2))
+        self.squeeze(
+            ((a["wrist"][0] + b["wrist"][0]) / 2, (a["wrist"][1] + b["wrist"][1]) / 2)
+        )
 
     def _pair(self, now: float) -> None:
         """Two open hands that were together pulled apart: what the clap put
@@ -1745,19 +2194,28 @@ class HoloDesk(QWidget):
         # Open where they are apart - the squeeze's start, the spread's end:
         # pressed together, hands show the camera only their edges, and read
         # as any pose but a pinch.
-        free = [c for hid, c in self.cursors.items()
-                if not c.get("pinch") and hid not in self.grips and now - c.get("seen", 0) <= 0.25]
+        free = [
+            c
+            for hid, c in self.cursors.items()
+            if not c.get("pinch")
+            and hid not in self.grips
+            and now - c.get("seen", 0) <= 0.25
+        ]
         if len(free) != 2 or self.grips:
             self._pair_hist.clear()
             return
         a, b = free
         # where the hands really are (the cursors are smoothed: they trail)
-        (ax, ay), (bx, by) = ((c["hist"][-1][1], c["hist"][-1][2]) if c.get("hist") else (c["x"], c["y"])
-                              for c in free)
+        (ax, ay), (bx, by) = (
+            (c["hist"][-1][1], c["hist"][-1][2]) if c.get("hist") else (c["x"], c["y"])
+            for c in free
+        )
         d = math.hypot(ax - bx, ay - by)
         mid = ((ax + bx) / 2, (ay + by) / 2)
         both_open = all(c.get("pose") in ("open", "other") for c in free)
-        self._pair_hist = [h for h in self._pair_hist if now - h[0] < 0.9] + [(now, d, mid, both_open)]
+        self._pair_hist = [h for h in self._pair_hist if now - h[0] < 0.9] + [
+            (now, d, mid, both_open)
+        ]
         if now - self._pair_fired < 1.5 or len(self._pair_hist) < 4:
             return
         W = max(1, self.width())
@@ -1765,8 +2223,13 @@ class HoloDesk(QWidget):
         # Together: within PAIR_NEAR of the width, or two hand sizes - pressed
         # palm to palm the tracker may see them as one, and the last place of
         # the one it lost is a hand's width away.
-        if first < PAIR_NEAR * W and both_open and d > PAIR_FAR * W and self._stash \
-                and now - self._stash_at < 600:
+        if (
+            first < PAIR_NEAR * W
+            and both_open
+            and d > PAIR_FAR * W
+            and self._stash
+            and now - self._stash_at < 600
+        ):
             self._pair_fired = now
             self._pair_hist.clear()
             self.spread(mid)
@@ -1793,7 +2256,9 @@ class HoloDesk(QWidget):
             if pn.local(x, y).y() > HEADER:
                 pn.point_at(pn.local(x, y))
             return
-        if self.focus is not None and (self.focus.closing or now - self.focus.focused > FOCUS_SECONDS):
+        if self.focus is not None and (
+            self.focus.closing or now - self.focus.focused > FOCUS_SECONDS
+        ):
             self.focus.point_at(None)
             self.focus = None
 
@@ -1801,7 +2266,7 @@ class HoloDesk(QWidget):
         grip = _Grip(hand_id, x, y, now, target)
         grip.roll, grip.size0 = roll, size
         if target is None:
-            grip.mode = "empty"                       # held still here, it opens the ring
+            grip.mode = "empty"  # held still here, it opens the ring
         if target is not None:
             kind, obj = target
             if kind == "dock":
@@ -1819,7 +2284,7 @@ class HoloDesk(QWidget):
                 pn.tx = pn.ty = None
                 pn.vx = pn.vy = 0.0
                 self.panels.remove(pn)
-                self.panels.append(pn)                    # to the front
+                self.panels.append(pn)  # to the front
                 self.sounds.play("grab")
         self.grips[hand_id] = grip
 
@@ -1830,8 +2295,12 @@ class HoloDesk(QWidget):
             items = self._ring_items()
             if math.hypot(dx, dy) > 45 and items:
                 ang = math.atan2(dy, dx)
-                grip.ring_sel = min(range(len(items)), key=lambda i: abs(
-                    (items[i][1] - ang + math.pi) % (2 * math.pi) - math.pi))
+                grip.ring_sel = min(
+                    range(len(items)),
+                    key=lambda i: abs(
+                        (items[i][1] - ang + math.pi) % (2 * math.pi) - math.pi
+                    ),
+                )
             else:
                 grip.ring_sel = None
             return
@@ -1846,7 +2315,7 @@ class HoloDesk(QWidget):
             return
         if grip.mode == "dock" and grip.moved:
             if str(grip.target[1]).startswith("__"):
-                grip.mode = ""                             # the dock's own buttons are only tapped
+                grip.mode = ""  # the dock's own buttons are only tapped
                 return
             # pulled out of the dock: a new panel, already in the hand
             pn = self.add(grip.target[1], x, y, origin=(x, y))
@@ -1887,7 +2356,9 @@ class HoloDesk(QWidget):
             else:
                 lr = math.log(max(1e-6, size) / grip.size0)
                 eff = math.copysign(max(0.0, abs(lr) - DEPTH_DEAD), lr)
-                pn.scale_target = max(MIN_SCALE, min(MAX_SCALE, grip.scale0 * math.exp(DEPTH * eff)))
+                pn.scale_target = max(
+                    MIN_SCALE, min(MAX_SCALE, grip.scale0 * math.exp(DEPTH * eff))
+                )
         if len(pn.held_by) == 1 and grip.moved:
             # a flick while still holding is a throw: people throw without
             # remembering to open their fingers first - but only a real one,
@@ -1935,7 +2406,11 @@ class HoloDesk(QWidget):
             return
         lost = now - cur.get("seen", now) > 0.05
         throw = self._throw(cur, cur.get("seen", now) if lost else now)
-        if throw is not None and now - t0 >= GRIP_MIN and now - getattr(pn, "stretched_at", -9) > STRETCH_QUIET:
+        if (
+            throw is not None
+            and now - t0 >= GRIP_MIN
+            and now - getattr(pn, "stretched_at", -9) > STRETCH_QUIET
+        ):
             self._fling(pn, *throw)
             return
         vx, vy = (0.0, 0.0) if lost else self._recent_speed(cur, now)
@@ -1956,7 +2431,9 @@ class HoloDesk(QWidget):
         """(vx, vy) when letting go at `at` is a throw, else None: the peak
         speed over THROW_WINDOW (each step two camera frames, steadier than
         one) past THROW_SPEED, and the last frames still FOLLOW_THROUGH of it."""
-        hist = [h for h in cur.get("hist", []) if at - THROW_WINDOW <= h[0] <= at + 0.05]
+        hist = [
+            h for h in cur.get("hist", []) if at - THROW_WINDOW <= h[0] <= at + 0.05
+        ]
         if len(hist) < 3:
             return None
         peak, best = 0.0, None
@@ -1969,12 +2446,18 @@ class HoloDesk(QWidget):
                 peak, best = math.hypot(*v), v
         a, b = hist[-3], hist[-1]
         last = math.hypot(b[1] - a[1], b[2] - a[2]) / max(1e-3, b[0] - a[0])
-        if best is None or peak < THROW_SPEED * self.width() or last < FOLLOW_THROUGH * peak:
+        if (
+            best is None
+            or peak < THROW_SPEED * self.width()
+            or last < FOLLOW_THROUGH * peak
+        ):
             return None
         return best
 
     @staticmethod
-    def _recent_speed(cur: dict, now: float, window: float = 0.1) -> tuple[float, float]:
+    def _recent_speed(
+        cur: dict, now: float, window: float = 0.1
+    ) -> tuple[float, float]:
         """How fast the hand is moving right now (the last `window` s)."""
         hist = [h for h in cur.get("hist", []) if now - h[0] <= window]
         if len(hist) >= 2 and hist[-1][0] > hist[0][0]:
@@ -1985,17 +2468,28 @@ class HoloDesk(QWidget):
     def _flick(self, cur: dict, speed: float = FLICK_SPEED):
         """(vx, vy) when the last FLICK_FRAMES camera frames all moved faster
         than `speed` (screen widths a second), in one direction - else None."""
-        hist = cur.get("hist", [])[-(FLICK_FRAMES + 1):]
+        hist = cur.get("hist", [])[-(FLICK_FRAMES + 1) :]
         if len(hist) < FLICK_FRAMES + 1:
             return None
-        steps = [((b[1] - a[1]) / max(1e-3, b[0] - a[0]), (b[2] - a[2]) / max(1e-3, b[0] - a[0]))
-                 for a, b in zip(hist, hist[1:])]
+        steps = [
+            (
+                (b[1] - a[1]) / max(1e-3, b[0] - a[0]),
+                (b[2] - a[2]) / max(1e-3, b[0] - a[0]),
+            )
+            for a, b in zip(hist, hist[1:])
+        ]
         fast = speed * self.width()
         if any(math.hypot(*v) < fast for v in steps):
             return None
-        mean = (sum(v[0] for v in steps) / len(steps), sum(v[1] for v in steps) / len(steps))
+        mean = (
+            sum(v[0] for v in steps) / len(steps),
+            sum(v[1] for v in steps) / len(steps),
+        )
         m = math.hypot(*mean)
-        if any((v[0] * mean[0] + v[1] * mean[1]) / (math.hypot(*v) * m) < 0.8 for v in steps):
+        if any(
+            (v[0] * mean[0] + v[1] * mean[1]) / (math.hypot(*v) * m) < 0.8
+            for v in steps
+        ):
             return None
         return mean
 
@@ -2012,11 +2506,19 @@ class HoloDesk(QWidget):
             near_x = r.right() > o.left() - SNAP and r.left() < o.right() + SNAP
             cands = []
             if near_y:
-                cands += [("x", o.right() + SNAP_GAP - r.left()), ("x", o.left() - SNAP_GAP - r.right()),
-                          ("y", o.top() - r.top()), ("y", o.bottom() - r.bottom())]
+                cands += [
+                    ("x", o.right() + SNAP_GAP - r.left()),
+                    ("x", o.left() - SNAP_GAP - r.right()),
+                    ("y", o.top() - r.top()),
+                    ("y", o.bottom() - r.bottom()),
+                ]
             if near_x:
-                cands += [("y", o.bottom() + SNAP_GAP - r.top()), ("y", o.top() - SNAP_GAP - r.bottom()),
-                          ("x", o.left() - r.left()), ("x", o.right() - r.right())]
+                cands += [
+                    ("y", o.bottom() + SNAP_GAP - r.top()),
+                    ("y", o.top() - SNAP_GAP - r.bottom()),
+                    ("x", o.left() - r.left()),
+                    ("x", o.right() - r.right()),
+                ]
             for axis, d in cands:
                 if abs(d) < SNAP and (best[axis] is None or abs(d) < abs(best[axis])):
                     best[axis] = d
@@ -2072,7 +2574,7 @@ class HoloDesk(QWidget):
         return live[-1] if live else None
 
     def act(self, op: str, pn: Optional[Panel] = None) -> str:
-        """"this": close | bigger | smaller | front | center. What happened."""
+        """ "this": close | bigger | smaller | front | center. What happened."""
         pn = pn or self.focused()
         if pn is None:
             return ""
@@ -2101,8 +2603,16 @@ class HoloDesk(QWidget):
             return
         pn = target[1] if target else None
         scroll = bool(pn and target[0] == "body" and pn.can_scroll())
-        self._mouse.update(down=True, panel=pn, pos=(x, y), t=time.monotonic(), start=(x, y),
-                           offset=(pn.x - x, pn.y - y) if pn else (0, 0), moved=False, scroll=scroll)
+        self._mouse.update(
+            down=True,
+            panel=pn,
+            pos=(x, y),
+            t=time.monotonic(),
+            start=(x, y),
+            offset=(pn.x - x, pn.y - y) if pn else (0, 0),
+            moved=False,
+            scroll=scroll,
+        )
         if pn is not None:
             pn.held_by.append(-1)
             pn.tx = pn.ty = None
@@ -2142,11 +2652,19 @@ class HoloDesk(QWidget):
         m.update(down=False, panel=None)
 
     def wheelEvent(self, e):
-        pn = next((p for p in reversed(self.panels) if not p.closing and p.contains(e.position().x(),
-                                                                                     e.position().y())), None)
+        pn = next(
+            (
+                p
+                for p in reversed(self.panels)
+                if not p.closing and p.contains(e.position().x(), e.position().y())
+            ),
+            None,
+        )
         if pn is None:
             return
-        if pn.can_scroll() and not (e.modifiers() & Qt.KeyboardModifier.ControlModifier):
+        if pn.can_scroll() and not (
+            e.modifiers() & Qt.KeyboardModifier.ControlModifier
+        ):
             pn.scroll -= e.angleDelta().y() / 2
         else:
             f = 1.1 if e.angleDelta().y() > 0 else 1 / 1.1
@@ -2154,13 +2672,18 @@ class HoloDesk(QWidget):
 
     # ── the dock ───────────────────────────────────────────────────────────
     def _dock_items(self) -> list[tuple[str, QRectF]]:
-        kinds = [k for k, v in KINDS.items() if v["dock"]] + [k for k, _i, _l in DOCK_EXTRA]
+        kinds = [k for k, v in KINDS.items() if v["dock"]] + [
+            k for k, _i, _l in DOCK_EXTRA
+        ]
         size = min(78.0, self.width() / (len(kinds) * 1.45))
         gap = size * 0.3
         total = len(kinds) * size + (len(kinds) - 1) * gap
         x0 = (self.width() - total) / 2
         y = self.height() * 0.80
-        return [(k, QRectF(x0 + i * (size + gap), y, size, size)) for i, k in enumerate(kinds)]
+        return [
+            (k, QRectF(x0 + i * (size + gap), y, size, size))
+            for i, k in enumerate(kinds)
+        ]
 
     def _dock_tap(self, key: str) -> None:
         if key == "__close__":
@@ -2172,7 +2695,10 @@ class HoloDesk(QWidget):
             else:
                 self.add("help", self.width() / 2, self.height() * 0.42)
         elif key == "__mode__":
-            QTimer.singleShot(0, lambda: self.set_mode("overlay" if self.mode == "camera" else "camera"))
+            QTimer.singleShot(
+                0,
+                lambda: self.set_mode("overlay" if self.mode == "camera" else "camera"),
+            )
         else:
             self.add(key)
 
@@ -2187,11 +2713,14 @@ class HoloDesk(QWidget):
         now = time.monotonic()
         dt = max(1e-3, min(0.05, now - self._last))
         self._last = now
-        active = self.mode == "overlay" or not self.isVisible() or (
-            self.isActiveWindow() and not self.isMinimized())
+        active = (
+            self.mode == "overlay"
+            or not self.isVisible()
+            or (self.isActiveWindow() and not self.isMinimized())
+        )
         if active != self._active:
             self._active = active
-            if not active:                                 # Alt+Tab away: the desk rests
+            if not active:  # Alt+Tab away: the desk rests
                 for g in list(self.grips.values()):
                     self._release(g, now)
                 self.cursors.clear()
@@ -2205,25 +2734,47 @@ class HoloDesk(QWidget):
         self._update_hands(now, dt)
         W, H_ = self.width(), self.height()
         m = self._mouse
-        hover = [(c.get("mx", c["x"]), c.get("my", c["y"])) for c in self.cursors.values()]
+        hover = [
+            (c.get("mx", c["x"]), c.get("my", c["y"])) for c in self.cursors.values()
+        ]
         if "hover" in m:
             hover.append(m["hover"])
         for pn in list(self.panels):
             pn.tick(now)
             pn.step(dt)
-            pn.scale = _ease(pn.scale, pn.scale_target if not pn.closing else pn.scale_target * 0.6, 14, dt)
+            pn.scale = _ease(
+                pn.scale,
+                pn.scale_target if not pn.closing else pn.scale_target * 0.6,
+                14,
+                dt,
+            )
             if now >= pn.born:
-                pn.alpha = _ease(pn.alpha, 0.0 if pn.closing else 1.0, 12 if pn.closing else 9, dt)
-            hot = bool(pn.held_by) or any(pn.contains(x, y, GRAB_MARGIN) for x, y in hover)
+                pn.alpha = _ease(
+                    pn.alpha, 0.0 if pn.closing else 1.0, 12 if pn.closing else 9, dt
+                )
+            hot = bool(pn.held_by) or any(
+                pn.contains(x, y, GRAB_MARGIN) for x, y in hover
+            )
             pn.lift = _ease(pn.lift, 1.0 if hot else 0.0, 12, dt)
-            pn._close_hot = any(pn.close_box().adjusted(-10, -10, 10, 10).contains(QPointF(x, y)) for x, y in hover)
-            holders = [g for g in self.grips.values() if g.panel is pn and g.mode == "move"]
+            pn._close_hot = any(
+                pn.close_box().adjusted(-10, -10, 10, 10).contains(QPointF(x, y))
+                for x, y in hover
+            )
+            holders = [
+                g for g in self.grips.values() if g.panel is pn and g.mode == "move"
+            ]
             if m["down"] and m.get("panel") is pn and not m.get("scroll"):
                 pn.x = _ease(pn.x, m["pos"][0] + m["offset"][0], FOLLOW, dt)
                 pn.y = _ease(pn.y, m["pos"][1] + m["offset"][1], FOLLOW, dt)
             elif holders:
-                pts = [(self.cursors[g.hand_id]["x"] + g.offset[0], self.cursors[g.hand_id]["y"] + g.offset[1])
-                       for g in holders if g.hand_id in self.cursors]
+                pts = [
+                    (
+                        self.cursors[g.hand_id]["x"] + g.offset[0],
+                        self.cursors[g.hand_id]["y"] + g.offset[1],
+                    )
+                    for g in holders
+                    if g.hand_id in self.cursors
+                ]
                 if pts:
                     pn.x = _ease(pn.x, sum(p[0] for p in pts) / len(pts), FOLLOW, dt)
                     pn.y = _ease(pn.y, sum(p[1] for p in pts) / len(pts), FOLLOW, dt)
@@ -2235,13 +2786,18 @@ class HoloDesk(QWidget):
             else:
                 pn.x += pn.vx * dt
                 pn.y += pn.vy * dt
-                decay = math.exp(-(THROWN_FRICTION if getattr(pn, "thrown", False) else FRICTION) * dt)
+                decay = math.exp(
+                    -(THROWN_FRICTION if getattr(pn, "thrown", False) else FRICTION)
+                    * dt
+                )
                 pn.vx *= decay
                 pn.vy *= decay
                 speed = math.hypot(pn.vx, pn.vy)
                 off = not (0 <= pn.x <= W and 0 <= pn.y <= H_)
                 if not pn.closing and off and speed > OUT_SPEED * W:
-                    self._close(pn, sound=False, thrown=True)  # thrown out of the screen
+                    self._close(
+                        pn, sound=False, thrown=True
+                    )  # thrown out of the screen
                 elif not pn.closing and speed < 60:
                     pn.thrown = False
                     self._keep_on_screen(pn)
@@ -2262,9 +2818,16 @@ class HoloDesk(QWidget):
         """A panel let go slowly never stays half off the screen: it comes back in."""
         r = pn.rect()
         m = 20.0
-        tx = min(max(pn.x, r.width() / 2 + m), self.width() - r.width() / 2 - m) if r.width() < self.width() else pn.x
-        ty = min(max(pn.y, r.height() / 2 + m), self.height() * 0.82 - r.height() / 2) \
-            if r.height() < self.height() * 0.8 else pn.y
+        tx = (
+            min(max(pn.x, r.width() / 2 + m), self.width() - r.width() / 2 - m)
+            if r.width() < self.width()
+            else pn.x
+        )
+        ty = (
+            min(max(pn.y, r.height() / 2 + m), self.height() * 0.82 - r.height() / 2)
+            if r.height() < self.height() * 0.8
+            else pn.y
+        )
         if abs(tx - pn.x) > 1 or abs(ty - pn.y) > 1:
             pn.tx, pn.ty = tx, ty
             pn.vx = pn.vy = 0.0
@@ -2282,17 +2845,28 @@ class HoloDesk(QWidget):
             p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
             p.fillRect(self.rect(), Qt.GlobalColor.transparent)
             p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        elif bg is not None and bg.width() == self.width() and bg.height() == self.height():
+        elif (
+            bg is not None
+            and bg.width() == self.width()
+            and bg.height() == self.height()
+        ):
             p.drawImage(0, 0, bg)
         else:
             p.fillRect(self.rect(), QColor(0, 6, 10))
-        hover = [(c.get("mx", c["x"]), c.get("my", c["y"])) for c in self.cursors.values()]
+        hover = [
+            (c.get("mx", c["x"]), c.get("my", c["y"])) for c in self.cursors.values()
+        ]
         if "hover" in self._mouse:
             hover.append(self._mouse["hover"])
-        hot_targets = {id(c["target"][1]) for c in self.cursors.values()
-                       if c.get("target") and c["target"][0] in ("header", "body")}
+        hot_targets = {
+            id(c["target"][1])
+            for c in self.cursors.values()
+            if c.get("target") and c["target"][0] in ("header", "body")
+        }
         for pn in self.panels:
-            hot = id(pn) in hot_targets or (bool(self._mouse.get("hover")) and pn.contains(*self._mouse["hover"]))
+            hot = id(pn) in hot_targets or (
+                bool(self._mouse.get("hover")) and pn.contains(*self._mouse["hover"])
+            )
             pn.paint(p, t, hot, focus=pn is self.focus and not pn.held_by)
         self._paint_effects(p, now)
         self._paint_ring(p, now)
@@ -2326,12 +2900,18 @@ class HoloDesk(QWidget):
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(TEXT)
                 p.setFont(_font(15))
-                p.drawText(QRectF(x - rad, y - rad, 2 * rad, 2 * rad), Qt.AlignmentFlag.AlignCenter,
-                           KINDS[kind]["icon"])
+                p.drawText(
+                    QRectF(x - rad, y - rad, 2 * rad, 2 * rad),
+                    Qt.AlignmentFlag.AlignCenter,
+                    KINDS[kind]["icon"],
+                )
                 if sel:
                     p.setFont(_font(8, True))
-                    p.drawText(QRectF(x - 80, y + rad + 2, 160, 18), Qt.AlignmentFlag.AlignCenter,
-                               _say(KINDS[kind]["label"]))
+                    p.drawText(
+                        QRectF(x - 80, y + rad + 2, 160, 18),
+                        Qt.AlignmentFlag.AlignCenter,
+                        _say(KINDS[kind]["label"]),
+                    )
 
     def _paint_effects(self, p: QPainter, now: float) -> None:
         for w in self._waves:
@@ -2357,10 +2937,17 @@ class HoloDesk(QWidget):
 
     def _paint_dock(self, p: QPainter, hover):
         for k, r in self._dock_items():
-            d = min((math.hypot(r.center().x() - x, r.center().y() - y) for x, y in hover), default=1e9)
-            grow = 1 + 0.3 * max(0.0, 1 - d / 170)           # buttons near the hand grow
-            rr = QRectF(r.center().x() - r.width() * grow / 2, r.center().y() - r.height() * grow / 2,
-                        r.width() * grow, r.height() * grow)
+            d = min(
+                (math.hypot(r.center().x() - x, r.center().y() - y) for x, y in hover),
+                default=1e9,
+            )
+            grow = 1 + 0.3 * max(0.0, 1 - d / 170)  # buttons near the hand grow
+            rr = QRectF(
+                r.center().x() - r.width() * grow / 2,
+                r.center().y() - r.height() * grow / 2,
+                r.width() * grow,
+                r.height() * grow,
+            )
             hot = d < r.width() / 2 + 14
             extra = {key: (icon, label) for key, icon, label in DOCK_EXTRA}
             col = RED if k == "__close__" else CYAN
@@ -2379,8 +2966,11 @@ class HoloDesk(QWidget):
                 label = _say("Camera" if self.mode == "overlay" else "Overlay")
             else:
                 label = _say(extra[k][1]) if k in extra else _say(KINDS[k]["label"])
-            p.drawText(QRectF(rr.left() - 24, rr.bottom() + 4, rr.width() + 48, 16), Qt.AlignmentFlag.AlignCenter,
-                       label)
+            p.drawText(
+                QRectF(rr.left() - 24, rr.bottom() + 4, rr.width() + 48, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                label,
+            )
 
     def _paint_cursors(self, p: QPainter, t: float):
         for cur in self.cursors.values():
@@ -2392,7 +2982,7 @@ class HoloDesk(QWidget):
                 sp = [QPointF(*self._to_screen(pt[0], pt[1])) for pt in pts]
                 for a, b in H.BONES:
                     p.drawLine(sp[a], sp[b])
-                if cur.get("pose") == "point":                 # pointing: a beam from the fingertip
+                if cur.get("pose") == "point":  # pointing: a beam from the fingertip
                     tip = sp[H.INDEX_TIP]
                     c = QColor(AMBER)
                     c.setAlpha(180)
@@ -2400,8 +2990,17 @@ class HoloDesk(QWidget):
                     p.drawEllipse(tip, 9, 9)
             x, y = cur.get("mx", cur["x"]), cur.get("my", cur["y"])
             pinch = cur.get("pinch")
-            close = 1.0 if pinch else max(0.0, min(1.0, 1 - (cur.get("gap", 1.0) - H.PINCH_ON)
-                                                   / (H.PINCH_OFF * 1.6)))
+            close = (
+                1.0
+                if pinch
+                else max(
+                    0.0,
+                    min(
+                        1.0,
+                        1 - (cur.get("gap", 1.0) - H.PINCH_ON) / (H.PINCH_OFF * 1.6),
+                    ),
+                )
+            )
             col = GREEN if pinch else CYAN
             glow = QRadialGradient(QPointF(x, y), 34)
             c0, c1 = QColor(col), QColor(col)
@@ -2417,7 +3016,11 @@ class HoloDesk(QWidget):
             p.setPen(QPen(col, 2.2))
             p.drawEllipse(QPointF(x, y), radius, radius)
             p.setPen(QPen(col, 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawArc(QRectF(x - 24, y - 24, 48, 48), int((90 + t * 120) * 16), int(-360 * 16 * close))
+            p.drawArc(
+                QRectF(x - 24, y - 24, 48, 48),
+                int((90 + t * 120) * 16),
+                int(-360 * 16 * close),
+            )
 
     def _paint_status(self, p: QPainter):
         p.setFont(_font(8, True))
@@ -2426,8 +3029,15 @@ class HoloDesk(QWidget):
         note = H.SERVICE.error
         if note:
             p.setPen(ORANGE)
-            p.drawText(QRectF(28, 40, self.width() - 56, 22), Qt.AlignmentFlag.AlignLeft, note)
+            p.drawText(
+                QRectF(28, 40, self.width() - 56, 22), Qt.AlignmentFlag.AlignLeft, note
+            )
         elif not self.cursors:
             p.setPen(TEXT_DIM)
-            p.drawText(QRectF(0, self.height() * 0.80 - 30, self.width(), 22), Qt.AlignmentFlag.AlignCenter,
-                       _say("Raise your hand - pinch a panel to move it, pinch a button to open one"))
+            p.drawText(
+                QRectF(0, self.height() * 0.80 - 30, self.width(), 22),
+                Qt.AlignmentFlag.AlignCenter,
+                _say(
+                    "Raise your hand - pinch a panel to move it, pinch a button to open one"
+                ),
+            )

@@ -4,6 +4,7 @@ This adapter is intentionally separate from the Telegram Remote plugin.
 It uses a local MTProto session and enforces permissions/chat allowlists before
 every operation. Message content is never written to logs or audit metadata.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -39,24 +40,172 @@ DEFAULT_PERMISSIONS = {
 }
 
 TOOLS = (
-    NativeTool("telegram_list_chats", "List chat metadata. Does not read message contents.", {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100}},"additionalProperties":False}, read_only=True),
-    NativeTool("telegram_search_messages", "Search messages only in explicitly allowed chats.", {"type":"object","properties":{"query":{"type":"string","minLength":1,"maxLength":256},"chat_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["query"],"additionalProperties":False}, read_only=True),
-    NativeTool("telegram_get_recent_messages", "Read recent messages from an explicitly allowed chat.", {"type":"object","properties":{"chat_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["chat_id"],"additionalProperties":False}, read_only=True),
-    NativeTool("telegram_send_message", "Send a message. Confirmation is required by default.", {"type":"object","properties":{"chat_id":{"type":"string"},"text":{"type":"string","minLength":1,"maxLength":4096}},"required":["chat_id","text"],"additionalProperties":False}, read_only=False, requires_confirmation=True),
-    NativeTool("telegram_reply_message", "Reply to a message. Confirmation is required by default.", {"type":"object","properties":{"chat_id":{"type":"string"},"message_id":{"type":"integer"},"text":{"type":"string","minLength":1,"maxLength":4096}},"required":["chat_id","message_id","text"],"additionalProperties":False}, read_only=False, requires_confirmation=True),
-    NativeTool("telegram_get_history", "Read older messages from an explicitly allowed chat.", {"type":"object","properties":{"chat_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["chat_id"],"additionalProperties":False}, read_only=True),
-    NativeTool("telegram_get_media_metadata", "Read media metadata from a message without downloading its content.", {"type":"object","properties":{"chat_id":{"type":"string"},"message_id":{"type":"integer"}},"required":["chat_id","message_id"],"additionalProperties":False}, read_only=True),
-    NativeTool("telegram_forward_message", "Forward a message. Confirmation is required.", {"type":"object","properties":{"source_chat_id":{"type":"string"},"message_id":{"type":"integer"},"destination_chat_id":{"type":"string"}},"required":["source_chat_id","message_id","destination_chat_id"],"additionalProperties":False}, read_only=False, requires_confirmation=True),
-    NativeTool("telegram_edit_message", "Edit a sent message. Confirmation is required.", {"type":"object","properties":{"chat_id":{"type":"string"},"message_id":{"type":"integer"},"text":{"type":"string","minLength":1,"maxLength":4096}},"required":["chat_id","message_id","text"],"additionalProperties":False}, read_only=False, requires_confirmation=True),
-    NativeTool("telegram_delete_message", "Delete a message. Confirmation is required.", {"type":"object","properties":{"chat_id":{"type":"string"},"message_id":{"type":"integer"}},"required":["chat_id","message_id"],"additionalProperties":False}, read_only=False, destructive=True, requires_confirmation=True),
-    NativeTool("telegram_list_contacts", "List contacts metadata. Requires explicit contacts permission.", {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100}},"additionalProperties":False}, read_only=True),
+    NativeTool(
+        "telegram_list_chats",
+        "List chat metadata. Does not read message contents.",
+        {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
+    NativeTool(
+        "telegram_search_messages",
+        "Search messages only in explicitly allowed chats.",
+        {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "minLength": 1, "maxLength": 256},
+                "chat_id": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
+    NativeTool(
+        "telegram_get_recent_messages",
+        "Read recent messages from an explicitly allowed chat.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+            },
+            "required": ["chat_id"],
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
+    NativeTool(
+        "telegram_send_message",
+        "Send a message. Confirmation is required by default.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "text": {"type": "string", "minLength": 1, "maxLength": 4096},
+            },
+            "required": ["chat_id", "text"],
+            "additionalProperties": False,
+        },
+        read_only=False,
+        requires_confirmation=True,
+    ),
+    NativeTool(
+        "telegram_reply_message",
+        "Reply to a message. Confirmation is required by default.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "message_id": {"type": "integer"},
+                "text": {"type": "string", "minLength": 1, "maxLength": 4096},
+            },
+            "required": ["chat_id", "message_id", "text"],
+            "additionalProperties": False,
+        },
+        read_only=False,
+        requires_confirmation=True,
+    ),
+    NativeTool(
+        "telegram_get_history",
+        "Read older messages from an explicitly allowed chat.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+            },
+            "required": ["chat_id"],
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
+    NativeTool(
+        "telegram_get_media_metadata",
+        "Read media metadata from a message without downloading its content.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "message_id": {"type": "integer"},
+            },
+            "required": ["chat_id", "message_id"],
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
+    NativeTool(
+        "telegram_forward_message",
+        "Forward a message. Confirmation is required.",
+        {
+            "type": "object",
+            "properties": {
+                "source_chat_id": {"type": "string"},
+                "message_id": {"type": "integer"},
+                "destination_chat_id": {"type": "string"},
+            },
+            "required": ["source_chat_id", "message_id", "destination_chat_id"],
+            "additionalProperties": False,
+        },
+        read_only=False,
+        requires_confirmation=True,
+    ),
+    NativeTool(
+        "telegram_edit_message",
+        "Edit a sent message. Confirmation is required.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "message_id": {"type": "integer"},
+                "text": {"type": "string", "minLength": 1, "maxLength": 4096},
+            },
+            "required": ["chat_id", "message_id", "text"],
+            "additionalProperties": False,
+        },
+        read_only=False,
+        requires_confirmation=True,
+    ),
+    NativeTool(
+        "telegram_delete_message",
+        "Delete a message. Confirmation is required.",
+        {
+            "type": "object",
+            "properties": {
+                "chat_id": {"type": "string"},
+                "message_id": {"type": "integer"},
+            },
+            "required": ["chat_id", "message_id"],
+            "additionalProperties": False,
+        },
+        read_only=False,
+        destructive=True,
+        requires_confirmation=True,
+    ),
+    NativeTool(
+        "telegram_list_contacts",
+        "List contacts metadata. Requires explicit contacts permission.",
+        {
+            "type": "object",
+            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+            "additionalProperties": False,
+        },
+        read_only=True,
+    ),
 )
+
 
 class TelegramPersonalAdapter(NativeAppAdapter):
     descriptor = NativeAppDescriptor(
-        id=APP_ID, name="Telegram Personal",
+        id=APP_ID,
+        name="Telegram Personal",
         description="Personal Telegram account integration using a local MTProto session.",
-        category="communication", icon="telegram",
+        category="communication",
+        icon="telegram",
         auth_provider="telegram-mtproto",
         scopes=("local-session",),
     )
@@ -94,10 +243,12 @@ class TelegramPersonalAdapter(NativeAppAdapter):
         if chat_id is not None:
             if str(chat_id) not in self._allowed_chats(cid):
                 raise PermissionError("This Telegram chat is not explicitly allowed")
-    
+
     def _client(self, cid):
         if TelegramClient is None:
-            raise RuntimeError("Telethon is not installed. Install the optional Telegram Personal dependency.")
+            raise RuntimeError(
+                "Telethon is not installed. Install the optional Telegram Personal dependency."
+            )
         with self._lock(cid):
             client = self._clients.get(cid)
             if client is not None:
@@ -108,13 +259,19 @@ class TelegramPersonalAdapter(NativeAppAdapter):
                 raise RuntimeError("Telegram account is not authenticated")
             cfg = json.loads(config)
             client = TelegramClient(
-                StringSession(secret), int(cfg["api_id"]), cfg["api_hash"],
-                connection_retries=2, request_retries=2, auto_reconnect=True,
+                StringSession(secret),
+                int(cfg["api_id"]),
+                cfg["api_hash"],
+                connection_retries=2,
+                request_retries=2,
+                auto_reconnect=True,
             )
             self._run(client.connect())
             if not self._run(client.is_user_authorized()):
                 self._run(client.disconnect())
-                raise RuntimeError("Telegram session is unauthorized; reconnect the account")
+                raise RuntimeError(
+                    "Telegram session is unauthorized; reconnect the account"
+                )
             self._clients[cid] = client
             return client
 
@@ -124,7 +281,9 @@ class TelegramPersonalAdapter(NativeAppAdapter):
             if self._loop is None:
                 self._loop = asyncio.new_event_loop()
                 self._loop_thread = threading.Thread(
-                    target=self._loop.run_forever, name="jarvis-telegram-loop", daemon=True
+                    target=self._loop.run_forever,
+                    name="jarvis-telegram-loop",
+                    daemon=True,
                 )
                 self._loop_thread.start()
             loop = self._loop
@@ -133,7 +292,9 @@ class TelegramPersonalAdapter(NativeAppAdapter):
 
     def begin_login(self, api_id, api_hash, phone):
         if TelegramClient is None:
-            raise RuntimeError("Telethon is not installed. Install .[telegram-personal].")
+            raise RuntimeError(
+                "Telethon is not installed. Install .[telegram-personal]."
+            )
         api_id = int(api_id)
         if api_id <= 0 or not api_hash or not phone:
             raise ValueError("Valid api_id, api_hash and phone are required")
@@ -150,8 +311,21 @@ class TelegramPersonalAdapter(NativeAppAdapter):
         token = sent.phone_code_hash
         key = str(phone)
         with self._guard:
-            self._pending[key] = {"client": client, "api_id": api_id, "api_hash": str(api_hash), "phone_code_hash": token}
-        return {"phone": key, "code_sent": True, "code_type": getattr(sent, "type", None).__class__.__name__ if getattr(sent, "type", None) else "unknown"}
+            self._pending[key] = {
+                "client": client,
+                "api_id": api_id,
+                "api_hash": str(api_hash),
+                "phone_code_hash": token,
+            }
+        return {
+            "phone": key,
+            "code_sent": True,
+            "code_type": (
+                getattr(sent, "type", None).__class__.__name__
+                if getattr(sent, "type", None)
+                else "unknown"
+            ),
+        }
 
     def finish_login(self, phone, code, password=None):
         key = str(phone)
@@ -160,9 +334,14 @@ class TelegramPersonalAdapter(NativeAppAdapter):
         if not pending:
             raise RuntimeError("No pending Telegram login. Start authentication again.")
         client = pending["client"]
+
         async def authenticate():
             try:
-                await client.sign_in(phone=key, code=str(code), phone_code_hash=pending["phone_code_hash"])
+                await client.sign_in(
+                    phone=key,
+                    code=str(code),
+                    phone_code_hash=pending["phone_code_hash"],
+                )
             except Exception as exc:
                 # Telethon raises SessionPasswordNeededError when 2FA is enabled.
                 if type(exc).__name__ == "SessionPasswordNeededError":
@@ -173,14 +352,29 @@ class TelegramPersonalAdapter(NativeAppAdapter):
                     raise
             if not await client.is_user_authorized():
                 raise RuntimeError("Telegram authentication was not completed")
-            return {"two_factor_required": False, "session": client.session.save(), "me": await client.get_me()}
+            return {
+                "two_factor_required": False,
+                "session": client.session.save(),
+                "me": await client.get_me(),
+            }
+
         result = self._run(authenticate())
         if result.get("two_factor_required"):
             return result
         with self._guard:
             self._pending.pop(key, None)
         self._run(client.disconnect())
-        return {"authenticated": True, "session_string": result["session"], "api_id": pending["api_id"], "api_hash": pending["api_hash"], "user": {"id": result["me"].id, "name": result["me"].first_name or "", "username": result["me"].username or ""}}
+        return {
+            "authenticated": True,
+            "session_string": result["session"],
+            "api_id": pending["api_id"],
+            "api_hash": pending["api_hash"],
+            "user": {
+                "id": result["me"].id,
+                "name": result["me"].first_name or "",
+                "username": result["me"].username or "",
+            },
+        }
 
     def cancel_login(self, phone):
         with self._guard:
@@ -206,11 +400,19 @@ class TelegramPersonalAdapter(NativeAppAdapter):
             self._require(cid, "list_chats")
             client = self._client(cid)
             limit = min(max(int(args.get("limit", 30)), 1), 100)
+
             async def run():
                 rows = []
                 async for dialog in client.iter_dialogs(limit=limit):
-                    rows.append({"chat_id": str(dialog.id), "name": dialog.name, "type": type(dialog.entity).__name__})
+                    rows.append(
+                        {
+                            "chat_id": str(dialog.id),
+                            "name": dialog.name,
+                            "type": type(dialog.entity).__name__,
+                        }
+                    )
                 return rows
+
             return self._run(run())
 
         if tool_name == "telegram_search_messages":
@@ -229,14 +431,25 @@ class TelegramPersonalAdapter(NativeAppAdapter):
                 raise PermissionError("No Telegram chats are allowlisted")
             client = self._client(cid)
             limit = min(max(int(args.get("limit", 20)), 1), 50)
+
             async def run():
                 results = []
                 for target in targets:
-                    async for msg in client.iter_messages(target, search=query, limit=limit):
-                        results.append({"chat_id": str(target), "message_id": msg.id, "date": msg.date.isoformat() if msg.date else None, "text": msg.message or ""})
+                    async for msg in client.iter_messages(
+                        target, search=query, limit=limit
+                    ):
+                        results.append(
+                            {
+                                "chat_id": str(target),
+                                "message_id": msg.id,
+                                "date": msg.date.isoformat() if msg.date else None,
+                                "text": msg.message or "",
+                            }
+                        )
                         if len(results) >= limit:
                             return results
                 return results
+
             return self._run(run())
 
         if tool_name == "telegram_get_recent_messages":
@@ -244,81 +457,151 @@ class TelegramPersonalAdapter(NativeAppAdapter):
             self._require(cid, "read_recent_messages", chat_id)
             client = self._client(cid)
             limit = min(max(int(args.get("limit", 20)), 1), 50)
+
             async def run():
                 messages = []
                 async for msg in client.iter_messages(int(chat_id), limit=limit):
-                    messages.append({"message_id": msg.id, "date": msg.date.isoformat() if msg.date else None, "text": msg.message or ""})
+                    messages.append(
+                        {
+                            "message_id": msg.id,
+                            "date": msg.date.isoformat() if msg.date else None,
+                            "text": msg.message or "",
+                        }
+                    )
                 return messages
+
             return self._run(run())
 
         if tool_name == "telegram_get_history":
-            chat_id=str(args["chat_id"])
-            self._require(cid,"read_history",chat_id)
-            client=self._client(cid)
-            limit=min(max(int(args.get("limit",50)),1),100)
+            chat_id = str(args["chat_id"])
+            self._require(cid, "read_history", chat_id)
+            client = self._client(cid)
+            limit = min(max(int(args.get("limit", 50)), 1), 100)
+
             async def run():
-                rows=[]
-                async for msg in client.iter_messages(int(chat_id),limit=limit):
-                    rows.append({"message_id":msg.id,"date":msg.date.isoformat() if msg.date else None,"text":msg.message or ""})
+                rows = []
+                async for msg in client.iter_messages(int(chat_id), limit=limit):
+                    rows.append(
+                        {
+                            "message_id": msg.id,
+                            "date": msg.date.isoformat() if msg.date else None,
+                            "text": msg.message or "",
+                        }
+                    )
                 return rows
+
             return self._run(run())
 
         if tool_name == "telegram_get_media_metadata":
-            chat_id=str(args["chat_id"])
-            self._require(cid,"read_media",chat_id)
-            client=self._client(cid)
+            chat_id = str(args["chat_id"])
+            self._require(cid, "read_media", chat_id)
+            client = self._client(cid)
+
             async def run():
-                msg=await client.get_messages(int(chat_id),ids=int(args["message_id"]))
-                if not msg:return None
-                media=msg.media
-                if not media:return {"has_media":False}
-                file_obj=getattr(msg,"file",None)
-                return {"has_media":True,"media_type":type(media).__name__,"mime_type":getattr(file_obj,"mime_type",None),"name":getattr(file_obj,"name",None),"size":getattr(file_obj,"size",None)}
+                msg = await client.get_messages(
+                    int(chat_id), ids=int(args["message_id"])
+                )
+                if not msg:
+                    return None
+                media = msg.media
+                if not media:
+                    return {"has_media": False}
+                file_obj = getattr(msg, "file", None)
+                return {
+                    "has_media": True,
+                    "media_type": type(media).__name__,
+                    "mime_type": getattr(file_obj, "mime_type", None),
+                    "name": getattr(file_obj, "name", None),
+                    "size": getattr(file_obj, "size", None),
+                }
+
             return self._run(run())
 
         if tool_name == "telegram_list_contacts":
-            self._require(cid,"contacts")
-            client=self._client(cid)
-            limit=min(max(int(args.get("limit",50)),1),100)
+            self._require(cid, "contacts")
+            client = self._client(cid)
+            limit = min(max(int(args.get("limit", 50)), 1), 100)
+
             async def run():
-                result=await client.get_contacts()
-                return [{"id":str(user.id),"name":" ".join(x for x in (user.first_name,user.last_name) if x),"username":user.username or ""} for user in result.users[:limit]]
+                result = await client.get_contacts()
+                return [
+                    {
+                        "id": str(user.id),
+                        "name": " ".join(
+                            x for x in (user.first_name, user.last_name) if x
+                        ),
+                        "username": user.username or "",
+                    }
+                    for user in result.users[:limit]
+                ]
+
             return self._run(run())
 
         if tool_name == "telegram_forward_message":
-            source=str(args["source_chat_id"]); destination=str(args["destination_chat_id"])
-            self._require(cid,"forward_messages",source);self._require(cid,"forward_messages",destination)
-            client=self._client(cid)
+            source = str(args["source_chat_id"])
+            destination = str(args["destination_chat_id"])
+            self._require(cid, "forward_messages", source)
+            self._require(cid, "forward_messages", destination)
+            client = self._client(cid)
+
             async def run():
-                return await client.forward_messages(int(destination),int(args["message_id"]),int(source))
-            result=self._run(run())
-            return {"forwarded":True,"count":len(result) if isinstance(result,list) else 1}
+                return await client.forward_messages(
+                    int(destination), int(args["message_id"]), int(source)
+                )
+
+            result = self._run(run())
+            return {
+                "forwarded": True,
+                "count": len(result) if isinstance(result, list) else 1,
+            }
 
         if tool_name == "telegram_edit_message":
-            chat_id=str(args["chat_id"]);self._require(cid,"edit_messages",chat_id)
-            client=self._client(cid)
+            chat_id = str(args["chat_id"])
+            self._require(cid, "edit_messages", chat_id)
+            client = self._client(cid)
+
             async def run():
-                return await client.edit_message(int(chat_id),int(args["message_id"]),str(args["text"]))
-            msg=self._run(run())
-            return {"edited":True,"message_id":msg.id}
+                return await client.edit_message(
+                    int(chat_id), int(args["message_id"]), str(args["text"])
+                )
+
+            msg = self._run(run())
+            return {"edited": True, "message_id": msg.id}
 
         if tool_name == "telegram_delete_message":
-            chat_id=str(args["chat_id"]);self._require(cid,"delete_messages",chat_id)
-            client=self._client(cid)
+            chat_id = str(args["chat_id"])
+            self._require(cid, "delete_messages", chat_id)
+            client = self._client(cid)
+
             async def run():
-                return await client.delete_messages(int(chat_id),[int(args["message_id"])])
+                return await client.delete_messages(
+                    int(chat_id), [int(args["message_id"])]
+                )
+
             self._run(run())
-            return {"deleted":True,"message_id":int(args["message_id"])}
+            return {"deleted": True, "message_id": int(args["message_id"])}
 
         if tool_name in {"telegram_send_message", "telegram_reply_message"}:
             chat_id = str(args["chat_id"])
-            self._require(cid, "send_messages" if tool_name == "telegram_send_message" else "reply_messages", chat_id)
+            self._require(
+                cid,
+                (
+                    "send_messages"
+                    if tool_name == "telegram_send_message"
+                    else "reply_messages"
+                ),
+                chat_id,
+            )
             client = self._client(cid)
             text = str(args["text"])
+
             async def run():
                 if tool_name == "telegram_reply_message":
-                    return await client.send_message(int(chat_id), text, reply_to=int(args["message_id"]))
+                    return await client.send_message(
+                        int(chat_id), text, reply_to=int(args["message_id"])
+                    )
                 return await client.send_message(int(chat_id), text)
+
             msg = self._run(run())
             return {"chat_id": chat_id, "message_id": msg.id, "sent": True}
 

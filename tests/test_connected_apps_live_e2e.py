@@ -31,7 +31,9 @@ def test_live_github_profile_and_repository_api():
     token = _required_env("JARVIS_E2E_GITHUB_TOKEN")
     from core.connected_apps.adapters.github.adapter import GitHubAdapter
 
-    adapter = GitHubAdapter(LiveCredentialStore({("github-live", "access_token"): token}))
+    adapter = GitHubAdapter(
+        LiveCredentialStore({("github-live", "access_token"): token})
+    )
     assert adapter.health_check("github-live") is True
 
     profile = adapter.execute("github-live", "github_get_profile", {})
@@ -45,7 +47,9 @@ def test_live_github_profile_and_repository_api():
 
 def test_live_google_calendar_primary_calendar_api():
     token = _required_env("JARVIS_E2E_GOOGLE_ACCESS_TOKEN")
-    from core.connected_apps.adapters.google_calendar.adapter import GoogleCalendarAdapter
+    from core.connected_apps.adapters.google_calendar.adapter import (
+        GoogleCalendarAdapter,
+    )
 
     store = LiveCredentialStore(
         {
@@ -57,7 +61,8 @@ def test_live_google_calendar_primary_calendar_api():
     assert adapter.health_check("google-live") is True
 
     result = adapter.execute(
-        "google-live", "google_calendar_list_events",
+        "google-live",
+        "google_calendar_list_events",
         {"calendar_id": "primary", "limit": 1},
     )
     assert isinstance(result, dict)
@@ -103,14 +108,13 @@ def test_live_telegram_personal_session_health_and_chat_metadata():
     adapter = TelegramPersonalAdapter(store)
     try:
         assert adapter.health_check("telegram-live") is True
-        chats = adapter.execute(
-            "telegram-live", "telegram_list_chats", {"limit": 20}
-        )
+        chats = adapter.execute("telegram-live", "telegram_list_chats", {"limit": 20})
         assert isinstance(chats, list)
 
         with pytest.raises(PermissionError, match="No Telegram chats are allowlisted"):
             adapter.execute(
-                "telegram-live", "telegram_search_messages",
+                "telegram-live",
+                "telegram_search_messages",
                 {"query": "JARVIS_E2E_NEGATIVE_ALLOWLIST_PROBE", "limit": 1},
             )
     finally:

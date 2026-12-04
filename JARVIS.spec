@@ -1,6 +1,6 @@
 # PyInstaller onedir build consumed by Velopack. User config and data are
 # intentionally excluded: all mutable state lives in LocalAppData/JARVIS.
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 from pathlib import Path
 
 root = Path(SPECPATH)
@@ -38,29 +38,50 @@ datas.extend([
     (str(root / "config" / "jarvis.ico"), "config"),
 ])
 
-hiddenimports = []
+def runtime_submodules(package):
+    """Collect runtime modules while filtering tests before hidden-import analysis."""
+    excluded_parts = {"tests", "testing"}
+
+    def include(name):
+        return not any(
+            part in excluded_parts or part.startswith(("test_", "_test"))
+            for part in name.split(".")
+        )
+
+    # Filtering at collection time prevents test-only modules (notably the
+    # large google.genai.tests tree) from entering PyInstaller's analysis.
+    return collect_submodules(package, filter=include)
+
+
+# Playwright is imported dynamically by browser actions. Collect its Python
+# modules and the bundled Node driver assets explicitly; collecting only
+# submodules leaves frozen builds without the "playwright" package at runtime.
+playwright_datas, playwright_binaries, playwright_hiddenimports = collect_all(
+    "playwright",
+    include_py_files=False,
+)
+datas.extend(playwright_datas)
+binaries = list(playwright_binaries)
+
+hiddenimports = ["PyQt6.QtNetwork", *playwright_hiddenimports]
 for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
     try:
-        excluded = {
-            "plugins": {"plugins._template"},
-            "providers": {"providers._tests"},
-        }.get(package, set())
-        hiddenimports += collect_submodules(
-            package, filter=lambda name, excluded=excluded: name not in excluded
-        )
+        hiddenimports += runtime_submodules(package)
     except (ImportError, ModuleNotFoundError):
+        # Optional integrations are guarded at runtime; a missing optional
+        # package must not prevent a build for the current target platform.
         pass
 
 a = Analysis(
     [str(root / "main.py")],
     pathex=[str(root)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tests", "tkinter"],
+    excludes=["tests", "tkinter", "google.genai.tests"],
     noarchive=False,
     optimize=1,
 )

@@ -15,44 +15,64 @@ def test_unknown_tool_fails_closed():
 
 
 def test_computer_action_requires_agent_mode():
-    with patch("memory.config_manager.get_computer_access_settings", return_value={
-        "mode": "chat", "access_level": "full"
-    }), patch("memory.config_manager.get_computer_permissions", return_value={
-        "click": True
-    }):
+    with (
+        patch(
+            "memory.config_manager.get_computer_access_settings",
+            return_value={"mode": "chat", "access_level": "full"},
+        ),
+        patch(
+            "memory.config_manager.get_computer_permissions",
+            return_value={"click": True},
+        ),
+    ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert not decision.allowed
     assert "Agent mode" in decision.reason
 
 
 def test_computer_action_requires_full_access():
-    with patch("memory.config_manager.get_computer_access_settings", return_value={
-        "mode": "agent", "access_level": "approve"
-    }), patch("memory.config_manager.get_computer_permissions", return_value={
-        "click": True
-    }):
+    with (
+        patch(
+            "memory.config_manager.get_computer_access_settings",
+            return_value={"mode": "agent", "access_level": "approve"},
+        ),
+        patch(
+            "memory.config_manager.get_computer_permissions",
+            return_value={"click": True},
+        ),
+    ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert not decision.allowed
     assert "Full Access" in decision.reason
 
 
 def test_granular_permission_is_enforced():
-    with patch("memory.config_manager.get_computer_access_settings", return_value={
-        "mode": "agent", "access_level": "full"
-    }), patch("memory.config_manager.get_computer_permissions", return_value={
-        "click": False
-    }):
+    with (
+        patch(
+            "memory.config_manager.get_computer_access_settings",
+            return_value={"mode": "agent", "access_level": "full"},
+        ),
+        patch(
+            "memory.config_manager.get_computer_permissions",
+            return_value={"click": False},
+        ),
+    ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert not decision.allowed
     assert "click" in decision.reason
 
 
 def test_authorized_computer_action_requires_all_policy_gates():
-    with patch("memory.config_manager.get_computer_access_settings", return_value={
-        "mode": "agent", "access_level": "full"
-    }), patch("memory.config_manager.get_computer_permissions", return_value={
-        "click": True
-    }):
+    with (
+        patch(
+            "memory.config_manager.get_computer_access_settings",
+            return_value={"mode": "agent", "access_level": "full"},
+        ),
+        patch(
+            "memory.config_manager.get_computer_permissions",
+            return_value={"click": True},
+        ),
+    ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert decision.allowed
 

@@ -8,9 +8,13 @@ from PyQt6.QtCore import QProcess, Qt
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
+    QLineEdit,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
+    QTextBrowser,
     QToolButton,
     QWidget,
 )
@@ -32,6 +36,7 @@ from gui.app.main_window import (
     MainWindow,
     MemoryOverlay,
     ProvidersOverlay,
+    UpdatePanel,
 )
 from gui.themes.styles import glass_rgba, menu_qss
 from gui.themes.tokens import (
@@ -50,6 +55,123 @@ class SettingsComponentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def test_settings_titles_use_theme_text_token(self):
+        from gui.components.settings import _row_style
+
+        self.assertIn(f"color:{C.TEXT}", _row_style())
+        self.assertNotIn(f"color:{C.WHITE}", _row_style())
+
+    def test_tray_mode_close_requires_explicit_full_exit_confirmation(self):
+        owner = QMainWindow()
+        owner._tr = lambda value, **_kwargs: value
+        try:
+            with patch(
+                "gui.app.main_window.QMessageBox.question",
+                return_value=QMessageBox.StandardButton.No,
+            ) as question:
+                self.assertFalse(MainWindow._confirm_background_exit(owner))
+                self.assertEqual(
+                    question.call_args.args[4],
+                    QMessageBox.StandardButton.No,
+                )
+
+            with patch(
+                "gui.app.main_window.QMessageBox.question",
+                return_value=QMessageBox.StandardButton.Yes,
+            ):
+                self.assertTrue(MainWindow._confirm_background_exit(owner))
+        finally:
+            owner.close()
+
+    def test_hud_low_resource_mode_is_event_driven(self):
+        from gui.app.main_window import HudCanvas
+
+        canvas = HudCanvas("", "JARVIS")
+        try:
+            canvas.show()
+            self.app.processEvents()
+            canvas.set_low_resource_visuals(True)
+            self.assertFalse(
+                canvas._tmr.isActive(),
+                "Idle low-resource HUD must not keep an animation timer running.",
+            )
+
+            canvas.set_activity_state("SPEAKING")
+            self.assertTrue(canvas._tmr.isActive())
+            self.assertEqual(canvas._tmr.interval(), 33)
+
+            canvas.set_activity_state("IDLE")
+            self.assertFalse(canvas._tmr.isActive())
+
+            canvas.set_low_resource_visuals(False)
+            self.assertTrue(canvas._tmr.isActive())
+            self.assertEqual(canvas._tmr.interval(), 16)
+        finally:
+            canvas._tmr.stop()
+            canvas.close()
+
+    def test_low_resource_settings_are_translated(self):
+        self.assertEqual(translate("Low-resource mode", "ru"), "Режим низкой нагрузки")
+        self.assertEqual(translate("Low-resource mode", "uz"), "Kam resursli rejim")
+        self.assertEqual(
+            translate("Remote control security", "ru"),
+            "Безопасность удалённого управления",
+        )
+        self.assertEqual(
+            translate("Remote control security", "uz"),
+            "Masofadan boshqarish xavfsizligi",
+        )
+
+    def test_country_and_gemini_key_settings_are_searchable(self):
+        country = search_entries("country region")
+        self.assertTrue(any(entry.id == "country_code" for entry in country))
+        gemini = search_entries("reset Gemini API key")
+        self.assertTrue(any(entry.id == "gemini_api_key" for entry in gemini))
+
+    def test_background_mode_is_searchable_in_general_settings(self):
+        matches = search_entries("background mode")
+        self.assertTrue(any(entry.id == "background_mode" for entry in matches))
+
+    def test_background_mode_pauses_and_resumes_display_polling(self):
+        class FakeTimer:
+            def __init__(self):
+                self.stopped = 0
+                self.started = 0
+                self.active = True
+
+            def stop(self):
+                self.stopped += 1
+                self.active = False
+
+            def start(self):
+                self.started += 1
+                self.active = True
+
+            def isActive(self):
+                return self.active
+
+        timers = {
+            name: FakeTimer()
+            for name in (
+                "_clock_tmr",
+                "_metric_tmr",
+                "_cursor_hotkey_timer",
+                "_reminders_refresh_timer",
+                "_task_refresh_timer",
+            )
+        }
+        owner = type("Owner", (), {})()
+        for name, timer in timers.items():
+            setattr(owner, name, timer)
+        owner._tick_clock = lambda: None
+        owner._update_metrics = lambda: None
+
+        MainWindow._pause_background_ui(owner)
+        self.assertTrue(all(timer.stopped == 1 for timer in timers.values()))
+
+        MainWindow._resume_background_ui(owner)
+        self.assertTrue(all(timer.started == 1 for timer in timers.values()))
 
     def test_event_filter_is_safe_before_window_chrome_initialization(self):
         # Some Qt test paths and teardown callbacks can reach eventFilter before
@@ -86,12 +208,18 @@ class SettingsComponentTests(unittest.TestCase):
             "clipboard": False,
         }
         with (
-            patch("memory.config_manager.get_computer_access_settings", return_value={
-                "mode": "agent", "access_level": "approve"
-            }),
+            patch(
+                "memory.config_manager.get_computer_access_settings",
+                return_value={"mode": "agent", "access_level": "approve"},
+            ),
             patch("memory.config_manager.get_computer_permissions", return_value=saved),
-            patch("memory.config_manager.get_configured_computer_permissions", return_value=saved),
-            patch("memory.config_manager.get_provider_environment", return_value="online"),
+            patch(
+                "memory.config_manager.get_configured_computer_permissions",
+                return_value=saved,
+            ),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
             patch("memory.config_manager.get_ui_opacity", return_value=100),
         ):
             MainWindow._refresh_access_status(owner)
@@ -113,20 +241,36 @@ class SettingsComponentTests(unittest.TestCase):
         owner._save_computer_permission_controls = lambda *_: None
         owner._save_computer_safety_controls = lambda *_: None
         owner._save_computer_temporary_access_duration = lambda *_: None
+        owner._save_dashboard_https_setting = lambda *_: None
         with (
-            patch("memory.config_manager.get_computer_access_settings", return_value={
-                "mode": "chat", "access_level": "approve", "remaining_seconds": 0
-            }),
-            patch("memory.config_manager.get_computer_permissions", return_value={
-                "observe_screen": True, "find_elements": False, "move_mouse": False,
-                "click": False, "type": False, "clipboard": False
-            }),
-            patch("memory.config_manager.get_computer_safety_settings", return_value={
-                "microphone_during_screen_actions": True,
-                "application_rules_enabled": False,
-                "application_rule_mode": "blocklist",
-                "applications": [],
-            }),
+            patch(
+                "memory.config_manager.get_computer_access_settings",
+                return_value={
+                    "mode": "chat",
+                    "access_level": "approve",
+                    "remaining_seconds": 0,
+                },
+            ),
+            patch(
+                "memory.config_manager.get_computer_permissions",
+                return_value={
+                    "observe_screen": True,
+                    "find_elements": False,
+                    "move_mouse": False,
+                    "click": False,
+                    "type": False,
+                    "clipboard": False,
+                },
+            ),
+            patch(
+                "memory.config_manager.get_computer_safety_settings",
+                return_value={
+                    "microphone_during_screen_actions": True,
+                    "application_rules_enabled": False,
+                    "application_rule_mode": "blocklist",
+                    "applications": [],
+                },
+            ),
         ):
             page = MainWindow._build_permissions_settings_page(owner)
 
@@ -136,6 +280,7 @@ class SettingsComponentTests(unittest.TestCase):
             "application_rules_enabled",
             "application_rule_mode",
             "application_rules",
+            "dashboard_https",
         ):
             self.assertIsNotNone(page.findChild(QWidget, name), name)
         self.assertNotIn(
@@ -151,10 +296,14 @@ class SettingsComponentTests(unittest.TestCase):
 
         store = SimpleNamespace(
             get_chat=lambda chat_id: {"id": chat_id, "turns": [{"id": "turn-1"}]},
-            clear_chat=lambda chat_id: self.fail("clear_chat must not run after cancellation"),
+            clear_chat=lambda chat_id: self.fail(
+                "clear_chat must not run after cancellation"
+            ),
         )
         owner = SimpleNamespace(_chat_store=store, _active_chat_id="chat-1")
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+        with patch.object(
+            QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+        ):
             MainWindow._clear_chat(owner)
 
     def test_delete_chat_turn_requires_confirmation(self):
@@ -166,10 +315,14 @@ class SettingsComponentTests(unittest.TestCase):
                 "id": chat_id,
                 "turns": [{"id": "turn-1", "request": "hello", "result": "world"}],
             },
-            save_chat=lambda *args, **kwargs: self.fail("save_chat must not run after cancellation"),
+            save_chat=lambda *args, **kwargs: self.fail(
+                "save_chat must not run after cancellation"
+            ),
         )
         owner = SimpleNamespace(_chat_store=store, _active_chat_id="chat-1")
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+        with patch.object(
+            QMessageBox, "question", return_value=QMessageBox.StandardButton.No
+        ):
             MainWindow._delete_chat_turn(owner, "turn-1")
 
     def test_workspace_layout_restore_applies_matching_splitter_sizes(self):
@@ -198,7 +351,9 @@ class SettingsComponentTests(unittest.TestCase):
             "workspace": [800, 200],
             "center": [600, 200, 100],
         }
-        with patch("memory.config_manager.get_workspace_layout_settings", return_value=saved):
+        with patch(
+            "memory.config_manager.get_workspace_layout_settings", return_value=saved
+        ):
             MainWindow._restore_workspace_layout(owner)
         self.assertEqual(owner._main_splitter.applied, [250, 750])
         self.assertEqual(owner._root_splitter.applied, [900, 300])
@@ -226,7 +381,9 @@ class SettingsComponentTests(unittest.TestCase):
             _center_split=Splitter(3),
         )
         saved = {"main": [100, 200, 300], "root": [500, 400]}
-        with patch("memory.config_manager.get_workspace_layout_settings", return_value=saved):
+        with patch(
+            "memory.config_manager.get_workspace_layout_settings", return_value=saved
+        ):
             MainWindow._restore_workspace_layout(owner)
         self.assertIsNone(owner._main_splitter.applied)
         self.assertEqual(owner._root_splitter.applied, [500, 400])
@@ -256,7 +413,9 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertTrue(FONT_UI)
         self.assertTrue(FONT_MONO)
         self.assertEqual(ui_font(TypeScale.BODY).pixelSize(), TypeScale.BODY)
-        self.assertEqual(mono_font(TypeScale.SECONDARY).pixelSize(), TypeScale.SECONDARY)
+        self.assertEqual(
+            mono_font(TypeScale.SECONDARY).pixelSize(), TypeScale.SECONDARY
+        )
 
     def test_settings_navigation_and_search_use_registered_routes(self):
         center = SettingsCenter()
@@ -267,7 +426,10 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIsNotNone(center.findChild(QWidget, "SettingsSizeGrip"))
         self.assertIn("border:1px solid", center.styleSheet())
         self.assertEqual(center.navigation.count(), len(CATEGORIES))
-        self.assertEqual({entry.category_id for entry in ENTRIES} - {item.id for item in CATEGORIES}, set())
+        self.assertEqual(
+            {entry.category_id for entry in ENTRIES} - {item.id for item in CATEGORIES},
+            set(),
+        )
 
         results = search_entries("microphone input")
         self.assertEqual([entry.id for entry in results], ["microphone"])
@@ -286,7 +448,9 @@ class SettingsComponentTests(unittest.TestCase):
         quiet_entries = search_entries("quiet hours notifications")
         self.assertEqual([entry.id for entry in quiet_entries], ["quiet_hours"])
         presence_entries = search_entries("idle absence minutes")
-        self.assertEqual([entry.id for entry in presence_entries], ["presence_away_threshold"])
+        self.assertEqual(
+            [entry.id for entry in presence_entries], ["presence_away_threshold"]
+        )
 
         category_titles = {category.id: category.title for category in CATEGORIES}
         self.assertNotIn("security", category_titles)
@@ -321,7 +485,9 @@ class SettingsComponentTests(unittest.TestCase):
         center.set_glass_opacity(72)
         self.assertEqual(center._glass_opacity, 72)
         self.assertIn("rgba(", center.styleSheet())
-        self.assertFalse(center.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        self.assertFalse(
+            center.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        )
         # Glass changes panel surfaces while keeping text and window chrome crisp.
         self.assertAlmostEqual(center.windowOpacity(), 1.0, places=2)
         center.set_glass_opacity(140)
@@ -407,12 +573,14 @@ class SettingsComponentTests(unittest.TestCase):
         view = ChatView()
         owner = SimpleNamespace(
             _chat_view=view,
-            _active_chat_turns=lambda: [{
-                "id": "turn-1",
-                "request": "Hello",
-                "result": "Hi",
-                "status": "complete",
-            }],
+            _active_chat_turns=lambda: [
+                {
+                    "id": "turn-1",
+                    "request": "Hello",
+                    "result": "Hi",
+                    "status": "complete",
+                }
+            ],
             _expanded_chat_turns=set(),
             _tr=lambda value: value,
         )
@@ -491,9 +659,11 @@ class SettingsComponentTests(unittest.TestCase):
             self.assertEqual(owner._advanced_panel.visible, expected)
             self.assertEqual(
                 owner._system_scroll.policy,
-                Qt.ScrollBarPolicy.ScrollBarAsNeeded
-                if expected
-                else Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+                (
+                    Qt.ScrollBarPolicy.ScrollBarAsNeeded
+                    if expected
+                    else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+                ),
             )
 
     def test_appearance_presets_have_readable_touch_targets(self):
@@ -590,18 +760,20 @@ class SettingsComponentTests(unittest.TestCase):
             owner, MainWindow
         )
         owner._build_integrations_settings_page = (
-            MainWindow._build_integrations_settings_page.__get__(
-                owner, MainWindow
-            )
+            MainWindow._build_integrations_settings_page.__get__(owner, MainWindow)
         )
         owner._on_providers_applied = lambda: None
 
         with (
             patch("providers.registry.discover", return_value=[]),
             patch("providers.registry.reset"),
-            patch("memory.config_manager.get_provider_environment", return_value="online"),
+            patch(
+                "memory.config_manager.get_provider_environment", return_value="online"
+            ),
             patch("memory.config_manager.get_provider_mode", return_value="gemini"),
-            patch("memory.config_manager.get_online_provider_mode", return_value="gemini"),
+            patch(
+                "memory.config_manager.get_online_provider_mode", return_value="gemini"
+            ),
             patch("memory.config_manager.get_pipeline", return_value={}),
             patch("memory.config_manager.get_provider_config", return_value={}),
             patch("memory.config_manager.get_sidecar_provider", return_value=""),
@@ -613,6 +785,9 @@ class SettingsComponentTests(unittest.TestCase):
             self.assertIsNotNone(panel)
             self.assertTrue(panel._embedded)
             self.assertTrue(panel._close_button.isHidden())
+            self.assertIsNotNone(panel.findChild(QLineEdit, "gemini_api_key"))
+            self.assertIsNotNone(panel.findChild(QPushButton, "gemini_key_save"))
+            self.assertIsNotNone(panel.findChild(QPushButton, "gemini_key_remove"))
 
             page.show()
             panel.show()
@@ -647,7 +822,11 @@ class SettingsComponentTests(unittest.TestCase):
             },
         ]
         sections = [
-            {"plugin": "configured", "namespace": "configured", "fields": [{"key": "endpoint", "type": "text"}]}
+            {
+                "plugin": "configured",
+                "namespace": "configured",
+                "fields": [{"key": "endpoint", "type": "text"}],
+            }
         ]
         manager = PluginManagerOverlay(plugins, settings_sections=sections)
         configured_button = manager.findChild(QPushButton, "plugin_settings_configured")
@@ -681,6 +860,27 @@ class SettingsComponentTests(unittest.TestCase):
         )
         center.close()
 
+    def test_general_settings_expose_country_region_selector(self):
+        page = GeneralSettingsPage(
+            state={
+                "autostart": lambda: False,
+                "morning_brief": lambda: False,
+                "fullscreen": lambda: False,
+            },
+            actions={},
+            languages={"en": "English"},
+            current_language=lambda: "en",
+            language_changed=lambda *_: None,
+            current_country=lambda: "UZ",
+        )
+        try:
+            country = page.findChild(QComboBox, "country_code")
+            self.assertIsNotNone(country)
+            self.assertEqual(country.currentData(), "UZ")
+            self.assertGreater(country.count(), 1)
+        finally:
+            page.close()
+
     def test_general_toggles_reflect_owner_state_after_handler(self):
         values = {"autostart": False, "morning_brief": True, "fullscreen": False}
         language = {"value": "en"}
@@ -693,7 +893,9 @@ class SettingsComponentTests(unittest.TestCase):
             actions={key: lambda key=key: toggle(key) for key in values},
             languages={"en": "English", "ru": "Русский"},
             current_language=lambda: language["value"],
-            language_changed=lambda: language.update(value=page.language_combo.currentData()),
+            language_changed=lambda: language.update(
+                value=page.language_combo.currentData()
+            ),
         )
         auto_start = page.findChild(QCheckBox, "autostart")
         auto_start.setChecked(True)
@@ -722,22 +924,39 @@ class SettingsComponentTests(unittest.TestCase):
         page.assistant_name_input.setText("Astra")
         page.user_name_input.setText("Alex")
         page.voice_combo.setCurrentIndex(1)
-        page.personality_combo.setCurrentIndex(page.personality_combo.findData("technical"))
-        page.response_style_combo.setCurrentIndex(page.response_style_combo.findData("detailed"))
+        page.personality_combo.setCurrentIndex(
+            page.personality_combo.findData("technical")
+        )
+        page.response_style_combo.setCurrentIndex(
+            page.response_style_combo.findData("detailed")
+        )
         page.custom_instructions.setPlainText("Prefer practical examples.")
         self.assertTrue(page.apply())
         self.assertEqual(
             saved,
-            [("Astra", "Alex", "Kore", "technical", "detailed", "Prefer practical examples.")],
+            [
+                (
+                    "Astra",
+                    "Alex",
+                    "Kore",
+                    "technical",
+                    "detailed",
+                    "Prefer practical examples.",
+                )
+            ],
         )
 
         page.assistant_name_input.setText("Unsaved")
-        page.personality_combo.setCurrentIndex(page.personality_combo.findData("friendly"))
+        page.personality_combo.setCurrentIndex(
+            page.personality_combo.findData("friendly")
+        )
         page.custom_instructions.setPlainText("Unsaved")
         page.cancel()
         self.assertEqual(page.assistant_name_input.text(), "Astra")
         self.assertEqual(page.personality_combo.currentData(), "technical")
-        self.assertEqual(page.custom_instructions.toPlainText(), "Prefer practical examples.")
+        self.assertEqual(
+            page.custom_instructions.toPlainText(), "Prefer practical examples."
+        )
         self.assertEqual(page.user_name_input.text(), "Alex")
 
         failed = AssistantIdentityPage(
@@ -772,12 +991,9 @@ class SettingsComponentTests(unittest.TestCase):
             self.assertTrue(panel.isVisible())
             panel.close()
 
-
     def test_onboarding_uses_frameless_jarvis_theme(self):
         dialog = OnboardingDialog(language="en")
-        self.assertTrue(
-            dialog.windowFlags() & Qt.WindowType.FramelessWindowHint
-        )
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
         self.assertEqual(dialog._title_bar.height(), 34)
         self.assertIn("QCheckBox::indicator", dialog.styleSheet())
         self.assertIn("QWidget#OnboardingPage", dialog.styleSheet())
@@ -797,6 +1013,20 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIn("qprocess-terminal-ok", terminal.read())
         terminal.dispose()
 
+    def test_onboarding_requires_country_selection(self):
+        dialog = OnboardingDialog(language="en")
+        try:
+            dialog._step = 0
+            dialog._country_combo.setCurrentIndex(0)
+            dialog._next()
+            self.assertFalse(dialog._country_error.isHidden())
+            selected = dialog._country_combo.findData("UZ")
+            self.assertGreaterEqual(selected, 0)
+            dialog._country_combo.setCurrentIndex(selected)
+            self.assertTrue(dialog._country_error.isHidden())
+        finally:
+            dialog.reject()
+
     def test_onboarding_requires_terms_and_cloud_voice_consent(self):
         dialog = OnboardingDialog(language="en")
         self.assertEqual(dialog._stack.count(), 4)
@@ -810,11 +1040,11 @@ class SettingsComponentTests(unittest.TestCase):
         dialog._cloud_voice_check.setChecked(True)
         self.assertTrue(dialog._next_btn.isEnabled())
 
-        dialog._language_combo.setCurrentIndex(
-            dialog._language_combo.findData("ru")
+        dialog._language_combo.setCurrentIndex(dialog._language_combo.findData("ru"))
+        self.assertEqual(
+            dialog._labels["Choose your interface language"].text(),
+            "Выберите язык интерфейса",
         )
-        self.assertEqual(dialog._labels["Choose your interface language"].text(),
-                         "Выберите язык интерфейса")
         dialog.reject()
 
     def test_onboarding_and_settings_strings_have_ru_and_uz_translations(self):
@@ -825,6 +1055,10 @@ class SettingsComponentTests(unittest.TestCase):
             "I consent to sending voice audio to Google Gemini.",
             "AI providers",
             "Runtime mode",
+            "Language & region",
+            "Country or region",
+            "Gemini API key",
+            "Show connection details",
         )
         for key in keys:
             with self.subTest(key=key):
@@ -847,6 +1081,37 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertEqual(center._category_rows["integrations"].text(), "AI-провайдеры")
         self.assertEqual(center.search.placeholderText(), "Поиск настроек")
         center.close()
+
+    def test_update_settings_panel_exposes_only_primary_update_controls(self):
+        settings = {
+            "auto_update": False,
+            "auto_check": False,
+            "auto_download": False,
+            "auto_install": False,
+        }
+        with (
+            patch("core.update_service.UpdateService") as service_class,
+            patch("memory.config_manager.get_update_settings", return_value=settings),
+        ):
+            service_class.return_value.install_supported = True
+            panel = UpdatePanel()
+        try:
+            self.assertIsNotNone(panel.findChild(QCheckBox, "auto_updates"))
+            self.assertIsNone(
+                panel._signals.parent(),
+                "Updater worker signals must outlive the panel if it closes mid-request.",
+            )
+            self.assertIsNotNone(panel.findChild(QPushButton, "check_for_updates"))
+            self.assertEqual(len(panel.findChildren(QCheckBox)), 1)
+            self.assertTrue(panel.findChild(QPushButton, "download_update").isHidden())
+            self.assertTrue(
+                panel.findChild(QPushButton, "restart_and_update").isHidden()
+            )
+            self.assertTrue(
+                panel.findChild(QTextBrowser, "update_release_notes").isHidden()
+            )
+        finally:
+            panel.close()
 
 
 if __name__ == "__main__":

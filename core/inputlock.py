@@ -43,6 +43,7 @@ THE INTERFACE FOR HOLDERS
     a test for "can something be said now" (can_speak), and holders wait for it
     with interface().
 """
+
 from __future__ import annotations
 
 import hmac
@@ -51,9 +52,11 @@ import time
 from typing import Callable, Optional
 
 _lock = threading.RLock()
-_holds: dict[str, dict] = {}            # owner -> {"title", "line", "values", "tone", "fallback", "n"}
-_order = [0]                            # holds taken so far: the newest is shown
-_screen: dict[str, Callable] = {}       # the window's callbacks (bind_screen)
+_holds: dict[str, dict] = (
+    {}
+)  # owner -> {"title", "line", "values", "tone", "fallback", "n"}
+_order = [0]  # holds taken so far: the newest is shown
+_screen: dict[str, Callable] = {}  # the window's callbacks (bind_screen)
 _on_release: list[Callable[[], None]] = []
 _ui = None
 _ui_ready = threading.Event()
@@ -70,17 +73,32 @@ TONES = ("idle", "busy", "ok", "bad")
 
 # ── holding ──────────────────────────────────────────────────────────────────
 
-def hold(owner: str, title: str = "", line: str = "", fallback: bool = True) -> None:
-    """Take the lock for `owner` (again: only updates its texts)."""
+
+def hold(
+    owner: str,
+    title: str = "",
+    line: str = "",
+    fallback: bool = True,
+    tone: str = "idle",
+) -> bool:
+    """Take or refresh the lock for `owner`; return True when held."""
     owner = str(owner or "").strip()
     if not owner:
         raise ValueError("a hold needs an owner")
+    tone = tone if tone in TONES else "idle"
     with _lock:
-        _holds[owner] = {"title": str(title or ""), "line": str(line or ""), "values": {},
-                         "tone": "idle", "fallback": bool(fallback), "n": _order[0]}
+        _holds[owner] = {
+            "title": str(title or ""),
+            "line": str(line or ""),
+            "values": {},
+            "tone": tone,
+            "fallback": bool(fallback),
+            "n": _order[0],
+        }
         _order[0] += 1
     print(f"[Lock] held by {owner}", flush=True)
     _paint()
+    return True
 
 
 def release(owner: str) -> bool:
@@ -116,8 +134,13 @@ def holder() -> Optional[str]:
         return max(_holds, key=lambda o: _holds[o]["n"])
 
 
-def show(owner: str, title: Optional[str] = None, line: Optional[str] = None,
-         tone: Optional[str] = None, values: Optional[dict] = None) -> None:
+def show(
+    owner: str,
+    title: Optional[str] = None,
+    line: Optional[str] = None,
+    tone: Optional[str] = None,
+    values: Optional[dict] = None,
+) -> None:
     """Change what the lock screen says while `owner` holds it. `tone` is one
     of TONES (its colour); `values` fill the {placeholders} of title and line."""
     with _lock:
@@ -197,8 +220,12 @@ def _paint() -> None:
 
 # ── the window ───────────────────────────────────────────────────────────────
 
-def bind_screen(show: Callable[[dict], None], hide: Callable[[], None],
-                frame: Callable[[bytes], None]) -> None:
+
+def bind_screen(
+    show: Callable[[dict], None],
+    hide: Callable[[], None],
+    frame: Callable[[bytes], None],
+) -> None:
     """The window's lock screen: show(state) / hide() / frame(jpeg). They are
     called from any thread - the window turns them into its own signals."""
     with _lock:
@@ -218,12 +245,14 @@ _PIN_ROUNDS = 200_000
 
 def _pin_hash(pin: str, salt: bytes) -> str:
     import hashlib
+
     return hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, _PIN_ROUNDS).hex()
 
 
 def _saved_pin() -> dict:
     try:
         from memory.config_manager import load_api_keys
+
         v = load_api_keys().get("lock_pin")
         return v if isinstance(v, dict) and v.get("hash") and v.get("salt") else {}
     except Exception:
@@ -235,7 +264,7 @@ def has_pin() -> bool:
 
 
 def pin_problem(pin: str) -> str:
-    """"" when `pin` can be used, else why not (in English, for the caller)."""
+    """ "" when `pin` can be used, else why not (in English, for the caller)."""
     pin = str(pin or "").strip()
     if len(pin) < 4:
         return "at least 4 characters"
@@ -248,6 +277,7 @@ def set_pin(pin: str, current: str = "") -> bool:
     """Save a new PIN. When one is set already, `current` must be it."""
     import os
     from memory.config_manager import update_config
+
     pin = str(pin or "").strip()
     if pin_problem(pin):
         return False
@@ -302,7 +332,9 @@ def unlock_with_licence(typed: str) -> tuple[bool, int]:
             _tries["wrong"] += 1
             over = _tries["wrong"] - _FREE_TRIES
             if over >= 0:
-                _tries["until"] = time.monotonic() + min(_PAUSE_MOST, _PAUSE_FIRST * (2 ** over))
+                _tries["until"] = time.monotonic() + min(
+                    _PAUSE_MOST, _PAUSE_FIRST * (2**over)
+                )
         else:
             _tries.update(wrong=0, until=0.0)
             owners = list(_holds)
@@ -310,13 +342,17 @@ def unlock_with_licence(typed: str) -> tuple[bool, int]:
     if not ok:
         print("[Lock] a PIN that does not match", flush=True)
         return False, wait_seconds()
-    print(f"[Lock] unlocked with the PIN (held by {', '.join(owners) or 'nobody'})", flush=True)
+    print(
+        f"[Lock] unlocked with the PIN (held by {', '.join(owners) or 'nobody'})",
+        flush=True,
+    )
     if owners:
         _unlocked()
     return True, 0
 
 
 # ── the interface, for holders ───────────────────────────────────────────────
+
 
 def attach(ui, can_speak: Optional[Callable[[], bool]] = None) -> None:
     """main.py: the interface exists (request_announce, write_log, ...)."""
@@ -350,6 +386,7 @@ def _reset_for_tests() -> None:
     _ui = None
     _can_speak = lambda: False
     _ui_ready.clear()
+
 
 # Compatibility API used by Core and older integrations.
 def register_interface(ui) -> None:

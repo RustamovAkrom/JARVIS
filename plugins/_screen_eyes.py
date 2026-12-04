@@ -59,6 +59,7 @@ NO LANGUAGE HERE
     Edges, colours and grey levels are the same in every script and on every
     desktop. Text from the screen is passed through, never matched.
 """
+
 from __future__ import annotations
 
 import io
@@ -116,12 +117,14 @@ def _overlap(a: tuple, b: tuple) -> float:
 
 def _on_monitor(el: Element, monitor: dict) -> bool:
     cx, cy = el.center
-    return _inside((monitor["left"], monitor["top"], monitor["width"],
-                    monitor["height"]), cx, cy)
+    return _inside(
+        (monitor["left"], monitor["top"], monitor["width"], monitor["height"]), cx, cy
+    )
 
 
-def _tree_candidates(view: View, monitor: dict, own: list[tuple],
-                     disabled: bool = False) -> list[Element]:
+def _tree_candidates(
+    view: View, monitor: dict, own: list[tuple], disabled: bool = False
+) -> list[Element]:
     """Elements from the accessibility tree worth drawing a box around.
 
     Interactable ones first, smallest first: when the cap bites it should drop
@@ -132,18 +135,28 @@ def _tree_candidates(view: View, monitor: dict, own: list[tuple],
     model reads marks them), behind the usable ones.
     """
     screen_area = max(1, monitor["width"] * monitor["height"])
-    usable = [el for el in view.elements
-              if el.width >= 12 and el.height >= 10 and (el.enabled or disabled)
-              and el.area <= MAX_MARK_FRACTION * screen_area
-              and _on_monitor(el, monitor)
-              and not any(_inside(r, *el.center) for r in own)]
-    usable.sort(key=lambda el: (0 if el.interactable else 1 if el.role in screenview.INTERACTABLE
-                                else 2, el.area))
+    usable = [
+        el
+        for el in view.elements
+        if el.width >= 12
+        and el.height >= 10
+        and (el.enabled or disabled)
+        and el.area <= MAX_MARK_FRACTION * screen_area
+        and _on_monitor(el, monitor)
+        and not any(_inside(r, *el.center) for r in own)
+    ]
+    usable.sort(
+        key=lambda el: (
+            0 if el.interactable else 1 if el.role in screenview.INTERACTABLE else 2,
+            el.area,
+        )
+    )
     return usable
 
 
-def _visual_candidates(image: Any, monitor: dict, px: float,
-                       own: Optional[list[tuple]] = None) -> list[Element]:
+def _visual_candidates(
+    image: Any, monitor: dict, px: float, own: Optional[list[tuple]] = None
+) -> list[Element]:
     """Candidate controls found in the PICTURE, for screens that expose none.
 
     THE CASE THIS EXISTS FOR, IN THE USER'S OWN WORDS
@@ -180,8 +193,9 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
         # Two passes, because a screen holds two kinds of edge: a crisp border
         # around a button, and the soft boundary of a photo against a page.
         edges = cv2.Canny(cv2.GaussianBlur(grey, (3, 3), 0), 60, 180)
-        blocks = cv2.adaptiveThreshold(grey, 255, cv2.ADAPTIVE_THRESH_MEAN_C,
-                                       cv2.THRESH_BINARY_INV, 25, 9)
+        blocks = cv2.adaptiveThreshold(
+            grey, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 9
+        )
         mask = cv2.bitwise_or(edges, blocks)
         # TWO SCALES, BECAUSE CONTROLS COME IN TWO SIZES OF GAP
         #     A control is an icon, a label and a border, and closing the mask
@@ -197,10 +211,10 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
         contours = []
         for kx, ky in ((6, 4), (15, 7)):
             kernel = (max(3, int(round(kx * px))), max(3, int(round(ky * px))))
-            closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE,
-                                      cv2.getStructuringElement(cv2.MORPH_RECT, kernel))
-            found, _ = cv2.findContours(closed, cv2.RETR_LIST,
-                                        cv2.CHAIN_APPROX_SIMPLE)
+            closed = cv2.morphologyEx(
+                mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, kernel)
+            )
+            found, _ = cv2.findContours(closed, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
             contours.extend(found)
     except Exception as e:
         print(f"[ScreenEyes] could not read shapes from the picture: {e}")
@@ -227,7 +241,7 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
             return 0.0
         r0, r1 = int(y // cell), int(math.ceil((y + h) / cell))
         c0, c1 = int(x // cell), int(math.ceil((x + w) / cell))
-        region = busy[max(0, r0):max(0, r1), max(0, c0):max(0, c1)]
+        region = busy[max(0, r0) : max(0, r1), max(0, c0) : max(0, c1)]
         return float(region.mean()) if region.size else 0.0
 
     max_w, max_h = width * 0.6, height * 0.5
@@ -236,9 +250,12 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
     for contour in contours:
         x, y, w, h = cv2.boundingRect(contour)
         uw, uh = w / px, h / px
-        if (uw >= PICTURE_MIN[0] and uh >= PICTURE_MIN[1]
-                and w * h <= PICTURE_MAX_SHARE * width * height
-                and busy_share(x, y, w, h) >= PICTURE_REGION):
+        if (
+            uw >= PICTURE_MIN[0]
+            and uh >= PICTURE_MIN[1]
+            and w * h <= PICTURE_MAX_SHARE * width * height
+            and busy_share(x, y, w, h) >= PICTURE_REGION
+        ):
             pictures.append((x, y, w, h))
         if w > max_w or h > max_h:
             continue
@@ -254,9 +271,10 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
     def inside_picture(b: tuple[int, int, int, int]) -> bool:
         x, y, w, h = b
         cx, cy = x + w / 2, y + h / 2
-        return any(px0 <= cx <= px0 + pw and py0 <= cy <= py0 + ph
-                   and w * h < 0.6 * pw * ph
-                   for px0, py0, pw, ph in pictures)
+        return any(
+            px0 <= cx <= px0 + pw and py0 <= cy <= py0 + ph and w * h < 0.6 * pw * ph
+            for px0, py0, pw, ph in pictures
+        )
 
     kinds: dict[tuple[float, float, float, float], str] = {}
     boxes: list[tuple[float, float, float, float]] = []
@@ -267,12 +285,16 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
         share = busy_share(x, y, w, h)
         # Into mouse coordinates now, so every later test speaks one language.
         unit = (monitor["left"] + x / px, monitor["top"] + y / px, w / px, h / px)
-        kinds[unit] = ("image" if share >= PICTURE_BUSY
-                       else "control" if share < 0.2 else "mixed")
+        kinds[unit] = (
+            "image" if share >= PICTURE_BUSY else "control" if share < 0.2 else "mixed"
+        )
         boxes.append(unit)
 
-    boxes = [b for b in boxes
-             if not any(_inside(r, b[0] + b[2] / 2, b[1] + b[3] / 2) for r in own)]
+    boxes = [
+        b
+        for b in boxes
+        if not any(_inside(r, b[0] + b[2] / 2, b[1] + b[3] / 2) for r in own)
+    ]
 
     # PANELS OUT, THEN DUPLICATES OUT — IN THAT ORDER
     #
@@ -287,11 +309,14 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
     #     it looks like, so it goes. What remains is deduplicated only against
     #     boxes that really are the same thing: nearly the same rectangle.
     def contains(outer, inner) -> bool:
-        return (outer is not inner
-                and outer[0] <= inner[0] + 1 and outer[1] <= inner[1] + 1
-                and inner[0] + inner[2] <= outer[0] + outer[2] + 1
-                and inner[1] + inner[3] <= outer[1] + outer[3] + 1
-                and inner[2] * inner[3] < 0.8 * outer[2] * outer[3])
+        return (
+            outer is not inner
+            and outer[0] <= inner[0] + 1
+            and outer[1] <= inner[1] + 1
+            and inner[0] + inner[2] <= outer[0] + outer[2] + 1
+            and inner[1] + inner[3] <= outer[1] + outer[3] + 1
+            and inner[2] * inner[3] < 0.8 * outer[2] * outer[3]
+        )
 
     # ...but a CONTROL often holds parts too: a search field holds its clear and
     # search icons, a pill button holds an icon and a word. Dropping every box
@@ -310,10 +335,12 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
     boxes.sort(key=lambda b: b[2] * b[3], reverse=True)
     kept: list[tuple[float, float, float, float]] = []
     for box in boxes:
-        if any(_overlap(box, k) > 0.7 and
-               min(box[2] * box[3], k[2] * k[3]) > 0.5 * max(box[2] * box[3],
-                                                             k[2] * k[3])
-               for k in kept):
+        if any(
+            _overlap(box, k) > 0.7
+            and min(box[2] * box[3], k[2] * k[3])
+            > 0.5 * max(box[2] * box[3], k[2] * k[3])
+            for k in kept
+        ):
             continue
         kept.append(box)
 
@@ -326,15 +353,28 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
     # is the hardest. The numbers go where aiming by eye is hardest.
     rank = {"control": 0, "image": 1, "mixed": 2}
     kept.sort(key=lambda b: (rank.get(kinds.get(b, "mixed"), 2), b[2] * b[3]))
-    kept = kept[:MAX_MARKS * 2]
-    return [Element(eid=10_000 + i,
-                    role=(screenview.ROLE_IMAGE if kinds.get(b) == "image"
-                          else screenview.ROLE_OTHER),
-                    name="", value="",
-                    left=int(round(b[0])), top=int(round(b[1])),
-                    width=int(round(b[2])), height=int(round(b[3])),
-                    enabled=True, focused=False, scrollable=False, depth=0)
-            for i, b in enumerate(kept)]
+    kept = kept[: MAX_MARKS * 2]
+    return [
+        Element(
+            eid=10_000 + i,
+            role=(
+                screenview.ROLE_IMAGE
+                if kinds.get(b) == "image"
+                else screenview.ROLE_OTHER
+            ),
+            name="",
+            value="",
+            left=int(round(b[0])),
+            top=int(round(b[1])),
+            width=int(round(b[2])),
+            height=int(round(b[3])),
+            enabled=True,
+            focused=False,
+            scrollable=False,
+            depth=0,
+        )
+        for i, b in enumerate(kept)
+    ]
 
 
 # A patch of screen is "busy" - part of a photograph or video - when it holds
@@ -344,17 +384,17 @@ def _visual_candidates(image: Any, monitor: dict, px: float,
 # Measured on a video page: patches inside the video and thumbnails scored far
 # above interface controls, which scored near zero.
 BUSY_COLOURS = 5
-BUSY_TONES = 6                # ...or at least this many tones in all, with
-BUSY_DOMINANT = 0.4           # no single tone covering this share of the patch
+BUSY_TONES = 6  # ...or at least this many tones in all, with
+BUSY_DOMINANT = 0.4  # no single tone covering this share of the patch
 # A box holding more parts than this, or taller than its tallest part by this
 # factor, is a panel rather than a control.
 PANEL_PARTS = 4
 PANEL_TALLER = 2.5
-PICTURE_BUSY = 0.5            # a box this busy is itself a picture (thumbnail, photo)
-PICTURE_REGION = 0.35         # a large rectangle this busy is a picture region;
-                              # lower, because dark scenes in a video are calm
-PICTURE_MAX_SHARE = 0.6       # a "region" bigger than this is the page, not a picture
-PICTURE_MIN = (60, 34)        # mouse units; smaller busy things are icons/avatars
+PICTURE_BUSY = 0.5  # a box this busy is itself a picture (thumbnail, photo)
+PICTURE_REGION = 0.35  # a large rectangle this busy is a picture region;
+# lower, because dark scenes in a video are calm
+PICTURE_MAX_SHARE = 0.6  # a "region" bigger than this is the page, not a picture
+PICTURE_MIN = (60, 34)  # mouse units; smaller busy things are icons/avatars
 
 
 def _cell_px(px: float) -> int:
@@ -371,13 +411,14 @@ def _busy_cells(frame: Any, px: float) -> Any:
     """
     try:
         import numpy as np
+
         cell = _cell_px(px)
         half = cell // 2
         height, width = frame.shape[:2]
         rows, cols = height // cell, width // cell
         if rows == 0 or cols == 0:
             return None
-        sub = frame[:rows * cell:2, :cols * cell:2, :3] >> 5
+        sub = frame[: rows * cell : 2, : cols * cell : 2, :3] >> 5
         r = sub[..., 0].astype(np.int16)
         g = sub[..., 1].astype(np.int16)
         b = sub[..., 2].astype(np.int16)
@@ -401,21 +442,23 @@ def _busy_cells(frame: Any, px: float) -> Any:
         size = tones.shape[2]
         index = np.arange(size)
         starts = np.concatenate(
-            [np.ones(tones.shape[:2] + (1,), dtype=bool),
-             np.diff(tones, axis=2) != 0], axis=2)
+            [np.ones(tones.shape[:2] + (1,), dtype=bool), np.diff(tones, axis=2) != 0],
+            axis=2,
+        )
         run_start = np.maximum.accumulate(np.where(starts, index, 0), axis=2)
         dominant = (index - run_start + 1).max(axis=2) / float(size)
         tone_count = starts.sum(axis=2)
 
         return (colour_count >= BUSY_COLOURS) | (
-            (tone_count >= BUSY_TONES) & (dominant < BUSY_DOMINANT))
+            (tone_count >= BUSY_TONES) & (dominant < BUSY_DOMINANT)
+        )
     except Exception:
         return None
 
 
 # A coarse grid of the screen's brightness, for "did that click open something".
 GRID_SIZE = (48, 27)
-GRID_CELL_CHANGED = 18        # grey levels a cell must move to count as changed
+GRID_CELL_CHANGED = 18  # grey levels a cell must move to count as changed
 
 
 def grid(monitor: dict) -> bytes:
@@ -442,19 +485,25 @@ def grid_change(before: bytes, after: bytes, ignore: bytes = b"") -> float:
         return 0.0
     moving = set()
     if ignore and len(ignore) == len(before):
-        moving = {i for i, (a, b) in enumerate(zip(ignore, before))
-                  if abs(a - b) > GRID_CELL_CHANGED}
+        moving = {
+            i
+            for i, (a, b) in enumerate(zip(ignore, before))
+            if abs(a - b) > GRID_CELL_CHANGED
+        }
     total = len(before) - len(moving)
     if total <= 0:
         return 0.0
-    changed = sum(1 for i, (a, b) in enumerate(zip(before, after))
-                  if i not in moving and abs(a - b) > GRID_CELL_CHANGED)
+    changed = sum(
+        1
+        for i, (a, b) in enumerate(zip(before, after))
+        if i not in moving and abs(a - b) > GRID_CELL_CHANGED
+    )
     return changed / total
 
 
-def _paint_over_self(image: Any, monitor: dict, px: float,
-                     own: list[tuple]) -> None:
+def _paint_over_self(image: Any, monitor: dict, px: float, own: list[tuple]) -> None:
     import PIL.ImageDraw
+
     draw = PIL.ImageDraw.Draw(image)
     for left, top, width, height in own:
         x0 = (left - monitor["left"]) * px
@@ -462,8 +511,10 @@ def _paint_over_self(image: Any, monitor: dict, px: float,
         x1, y1 = x0 + width * px, y0 + height * px
         if x1 <= 0 or y1 <= 0 or x0 >= image.width or y0 >= image.height:
             continue
-        draw.rectangle([max(0, x0), max(0, y0), min(image.width, x1),
-                        min(image.height, y1)], fill=SELF_FILL)
+        draw.rectangle(
+            [max(0, x0), max(0, y0), min(image.width, x1), min(image.height, y1)],
+            fill=SELF_FILL,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -491,20 +542,25 @@ class Frame:
         x_n = max(0.0, min(1000.0, float(x_n))) / 1000.0
         y_n = max(0.0, min(1000.0, float(y_n))) / 1000.0
         m = self.monitor
-        return (min(m["left"] + m["width"] - 1, int(round(m["left"] + x_n * m["width"]))),
-                min(m["top"] + m["height"] - 1, int(round(m["top"] + y_n * m["height"]))))
+        return (
+            min(m["left"] + m["width"] - 1, int(round(m["left"] + x_n * m["width"]))),
+            min(m["top"] + m["height"] - 1, int(round(m["top"] + y_n * m["height"]))),
+        )
 
     def to_norm(self, x: float, y: float) -> tuple[int, int]:
         m = self.monitor
-        return (int(round((x - m["left"]) * 1000 / max(1, m["width"]))),
-                int(round((y - m["top"]) * 1000 / max(1, m["height"]))))
+        return (
+            int(round((x - m["left"]) * 1000 / max(1, m["width"]))),
+            int(round((y - m["top"]) * 1000 / max(1, m["height"]))),
+        )
 
     def shapes(self) -> list[Element]:
         """Closed shapes in the picture, computed once and only when asked."""
         if self._shapes is None:
             try:
-                self._shapes = _visual_candidates(self.image, self.monitor,
-                                                  self.px, self.own)
+                self._shapes = _visual_candidates(
+                    self.image, self.monitor, self.px, self.own
+                )
             except Exception:
                 self._shapes = []
         return self._shapes
@@ -515,6 +571,7 @@ RING_COLOUR = (255, 0, 200)
 
 def _encode(image: Any, long_side: int, ring: bool = False) -> bytes:
     import PIL.Image
+
     image = _scaled(image, long_side)
     if ring:
         _draw_ring(image)
@@ -527,15 +584,20 @@ def _draw_ring(image: Any) -> None:
     """A hollow ring at the middle, with a white edge so it shows on any
     background. Hollow on purpose: what is under it stays visible."""
     import PIL.ImageDraw
+
     draw = PIL.ImageDraw.Draw(image)
     cx, cy = image.width / 2, image.height / 2
     radius = max(10, image.width // 55)
-    for r, colour, width in ((radius + 2, (255, 255, 255), 5), (radius, RING_COLOUR, 3)):
+    for r, colour, width in (
+        (radius + 2, (255, 255, 255), 5),
+        (radius, RING_COLOUR, 3),
+    ):
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=colour, width=width)
 
 
 def _scaled(image: Any, long_side: int) -> Any:
     import PIL.Image
+
     image = image.copy()
     biggest = max(image.width, image.height)
     if biggest > long_side:
@@ -543,9 +605,10 @@ def _scaled(image: Any, long_side: int) -> Any:
     elif biggest < long_side:
         # Magnifying a cut-out: smooth enough to read, sharp enough to aim.
         scale = long_side / float(biggest)
-        image = image.resize((max(1, int(image.width * scale)),
-                              max(1, int(image.height * scale))),
-                             PIL.Image.BICUBIC)
+        image = image.resize(
+            (max(1, int(image.width * scale)), max(1, int(image.height * scale))),
+            PIL.Image.BICUBIC,
+        )
     return image
 
 
@@ -560,9 +623,14 @@ def capture(view: Optional[View] = None, *, max_px: int = MAX_IMAGE_PX) -> Frame
     # window behind the browser must not grey out the browser.
     own = screenview.own_visible_regions()
     _paint_over_self(image, monitor, px, own)
-    return Frame(image=image, monitor=monitor, px=px, own=own,
-                 jpeg=_encode(image, min(max_px, max(image.width, image.height))),
-                 grid=_grid_of(image))
+    return Frame(
+        image=image,
+        monitor=monitor,
+        px=px,
+        own=own,
+        jpeg=_encode(image, min(max_px, max(image.width, image.height))),
+        grid=_grid_of(image),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +641,7 @@ class Zoom:
     """A magnified cut-out: the picture, and where it is on the screen."""
 
     jpeg: bytes
-    rect: tuple[float, float, float, float]       # mouse units: left, top, w, h
+    rect: tuple[float, float, float, float]  # mouse units: left, top, w, h
 
     def to_screen(self, x_n: float, y_n: float) -> tuple[int, int]:
         left, top, width, height = self.rect
@@ -583,12 +651,15 @@ class Zoom:
 
     def to_norm(self, x: float, y: float) -> tuple[int, int]:
         left, top, width, height = self.rect
-        return (int(round((x - left) * 1000 / max(1, width))),
-                int(round((y - top) * 1000 / max(1, height))))
+        return (
+            int(round((x - left) * 1000 / max(1, width))),
+            int(round((y - top) * 1000 / max(1, height))),
+        )
 
 
-def zoom(frame: Frame, x: float, y: float, *, share: float = ZOOM_SHARE,
-         ring: bool = False) -> Zoom:
+def zoom(
+    frame: Frame, x: float, y: float, *, share: float = ZOOM_SHARE, ring: bool = False
+) -> Zoom:
     """The area around (x, y) in mouse units, cut from the full-resolution
     capture and scaled to ZOOM_IMAGE_PX.
 
@@ -606,23 +677,34 @@ def zoom(frame: Frame, x: float, y: float, *, share: float = ZOOM_SHARE,
     where "where is it?" let it pick any matching text in the cut-out.
     """
     import PIL.Image
+
     m = frame.monitor
-    width = min(m["width"], max(ZOOM_MIN_UNITS,
-                                min(ZOOM_MAX_UNITS, m["width"] * share)))
+    width = min(
+        m["width"], max(ZOOM_MIN_UNITS, min(ZOOM_MAX_UNITS, m["width"] * share))
+    )
     height = width * m["height"] / max(1, m["width"])
     left, top = x - width / 2, y - height / 2
     px = frame.px
-    box = (int(round((left - m["left"]) * px)), int(round((top - m["top"]) * px)),
-           int(round((left - m["left"] + width) * px)),
-           int(round((top - m["top"] + height) * px)))
-    canvas = PIL.Image.new("RGB", (max(1, box[2] - box[0]), max(1, box[3] - box[1])),
-                           SELF_FILL)
-    inner = (max(0, box[0]), max(0, box[1]),
-             min(frame.image.width, box[2]), min(frame.image.height, box[3]))
+    box = (
+        int(round((left - m["left"]) * px)),
+        int(round((top - m["top"]) * px)),
+        int(round((left - m["left"] + width) * px)),
+        int(round((top - m["top"] + height) * px)),
+    )
+    canvas = PIL.Image.new(
+        "RGB", (max(1, box[2] - box[0]), max(1, box[3] - box[1])), SELF_FILL
+    )
+    inner = (
+        max(0, box[0]),
+        max(0, box[1]),
+        min(frame.image.width, box[2]),
+        min(frame.image.height, box[3]),
+    )
     if inner[2] > inner[0] and inner[3] > inner[1]:
         canvas.paste(frame.image.crop(inner), (inner[0] - box[0], inner[1] - box[1]))
-    return Zoom(jpeg=_encode(canvas, ZOOM_IMAGE_PX, ring=ring),
-                rect=(left, top, width, height))
+    return Zoom(
+        jpeg=_encode(canvas, ZOOM_IMAGE_PX, ring=ring), rect=(left, top, width, height)
+    )
 
 
 # A control a point may be snapped into: small enough that its middle is a
@@ -634,9 +716,12 @@ def snap(frame: Frame, x: int, y: int) -> tuple[int, int]:
     """The middle of the smallest small shape holding (x, y), or (x, y)."""
     best = None
     for shape in frame.shapes():
-        if (shape.width <= SNAP_MAX_UNITS[0] and shape.height <= SNAP_MAX_UNITS[1]
-                and shape.left <= x <= shape.left + shape.width
-                and shape.top <= y <= shape.top + shape.height):
+        if (
+            shape.width <= SNAP_MAX_UNITS[0]
+            and shape.height <= SNAP_MAX_UNITS[1]
+            and shape.left <= x <= shape.left + shape.width
+            and shape.top <= y <= shape.top + shape.height
+        ):
             if best is None or shape.area < best.area:
                 best = shape
     return best.center if best is not None else (x, y)
@@ -674,13 +759,18 @@ def named_controls(view: View, frame: Frame) -> list[Element]:
     for el in candidates:
         if el.role not in screenview.INTERACTABLE:
             continue
-        if el.role not in ITEM_ROLES and el.checked is None and not el.focused and any(
-                _inside(rect, *el.center) and rect != el.rect for rect in items):
+        if (
+            el.role not in ITEM_ROLES
+            and el.checked is None
+            and not el.focused
+            and any(_inside(rect, *el.center) and rect != el.rect for rect in items)
+        ):
             continue
-        if not (el.label or el.role in (screenview.ROLE_EDIT,
-                                        screenview.ROLE_COMBOBOX)):
+        if not (
+            el.label or el.role in (screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX)
+        ):
             continue
-        groups.setdefault(el.role, []).append(el)       # already smallest first
+        groups.setdefault(el.role, []).append(el)  # already smallest first
     queues = list(groups.values())
     picked: list[Element] = []
     while queues and len(picked) < MAX_LISTED:
@@ -697,9 +787,9 @@ def named_controls(view: View, frame: Frame) -> list[Element]:
 # Waiting for the screen to settle
 # ---------------------------------------------------------------------------
 SETTLE_POLL_S = 0.15
-SETTLE_QUIET_S = 0.45          # unchanged this long counts as settled
-SETTLE_MIN_S = 0.35            # an action's effect is rarely instant
-SETTLE_STILL = 0.004           # share of cells changing between two polls
+SETTLE_QUIET_S = 0.45  # unchanged this long counts as settled
+SETTLE_MIN_S = 0.35  # an action's effect is rarely instant
+SETTLE_STILL = 0.004  # share of cells changing between two polls
 
 
 def moving_cells(earlier: bytes, later: bytes) -> bytes:
@@ -707,12 +797,14 @@ def moving_cells(earlier: bytes, later: bytes) -> bytes:
     nothing was being done: those are moving on their own."""
     if not earlier or len(earlier) != len(later):
         return b""
-    return bytes(255 if abs(a - b) > GRID_CELL_CHANGED else 0
-                 for a, b in zip(earlier, later))
+    return bytes(
+        255 if abs(a - b) > GRID_CELL_CHANGED else 0 for a, b in zip(earlier, later)
+    )
 
 
-def _changed_share(a: bytes, b: bytes, moving: bytes = b"",
-                   cells: Optional[set] = None) -> float:
+def _changed_share(
+    a: bytes, b: bytes, moving: bytes = b"", cells: Optional[set] = None
+) -> float:
     if not a or len(a) != len(b):
         return 0.0
     total = changed = 0
@@ -730,9 +822,11 @@ def _cells_near(monitor: dict, x: float, y: float, radius: int = 2) -> set:
     cols, rows = GRID_SIZE
     c = int((x - monitor["left"]) * cols / max(1, monitor["width"]))
     r = int((y - monitor["top"]) * rows / max(1, monitor["height"]))
-    return {rr * cols + cc
-            for rr in range(max(0, r - radius), min(rows, r + radius + 1))
-            for cc in range(max(0, c - radius), min(cols, c + radius + 1))}
+    return {
+        rr * cols + cc
+        for rr in range(max(0, r - radius), min(rows, r + radius + 1))
+        for cc in range(max(0, c - radius), min(cols, c + radius + 1))
+    }
 
 
 def snapshot(monitor: dict) -> tuple[Any, float]:
@@ -745,11 +839,16 @@ def snapshot(monitor: dict) -> tuple[Any, float]:
 # The area around an aimed point that spot_change() compares, in mouse units:
 # about one control and its label.
 SPOT_UNITS = (70, 36)
-SPOT_PIXEL_CHANGED = 28        # grey levels a pixel must move to count
+SPOT_PIXEL_CHANGED = 28  # grey levels a pixel must move to count
 
 
-def spot_change(before: tuple[Any, float], after: tuple[Any, float],
-                monitor: dict, x: float, y: float) -> Optional[float]:
+def spot_change(
+    before: tuple[Any, float],
+    after: tuple[Any, float],
+    monitor: dict,
+    x: float,
+    y: float,
+) -> Optional[float]:
     """Share of the pixels around (x, y) that changed, at full resolution.
 
     WHY NOT THE COARSE GRID
@@ -762,17 +861,23 @@ def spot_change(before: tuple[Any, float], after: tuple[Any, float],
     """
     try:
         import PIL.ImageChops
+
         (img_a, px_a), (img_b, px_b) = before, after
         if img_a.size != img_b.size:
             return None
         w, h = SPOT_UNITS[0] * px_a, SPOT_UNITS[1] * px_a
         cx, cy = (x - monitor["left"]) * px_a, (y - monitor["top"]) * px_a
-        box = (int(max(0, cx - w / 2)), int(max(0, cy - h / 2)),
-               int(min(img_a.width, cx + w / 2)), int(min(img_a.height, cy + h / 2)))
+        box = (
+            int(max(0, cx - w / 2)),
+            int(max(0, cy - h / 2)),
+            int(min(img_a.width, cx + w / 2)),
+            int(min(img_a.height, cy + h / 2)),
+        )
         if box[2] <= box[0] or box[3] <= box[1]:
             return None
-        diff = PIL.ImageChops.difference(img_a.crop(box).convert("L"),
-                                         img_b.crop(box).convert("L"))
+        diff = PIL.ImageChops.difference(
+            img_a.crop(box).convert("L"), img_b.crop(box).convert("L")
+        )
         histogram = diff.histogram()
         changed = sum(histogram[SPOT_PIXEL_CHANGED:])
         return changed / float(max(1, sum(histogram)))
@@ -780,8 +885,12 @@ def spot_change(before: tuple[Any, float], after: tuple[Any, float],
         return None
 
 
-def change_area(before: tuple[Any, float], after: tuple[Any, float], monitor: dict,
-                moving: bytes = b"") -> Optional[tuple[float, tuple[int, int, int, int]]]:
+def change_area(
+    before: tuple[Any, float],
+    after: tuple[Any, float],
+    monitor: dict,
+    moving: bytes = b"",
+) -> Optional[tuple[float, tuple[int, int, int, int]]]:
     """Where the screen changed, at full resolution: (share of the screen's
     pixels that changed, (left, top, right, bottom) of the changed area in
     mouse units), or None when nothing changed or it cannot be measured.
@@ -798,6 +907,7 @@ def change_area(before: tuple[Any, float], after: tuple[Any, float], monitor: di
     try:
         import PIL.ImageChops
         import PIL.ImageDraw
+
         (img_a, px), (img_b, _px_b) = before, after
         if img_a.size != img_b.size:
             return None
@@ -815,14 +925,20 @@ def change_area(before: tuple[Any, float], after: tuple[Any, float], monitor: di
         share = mask.histogram()[255] / float(mask.width * mask.height)
         boxes = []
         for left, top, right, bottom in _regions(mask):
-            boxes.append((int(monitor["left"] + left / px), int(monitor["top"] + top / px),
-                          int(monitor["left"] + right / px), int(monitor["top"] + bottom / px)))
+            boxes.append(
+                (
+                    int(monitor["left"] + left / px),
+                    int(monitor["top"] + top / px),
+                    int(monitor["left"] + right / px),
+                    int(monitor["top"] + bottom / px),
+                )
+            )
         return (share, boxes[0], boxes) if boxes else None
     except Exception:
         return None
 
 
-REGION_CELLS = (96, 54)        # the grid separate changes are told apart on
+REGION_CELLS = (96, 54)  # the grid separate changes are told apart on
 MAX_REGIONS = 3
 
 
@@ -834,7 +950,7 @@ def _regions(mask: Any) -> list[tuple[int, int, int, int]]:
     Neighbouring cells of a coarse grid are joined; that is all.
     """
     cols, rows = REGION_CELLS
-    small = mask.resize((cols, rows))           # any changed pixel lights its cell
+    small = mask.resize((cols, rows))  # any changed pixel lights its cell
     lit = [v > 0 for v in small.getdata()]
     seen = [False] * len(lit)
     found = []
@@ -858,11 +974,20 @@ def _regions(mask: Any) -> list[tuple[int, int, int, int]]:
         cs = [i % cols for i in cells]
         rs = [i // cols for i in cells]
         # Back to pixels, then tightened to the changed pixels inside.
-        box = (int(min(cs) * cw), int(min(rs) * ch),
-               int((max(cs) + 1) * cw), int((max(rs) + 1) * ch))
+        box = (
+            int(min(cs) * cw),
+            int(min(rs) * ch),
+            int((max(cs) + 1) * cw),
+            int((max(rs) + 1) * ch),
+        )
         tight = mask.crop(box).getbbox()
         if tight:
-            box = (box[0] + tight[0], box[1] + tight[1], box[0] + tight[2], box[1] + tight[3])
+            box = (
+                box[0] + tight[0],
+                box[1] + tight[1],
+                box[0] + tight[2],
+                box[1] + tight[3],
+            )
         found.append((len(cells), box))
     found.sort(key=lambda item: -item[0])
     return [box for _n, box in found[:MAX_REGIONS]]
@@ -870,15 +995,22 @@ def _regions(mask: Any) -> list[tuple[int, int, int, int]]:
 
 @dataclass
 class Settled:
-    changed: float          # share of the screen that changed, 0-1
-    near: Optional[float]   # share of the cells around the aimed point, or None
+    changed: float  # share of the screen that changed, 0-1
+    near: Optional[float]  # share of the cells around the aimed point, or None
     seconds: float
-    still: bool             # False when it was still moving at the deadline
+    still: bool  # False when it was still moving at the deadline
 
 
-def settle(monitor: dict, before: bytes, *, moving: bytes = b"",
-           point: Optional[tuple[float, float]] = None, max_s: float = 4.0,
-           stop: Optional[threading.Event] = None, sample=None) -> Settled:
+def settle(
+    monitor: dict,
+    before: bytes,
+    *,
+    moving: bytes = b"",
+    point: Optional[tuple[float, float]] = None,
+    max_s: float = 4.0,
+    stop: Optional[threading.Event] = None,
+    sample=None,
+) -> Settled:
     """Wait until the screen stops changing after an action, then say how
     much changed compared with `before` (the grid taken just before it).
     `sample` replaces the screen grab in tests."""
@@ -906,15 +1038,22 @@ def settle(monitor: dict, before: bytes, *, moving: bytes = b"",
             quiet_since = None
         previous = current
         elapsed = now - started
-        if quiet_since is not None and elapsed >= SETTLE_MIN_S \
-                and now - quiet_since >= SETTLE_QUIET_S:
+        if (
+            quiet_since is not None
+            and elapsed >= SETTLE_MIN_S
+            and now - quiet_since >= SETTLE_QUIET_S
+        ):
             break
         if elapsed >= max_s:
             break
     near = None
     if point is not None:
-        near = _changed_share(before, current, moving,
-                              _cells_near(monitor, point[0], point[1]))
-    return Settled(changed=_changed_share(before, current, moving), near=near,
-                   seconds=time.monotonic() - started,
-                   still=quiet_since is not None)
+        near = _changed_share(
+            before, current, moving, _cells_near(monitor, point[0], point[1])
+        )
+    return Settled(
+        changed=_changed_share(before, current, moving),
+        near=near,
+        seconds=time.monotonic() - started,
+        still=quiet_since is not None,
+    )

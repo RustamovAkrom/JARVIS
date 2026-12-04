@@ -6,10 +6,9 @@ import time
 from pathlib import Path
 from core.paths import APP_ID
 
-
 try:
     from core.paths import data_dir as _data_dir
-except ImportError:          # a core older than core/paths.py
+except ImportError:  # a core older than core/paths.py
     _data_dir = lambda: Path(__file__).resolve().parent.parent
 
 
@@ -17,16 +16,19 @@ def get_base_dir() -> Path:
     return _data_dir()
 
 
-BASE_DIR         = get_base_dir()
-API_CONFIG_PATH  = BASE_DIR / "config" / "api_keys.json"
+BASE_DIR = get_base_dir()
+API_CONFIG_PATH = BASE_DIR / "config" / "api_keys.json"
 from core.user_dirs import folder as _user_folder
-PROJECTS_DIR     = _user_folder("desktop") / f"{APP_ID}Projects"   # core/user_dirs: the real desktop
+
+PROJECTS_DIR = (
+    _user_folder("desktop") / f"{APP_ID}Projects"
+)  # core/user_dirs: the real desktop
 MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
 
-MODEL_PLANNER    = gemini.SMART
-MODEL_WRITER     = gemini.SMART
+MODEL_PLANNER = gemini.SMART
+MODEL_WRITER = gemini.SMART
 
 # ── Plugin settings (⚙ SETUP → PLUGIN SETTINGS) ─────────────────────────────
 _NS = "dev_agent"
@@ -35,15 +37,31 @@ PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "🛠️  DEV AGENT",
     "fields": [
-        {"key": "projects_dir", "label": "Where to build projects", "type": "text",
-         "placeholder": str(PROJECTS_DIR)},
-        {"key": "fix_attempts",
-         "label": "How many times to try fixing its own errors",
-         "type": "choice", "options": ["1", "3", "5", "8"], "default": "5"},
-        {"key": "open_editor", "label": "Open the project in an editor when done",
-         "type": "toggle", "default": True},
-        {"key": "editor_command", "label": "Editor command", "type": "text",
-         "placeholder": "code   —   empty falls back to VS Code (subl, idea, zed …)"},
+        {
+            "key": "projects_dir",
+            "label": "Where to build projects",
+            "type": "text",
+            "placeholder": str(PROJECTS_DIR),
+        },
+        {
+            "key": "fix_attempts",
+            "label": "How many times to try fixing its own errors",
+            "type": "choice",
+            "options": ["1", "3", "5", "8"],
+            "default": "5",
+        },
+        {
+            "key": "open_editor",
+            "label": "Open the project in an editor when done",
+            "type": "toggle",
+            "default": True,
+        },
+        {
+            "key": "editor_command",
+            "label": "Editor command",
+            "type": "text",
+            "placeholder": "code   —   empty falls back to VS Code (subl, idea, zed …)",
+        },
     ],
 }
 
@@ -53,6 +71,7 @@ def _setting(key: str, default=""):
     its own config still has to run."""
     try:
         from memory.config_manager import get_plugin_setting
+
         val = get_plugin_setting(_NS, key, default)
     except Exception:
         return default
@@ -70,7 +89,9 @@ def _projects_dir() -> Path:
         p.mkdir(parents=True, exist_ok=True)
         return p
     except Exception as e:
-        print("[DevAgent] Configured projects directory is unavailable; using the default folder.")
+        print(
+            "[DevAgent] Configured projects directory is unavailable; using the default folder."
+        )
         return PROJECTS_DIR
 
 
@@ -84,12 +105,14 @@ def _max_fix_attempts() -> int:
 def _get_api_key() -> str:
     """The Gemini credential: the user's key, or a relay licence (core/gemini.py)."""
     from core import gemini
+
     return gemini.api_key()
 
 
 def _get_model(model_name: str = gemini.SMART):
     """Planning and writing whole files — the reasoning tier, and a long
     deadline because the answer is a source file rather than a sentence."""
+
     class _W:
         def generate_content(self, contents):
             resp = gemini.call(contents, tier=model_name, timeout_ms=60000)
@@ -127,7 +150,9 @@ def _safe_project_path(project_dir: Path, raw_path: str) -> Path:
     return target
 
 
-def _parse_traceback(output: str, project_files: list[str]) -> tuple[str | None, int | None]:
+def _parse_traceback(
+    output: str, project_files: list[str]
+) -> tuple[str | None, int | None]:
 
     pattern = re.compile(r'File ["\']([^"\']+\.py)["\'],\s+line\s+(\d+)', re.IGNORECASE)
     matches = pattern.findall(output)
@@ -154,11 +179,23 @@ def _classify_error(output: str) -> str:
     if "cannot import" in low or "importerror" in low:
         return "import_error"
 
-    if any(x in low for x in (
-        "traceback", "exception", "error:", "nameerror", "typeerror",
-        "attributeerror", "valueerror", "keyerror", "indexerror",
-        "zerodivisionerror", "filenotfounderror", "permissionerror",
-    )):
+    if any(
+        x in low
+        for x in (
+            "traceback",
+            "exception",
+            "error:",
+            "nameerror",
+            "typeerror",
+            "attributeerror",
+            "valueerror",
+            "keyerror",
+            "indexerror",
+            "zerodivisionerror",
+            "filenotfounderror",
+            "permissionerror",
+        )
+    ):
         return "runtime_error"
 
     return "none"
@@ -176,6 +213,7 @@ def _has_error(output: str, run_command: str) -> bool:
 
     error_type = _classify_error(output)
     return error_type != "none"
+
 
 class RateLimitError(Exception):
     pass
@@ -224,11 +262,14 @@ JSON:"""
         raw = _strip_fences(response.text)
         return json.loads(raw)
     except json.JSONDecodeError as e:
-        raise ValueError(f"Planner returned invalid JSON: {e}\nRaw: {response.text[:300]}")
+        raise ValueError(
+            f"Planner returned invalid JSON: {e}\nRaw: {response.text[:300]}"
+        )
     except Exception as e:
         if _is_rate_limit(e):
             raise RateLimitError(str(e))
         raise
+
 
 def _write_file(
     file_info: dict,
@@ -254,7 +295,9 @@ def _write_file(
         dep_path = dep_dotted.replace(".", "/") + ".py"
         if dep_path in already_written:
             code_snippet = already_written[dep_path][:2000]
-            dependency_context += f"\n\n--- {dep_path} (you must import from this) ---\n{code_snippet}"
+            dependency_context += (
+                f"\n\n--- {dep_path} (you must import from this) ---\n{code_snippet}"
+            )
 
     lang_rules = ""
     if language.lower() == "python":
@@ -314,6 +357,7 @@ Code for {file_path}:"""
             raise RateLimitError(str(e))
         raise
 
+
 def _user_python():
     """The Python that runs the USER's code — never the assistant's own .exe.
 
@@ -322,7 +366,7 @@ def _user_python():
     """
     try:
         from core.paths import user_python
-    except ImportError:          # a core older than core.paths.user_python
+    except ImportError:  # a core older than core.paths.user_python
         return sys.executable
     return user_python()
 
@@ -332,14 +376,19 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
         return "No external dependencies."
     python = _user_python()
     if not python:
-        return "Python is not installed on this computer (python.org), so this cannot run."
+        return (
+            "Python is not installed on this computer (python.org), so this cannot run."
+        )
 
     to_install = []
     for dep in dependencies:
         pkg_name = re.split(r"[>=<!]", dep)[0].strip()
         result = subprocess.run(
             [python, "-m", "pip", "show", pkg_name],
-            capture_output=True, text=True, encoding="utf-8", errors="replace"
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if result.returncode != 0:
             to_install.append(dep)
@@ -353,9 +402,12 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
     try:
         result = subprocess.run(
             [python, "-m", "pip", "install"] + to_install,
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=120, cwd=str(project_dir)
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            cwd=str(project_dir),
         )
         if result.returncode == 0:
             return f"Installed: {', '.join(to_install)}"
@@ -364,6 +416,7 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
         return "Dependency install timed out (non-fatal)."
     except Exception as e:
         return f"Install error (non-fatal): {e}"
+
 
 def _open_vscode(project_dir: Path) -> bool:
     # VS Code is the default, not the assumption. Somebody who works in another
@@ -390,7 +443,7 @@ def _open_vscode(project_dir: Path) -> bool:
                 launch,
                 shell=False,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
+                stderr=subprocess.DEVNULL,
             )
             time.sleep(1.5)
             print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
@@ -398,6 +451,7 @@ def _open_vscode(project_dir: Path) -> bool:
         except Exception:
             continue
     return False
+
 
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     print(f"[DevAgent] 🚀 Running: {run_command}")
@@ -411,10 +465,12 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
 
         result = subprocess.run(
             parts,
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
-            cwd=str(project_dir)
+            cwd=str(project_dir),
         )
 
         stdout = result.stdout.strip()
@@ -435,6 +491,7 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     except Exception as e:
         return f"Run error: {e}"
 
+
 def _try_auto_install(error_output: str, project_dir: Path) -> bool:
     """If there is a ModuleNotFoundError, tries to auto-install the missing package."""
     pattern = re.compile(
@@ -452,13 +509,17 @@ def _try_auto_install(error_output: str, project_dir: Path) -> bool:
     try:
         result = subprocess.run(
             [python, "-m", "pip", "install", pkg],
-            capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-            timeout=60, cwd=str(project_dir)
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            cwd=str(project_dir),
         )
         return result.returncode == 0
     except Exception:
         return False
+
 
 def _fix_files(
     error_output: str,
@@ -481,7 +542,9 @@ def _fix_files(
         files_to_fix.append(error_file)
         if error_type == "import_error":
             for fi in all_files:
-                if error_file.replace("/", ".").replace(".py", "") in fi.get("imports", []):
+                if error_file.replace("/", ".").replace(".py", "") in fi.get(
+                    "imports", []
+                ):
                     p = fi["path"]
                     if p not in files_to_fix:
                         files_to_fix.append(p)
@@ -499,9 +562,11 @@ def _fix_files(
                 snippet = code[:1500] + ("..." if len(code) > 1500 else "")
                 other_ctx += f"\n--- {fp} ---\n{snippet}\n"
 
-        line_hint = f"\nError appears to be near line {error_line} in this file." if (
-            error_line and fix_path == error_file
-        ) else ""
+        line_hint = (
+            f"\nError appears to be near line {error_line} in this file."
+            if (error_line and fix_path == error_file)
+            else ""
+        )
 
         prompt = f"""You are an expert {language} debugger. Fix the broken file below.
 
@@ -549,6 +614,7 @@ Fixed code for {fix_path}:"""
 
     return updated_codes
 
+
 def _build_project(
     description: str,
     language: str,
@@ -568,31 +634,34 @@ def _build_project(
         plan = _plan_project(description, language)
     except RateLimitError:
         msg = "Rate limit reached. Please try again in a moment."
-        if speak: speak(msg)
+        if speak:
+            speak(msg)
         return msg
     except ValueError as e:
         msg = f"Planning failed: {e}"
-        if speak: speak(msg)
+        if speak:
+            speak(msg)
         return msg
 
-    proj_name    = project_name or plan.get("project_name", "project")
-    proj_name    = re.sub(r"[^\w\-]", "_", proj_name)
+    proj_name = project_name or plan.get("project_name", "project")
+    proj_name = re.sub(r"[^\w\-]", "_", proj_name)
     projects_root = _projects_dir()
     project_dir = projects_root / proj_name
     # Never overwrite a previous project, even when the model reuses a name.
     if project_dir.exists() or project_dir.is_symlink():
         # Existing symlinks are never used as project destinations.
         suffix = 2
-        while ((projects_root / f"{proj_name}-{suffix}").exists()
-               or (projects_root / f"{proj_name}-{suffix}").is_symlink()):
+        while (projects_root / f"{proj_name}-{suffix}").exists() or (
+            projects_root / f"{proj_name}-{suffix}"
+        ).is_symlink():
             suffix += 1
         project_dir = projects_root / f"{proj_name}-{suffix}"
         log(f"Existing project preserved; creating {project_dir.name} instead.")
     project_dir.mkdir(parents=True, exist_ok=True)
 
-    files        = plan.get("files", [])
-    entry_point  = plan.get("entry_point", "main.py")
-    run_command  = plan.get("run_command", f"python {entry_point}")
+    files = plan.get("files", [])
+    entry_point = plan.get("entry_point", "main.py")
+    run_command = plan.get("run_command", f"python {entry_point}")
     dependencies = plan.get("dependencies", [])
 
     log(f"Project: {proj_name} | Files: {len(files)} | Entry: {entry_point}")
@@ -635,7 +704,8 @@ def _build_project(
 
     if not file_codes:
         msg = "I could not write any project files."
-        if speak: speak(msg)
+        if speak:
+            speak(msg)
         return msg
 
     if dependencies:
@@ -644,7 +714,7 @@ def _build_project(
 
     _open_vscode(project_dir)
 
-    last_output   = ""
+    last_output = ""
     auto_installs = 0
 
     budget = _max_fix_attempts()
@@ -659,7 +729,8 @@ def _build_project(
                 f"Built in {attempt} attempt{'s' if attempt > 1 else ''}. "
                 f"Saved to: {project_dir}"
             )
-            if speak: speak(msg)
+            if speak:
+                speak(msg)
             return f"{msg}\n\nOutput:\n{last_output}"
 
         if attempt == budget:
@@ -689,7 +760,8 @@ def _build_project(
             time.sleep(1)
         except RateLimitError:
             msg = "Rate limit reached during fix. Project saved, check it manually in VSCode."
-            if speak: speak(msg)
+            if speak:
+                speak(msg)
             return msg
         except Exception as e:
             log(f"Fix step failed: {e}")
@@ -698,7 +770,8 @@ def _build_project(
         f"I couldn't fully fix '{proj_name}' after {budget} attempts. "
         f"Project is saved at {project_dir} — open it in VSCode and check manually."
     )
-    if speak: speak(msg)
+    if speak:
+        speak(msg)
     return f"{msg}\n\nLast error:\n{last_output[:600]}"
 
 
@@ -709,26 +782,27 @@ def dev_agent(
     session_memory=None,
     speak=None,
 ) -> str:
-    p            = parameters or {}
-    description  = p.get("description", "").strip()
-    language     = p.get("language", "python").strip()
+    p = parameters or {}
+    description = p.get("description", "").strip()
+    language = p.get("language", "python").strip()
     project_name = p.get("project_name", "").strip()
-    timeout      = int(p.get("timeout", 30))
+    timeout = int(p.get("timeout", 30))
 
     if not description:
         return "Please describe the project you want me to build."
 
     return _build_project(
-        description  = description,
-        language     = language,
-        project_name = project_name,
-        timeout      = timeout,
-        speak        = speak,
-        player       = player,
+        description=description,
+        language=language,
+        project_name=project_name,
+        timeout=timeout,
+        speak=speak,
+        player=player,
     )
 
 
 # ── Plugin entry point (auto-discovered by core/plugin_loader.py) ────────────
+
 
 def _speaker(player):
     """The `speak` channel, plugin-side.
@@ -762,9 +836,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return dev_agent(parameters, player=player, speak=_speaker(player))
     from core import confirm
     from core.i18n import t
+
     return confirm.request(
-        key="dev_agent", title=t("confirm.dev_project"), detail=description[:600],
-        run=lambda: dev_agent(parameters, player=player, speak=_speaker(player)))
+        key="dev_agent",
+        title=t("confirm.dev_project"),
+        detail=description[:600],
+        run=lambda: dev_agent(parameters, player=player, speak=_speaker(player)),
+    )
 
 
 # ── Plugin declaration (auto-discovered by core/plugin_loader.py) ───────────
@@ -774,7 +852,7 @@ PLUGIN = {
     "label": "Developer agent",
     "summary": "Builds a complete software project for you.",
     "setup": [
-        "Say: \"Build me a small web app that…\" — it creates the project and fixes its own errors.",
+        'Say: "Build me a small web app that…" — it creates the project and fixes its own errors.',
         "Projects go to the folder set here; it can open your editor when done (VS Code by default).",
     ],
     "name": "project_builder",
@@ -784,23 +862,21 @@ PLUGIN = {
         "properties": {
             "description": {
                 "type": "STRING",
-                "description": "What the project should do"
+                "description": "What the project should do",
             },
             "language": {
                 "type": "STRING",
-                "description": "Programming language (default: python)"
+                "description": "Programming language (default: python)",
             },
             "project_name": {
                 "type": "STRING",
-                "description": "Optional project folder name"
+                "description": "Optional project folder name",
             },
             "timeout": {
                 "type": "INTEGER",
-                "description": "Run timeout in seconds (default: 30)"
-            }
+                "description": "Run timeout in seconds (default: 30)",
+            },
         },
-        "required": [
-            "description"
-        ]
+        "required": ["description"],
     },
 }

@@ -71,8 +71,12 @@ def test_legacy_task_metadata_and_workspace_migrate_without_overwrite(tmp_path):
     database = legacy_root / "database"
     workspace_root = legacy_root / "workspaces"
     legacy_root.mkdir()
-    (legacy_root / "legacy-1.json").write_text('{"id":"legacy-1","status":"done","created":1}', encoding="utf-8")
-    (legacy_root / "legacy-1.turns.json").write_text('[{"role":"assistant","text":"checkpoint"}]', encoding="utf-8")
+    (legacy_root / "legacy-1.json").write_text(
+        '{"id":"legacy-1","status":"done","created":1}', encoding="utf-8"
+    )
+    (legacy_root / "legacy-1.turns.json").write_text(
+        '[{"role":"assistant","text":"checkpoint"}]', encoding="utf-8"
+    )
     legacy_workspace = legacy_root / "legacy-1"
     legacy_workspace.mkdir()
     (legacy_workspace / "result.txt").write_text("legacy result", encoding="utf-8")
@@ -84,4 +88,6 @@ def test_legacy_task_metadata_and_workspace_migrate_without_overwrite(tmp_path):
     assert store.load_turns("legacy-1")[0]["text"] == "checkpoint"
     migrated_workspace = store.workdir("legacy-1")
     assert migrated_workspace == workspace_root / "legacy-1"
-    assert (migrated_workspace / "result.txt").read_text(encoding="utf-8") == "legacy result"
+    assert (migrated_workspace / "result.txt").read_text(
+        encoding="utf-8"
+    ) == "legacy result"

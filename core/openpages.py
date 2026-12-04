@@ -15,6 +15,7 @@ whole assistant (access violation inside the browser's accessibility proxy,
 catch - and the browser switches that tree off when no assistive program is
 in use anyway. Windows only; elsewhere the answer is [].
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -22,7 +23,10 @@ import re
 import sys
 import time
 
-_ADDRESS = re.compile(r"^(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$", re.IGNORECASE)
+_ADDRESS = re.compile(
+    r"^(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$", re.IGNORECASE
+)
+
 
 def as_address(text: str) -> str:
     """A web address from what an address field shows ("" if it is not one)."""
@@ -39,14 +43,21 @@ def _visible_windows() -> list[int]:
     proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     def each(hwnd, _):
-        if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+        if (
+            user32.IsWindowVisible(hwnd)
+            and not user32.IsIconic(hwnd)
+            and user32.GetWindowTextLengthW(hwnd) > 0
+        ):
             out.append(int(hwnd))
         return True
-    user32.EnumWindows(proto(each), 0)          # EnumWindows walks in z-order, front first
+
+    user32.EnumWindows(proto(each), 0)  # EnumWindows walks in z-order, front first
     return out
 
 
-def open_addresses(limit: int = 1, budget_s: float = 2.5, may_copy: bool = False) -> list[str]:
+def open_addresses(
+    limit: int = 1, budget_s: float = 2.5, may_copy: bool = False
+) -> list[str]:
     """[the web address open in the front-most browser window], or [].
     `may_copy` must be True: the address is copied with the browser's own
     keys, so only when the user asked about something on the screen - never
@@ -60,9 +71,13 @@ def open_addresses(limit: int = 1, budget_s: float = 2.5, may_copy: bool = False
 def browser_programs() -> set:
     """The executables Windows lists as installed web browsers, lower-cased."""
     import winreg
+
     out = set()
     for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        for sub in (r"Software\Clients\StartMenuInternet", r"Software\WOW6432Node\Clients\StartMenuInternet"):
+        for sub in (
+            r"Software\Clients\StartMenuInternet",
+            r"Software\WOW6432Node\Clients\StartMenuInternet",
+        ):
             try:
                 key = winreg.OpenKey(root, sub)
             except OSError:
@@ -89,7 +104,9 @@ def _program_of(hwnd: int) -> str:
     user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
     pid = ctypes.c_ulong()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    handle = kernel32.OpenProcess(0x1000, False, pid.value)       # PROCESS_QUERY_LIMITED_INFORMATION
+    handle = kernel32.OpenProcess(
+        0x1000, False, pid.value
+    )  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
         return ""
     try:
@@ -116,6 +133,7 @@ def _open_clipboard(cb) -> None:
 
 def _clipboard_save():
     import win32clipboard as cb
+
     saved = []
     _open_clipboard(cb)
     try:
@@ -124,7 +142,7 @@ def _clipboard_save():
             try:
                 saved.append((fmt, cb.GetClipboardData(fmt)))
             except Exception:
-                pass                                  # a handle-only format: cannot be kept
+                pass  # a handle-only format: cannot be kept
             fmt = cb.EnumClipboardFormats(fmt)
     finally:
         cb.CloseClipboard()
@@ -133,15 +151,21 @@ def _clipboard_save():
 
 def _clipboard_text() -> str:
     import win32clipboard as cb
+
     _open_clipboard(cb)
     try:
-        return cb.GetClipboardData(cb.CF_UNICODETEXT) if cb.IsClipboardFormatAvailable(cb.CF_UNICODETEXT) else ""
+        return (
+            cb.GetClipboardData(cb.CF_UNICODETEXT)
+            if cb.IsClipboardFormatAvailable(cb.CF_UNICODETEXT)
+            else ""
+        )
     finally:
         cb.CloseClipboard()
 
 
 def _clipboard_restore(saved) -> None:
     import win32clipboard as cb
+
     _open_clipboard(cb)
     try:
         cb.EmptyClipboard()
@@ -163,7 +187,9 @@ def copy_front_address() -> str:
     user32 = ctypes.windll.user32
     try:
         browsers = browser_programs()
-        target = next((h for h in _visible_windows() if _program_of(h) in browsers), None)
+        target = next(
+            (h for h in _visible_windows() if _program_of(h) in browsers), None
+        )
     except Exception:
         return ""
     if not target:
@@ -172,8 +198,9 @@ def copy_front_address() -> str:
     try:
         saved = _clipboard_save()
     except Exception:
-        return ""                                     # the clipboard is busy: leave it alone
+        return ""  # the clipboard is busy: leave it alone
     from pywinauto import keyboard
+
     copied = ""
     try:
         user32.SetForegroundWindow(target)
@@ -182,7 +209,7 @@ def copy_front_address() -> str:
                 break
             time.sleep(0.05)
         if user32.GetForegroundWindow() != target:
-            return ""                                 # never type into a window we did not mean
+            return ""  # never type into a window we did not mean
         keyboard.send_keys("^l", pause=0.05)
         time.sleep(0.15)
         keyboard.send_keys("^c", pause=0.05)

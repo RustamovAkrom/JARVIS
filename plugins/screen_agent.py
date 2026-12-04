@@ -21,6 +21,7 @@ IT NARRATES, IT DOES NOT BLOCK
     alive: the user can talk, ask what it is doing, or tell it to stop while it
     is working.
 """
+
 from __future__ import annotations
 
 import re
@@ -50,7 +51,7 @@ PLUGIN = {
     "tier": "core",
     "summary": "Does a task on your screen with the mouse and keyboard while you watch.",
     "setup": [
-        "Say a task that needs clicking: \"Open YouTube and play some lo-fi music\" — it looks at the screen and does it step by step.",
+        'Say a task that needs clicking: "Open YouTube and play some lo-fi music" — it looks at the screen and does it step by step.',
         "In these settings: ask before each step or only before risky ones, and the step limit.",
         "From your phone it works while the screen is unlocked.",
     ],
@@ -86,14 +87,18 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": ("'start' (default), 'stop', 'status', or "
-                                "'decline' when the user refuses a step."),
+                "description": (
+                    "'start' (default), 'stop', 'status', or "
+                    "'decline' when the user refuses a step."
+                ),
             },
             "show_me": {
                 "type": "BOOLEAN",
-                "description": ("true only when the user asked to be SHOWN or "
-                                "TAUGHT how to do it: each step is then said out "
-                                "loud as it is done. Otherwise leave it out."),
+                "description": (
+                    "true only when the user asked to be SHOWN or "
+                    "TAUGHT how to do it: each step is then said out "
+                    "loud as it is done. Otherwise leave it out."
+                ),
             },
             "goal": {
                 "type": "STRING",
@@ -141,14 +146,20 @@ _DEFAULTS = {
 
 _HARD_MAX_STEPS = 80
 
-_MODEL_CHOICES = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-flash-latest",
-                  "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-                  "gemini-flash-lite-latest"]
+_MODEL_CHOICES = [
+    "gemini-3.5-flash",
+    "gemini-3.6-flash",
+    "gemini-flash-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+]
 
 
 def _product() -> bool:
     try:
         from core import edition
+
         return edition.is_product()
     except Exception:
         return False
@@ -168,34 +179,68 @@ if _product():
         "that needs them, even one click, one key or typing a word. Do NOT use it for: a "
         "question about what is on screen (use 'screen_process'), only launching "
         "a program (use 'open_app'), only opening one web address (use "
-        "'browser_control'), files and folders (use 'file_controller'). ")
-    PLUGIN["brief"] = ("The only way to use the mouse and keyboard: does any task on screen "
-                       "(any program or website), even one click, by looking and checking each step.")
+        "'browser_control'), files and folders (use 'file_controller'). ",
+    )
+    PLUGIN["brief"] = (
+        "The only way to use the mouse and keyboard: does any task on screen "
+        "(any program or website), even one click, by looking and checking each step."
+    )
 
 
 PLUGIN_SETTINGS = {
     "namespace": _NS,
     "title": "🖱️  SCREEN AGENT (look, act, check)",
     "fields": [
-        {"key": "vision_model", "label": "Model (with your own Gemini key)", "type": "choice",
-         "options": _MODEL_CHOICES, "default": _DEFAULTS["vision_model"]},
-        {"key": "confirm_mode", "label": "Ask me before", "type": "choice",
-         "options": ["irreversible", "every step"],
-         "default": "irreversible"},
-        {"key": "phone_confirm_mode", "label": "Started from the phone: ask me before",
-         "type": "choice", "options": ["every step", "irreversible"],
-         "default": _DEFAULTS["phone_confirm_mode"]},
-        {"key": "step_limit", "label": "Step limit per task (1-80)",
-         "type": "text", "default": _DEFAULTS["step_limit"]},
-        {"key": "narrate", "label": "Say every step out loud",
-         "type": "toggle", "default": False},
-        {"key": "precise_aim", "label": "Look closer before every click (more accurate, a little slower)",
-         "type": "toggle", "default": True},
-        {"key": "think", "label": "Think before each step (smarter, a few seconds slower)",
-         "type": "toggle", "default": True},
+        {
+            "key": "vision_model",
+            "label": "Model (with your own Gemini key)",
+            "type": "choice",
+            "options": _MODEL_CHOICES,
+            "default": _DEFAULTS["vision_model"],
+        },
+        {
+            "key": "confirm_mode",
+            "label": "Ask me before",
+            "type": "choice",
+            "options": ["irreversible", "every step"],
+            "default": "irreversible",
+        },
+        {
+            "key": "phone_confirm_mode",
+            "label": "Started from the phone: ask me before",
+            "type": "choice",
+            "options": ["every step", "irreversible"],
+            "default": _DEFAULTS["phone_confirm_mode"],
+        },
+        {
+            "key": "step_limit",
+            "label": "Step limit per task (1-80)",
+            "type": "text",
+            "default": _DEFAULTS["step_limit"],
+        },
+        {
+            "key": "narrate",
+            "label": "Say every step out loud",
+            "type": "toggle",
+            "default": False,
+        },
+        {
+            "key": "precise_aim",
+            "label": "Look closer before every click (more accurate, a little slower)",
+            "type": "toggle",
+            "default": True,
+        },
+        {
+            "key": "think",
+            "label": "Think before each step (smarter, a few seconds slower)",
+            "type": "toggle",
+            "default": True,
+        },
     ],
-    "action": {"label": "CHECK WHAT I CAN SEE  (switch to any window within 5 s; clicks nothing)",
-               "run": lambda values: _self_test()},
+    "action": {
+        "label": "CHECK WHAT I CAN SEE  (switch to any window within 5 s; clicks nothing)",
+        "run": lambda values: _self_test(),
+    },
 }
 
 
@@ -230,9 +275,16 @@ def _cfg_bool(cfg: dict, key: str) -> bool:
 # ---------------------------------------------------------------------------
 _lock = threading.Lock()
 _state: dict = {
-    "running": False, "thread": None, "stop": None, "confirm": None,
-    "approved": False, "pending": "", "goal": "", "lines": [],
-    "step": 0, "calls": 0,
+    "running": False,
+    "thread": None,
+    "stop": None,
+    "confirm": None,
+    "approved": False,
+    "pending": "",
+    "goal": "",
+    "lines": [],
+    "step": 0,
+    "calls": 0,
 }
 
 
@@ -277,8 +329,11 @@ def _announce(player, text: str) -> None:
     heard as a second answer."""
     fn = getattr(player, "request_announce", None) if player else None
     if fn is None:
-        return _say(player, "Say this to the user in one short sentence, in their "
-                            "language, and call no tool: " + text)
+        return _say(
+            player,
+            "Say this to the user in one short sentence, in their "
+            "language, and call no tool: " + text,
+        )
     try:
         fn(text)
     except Exception:
@@ -292,8 +347,9 @@ def _panel(player, line: Optional[str] = None) -> None:
             del _state["lines"][:-40]
         head = f"🎯 {_state['goal']}"
         if _state["calls"]:
-            head += (f"   {_state['calls']} request"
-                     f"{'s' if _state['calls'] != 1 else ''}")
+            head += (
+                f"   {_state['calls']} request" f"{'s' if _state['calls'] != 1 else ''}"
+            )
         body = "\n".join(_state["lines"])
     if not player:
         return
@@ -324,14 +380,18 @@ def _open_app_param(player) -> str:
 def _make_open_app(player):
     def open_app(name: str) -> str:
         from core import outcome
+
         runner = getattr(player, "run_tool", None) if player else None
         if not callable(runner):
-            return outcome.failed("open_app", "the assistant's tools are not "
-                                              "reachable from the screen agent")
+            return outcome.failed(
+                "open_app",
+                "the assistant's tools are not " "reachable from the screen agent",
+            )
         try:
             return str(runner("open_app", {_open_app_param(player): name}) or "")
         except Exception as e:
             return outcome.failed("open_app", f"the tool raised an error: {e}")
+
     return open_app
 
 
@@ -355,7 +415,9 @@ def _make_open_app(player):
 THINK_EXTRA = {
     "chat_template_kwargs": {"enable_thinking": True},
     "max_tokens": 1100,
-    "temperature": 0.6, "top_p": 0.95, "top_k": 20,
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 20,
 }
 THINK_TIMEOUT_MS = 15_000
 # "light": the DONE check. Measured (2026-10-13, Blender) a full think there
@@ -375,34 +437,45 @@ def _make_ask(model: str, thinking: bool = True):
         # system message.
         from core import gemini
         from google.genai import types as gtypes
-        parts = [gtypes.Part.from_bytes(data=p, mime_type="image/jpeg")
-                 for p in pictures] + [prompt]
+
+        parts = [
+            gtypes.Part.from_bytes(data=p, mime_type="image/jpeg") for p in pictures
+        ] + [prompt]
         config = gtypes.GenerateContentConfig(
-            system_instruction=system, temperature=0.0,
-            response_mime_type="application/json")
+            system_instruction=system,
+            temperature=0.0,
+            response_mime_type="application/json",
+        )
         if think and thinking:
             light = think == "light"
-            response = gemini.call(parts, tier=model, config=config,
-                                   timeout_ms=THINK_LIGHT_TIMEOUT_MS if light else THINK_TIMEOUT_MS,
-                                   vision=True,
-                                   extra_body=THINK_LIGHT if light else THINK_EXTRA)
+            response = gemini.call(
+                parts,
+                tier=model,
+                config=config,
+                timeout_ms=THINK_LIGHT_TIMEOUT_MS if light else THINK_TIMEOUT_MS,
+                vision=True,
+                extra_body=THINK_LIGHT if light else THINK_EXTRA,
+            )
             text = (getattr(response, "text", "") or "") if response is not None else ""
             if "{" in text:
                 return text
             # Thought too long, or answered without the object: decide now.
-        response = gemini.call(parts, tier=model, config=config,
-                               timeout_ms=PLAIN_TIMEOUT_MS, vision=True)
+        response = gemini.call(
+            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS, vision=True
+        )
         if response is None:
             return None
         return getattr(response, "text", "") or ""
+
     return ask
 
 
 # ---------------------------------------------------------------------------
 # The confirmation gate
 # ---------------------------------------------------------------------------
-def _await_approval(player, description: str, irreversible: bool = False,
-                    timeout: float = 180.0) -> bool:
+def _await_approval(
+    player, description: str, irreversible: bool = False, timeout: float = 180.0
+) -> bool:
     """Ask and wait. True only if a PERSON pressed the confirmation button.
 
     The question is the shared gate (core/confirm): a button on screen, or on
@@ -411,6 +484,7 @@ def _await_approval(player, description: str, irreversible: bool = False,
     """
     from core import confirm
     from core.i18n import t
+
     event = _state["confirm"]
     stop_event = _state.get("stop")
     # Clear the previous step's signal first, then check cancellation. If stop
@@ -438,7 +512,9 @@ def _await_approval(player, description: str, irreversible: bool = False,
         event.set()
         return "approved"
 
-    title = t("confirm.screen_step_irreversible" if irreversible else "confirm.screen_step")
+    title = t(
+        "confirm.screen_step_irreversible" if irreversible else "confirm.screen_step"
+    )
     chat = _state.get("phone_chat")
     if chat is not None:
         # Started from the phone: every question goes to the phone for the
@@ -446,19 +522,35 @@ def _await_approval(player, description: str, irreversible: bool = False,
         # screen nobody is looking at. An ordinary step once, an irreversible
         # one the number of times the user chose (core/remotemode).
         from core import phonegate
-        asked = phonegate.ask(chat, title, description[:400], yes, report=lambda _r: None,
-                              on_cancel=event.set, tool="screen_agent",
-                              times=None if irreversible else 1)
+
+        asked = phonegate.ask(
+            chat,
+            title,
+            description[:400],
+            yes,
+            report=lambda _r: None,
+            on_cancel=event.set,
+            tool="screen_agent",
+            times=None if irreversible else 1,
+        )
     else:
         asked = confirm.request(
-            key="screen_agent", title=title,
-            detail=description[:400], run=yes, report=lambda _r: None, on_cancel=event.set)
+            key="screen_agent",
+            title=title,
+            detail=description[:400],
+            run=yes,
+            report=lambda _r: None,
+            on_cancel=event.set,
+        )
     try:
         if not event.is_set():
             _panel(player, f"   ⏸️  waiting for you — {description}")
-            _say(player, f"In one short sentence, tell the user what you are about to do "
-                         f"({description}) and that they need to press the confirmation "
-                         f"button for it. {asked}")
+            _say(
+                player,
+                f"In one short sentence, tell the user what you are about to do "
+                f"({description}) and that they need to press the confirmation "
+                f"button for it. {asked}",
+            )
             deadline = time.monotonic() + max(0.0, timeout)
             while not event.is_set():
                 if stop_event is not None and stop_event.is_set():
@@ -488,16 +580,18 @@ STOPPED_MSG = "Tell the user you have stopped working on the screen."
 
 
 try:
-    from core import sensors as _sensors          # what watches, shown on the window
-except ImportError:                               # an older core: nothing to show
+    from core import sensors as _sensors  # what watches, shown on the window
+except ImportError:  # an older core: nothing to show
     _sensors = None
 
 
 def confirm_mode(cfg: dict, from_phone: bool) -> str:
-    """"every step" or "irreversible" for this task. Started from the phone
+    """ "every step" or "irreversible" for this task. Started from the phone
     it is the phone's own setting, every step unless the user narrowed it."""
     if from_phone:
-        return str(cfg.get("phone_confirm_mode") or _DEFAULTS["phone_confirm_mode"]).lower()
+        return str(
+            cfg.get("phone_confirm_mode") or _DEFAULTS["phone_confirm_mode"]
+        ).lower()
     return str(cfg.get("confirm_mode") or "irreversible").lower()
 
 
@@ -505,13 +599,14 @@ def _phone_chat():
     """The phone's chat when this task was asked for from the phone, else None."""
     try:
         from core import phonegate
+
         return phonegate.active()
     except Exception:
         return None
 
 
 def _stop_from_window() -> None:
-    """"Stop" on the window's status strip (core/sensors)."""
+    """ "Stop" on the window's status strip (core/sensors)."""
     run({"action": "stop"})
 
 
@@ -527,7 +622,9 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
             try:
                 _sensors.start("screen_agent", "screen", stop=_stop_from_window)
             except Exception as e:
-                print(f"[ScreenAgent] sensor registration failed: {type(e).__name__}: {e}")
+                print(
+                    f"[ScreenAgent] sensor registration failed: {type(e).__name__}: {e}"
+                )
 
         stop = _state["stop"]
         narrate = _cfg_bool(cfg, "narrate")
@@ -552,8 +649,10 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
             return _await_approval(player, description, irreversible)
 
         hooks = loop.Hooks(
-            ask=_make_ask(str(cfg.get("vision_model") or _DEFAULTS["vision_model"]),
-                          thinking=_cfg_bool(cfg, "think")),
+            ask=_make_ask(
+                str(cfg.get("vision_model") or _DEFAULTS["vision_model"]),
+                thinking=_cfg_bool(cfg, "think"),
+            ),
             approve=approve,
             progress=progress,
             say=lambda text: _announce(player, text),
@@ -564,12 +663,15 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
         screenview.forget_slow_windows()
         _panel(player, "👀 looking at the screen...")
         result = loop.run(
-            goal, hooks, stop=stop,
+            goal,
+            hooks,
+            stop=stop,
             max_steps=_cfg_int(cfg, "step_limit", 1, _HARD_MAX_STEPS),
             confirm_every_step=confirm_raw.startswith("every"),
             os_name=screenview.capabilities().get("os", ""),
             precise_aim=_cfg_bool(cfg, "precise_aim"),
-            show_me=bool(show_me or narrate))
+            show_me=bool(show_me or narrate),
+        )
         _report(player, result)
     except Exception as e:
         print(f"[ScreenAgent] {type(e).__name__}: {e}")
@@ -602,21 +704,29 @@ def _report(player, result) -> None:
     with _lock:
         spent_total = _state["calls"]
     timing = getattr(result, "timing", {}) or {}
-    print(f"[ScreenAgent] finished: {result.status} | {result.steps} steps, {spent_total} requests | "
-          + " · ".join(f"{k} {v:.1f}s" for k, v in timing.items()))
-    tail = (f"{result.steps} step{'s' if result.steps != 1 else ''}, "
-            f"{spent_total} request{'s' if spent_total != 1 else ''}")
+    print(
+        f"[ScreenAgent] finished: {result.status} | {result.steps} steps, {spent_total} requests | "
+        + " · ".join(f"{k} {v:.1f}s" for k, v in timing.items())
+    )
+    tail = (
+        f"{result.steps} step{'s' if result.steps != 1 else ''}, "
+        f"{spent_total} request{'s' if spent_total != 1 else ''}"
+    )
 
     if result.status == DONE:
-        return _finish(player,
-                       f"Tell the user the task on screen is finished: {result.message}",
-                       f"✅ Done — {tail}")
+        return _finish(
+            player,
+            f"Tell the user the task on screen is finished: {result.message}",
+            f"✅ Done — {tail}",
+        )
     if result.status == NEED_USER:
-        return _finish(player,
-                       f"Tell the user you stopped because this part needs them: "
-                       f"{result.message}. Ask them to do it and then tell you "
-                       f"to carry on.",
-                       f"🙋 {result.message}")
+        return _finish(
+            player,
+            f"Tell the user you stopped because this part needs them: "
+            f"{result.message}. Ask them to do it and then tell you "
+            f"to carry on.",
+            f"🙋 {result.message}",
+        )
     if result.status == STOPPED:
         return _finish(player, STOPPED_MSG, f"⏹️  {result.message}")
 
@@ -624,17 +734,21 @@ def _report(player, result) -> None:
     #     The assistant has the screen, the keyboard and the mouse; anything it
     #     asks the user to look at, it could have looked at, and anything it asks
     #     them to finish, it was asked to do. Asking is reserved for NEED_USER.
-    no_delegating = ("Do NOT ask the user to check the screen, to confirm "
-                     "anything you could have looked at yourself, or to finish "
-                     "the task. Offer to try again instead.")
+    no_delegating = (
+        "Do NOT ask the user to check the screen, to confirm "
+        "anything you could have looked at yourself, or to finish "
+        "the task. Offer to try again instead."
+    )
     verb = "could not finish" if result.status == LIMIT else "failed"
     if result.status not in (FAILED, LIMIT):
         verb = "ended"
-    return _finish(player,
-                   f"Tell the user the task on screen {verb}, and exactly why, "
-                   f"without claiming any part of it worked that you did not "
-                   f"see: {result.message}. {no_delegating}",
-                   f"❌ {result.message}  ({tail})")
+    return _finish(
+        player,
+        f"Tell the user the task on screen {verb}, and exactly why, "
+        f"without claiming any part of it worked that you did not "
+        f"see: {result.message}. {no_delegating}",
+        f"❌ {result.message}  ({tail})",
+    )
 
 
 def _finish(player, spoken: str, line: str) -> None:
@@ -676,17 +790,21 @@ def _self_test() -> str:
         time.sleep(0.25)
         view = screenview.look()
     if view.source == "self":
-        return ("I read only other programs' windows. Press the button, then "
-                "click the window you want me to check within 5 seconds.")
+        return (
+            "I read only other programs' windows. Press the button, then "
+            "click the window you want me to check within 5 seconds."
+        )
 
     lines = [view.summary()]
     try:
         frame = eyes.capture(view)
         named = eyes.named_controls(view, frame)
-        lines.append(f"Picture: {frame.image.width}x{frame.image.height} px, "
-                     f"{len(frame.jpeg) // 1024} KB sent per look. "
-                     f"{len(named)} controls named by the window itself, "
-                     f"{len(frame.shapes())} shapes found in the picture.")
+        lines.append(
+            f"Picture: {frame.image.width}x{frame.image.height} px, "
+            f"{len(frame.jpeg) // 1024} KB sent per look. "
+            f"{len(named)} controls named by the window itself, "
+            f"{len(frame.shapes())} shapes found in the picture."
+        )
     except Exception as e:
         lines.append(f"Could not take a picture: {e}")
     lines.append(f"Hands: {'ready' if can_act else 'unavailable — ' + why}")
@@ -710,33 +828,43 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if confirm_event:
             with _lock:
                 _state["approved"] = False
-            confirm_event.set()      # release a pending approval so it can exit
+            confirm_event.set()  # release a pending approval so it can exit
         _log(player, f"{get_assistant_name()}: Screen agent stopping.")
-        return ("Stopping. Confirm to the user that you have stopped working "
-                "on the screen.")
+        return (
+            "Stopping. Confirm to the user that you have stopped working "
+            "on the screen."
+        )
 
     if action in ("decline", "deny", "reject", "no"):
         with _lock:
             pending, confirm_event = _state["pending"], _state["confirm"]
         if not pending or not confirm_event:
-            return ("There is no step waiting for approval. Say nothing about "
-                    "approval and continue the conversation normally.")
+            return (
+                "There is no step waiting for approval. Say nothing about "
+                "approval and continue the conversation normally."
+            )
         with _lock:
             _state["approved"] = False
         confirm_event.set()
-        return ("Declined - that step will not be done and the screen task stops "
-                "there. Acknowledge in one short sentence; I report the rest myself.")
+        return (
+            "Declined - that step will not be done and the screen task stops "
+            "there. Acknowledge in one short sentence; I report the rest myself."
+        )
 
     if action in ("confirm", "approve", "yes", "continue"):
         with _lock:
             pending = _state["pending"]
         if not pending:
-            return ("There is no step waiting for approval. Say nothing about "
-                    "approval and continue the conversation normally.")
+            return (
+                "There is no step waiting for approval. Say nothing about "
+                "approval and continue the conversation normally."
+            )
         # Only a person approves, with the button: a tool call cannot.
-        return (f'The step "{pending}" is approved only by the user pressing the '
-                f"confirmation button (on screen, or on their phone). Tell them that "
-                f"in one short sentence. Do not call this tool to approve it.")
+        return (
+            f'The step "{pending}" is approved only by the user pressing the '
+            f"confirmation button (on screen, or on their phone). Tell them that "
+            f"in one short sentence. Do not call this tool to approve it."
+        )
 
     if action == "status":
         with _lock:
@@ -746,19 +874,24 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             pending = _state["pending"]
             last = _state["lines"][-1] if _state["lines"] else ""
         if pending:
-            return (f"Paused, waiting for the user to approve: {pending}. "
-                    f"Goal: {goal}")
-        return (f'Working on the screen: "{goal}". {step} steps so far, {calls} '
-                f"model requests. Last: {last.strip() or 'starting'}")
+            return (
+                f"Paused, waiting for the user to approve: {pending}. " f"Goal: {goal}"
+            )
+        return (
+            f'Working on the screen: "{goal}". {step} steps so far, {calls} '
+            f"model requests. Last: {last.strip() or 'starting'}"
+        )
 
     # -- start --------------------------------------------------------------
     from core import screenact, screenview
 
     missing = screenview.missing_packages()
     if missing:
-        return (f"I cannot work on the screen: {', '.join(missing)} "
-                f"{'is' if len(missing) == 1 else 'are'} not installed. "
-                f"Install with: pip install {' '.join(missing)}")
+        return (
+            f"I cannot work on the screen: {', '.join(missing)} "
+            f"{'is' if len(missing) == 1 else 'are'} not installed. "
+            f"Install with: pip install {' '.join(missing)}"
+        )
 
     can_act, why = screenact.available()
     if not can_act:
@@ -768,10 +901,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     # The model sometimes names it "task" (beta log 2026-10-12): same thing.
     params = parameters or {}
-    goal = str(params.get("goal") or params.get("task") or params.get("request") or "").strip()
+    goal = str(
+        params.get("goal") or params.get("task") or params.get("request") or ""
+    ).strip()
     if not goal:
-        return ("Ask the user what exactly they want done on screen — I need a "
-                "concrete goal before I can start.")
+        return (
+            "Ask the user what exactly they want done on screen — I need a "
+            "concrete goal before I can start."
+        )
 
     # ONE CHECK-AND-CLAIM, UNDER ONE LOCK: the model sometimes issues the same
     # call twice at once, and two workers on one screen fight over one mouse.
@@ -779,13 +916,24 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     stop_event, confirm_event = threading.Event(), threading.Event()
     with _lock:
         if _state["running"]:
-            return (f'I am already working on the screen: "{_state["goal"]}". '
-                    f"Ask the user whether to stop that first.")
-        _state.update({
-            "running": True, "stop": stop_event, "confirm": confirm_event,
-            "approved": False, "pending": "", "goal": goal, "lines": [],
-            "step": 0, "calls": 0, "phone_chat": _phone_chat(),
-        })
+            return (
+                f'I am already working on the screen: "{_state["goal"]}". '
+                f"Ask the user whether to stop that first."
+            )
+        _state.update(
+            {
+                "running": True,
+                "stop": stop_event,
+                "confirm": confirm_event,
+                "approved": False,
+                "pending": "",
+                "goal": goal,
+                "lines": [],
+                "step": 0,
+                "calls": 0,
+                "phone_chat": _phone_chat(),
+            }
+        )
 
     _panel(player, "👀 Looking at the screen...")
     _log(player, f"{get_assistant_name()}: Working on the screen — {goal}")
@@ -795,25 +943,36 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     # "open" step does not wait for it.
     try:
         from core import installed_apps
-        threading.Thread(target=installed_apps.catalog, name="installed-apps",
-                         daemon=True).start()
+
+        threading.Thread(
+            target=installed_apps.catalog, name="installed-apps", daemon=True
+        ).start()
     except Exception:
         pass
     show_me = params.get("show_me") in (True, "true", "True", 1, "1")
-    thread = threading.Thread(target=_worker, name="screen-agent",
-                              args=(player, goal, cfg, show_me), daemon=True)
+    thread = threading.Thread(
+        target=_worker,
+        name="screen-agent",
+        args=(player, goal, cfg, show_me),
+        daemon=True,
+    )
     with _lock:
         _state["thread"] = thread
     _busy(player, f"working on the screen ({goal[:120]})")
     try:
         thread.start()
     except Exception as e:
-        _finish(player, f"Tell the user the screen task could not start: {e}",
-                f"❌ Could not start screen agent: {e}")
+        _finish(
+            player,
+            f"Tell the user the screen task could not start: {e}",
+            f"❌ Could not start screen agent: {e}",
+        )
         return f"Could not start screen agent: {type(e).__name__}: {e}"
 
-    return (f'[SCREEN_AGENT_STARTED] I am now working on the screen: "{goal}". '
-            f"Tell the user you are starting, in one short sentence, then stop "
-            f"and say nothing more — I narrate the steps and the result myself. "
-            f"Do not call this tool again unless the user asks to stop, or "
-            f"declines a step.")
+    return (
+        f'[SCREEN_AGENT_STARTED] I am now working on the screen: "{goal}". '
+        f"Tell the user you are starting, in one short sentence, then stop "
+        f"and say nothing more — I narrate the steps and the result myself. "
+        f"Do not call this tool again unless the user asks to stop, or "
+        f"declines a step."
+    )

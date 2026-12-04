@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QLabel, QVBoxLayout, QWidget
 from gui.components.settings import SettingRow, SettingsSection
 from gui.themes.tokens import C, Space
 from gui.themes.typography import TypeScale, ui_font
+from gui.components.country_options import country_options
+from memory.translations import translate
 
 
 class GeneralSettingsPage(QWidget):
@@ -20,6 +22,9 @@ class GeneralSettingsPage(QWidget):
         languages: dict[str, str],
         current_language: Callable[[], str],
         language_changed: Callable,
+        countries: list[tuple[str, str]] | None = None,
+        current_country: Callable[[], str] | None = None,
+        country_changed: Callable | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -34,23 +39,44 @@ class GeneralSettingsPage(QWidget):
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
-        basics = SettingsSection("Application behavior", "Startup and everyday application preferences.")
+        basics = SettingsSection(
+            "Application behavior", "Startup and everyday application preferences."
+        )
         layout.addWidget(basics)
         self._add_toggle(
-            basics, "Auto-start", "Launch JARVIS when you sign in to this computer.", "autostart", "autostart"
+            basics,
+            "Auto-start",
+            "Launch JARVIS when you sign in to this computer.",
+            "autostart",
+            "autostart",
         )
         self._add_toggle(
-            basics, "Morning brief", "Enable the scheduled daily brief.", "morning_brief", "morning_brief"
+            basics,
+            "Morning brief",
+            "Enable the scheduled daily brief.",
+            "morning_brief",
+            "morning_brief",
         )
         self._add_toggle(
-            basics, "Fullscreen", "Use the full screen for the JARVIS workspace. Shortcut: F11.", "fullscreen", "fullscreen"
+            basics,
+            "Fullscreen",
+            "Use the full screen for the JARVIS workspace. Shortcut: F11.",
+            "fullscreen",
+            "fullscreen",
         )
 
-        language = SettingsSection("Language", "The interface language applies across JARVIS panels after restart.")
+        language = SettingsSection(
+            self._tr("Language & region"),
+            self._tr(
+                "Choose your interface language and preferred country or region in one place."
+            ),
+        )
         self.language_combo = QComboBox()
         self.language_combo.setObjectName("app_language")
         self.language_combo.setAccessibleName("Interface language")
-        self.language_combo.setAccessibleDescription("Choose the interface language. Restart JARVIS to apply it throughout the interface.")
+        self.language_combo.setAccessibleDescription(
+            "Choose the interface language. Restart JARVIS to apply it throughout the interface."
+        )
         for code, name in languages.items():
             self.language_combo.addItem(name, code)
         self.language_combo.currentIndexChanged.connect(language_changed)
@@ -62,17 +88,55 @@ class GeneralSettingsPage(QWidget):
             )
         )
         self._current_language = current_language
+        self._current_country = current_country or (lambda: "")
+        self.country_combo = QComboBox()
+        self.country_combo.setObjectName("country_code")
+        self.country_combo.setAccessibleName(self._tr("Country or region"))
+        self.country_combo.addItem(self._tr("Select your country or region"), "")
+        for code, name in countries or country_options():
+            self.country_combo.addItem(name, code)
+        selected_country = (current_country() if current_country else "") or ""
+        country_index = self.country_combo.findData(selected_country)
+        self.country_combo.setCurrentIndex(country_index if country_index >= 0 else 0)
+        if country_changed is not None:
+            self.country_combo.currentIndexChanged.connect(country_changed)
+        language.add_row(
+            SettingRow(
+                self._tr("Country or region"),
+                self._tr(
+                    "Your country or region is saved separately from your interface language. You can change it at any time."
+                ),
+                self.country_combo,
+            )
+        )
         layout.addWidget(language)
 
-        shortcuts = SettingsSection("Keyboard shortcuts", "Available throughout the main JARVIS window.")
-        for name, shortcut in (("Mute microphone", "F4"), ("Fullscreen", "F11"), ("Interrupt response", "Esc"), ("Command palette", "Ctrl+K")):
+        shortcuts = SettingsSection(
+            "Keyboard shortcuts", "Available throughout the main JARVIS window."
+        )
+        for name, shortcut in (
+            ("Mute microphone", "F4"),
+            ("Fullscreen", "F11"),
+            ("Interrupt response", "Esc"),
+            ("Command palette", "Ctrl+K"),
+        ):
             value = QLabel(shortcut)
-            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            value.setStyleSheet(f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:5px; padding:5px 9px;")
+            value.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            value.setStyleSheet(
+                f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:5px; padding:5px 9px;"
+            )
             shortcuts.add_row(SettingRow(name, "", value))
         layout.addWidget(shortcuts)
         layout.addStretch(1)
         self.refresh_state()
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        from memory.config_manager import get_ui_language
+
+        return translate(text, get_ui_language())
 
     def _add_toggle(self, section, title, description, setting_id, state_id):
         control = QCheckBox()
@@ -86,7 +150,11 @@ class GeneralSettingsPage(QWidget):
             f"QCheckBox::indicator:checked {{ background:{C.PRI}; border-color:{C.PRI}; }}"
             f"QCheckBox:focus {{ color:{C.PRI}; }}"
         )
-        control.toggled.connect(lambda checked, key=state_id, action=setting_id: self._apply_toggle(key, action))
+        control.toggled.connect(
+            lambda checked, key=state_id, action=setting_id: self._apply_toggle(
+                key, action
+            )
+        )
         section.add_row(SettingRow(title, description, control))
 
     def _apply_toggle(self, state_id: str, action_id: str):
@@ -120,6 +188,16 @@ class GeneralSettingsPage(QWidget):
                 widget.blockSignals(True)
                 widget.setChecked(bool(self._state[setting_id]()))
                 widget.blockSignals(False)
+        # Keep the region selector synchronized with the persisted profile.
+        if hasattr(self, "country_combo"):
+            country_index = self.country_combo.findData(self._current_country())
+            if (
+                country_index >= 0
+                and country_index != self.country_combo.currentIndex()
+            ):
+                self.country_combo.blockSignals(True)
+                self.country_combo.setCurrentIndex(country_index)
+                self.country_combo.blockSignals(False)
         language_index = self.language_combo.findData(self._current_language())
         if language_index >= 0 and language_index != self.language_combo.currentIndex():
             self.language_combo.blockSignals(True)

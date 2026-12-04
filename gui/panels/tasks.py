@@ -1,10 +1,37 @@
 """Task Engine desktop panel — UI-only adapter; engine ownership stays in Core."""
+
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
 from gui.themes.tokens import C, current_theme_mode
 
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget, QDialog, QFormLayout, QGridLayout, QLineEdit, QSpinBox, QTextEdit, QDialogButtonBox, QFileDialog, QDateTimeEdit, QCheckBox, QProgressBar, QTextBrowser, QSizePolicy, QMessageBox, QApplication
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+    QDialog,
+    QFormLayout,
+    QGridLayout,
+    QLineEdit,
+    QSpinBox,
+    QTextEdit,
+    QDialogButtonBox,
+    QFileDialog,
+    QDateTimeEdit,
+    QCheckBox,
+    QProgressBar,
+    QTextBrowser,
+    QSizePolicy,
+    QMessageBox,
+    QApplication,
+    QFrame,
+    QScrollArea,
+)
 
 _ACTIVE = {"queued", "scheduled", "running", "waiting_quota"}
 
@@ -28,19 +55,46 @@ class TaskPanel(QWidget):
         self.setObjectName("TaskPanel")
         self.setStyleSheet(self._panel_stylesheet())
         self._tasks = {}
-        root = QVBoxLayout(self)
-        root.setContentsMargins(7, 7, 7, 7)
-        root.setSpacing(5)
-        root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetDefaultConstraint)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(2, 2, 2, 2)
+        outer.setSpacing(0)
         self.setMinimumHeight(0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self._scroll_area = QScrollArea(self)
+        self._scroll_area.setObjectName("TaskPanelScrollArea")
+        self._scroll_area.setWidgetResizable(True)
+        self._scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._scroll_area.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self._scroll_area.setStyleSheet(
+            f"QScrollArea#TaskPanelScrollArea {{ background:transparent; border:0; }}"
+            f"QScrollBar:vertical {{ background:{C.PANEL}; width:8px; margin:2px; }}"
+            f"QScrollBar::handle:vertical {{ background:{C.BORDER_B}; border-radius:4px; min-height:28px; }}"
+            f"QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {{ height:0; }}"
+        )
+        content = QWidget()
+        content.setObjectName("TaskPanelContent")
+        content.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        root = QVBoxLayout(content)
+        root.setContentsMargins(7, 7, 7, 10)
+        root.setSpacing(7)
+        root.setSizeConstraint(QVBoxLayout.SizeConstraint.SetMinimumSize)
+        outer.addWidget(self._scroll_area)
         section_label = QLabel("TASKS")
         section_label.setObjectName("task_section_label")
         root.addWidget(section_label)
         self.active_summary = QLabel("No active background tasks")
         self.active_summary.setObjectName("task_active_summary")
+        self.active_summary.setTextFormat(Qt.TextFormat.PlainText)
         self.active_summary.setWordWrap(True)
-        self.active_summary.setMaximumHeight(38)
+        self.active_summary.setMaximumHeight(68)
         self.active_summary.setStyleSheet(
             f"color: {C.PRI}; background: {C.PANEL2}; border: 1px solid {C.BORDER}; "
             "border-radius: 6px; padding: 7px;"
@@ -57,14 +111,25 @@ class TaskPanel(QWidget):
         filter_row = QHBoxLayout()
         filter_row.setSpacing(4)
         self.filter_box = QComboBox()
-        for label, value in (("Active", "active"), ("History", "history"), ("All", "all")):
+        for label, value in (
+            ("Active", "active"),
+            ("History", "history"),
+            ("All", "all"),
+        ):
             self.filter_box.addItem(label, value)
-        self.filter_box.setToolTip("Active tasks are shown by default. Completed tasks are available in History.")
+        self.filter_box.setToolTip(
+            "Active tasks are shown by default. Completed tasks are available in History."
+        )
         self.agent_filter = QComboBox()
         self.agent_filter.setToolTip("Filter by agent profile")
         self.agent_filter.addItem("All Agents", "all")
         self.sort_box = QComboBox()
-        for label, value in (("Newest", "newest"), ("Oldest", "oldest"), ("Status", "status"), ("Progress", "progress")):
+        for label, value in (
+            ("Newest", "newest"),
+            ("Oldest", "oldest"),
+            ("Status", "status"),
+            ("Progress", "progress"),
+        ):
             self.sort_box.addItem(label, value)
         self.sort_box.setToolTip("Sort tasks")
         self.sort_box.setCurrentIndex(self.sort_box.findData("newest"))
@@ -78,9 +143,11 @@ class TaskPanel(QWidget):
         action_row = QHBoxLayout()
         action_row.setSpacing(4)
         self.new_button = QPushButton("+ New")
+        self.new_button.setObjectName("task_new_button")
         self.new_button.setMinimumHeight(25)
         self.new_button.setMaximumHeight(29)
         self.refresh_button = QPushButton("↻")
+        self.refresh_button.setObjectName("task_refresh_button")
         self.refresh_button.setToolTip("Refresh tasks")
         self.refresh_button.setMinimumHeight(25)
         self.refresh_button.setMaximumHeight(29)
@@ -92,12 +159,15 @@ class TaskPanel(QWidget):
         self.list_widget.setObjectName("task_list")
         self.list_widget.setMinimumHeight(0)
         self.list_widget.setMaximumHeight(260)
-        self.list_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.list_widget.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
+        )
         self.list_widget.setUniformItemSizes(True)
         root.addWidget(self.list_widget, 1)
 
         self.details_title = QLabel("Select a task")
         self.details_title.setObjectName("task_details_title")
+        self.details_title.setTextFormat(Qt.TextFormat.PlainText)
         self.details_title.setWordWrap(True)
         self.details_title.setMaximumHeight(24)
         self.details_title.setMinimumHeight(0)
@@ -130,8 +200,10 @@ class TaskPanel(QWidget):
         self.open_workspace_button = QPushButton("Workspace")
         self.download_all_button = QPushButton("Download ZIP")
         report_buttons = (
-            self.view_report_button, self.open_report_button,
-            self.export_button, self.show_report_folder_button,
+            self.view_report_button,
+            self.open_report_button,
+            self.export_button,
+            self.show_report_folder_button,
         )
         for index, button in enumerate(report_buttons):
             button.setMinimumWidth(0)
@@ -146,7 +218,9 @@ class TaskPanel(QWidget):
         workspace_actions = QGridLayout()
         workspace_actions.setHorizontalSpacing(4)
         workspace_actions.setVerticalSpacing(3)
-        for index, button in enumerate((self.open_workspace_button, self.download_all_button)):
+        for index, button in enumerate(
+            (self.open_workspace_button, self.download_all_button)
+        ):
             button.setMinimumWidth(0)
             button.setMaximumHeight(30)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -161,8 +235,12 @@ class TaskPanel(QWidget):
         history_actions.setVerticalSpacing(2)
         self.delete_button = QPushButton("Delete")
         self.clear_history_button = QPushButton("Clear History")
-        self.delete_button.setToolTip("Permanently delete selected task and its task-owned files")
-        self.clear_history_button.setToolTip("Permanently delete all completed, failed and cancelled tasks")
+        self.delete_button.setToolTip(
+            "Permanently delete selected task and its task-owned files"
+        )
+        self.clear_history_button.setToolTip(
+            "Permanently delete all completed, failed and cancelled tasks"
+        )
         history_actions.addWidget(self.delete_button, 0, 0)
         history_actions.addWidget(self.clear_history_button, 0, 1)
         history_actions.setColumnStretch(0, 1)
@@ -173,7 +251,7 @@ class TaskPanel(QWidget):
         self.stats_label = QLabel("0 tasks")
         self.stats_label.setObjectName("task_stats")
         self.stats_label.setWordWrap(True)
-        self.stats_label.setMaximumHeight(22)
+        self.stats_label.setMaximumHeight(44)
         root.addWidget(self.stats_label, 0)
         self.empty_label = QLabel("No tasks yet. Create your first task.")
         self.empty_label.setObjectName("task_empty")
@@ -186,17 +264,22 @@ class TaskPanel(QWidget):
             f"padding: 12px; color: {C.TEXT_DIM};"
         )
         root.addWidget(self.empty_label, 1)
-        actions = QGridLayout()
-        actions.setHorizontalSpacing(5)
-        actions.setVerticalSpacing(2)
+        actions = QHBoxLayout()
+        actions.setSpacing(5)
         self.retry_button = QPushButton("Retry")
         self.cancel_button = QPushButton("Cancel")
         self.finish_button = QPushButton("Finish")
         self.steer_button = QPushButton("Steer")
-        for index, button in enumerate((self.retry_button, self.cancel_button, self.finish_button, self.steer_button)):
-            actions.addWidget(button, index // 2, index % 2)
-        actions.setColumnStretch(0, 1)
-        actions.setColumnStretch(1, 1)
+        for button in (
+            self.retry_button,
+            self.cancel_button,
+            self.finish_button,
+            self.steer_button,
+        ):
+            button.setMinimumWidth(0)
+            button.setMaximumHeight(32)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            actions.addWidget(button, 1)
         self.task_actions_widget = QWidget()
         self.task_actions_widget.setLayout(actions)
         root.addWidget(self.task_actions_widget, 0)
@@ -211,7 +294,9 @@ class TaskPanel(QWidget):
         self.export_button.clicked.connect(self._export_selected_report)
         self.delete_button.clicked.connect(self._delete_selected)
         self.clear_history_button.clicked.connect(self._delete_history)
-        self.show_report_folder_button.clicked.connect(self._show_selected_report_folder)
+        self.show_report_folder_button.clicked.connect(
+            self._show_selected_report_folder
+        )
         self.open_workspace_button.clicked.connect(self._open_selected_workspace)
         self.download_all_button.clicked.connect(self._export_selected_workspace)
         self.list_widget.currentItemChanged.connect(self._selection_changed)
@@ -221,11 +306,14 @@ class TaskPanel(QWidget):
         self.finish_button.clicked.connect(self._finish_selected)
         self.steer_button.clicked.connect(self._steer_selected)
         self.render()
+        self._scroll_area.setWidget(content)
 
     def set_agent_profiles(self, profiles):
         self._profiles = dict(profiles or {})
         self._profile_names = sorted(self._profiles)
-        current = self.agent_filter.currentData() if hasattr(self, "agent_filter") else "all"
+        current = (
+            self.agent_filter.currentData() if hasattr(self, "agent_filter") else "all"
+        )
         self.agent_filter.blockSignals(True)
         self.agent_filter.clear()
         self.agent_filter.addItem("All Agents", "all")
@@ -266,7 +354,7 @@ class TaskPanel(QWidget):
         QWidget#TaskPanel QLabel#task_stats {{ color: {muted}; font-size: 10px; padding: 2px 4px; }}
         QWidget#TaskPanel QLineEdit, QWidget#TaskPanel QComboBox {{
             background: {surface}; color: {text}; border: 1px solid {border};
-            border-radius: 6px; padding: 3px 5px; min-height: 20px; max-height: 32px;
+            border-radius: 7px; padding: 5px 8px; min-height: 22px; max-height: 32px;
         }}
         QWidget#TaskPanel QComboBox QAbstractItemView {{
             background: {surface}; color: {text}; selection-background-color: {selected_bg};
@@ -274,9 +362,21 @@ class TaskPanel(QWidget):
         }}
         QWidget#TaskPanel QPushButton {{
             background: {surface}; color: {text}; border: 1px solid {border};
-            border-radius: 6px; padding: 3px 5px; min-height: 22px; max-height: 30px;
+            border-radius: 7px; padding: 5px 8px; min-height: 24px; max-height: 32px;
         }}
         QWidget#TaskPanel QPushButton:hover {{ background: {selected_bg}; border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton:pressed {{ background: {selected_bg}; border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton:focus {{ border-color: {accent}; }}
+        QWidget#TaskPanel QPushButton#task_new_button {{
+            color: {accent}; background: {selected_bg}; border-color: {C.PRI_DIM};
+            font-weight: 600;
+        }}
+        QWidget#TaskPanel QPushButton#task_new_button:hover {{
+            background: {selected_bg}; border-color: {accent};
+        }}
+        QWidget#TaskPanel QPushButton#task_refresh_button {{
+            max-width: 38px; color: {accent};
+        }}
         QWidget#TaskPanel QPushButton:disabled {{ color: {muted}; border-color: {border}; }}
         QWidget#TaskPanel QListWidget {{ background: {bg}; border: 1px solid {border}; border-radius: 7px; padding: 4px; outline: none; }}
         QWidget#TaskPanel QListWidget::item {{ color: {text}; background: {surface}; border: 1px solid {border}; border-radius: 5px; padding: 7px 6px; margin: 2px 0; }}
@@ -362,7 +462,9 @@ class TaskPanel(QWidget):
         files_label.setMinimumWidth(0)
         files = []
         attach_button = QPushButton("Attach files")
-        attach_button.clicked.connect(lambda: self._choose_task_files(files, files_label))
+        attach_button.clicked.connect(
+            lambda: self._choose_task_files(files, files_label)
+        )
 
         root.addWidget(QLabel("Task title"))
         root.addWidget(title)
@@ -410,17 +512,23 @@ class TaskPanel(QWidget):
         task_text = description.toPlainText().strip()
         if not task_text:
             return
-        self.create_task_requested.emit({
-            "task": task_text,
-            "title": title.text().strip(),
-            "agent": agent.currentData(),
-            "minutes": minutes.value(),
-            "rounds": rounds.value(),
-            "deliver": delivery.currentData(),
-            "origin": "desk",
-            "not_before": schedule.dateTime().toSecsSinceEpoch() if schedule_enabled.isChecked() else 0.0,
-            "files": list(files),
-        })
+        self.create_task_requested.emit(
+            {
+                "task": task_text,
+                "title": title.text().strip(),
+                "agent": agent.currentData(),
+                "minutes": minutes.value(),
+                "rounds": rounds.value(),
+                "deliver": delivery.currentData(),
+                "origin": "desk",
+                "not_before": (
+                    schedule.dateTime().toSecsSinceEpoch()
+                    if schedule_enabled.isChecked()
+                    else 0.0
+                ),
+                "files": list(files),
+            }
+        )
 
     def _choose_task_files(self, files, label):
         selected, _ = QFileDialog.getOpenFileNames(
@@ -452,7 +560,9 @@ class TaskPanel(QWidget):
             for task in active[:3]:
                 status = str(task.get("status") or "active").upper()
                 progress = self._progress(task)
-                title = str(task.get("title") or task.get("task") or "Untitled task").replace("\n", " ")
+                title = str(
+                    task.get("title") or task.get("task") or "Untitled task"
+                ).replace("\n", " ")
                 lines.append(f"• {title[:48]} — {status} · {progress:g}%")
             if len(active) > 3:
                 lines.append(f"+ {len(active) - 3} more")
@@ -469,9 +579,14 @@ class TaskPanel(QWidget):
             self.details_browser.clear()
             self.progress_bar.setVisible(False)
             self.details_browser.setVisible(False)
-            for button in (self.view_report_button, self.open_report_button,
-                           self.export_button, self.show_report_folder_button,
-                           self.open_workspace_button, self.download_all_button):
+            for button in (
+                self.view_report_button,
+                self.open_report_button,
+                self.export_button,
+                self.show_report_folder_button,
+                self.open_workspace_button,
+                self.download_all_button,
+            ):
                 button.setEnabled(False)
             return
 
@@ -500,7 +615,9 @@ class TaskPanel(QWidget):
         self.details_browser.setVisible(True)
         self.export_button.setEnabled(bool(task))
         if status.lower() in _ACTIVE:
-            self.progress_bar.setRange(0, 0)  # Busy indicator: rounds/budget are not completion percentage.
+            self.progress_bar.setRange(
+                0, 0
+            )  # Busy indicator: rounds/budget are not completion percentage.
         else:
             self.progress_bar.setRange(0, 100)
         report_path = self._report_path(task)
@@ -511,17 +628,27 @@ class TaskPanel(QWidget):
         self.export_button.setEnabled(bool(task))
         workspace = self._workspace_path(task)
         self.open_workspace_button.setEnabled(bool(workspace))
-        self.download_all_button.setEnabled(bool(workspace and workspace.is_dir() and any(workspace.rglob('*'))))
+        self.download_all_button.setEnabled(
+            bool(workspace and workspace.is_dir() and any(workspace.rglob("*")))
+        )
         self.progress_bar.setValue(progress)
         if terminal:
-            self.progress_bar.setFormat("Completed" if status.lower() == "done" else status.title())
+            self.progress_bar.setFormat(
+                "Completed" if status.lower() == "done" else status.title()
+            )
         else:
-            self.progress_bar.setFormat(f"Running · {rounds_used}/{rounds_budget or '∞'} rounds")
+            self.progress_bar.setFormat(
+                f"Running · {rounds_used}/{rounds_budget or '∞'} rounds"
+            )
         lines = [
             f"<b>Agent:</b> {self._html(task.get('agent') or 'general')}",
             f"<b>Created:</b> {self._format_time(task.get('created'))}",
             f"<b>Started:</b> {self._format_time(task.get('started'))}",
-            f"<b>Time used:</b> {seconds_used / 60:.1f} / {seconds_budget / 60:.1f} min" if seconds_budget else f"<b>Time used:</b> {seconds_used / 60:.1f} min",
+            (
+                f"<b>Time used:</b> {seconds_used / 60:.1f} / {seconds_budget / 60:.1f} min"
+                if seconds_budget
+                else f"<b>Time used:</b> {seconds_used / 60:.1f} min"
+            ),
             f"<b>Rounds:</b> {rounds_used} / {rounds_budget or 'unlimited'}",
             f"<b>Attempts:</b> {int(task.get('attempts') or 0)}",
         ]
@@ -529,8 +656,10 @@ class TaskPanel(QWidget):
         if quota_until > 0:
             lines.append(f"<b>Quota retry:</b> {self._format_time(quota_until)}")
         recovery_events = [
-            event for event in (task.get("events") or [])
-            if isinstance(event, dict) and "resuming after an interruption" in str(event.get("text") or "").lower()
+            event
+            for event in (task.get("events") or [])
+            if isinstance(event, dict)
+            and "resuming after an interruption" in str(event.get("text") or "").lower()
         ]
         if recovery_events:
             lines.append("<br><b>Recovery:</b> Resumed after interruption")
@@ -550,9 +679,13 @@ class TaskPanel(QWidget):
                         preview += "\\n\\n… Report preview truncated. Use View to open the full report."
                     lines.append("<br><b>Result preview:</b><br>" + self._html(preview))
                 except OSError as exc:
-                    lines.append(f"<br><b>Report:</b> Unable to preview — {self._html(exc)}")
+                    lines.append(
+                        f"<br><b>Report:</b> Unable to preview — {self._html(exc)}"
+                    )
             else:
-                lines.append(f"<br><b>Report:</b> Missing file — {self._html(report_path.name)}")
+                lines.append(
+                    f"<br><b>Report:</b> Missing file — {self._html(report_path.name)}"
+                )
         events = task.get("events") or []
         if events:
             lines.append("<br><b>Event history:</b>")
@@ -568,6 +701,7 @@ class TaskPanel(QWidget):
     @staticmethod
     def _html(value):
         import html
+
         return html.escape(str(value or "")).replace("\\n", "<br>")
 
     @staticmethod
@@ -576,12 +710,17 @@ class TaskPanel(QWidget):
             timestamp = float(value or 0)
             if timestamp <= 0:
                 return "—"
-            return __import__("datetime").datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M:%S")
-        except (TypeError, ValueError, OSError):
+            return (
+                __import__("datetime")
+                .datetime.fromtimestamp(timestamp)
+                .strftime("%Y-%m-%d %H:%M:%S")
+            )
+        except TypeError, ValueError, OSError:
             return "—"
 
     def _report_path(self, task):
         from pathlib import Path
+
         value = task.get("report_path") or task.get("report") or ""
         if not value:
             return None
@@ -594,23 +733,28 @@ class TaskPanel(QWidget):
         path = self._report_path(task)
         if not path or not path.is_file():
             from PyQt6.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Report unavailable", "The report file is missing or unavailable.")
+
+            QMessageBox.information(
+                self, "Report unavailable", "The report file is missing or unavailable."
+            )
             return None
         try:
             return path.read_text(encoding="utf-8")
         except OSError as exc:
             from PyQt6.QtWidgets import QMessageBox
+
             QMessageBox.warning(self, "Report unavailable", str(exc))
             return None
 
     def _workspace_path(self, task):
         from pathlib import Path
+
         value = task.get("workspace") or ""
         if not value:
             return None
         try:
             return Path(str(value))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
     def _open_selected_workspace(self):
@@ -622,6 +766,7 @@ class TaskPanel(QWidget):
             path.mkdir(parents=True, exist_ok=True)
             import sys
             import subprocess
+
             if sys.platform.startswith("win"):
                 subprocess.Popen(["explorer", str(path)])
             elif sys.platform == "darwin":
@@ -635,33 +780,56 @@ class TaskPanel(QWidget):
         task = self._tasks.get(self.selected_task_id(), {})
         workspace = self._workspace_path(task)
         if not workspace or not workspace.is_dir():
-            QMessageBox.information(self, "Workspace unavailable", "No task workspace exists yet.")
+            QMessageBox.information(
+                self, "Workspace unavailable", "No task workspace exists yet."
+            )
             return
         import zipfile
         from pathlib import Path
-        files = [p for p in workspace.rglob("*") if p.is_file() and not p.is_symlink()
-                 and ".git" not in p.parts and "__pycache__" not in p.parts]
+
+        files = [
+            p
+            for p in workspace.rglob("*")
+            if p.is_file()
+            and not p.is_symlink()
+            and ".git" not in p.parts
+            and "__pycache__" not in p.parts
+        ]
         report_path = self._report_path(task)
         if report_path and report_path.is_file():
             files.append(report_path)
         if not files:
-            QMessageBox.information(self, "No files", "This task has no generated files to export.")
+            QMessageBox.information(
+                self, "No files", "This task has no generated files to export."
+            )
             return
-        suggested = (str(task.get("title") or "task").strip() or "task").replace("/", "-").replace("\\", "-")
-        path, _ = QFileDialog.getSaveFileName(self, "Export task files", f"{suggested}.zip", "ZIP archive (*.zip)")
+        suggested = (
+            (str(task.get("title") or "task").strip() or "task")
+            .replace("/", "-")
+            .replace("\\", "-")
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export task files", f"{suggested}.zip", "ZIP archive (*.zip)"
+        )
         if not path:
             return
         destination = Path(path)
         if destination.suffix.lower() != ".zip":
             destination = destination.with_suffix(".zip")
         try:
-            with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            with zipfile.ZipFile(
+                destination, "w", compression=zipfile.ZIP_DEFLATED
+            ) as archive:
                 for file_path in files:
                     if file_path == report_path:
                         archive.write(file_path, f"report{file_path.suffix}")
                     else:
                         archive.write(file_path, file_path.relative_to(workspace))
-            QMessageBox.information(self, "Export complete", f"Exported {len(files)} file(s) to:\\n{destination}")
+            QMessageBox.information(
+                self,
+                "Export complete",
+                f"Exported {len(files)} file(s) to:\\n{destination}",
+            )
         except OSError as exc:
             QMessageBox.warning(self, "Export failed", str(exc))
 
@@ -694,6 +862,7 @@ class TaskPanel(QWidget):
             import os
             import sys
             import subprocess
+
             if sys.platform.startswith("win"):
                 os.startfile(str(path))
             elif sys.platform == "darwin":
@@ -702,6 +871,7 @@ class TaskPanel(QWidget):
                 subprocess.Popen(["xdg-open", str(path)])
         except Exception as exc:
             from PyQt6.QtWidgets import QMessageBox
+
             QMessageBox.warning(self, "Open report failed", str(exc))
 
     def _show_selected_report_folder(self):
@@ -714,6 +884,7 @@ class TaskPanel(QWidget):
             import os
             import sys
             import subprocess
+
             if sys.platform.startswith("win"):
                 subprocess.Popen(["explorer", "/select,", str(path)])
             elif sys.platform == "darwin":
@@ -722,6 +893,7 @@ class TaskPanel(QWidget):
                 subprocess.Popen(["xdg-open", str(path.parent)])
         except Exception as exc:
             from PyQt6.QtWidgets import QMessageBox
+
             QMessageBox.warning(self, "Open folder failed", str(exc))
 
     def _export_selected_report(self):
@@ -767,20 +939,25 @@ class TaskPanel(QWidget):
 
         suggested = str(task.get("title") or "task-report").strip() or "task-report"
         path, selected_filter = QFileDialog.getSaveFileName(
-            self, "Save Task Report", f"{suggested}.md",
-            "Markdown (*.md);;Text (*.txt)"
+            self, "Save Task Report", f"{suggested}.md", "Markdown (*.md);;Text (*.txt)"
         )
         if not path:
             return
         try:
             from pathlib import Path
+
             destination = Path(path)
-            if selected_filter.startswith("Text") and destination.suffix.lower() != ".txt":
+            if (
+                selected_filter.startswith("Text")
+                and destination.suffix.lower() != ".txt"
+            ):
                 destination = destination.with_suffix(".txt")
             elif destination.suffix.lower() not in {".md", ".txt"}:
                 destination = destination.with_suffix(".md")
             destination.write_text(report, encoding="utf-8")
-            QMessageBox.information(self, "Report saved", f"Report saved to:\\n{destination}")
+            QMessageBox.information(
+                self, "Report saved", f"Report saved to:\\n{destination}"
+            )
         except OSError as exc:
             QMessageBox.warning(self, "Export failed", str(exc))
 
@@ -814,17 +991,30 @@ class TaskPanel(QWidget):
         elif mode == "history":
             rows = [t for t in rows if t.get("status") in terminal_statuses]
         if agent and agent != "all":
-            rows = [t for t in rows if str(t.get("agent") or "").lower() == str(agent).lower()]
+            rows = [
+                t
+                for t in rows
+                if str(t.get("agent") or "").lower() == str(agent).lower()
+            ]
         if query:
-            rows = [t for t in rows if query in str(t.get("title") or "").casefold()
-                    or query in str(t.get("task") or "").casefold()
-                    or query in str(t.get("agent") or "").casefold()
-                    or query in str(t.get("status") or "").casefold()]
+            rows = [
+                t
+                for t in rows
+                if query in str(t.get("title") or "").casefold()
+                or query in str(t.get("task") or "").casefold()
+                or query in str(t.get("agent") or "").casefold()
+                or query in str(t.get("status") or "").casefold()
+            ]
         sort_mode = self.sort_box.currentData()
         if sort_mode == "oldest":
             rows.sort(key=lambda t: float(t.get("created") or 0))
         elif sort_mode == "status":
-            rows.sort(key=lambda t: (str(t.get("status") or ""), -float(t.get("created") or 0)))
+            rows.sort(
+                key=lambda t: (
+                    str(t.get("status") or ""),
+                    -float(t.get("created") or 0),
+                )
+            )
         elif sort_mode == "progress":
             rows.sort(key=lambda t: self._progress(t), reverse=True)
         else:
@@ -863,6 +1053,7 @@ class TaskPanel(QWidget):
             card_layout.setContentsMargins(4, 3, 4, 3)
             card_layout.setSpacing(2)
             title_label = QLabel(title[:52])
+            title_label.setTextFormat(Qt.TextFormat.PlainText)
             title_label.setToolTip(title)
             title_label.setWordWrap(True)
             title_label.setStyleSheet("font-weight: 600;")
@@ -870,41 +1061,10 @@ class TaskPanel(QWidget):
             meta_label.setStyleSheet(f"color: {C.TEXT_DIM}; font-size: 10px;")
             card_layout.addWidget(title_label)
             card_layout.addWidget(meta_label)
-            mini_actions = QHBoxLayout()
-            mini_actions.setContentsMargins(0, 1, 0, 0)
-            mini_actions.setSpacing(3)
-            task_id = str(task.get("id") or "")
-            task_status = str(task.get("status") or "")
-            if task_status in _ACTIVE:
-                steer = QPushButton("Steer")
-                steer.setToolTip("Send instructions to this running task")
-                steer.setMaximumHeight(22)
-                steer.setMinimumWidth(0)
-                steer.clicked.connect(lambda _checked=False, tid=task_id: self.steer_requested.emit(tid))
-                cancel = QPushButton("×")
-                cancel.setToolTip("Cancel task")
-                cancel.setMaximumWidth(28)
-                cancel.setMaximumHeight(22)
-                cancel.clicked.connect(lambda _checked=False, tid=task_id: self.cancel_requested.emit(tid))
-                mini_actions.addWidget(steer)
-                mini_actions.addWidget(cancel)
-            elif task_status in {"failed", "cancelled"}:
-                retry = QPushButton("Retry")
-                retry.setMaximumHeight(22)
-                retry.clicked.connect(lambda _checked=False, tid=task_id: self.retry_requested.emit(tid))
-                mini_actions.addWidget(retry)
-            else:
-                delete = QPushButton("Delete")
-                delete.setToolTip("Delete task and its files")
-                delete.setMaximumHeight(22)
-                delete.clicked.connect(lambda _checked=False, tid=task_id: self._confirm_delete_task(tid))
-                mini_actions.addWidget(delete)
-            mini_actions.addStretch(1)
-            card_layout.addLayout(mini_actions)
             item.setSizeHint(card.sizeHint())
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
-            if task_id == selected:
+            if str(task.get("id") or "") == selected:
                 self.list_widget.setCurrentItem(item)
         has_rows = self.list_widget.count() > 0
         self.empty_label.setVisible(not has_rows)
@@ -912,26 +1072,35 @@ class TaskPanel(QWidget):
         self.list_widget.setMaximumHeight(260 if has_rows else 0)
         self.empty_label.setText(
             "No active tasks. Create a task or switch to History to view completed work."
-            if not rows and mode == "active" else
-            "No tasks match your search or filters." if not rows else
-            "No tasks yet. Create your first task."
+            if not rows and mode == "active"
+            else (
+                "No tasks match your search or filters."
+                if not rows
+                else "No tasks yet. Create your first task."
+            )
         )
         active_tasks = [task for task in all_tasks if task.get("status") in _ACTIVE]
         active_count = len(active_tasks)
         summary = [f"ACTIVE BACKGROUND TASKS · {active_count}"]
         for task in active_tasks[:2]:
-            title = str(task.get("title") or task.get("task") or task.get("id") or "Task")
+            title = str(
+                task.get("title") or task.get("task") or task.get("id") or "Task"
+            )
             summary.append(f"• {title[:42]} · {self._progress(task):g}%")
         if active_count > 2:
             summary.append(f"and {active_count - 2} more")
-        self.active_summary.setText("\n".join(summary) if active_count else "No active background tasks")
+        self.active_summary.setText(
+            "\n".join(summary) if active_count else "No active background tasks"
+        )
         self.active_summary.setVisible(active_count > 0)
         current = self.list_widget.currentItem()
         self._selection_changed(current, None)
         selected_task = self._tasks.get(self.selected_task_id(), {})
         terminal = selected_task.get("status") not in _ACTIVE
         self.delete_button.setEnabled(bool(selected_task) and terminal)
-        self.clear_history_button.setEnabled(any(t.get("status") not in _ACTIVE for t in all_tasks))
+        self.clear_history_button.setEnabled(
+            any(t.get("status") not in _ACTIVE for t in all_tasks)
+        )
 
     def _confirm_delete_task(self, tid):
         task = self._tasks.get(str(tid), {})
@@ -939,7 +1108,8 @@ class TaskPanel(QWidget):
             return
         title = str(task.get("title") or task.get("task") or tid)
         answer = QMessageBox.question(
-            self, "Delete task",
+            self,
+            "Delete task",
             f"Permanently delete '{title}' and its task data/report?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -954,7 +1124,8 @@ class TaskPanel(QWidget):
             return
         title = str(task.get("title") or task.get("task") or tid)
         answer = QMessageBox.question(
-            self, "Delete task",
+            self,
+            "Delete task",
             f"Permanently delete '{title}' and its task data/report?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -967,7 +1138,8 @@ class TaskPanel(QWidget):
         if not count:
             return
         answer = QMessageBox.question(
-            self, "Delete task history",
+            self,
+            "Delete task history",
             f"Permanently delete {count} completed/failed/cancelled tasks and their task-owned data?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -1023,7 +1195,9 @@ class TaskPanel(QWidget):
             return
         self.list_widget.setCurrentItem(item)
         dialog = QDialog(self)
-        dialog.setWindowTitle(f"Background Task — {task.get('title') or task.get('task') or task_id}")
+        dialog.setWindowTitle(
+            f"Background Task — {task.get('title') or task.get('task') or task_id}"
+        )
         dialog.setMinimumSize(560, 420)
         dialog.resize(760, 620)
         dialog_bg = C.BG
@@ -1049,7 +1223,9 @@ class TaskPanel(QWidget):
         title.setWordWrap(True)
         title.setObjectName("task_dialog_title")
         layout.addWidget(title)
-        status = QLabel(f"{str(task.get('status') or 'unknown').upper()} · {self._progress(task)}%")
+        status = QLabel(
+            f"{str(task.get('status') or 'unknown').upper()} · {self._progress(task)}%"
+        )
         status.setObjectName("task_dialog_status")
         layout.addWidget(status)
         details = QTextBrowser(dialog)
@@ -1059,6 +1235,7 @@ class TaskPanel(QWidget):
         actions = QGridLayout()
         actions.setSpacing(6)
         buttons = []
+
         def add_button(label, callback, enabled=True):
             button = QPushButton(label)
             button.setEnabled(enabled)
@@ -1066,17 +1243,40 @@ class TaskPanel(QWidget):
             buttons.append(button)
             actions.addWidget(button, (len(buttons) - 1) // 2, (len(buttons) - 1) % 2)
             return button
+
         report = self._report_path(task)
         workspace = self._workspace_path(task)
-        add_button("View Report", lambda: self._view_report_for_task(task_id), bool(report and report.is_file()))
-        add_button("Open Report", lambda: self._open_report_for_task(task_id), bool(report and report.is_file()))
-        add_button("Workspace", lambda: self._open_workspace_for_task(task_id), bool(workspace and workspace.is_dir()))
-        add_button("Download ZIP", lambda: self._export_workspace_for_task(task_id), bool(workspace and workspace.is_dir()))
+        add_button(
+            "View Report",
+            lambda: self._view_report_for_task(task_id),
+            bool(report and report.is_file()),
+        )
+        add_button(
+            "Open Report",
+            lambda: self._open_report_for_task(task_id),
+            bool(report and report.is_file()),
+        )
+        add_button(
+            "Workspace",
+            lambda: self._open_workspace_for_task(task_id),
+            bool(workspace and workspace.is_dir()),
+        )
+        add_button(
+            "Download ZIP",
+            lambda: self._export_workspace_for_task(task_id),
+            bool(workspace and workspace.is_dir()),
+        )
         active = task.get("status") in _ACTIVE
         add_button("Steer", lambda: self._steer_task(task_id), active)
-        add_button("Finish & Report", lambda: self.finish_requested.emit(task_id), active)
+        add_button(
+            "Finish & Report", lambda: self.finish_requested.emit(task_id), active
+        )
         add_button("Cancel", lambda: self.cancel_requested.emit(task_id), active)
-        add_button("Retry", lambda: self.retry_requested.emit(task_id), task.get("status") in {"failed", "cancelled"})
+        add_button(
+            "Retry",
+            lambda: self.retry_requested.emit(task_id),
+            task.get("status") in {"failed", "cancelled"},
+        )
         add_button("Delete", lambda: self._confirm_delete_task(task_id), not active)
         close = QPushButton("Close")
         close.clicked.connect(dialog.accept)
@@ -1088,7 +1288,9 @@ class TaskPanel(QWidget):
         title = str(task.get("title") or task.get("task") or "Task")
         details = self._render_details_text(task)
         report = self._read_report(task)
-        return f"## {title}\n\n{details}\n\n---\n\n{report or 'No report available yet.'}"
+        return (
+            f"## {title}\n\n{details}\n\n---\n\n{report or 'No report available yet.'}"
+        )
 
     def _read_report(self, task):
         path = self._report_path(task)
@@ -1099,14 +1301,16 @@ class TaskPanel(QWidget):
 
     def _render_details_text(self, task):
         used = task.get("used") if isinstance(task.get("used"), dict) else {}
-        return "\n".join([
-            f"**Status:** {task.get('status', 'unknown')}",
-            f"**Agent:** {task.get('agent', 'general')}",
-            f"**Created:** {task.get('created_at') or task.get('created') or '—'}",
-            f"**Started:** {task.get('started_at') or task.get('started') or '—'}",
-            f"**Time used:** {used.get('seconds', 0)} seconds",
-            f"**Progress:** {self._progress(task)}%",
-        ])
+        return "\n".join(
+            [
+                f"**Status:** {task.get('status', 'unknown')}",
+                f"**Agent:** {task.get('agent', 'general')}",
+                f"**Created:** {task.get('created_at') or task.get('created') or '—'}",
+                f"**Started:** {task.get('started_at') or task.get('started') or '—'}",
+                f"**Time used:** {used.get('seconds', 0)} seconds",
+                f"**Progress:** {self._progress(task)}%",
+            ]
+        )
 
     def _view_report_for_task(self, task_id):
         self.list_widget.setCurrentItem(self._item_for_task(task_id))

@@ -168,7 +168,9 @@ def volume_mute(muted: bool | None = None) -> None:
             timeout=5,
         )
         if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "macOS rejected the mute change.")
+            raise RuntimeError(
+                result.stderr.strip() or "macOS rejected the mute change."
+            )
     else:
         result = subprocess.run(
             [
@@ -184,7 +186,9 @@ def volume_mute(muted: bool | None = None) -> None:
             timeout=5,
         )
         if result.returncode:
-            raise RuntimeError(result.stderr.strip() or "PulseAudio/PipeWire rejected the mute change.")
+            raise RuntimeError(
+                result.stderr.strip() or "PulseAudio/PipeWire rejected the mute change."
+            )
 
 
 def _win_endpoint_volume():
@@ -1104,8 +1108,14 @@ _ALIASES = {
     "volume_down": ("quieter", "lower volume", "turn it down", "decrease volume"),
     "mute": ("silence", "sound off", "no sound", "turn sound off", "disable sound"),
     "unmute": (
-        "sound on", "turn sound on", "turn the sound back on", "enable sound",
-        "restore sound", "unmute audio", "enable audio", "switch speakers on"
+        "sound on",
+        "turn sound on",
+        "turn the sound back on",
+        "enable sound",
+        "restore sound",
+        "unmute audio",
+        "enable audio",
+        "switch speakers on",
     ),
     "brightness_up": ("brighter", "raise brightness", "increase brightness"),
     "brightness_down": ("dimmer", "dim", "lower brightness", "decrease brightness"),
@@ -1417,10 +1427,13 @@ def computer_settings(
                     wanted=action,
                 )
             expected = (
-                True if action == "mute"
-                else False if action == "unmute"
-                else (not old_value) if old_value is not None
-                else None
+                True
+                if action == "mute"
+                else (
+                    False
+                    if action == "unmute"
+                    else (not old_value) if old_value is not None else None
+                )
             )
             if expected is not None and now is not expected:
                 return outcome.unverified(
@@ -1432,7 +1445,10 @@ def computer_settings(
             if old_value is not None and now != old_value:
                 push_undo(
                     f"speaker mute ({action})",
-                    lambda b=old_value: (volume_mute(b), f"Speaker mute restored to {b}.")[1],
+                    lambda b=old_value: (
+                        volume_mute(b),
+                        f"Speaker mute restored to {b}.",
+                    )[1],
                 )
             return outcome.done(
                 "computer_settings", wanted=action, muted=now, verified=True

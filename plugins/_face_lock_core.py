@@ -29,6 +29,7 @@ DRAWING
     and drawn on with lines only: no text in the picture - the words are on the
     lock screen, in the user's language.
 """
+
 from __future__ import annotations
 
 import base64
@@ -52,12 +53,12 @@ MODEL_ID = "sface_2021dec_int8"
 
 # Cosine similarity against the closest enrolled view.
 STRICTNESS = {"Relaxed": 0.36, "Normal": 0.42, "Strict": 0.50}
-STRANGER_BELOW = 0.28        # clearly someone else
-TURN_KEEP = 0.30             # still the same person while turned away
-TURN_NEEDED = 0.17           # yaw reached when asked to turn
-FRONTAL = 0.09               # yaw counted as looking straight
-MIN_FACE = 0.11              # face width / frame width to be judged at all
-WORK_WIDTH = 640             # frames are judged at this width
+STRANGER_BELOW = 0.28  # clearly someone else
+TURN_KEEP = 0.30  # still the same person while turned away
+TURN_NEEDED = 0.17  # yaw reached when asked to turn
+FRONTAL = 0.09  # yaw counted as looking straight
+MIN_FACE = 0.11  # face width / frame width to be judged at all
+WORK_WIDTH = 640  # frames are judged at this width
 
 # BGR, the HUD's colours (gui/theme.C)
 PRI = (255, 212, 0)
@@ -69,9 +70,11 @@ TONE_COLOR = {"idle": PRI, "busy": AMBER, "ok": GREEN, "bad": RED}
 
 # ── files ────────────────────────────────────────────────────────────────────
 
+
 def _model(name: str) -> Path:
     try:
         from core.paths import resource
+
         p = Path(resource("models", "face", name))
         if p.is_file():
             return p
@@ -87,6 +90,7 @@ def models_present() -> bool:
 def _profile_path() -> Path:
     try:
         from core.paths import data_dir
+
         base = Path(data_dir())
     except Exception:
         base = Path(__file__).resolve().parents[1]
@@ -95,11 +99,16 @@ def _profile_path() -> Path:
 
 def save_profile(features: np.ndarray) -> None:
     from core import secretstore
+
     feats = np.asarray(features, dtype=np.float32).reshape(-1, 128)
     blob = base64.b64encode(feats.tobytes()).decode("ascii")
-    doc = {"v": 1, "model": MODEL_ID, "views": int(feats.shape[0]),
-           "features": secretstore.protect(blob, PROFILE_NAME),
-           "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    doc = {
+        "v": 1,
+        "model": MODEL_ID,
+        "views": int(feats.shape[0]),
+        "features": secretstore.protect(blob, PROFILE_NAME),
+        "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
     path = _profile_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -114,6 +123,7 @@ def load_profile() -> np.ndarray | None:
         if doc.get("model") != MODEL_ID:
             return None
         from core import secretstore
+
         blob = secretstore.reveal(str(doc.get("features") or ""), PROFILE_NAME)
         if not blob:
             return None
@@ -137,6 +147,7 @@ def forget_profile() -> bool:
 
 # ── camera ───────────────────────────────────────────────────────────────────
 
+
 class Camera(cameras.Camera):
     """core/cameras' watched camera, its frames mirrored (as a mirror is, so
     "left" is the user's left) and at the width the face models work at."""
@@ -149,8 +160,9 @@ class Camera(cameras.Camera):
 def _mirrored(frame: np.ndarray) -> np.ndarray:
     h, w = frame.shape[:2]
     if w > WORK_WIDTH:
-        frame = cv2.resize(frame, (WORK_WIDTH, int(h * WORK_WIDTH / w)),
-                           interpolation=cv2.INTER_AREA)
+        frame = cv2.resize(
+            frame, (WORK_WIDTH, int(h * WORK_WIDTH / w)), interpolation=cv2.INTER_AREA
+        )
     return cv2.flip(frame, 1)
 
 
@@ -166,8 +178,10 @@ def jpeg(frame: np.ndarray) -> bytes:
 
 # ── seeing ───────────────────────────────────────────────────────────────────
 
+
 class Face:
     """One face found in a frame: box, five points, score."""
+
     __slots__ = ("row", "x", "y", "w", "h", "score", "points")
 
     def __init__(self, row: np.ndarray):
@@ -204,8 +218,9 @@ class Eyes:
     """The two models, made once per session."""
 
     def __init__(self):
-        self._det = cv2.FaceDetectorYN.create(str(_model(DETECTOR_FILE)), "", (320, 240),
-                                              0.85, 0.3, 50)
+        self._det = cv2.FaceDetectorYN.create(
+            str(_model(DETECTOR_FILE)), "", (320, 240), 0.85, 0.3, 50
+        )
         self._rec = cv2.FaceRecognizerSF.create(str(_model(RECOGNIZER_FILE)), "")
         self._size = (0, 0)
 
@@ -245,7 +260,7 @@ def same_person(features: list[np.ndarray], front: int = 4) -> bool:
     if len(features) < 2:
         return True
     m = np.stack(features)
-    ref = m[:max(1, min(front, len(m)))].mean(axis=0)
+    ref = m[: max(1, min(front, len(m)))].mean(axis=0)
     ref /= max(float(np.linalg.norm(ref)), 1e-9)
     sims = m @ ref
     return float(sims[:front].min()) >= 0.50 and float(sims.min()) >= 0.40
@@ -261,6 +276,7 @@ def turned(face: Face, side: str) -> bool:
 
 
 # ── drawing ──────────────────────────────────────────────────────────────────
+
 
 def _glow_line(img, a, b, color, width=2):
     dim = tuple(int(c * 0.35) for c in color)
@@ -295,14 +311,25 @@ def _grid(img, color, t):
 def _frame_corners(img, color):
     h, w = img.shape[:2]
     n = int(min(w, h) * 0.08)
-    for (x, y, dx, dy) in ((6, 6, 1, 1), (w - 7, 6, -1, 1), (6, h - 7, 1, -1), (w - 7, h - 7, -1, -1)):
+    for x, y, dx, dy in (
+        (6, 6, 1, 1),
+        (w - 7, 6, -1, 1),
+        (6, h - 7, 1, -1),
+        (w - 7, h - 7, -1, -1),
+    ):
         _glow_line(img, (x, y), (x + dx * n, y), color, 2)
         _glow_line(img, (x, y), (x, y + dy * n), color, 2)
 
 
-def draw(img: np.ndarray, face: Face | None, tone: str, t: float,
-         progress: float | None = None, side: str | None = None,
-         ticks: tuple[int, int] | None = None) -> np.ndarray:
+def draw(
+    img: np.ndarray,
+    face: Face | None,
+    tone: str,
+    t: float,
+    progress: float | None = None,
+    side: str | None = None,
+    ticks: tuple[int, int] | None = None,
+) -> np.ndarray:
     """Draw the scan over a (mirrored) frame and return it.
 
     progress  0..1 drawn as an arc round the face (enrolment, a match building)
@@ -323,13 +350,23 @@ def draw(img: np.ndarray, face: Face | None, tone: str, t: float,
         return img
 
     pad = 0.18
-    box = (face.x - face.w * pad, face.y - face.h * pad, face.w * (1 + 2 * pad), face.h * (1 + 2 * pad))
+    box = (
+        face.x - face.w * pad,
+        face.y - face.h * pad,
+        face.w * (1 + 2 * pad),
+        face.h * (1 + 2 * pad),
+    )
     _dim_outside(img, box, 0.5)
     _grid(img, color, t)
     x, y, bw, bh = (int(v) for v in box)
     n = int(min(bw, bh) * 0.22)
     pulse = int(3 * math.sin(t * 6))
-    for (px, py, dx, dy) in ((x, y, 1, 1), (x + bw, y, -1, 1), (x, y + bh, 1, -1), (x + bw, y + bh, -1, -1)):
+    for px, py, dx, dy in (
+        (x, y, 1, 1),
+        (x + bw, y, -1, 1),
+        (x, y + bh, 1, -1),
+        (x + bw, y + bh, -1, -1),
+    ):
         px, py = px - dx * pulse, py - dy * pulse
         _glow_line(img, (px, py), (px + dx * n, py), color, 3)
         _glow_line(img, (px, py), (px, py + dy * n), color, 3)
@@ -350,18 +387,45 @@ def draw(img: np.ndarray, face: Face | None, tone: str, t: float,
     r = int(max(face.w, face.h) * 0.95)
     spin = (t * 40) % 360
     for k in range(0, 360, 30):
-        cv2.ellipse(img, (cx, cy), (r, r), 0, k + spin, k + spin + 10,
-                    tuple(int(c * 0.5) for c in color), 1, cv2.LINE_AA)
+        cv2.ellipse(
+            img,
+            (cx, cy),
+            (r, r),
+            0,
+            k + spin,
+            k + spin + 10,
+            tuple(int(c * 0.5) for c in color),
+            1,
+            cv2.LINE_AA,
+        )
     if ticks is not None:
         done, total = ticks
         seg = 360.0 / max(1, total)
         for i in range(total):
             c = color if i < done else tuple(int(v * 0.25) for v in color)
-            cv2.ellipse(img, (cx, cy), (r + 8, r + 8), -90, i * seg + 3, (i + 1) * seg - 3,
-                        c, 4, cv2.LINE_AA)
+            cv2.ellipse(
+                img,
+                (cx, cy),
+                (r + 8, r + 8),
+                -90,
+                i * seg + 3,
+                (i + 1) * seg - 3,
+                c,
+                4,
+                cv2.LINE_AA,
+            )
     elif progress is not None:
-        cv2.ellipse(img, (cx, cy), (r + 8, r + 8), -90, 0, 360 * max(0.0, min(1.0, progress)),
-                    color, 4, cv2.LINE_AA)
+        cv2.ellipse(
+            img,
+            (cx, cy),
+            (r + 8, r + 8),
+            -90,
+            0,
+            360 * max(0.0, min(1.0, progress)),
+            color,
+            4,
+            cv2.LINE_AA,
+        )
 
     if side in ("left", "right"):
         d = -1 if side == "left" else 1

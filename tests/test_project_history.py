@@ -19,7 +19,10 @@ def test_project_history_adds_recent_and_sets_workspace(tmp_path, monkeypatch):
     history = config_manager.add_project_to_history(str(second))
 
     assert config_manager.get_workspace_path() == str(second.resolve())
-    assert [item["path"] for item in history] == [str(second.resolve()), str(first.resolve())]
+    assert [item["path"] for item in history] == [
+        str(second.resolve()),
+        str(first.resolve()),
+    ]
 
 
 def test_project_history_deduplicates_and_caps(tmp_path, monkeypatch):
@@ -41,7 +44,9 @@ def test_project_history_deduplicates_and_caps(tmp_path, monkeypatch):
     assert len({item["path"] for item in history}) == len(history)
 
 
-def test_project_history_retains_missing_paths_until_user_removes_them(tmp_path, monkeypatch):
+def test_project_history_retains_missing_paths_until_user_removes_them(
+    tmp_path, monkeypatch
+):
     config = tmp_path / "config.json"
     monkeypatch.setattr(config_manager, "CONFIG_FILE", config)
     monkeypatch.setattr(config_manager, "CONFIG_DIR", tmp_path)

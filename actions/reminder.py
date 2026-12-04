@@ -304,7 +304,6 @@ def _schedule_linux(target_dt: datetime, task_name: str, script_path: Path) -> s
     return ""
 
 
-
 _REMINDER_CLEANUP_LOCK = threading.Lock()
 _REMINDER_CLEANUP_STATE = threading.local()
 _REMINDER_RETENTION_SECONDS = 30 * 24 * 60 * 60
@@ -316,7 +315,7 @@ def _read_reminder_index() -> list[dict]:
         data = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
         rows = data.get("reminders", []) if isinstance(data, dict) else []
         return [row for row in rows if isinstance(row, dict)]
-    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+    except OSError, json.JSONDecodeError, TypeError, ValueError:
         return []
 
 
@@ -336,7 +335,7 @@ def list_reminders() -> list[dict]:
                 for row in rows:
                     try:
                         due = float(row.get("due") or 0)
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         continue
                     reminder_id = str(row.get("id") or "").strip()
                     if reminder_id and due > 0 and due < cutoff:
@@ -350,7 +349,7 @@ def list_reminders() -> list[dict]:
     def _due(row):
         try:
             return float(row.get("due") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 0.0
 
     return sorted(rows, key=_due)
@@ -389,11 +388,20 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 detail = (probe.stderr or probe.stdout).lower()
                 if not any(
                     marker in detail
-                    for marker in ("cannot find", "does not exist", "no tasks are running")
+                    for marker in (
+                        "cannot find",
+                        "does not exist",
+                        "no tasks are running",
+                    )
                 ):
                     return False, (
                         "Could not verify Windows scheduler cancellation: "
-                        + (probe.stderr or probe.stdout or result.stderr or "unknown response")
+                        + (
+                            probe.stderr
+                            or probe.stdout
+                            or result.stderr
+                            or "unknown response"
+                        )
                     )
         elif platform_name == "mac":
             plist = Path.home() / "Library" / "LaunchAgents" / f"{job_id}.plist"
@@ -421,11 +429,20 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 probe_detail = (probe.stderr or probe.stdout).lower()
                 if not any(
                     marker in probe_detail
-                    for marker in ("could not find service", "service is not loaded", "not found")
+                    for marker in (
+                        "could not find service",
+                        "service is not loaded",
+                        "not found",
+                    )
                 ):
                     return False, (
                         "Could not verify launchd cancellation: "
-                        + (probe.stderr or probe.stdout or detail or "unknown scheduler response")
+                        + (
+                            probe.stderr
+                            or probe.stdout
+                            or detail
+                            or "unknown scheduler response"
+                        )
                     )
             plist.unlink(missing_ok=True)
         elif job_id.startswith("at:"):
@@ -451,7 +468,10 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     if line.split() and line.split()[0].isdigit()
                 }
                 if not job_number.isdigit() or job_number in pending:
-                    return False, "The at scheduler still reports this reminder as pending."
+                    return (
+                        False,
+                        "The at scheduler still reports this reminder as pending.",
+                    )
         else:
             unit = job_id.removeprefix("systemd:")
             result = subprocess.run(
@@ -463,9 +483,13 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
             if result.returncode != 0:
                 probe = subprocess.run(
                     [
-                        "systemctl", "--user", "show",
-                        f"{unit}.timer", f"{unit}.service",
-                        "--property=ActiveState", "--value",
+                        "systemctl",
+                        "--user",
+                        "show",
+                        f"{unit}.timer",
+                        f"{unit}.service",
+                        "--property=ActiveState",
+                        "--value",
                     ],
                     capture_output=True,
                     text=True,
@@ -475,8 +499,14 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 if probe.returncode != 0 or len(states) < 2:
                     detail = (result.stderr or result.stdout or probe.stderr).strip()
                     return False, f"Could not verify scheduler cancellation: {detail}"
-                if any(state in {"active", "activating", "reloading", "deactivating"} for state in states):
-                    return False, "systemd still reports the reminder timer or service active."
+                if any(
+                    state in {"active", "activating", "reloading", "deactivating"}
+                    for state in states
+                ):
+                    return (
+                        False,
+                        "systemd still reports the reminder timer or service active.",
+                    )
     except (OSError, subprocess.CalledProcessError) as exc:
         return False, f"Could not cancel system reminder: {exc}"
     remaining = [r for r in rows if str(r.get("id")) != reminder_id]
@@ -484,14 +514,17 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
     try:
         index.parent.mkdir(parents=True, exist_ok=True)
         tmp = index.with_suffix(index.suffix + ".tmp")
-        tmp.write_text(json.dumps({"reminders": remaining}, ensure_ascii=False, indent=2),
-                       encoding="utf-8")
+        tmp.write_text(
+            json.dumps({"reminders": remaining}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
         tmp.replace(index)
     except OSError as exc:
         return False, f"Reminder cancelled, but index could not be updated: {exc}"
     script = _scripts_dir() / f"{reminder_id}.py"
     script.unlink(missing_ok=True)
     return True, "Reminder cancelled."
+
 
 def reminder(
     parameters: dict,
@@ -517,7 +550,9 @@ def reminder(
 
     os_name = _get_os()
     safe_msg = _sanitise(message)
-    task_name = f"JARVISReminder_{target_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    task_name = (
+        f"JARVISReminder_{target_dt.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    )
 
     try:
         script_path = _write_notify_script(task_name, safe_msg, os_name)

@@ -24,6 +24,26 @@ def test_redacts_nested_credential_fields_without_mutating_input():
 
 
 def test_redacts_full_multiword_password():
-    assert redact_sensitive_text(
-        'password: "correct horse battery staple"'
-    ) == "password: [REDACTED]"
+    assert (
+        redact_sensitive_text('password: "correct horse battery staple"')
+        == "password: [REDACTED]"
+    )
+
+
+def test_redacts_authorization_and_recognized_secret_formats():
+    text = "Authorization: Bearer token-value\nkey=sk-proj-12345678901234567890"
+    redacted = redact_sensitive_text(text)
+    assert "token-value" not in redacted
+    assert "sk-proj-12345678901234567890" not in redacted
+    assert "Authorization: [REDACTED]" in redacted
+
+
+def test_redacts_camel_case_nested_keys_and_lists_without_touching_safe_values():
+    value = {
+        "userPreferences": {"theme": "dark", "apiKey": "private-value"},
+        "products": [{"name": "Plain mug", "sessionToken": "session-value"}],
+    }
+    redacted = redact_sensitive_mapping(value)
+    assert redacted["userPreferences"] == {"theme": "dark", "apiKey": "[REDACTED]"}
+    assert redacted["products"] == [{"name": "Plain mug", "sessionToken": "[REDACTED]"}]
+    assert value["userPreferences"]["apiKey"] == "private-value"
