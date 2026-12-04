@@ -184,7 +184,12 @@ def _stop_worker(process: mp.Process) -> bool:
 
 
 def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
-    """Terminate active plugin workers during application shutdown."""
+    """Terminate active plugin workers within one shared shutdown deadline.
+
+    Keep the worker registry locked while inspecting and joining processes.
+    The owning run thread performs process cleanup, so this prevents shutdown
+    from racing that cleanup while the child process exits independently.
+    """
     global _workers_stopping
     timeout = float(timeout)
     if not 0 <= timeout < float("inf"):
@@ -192,40 +197,42 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
             "plugin worker shutdown timeout must be finite and non-negative"
         )
     deadline = time.monotonic() + min(timeout, 30.0)
+
     with _workers_lock:
         _workers_stopping = True
-        workers = tuple(_active_workers)
-    try:
-        for process in workers:
-            with _workers_lock:
-                if process not in _active_workers:
-                    continue
+        try:
+            workers = tuple(_active_workers)
+
+            # Request termination for every worker before waiting.
+            for process in workers:
                 if process.is_alive():
                     try:
                         process.terminate()
-                    except OSError:
+                    except (OSError, ValueError):
                         pass
-        for process in workers:
-            with _workers_lock:
-                if process not in _active_workers:
+
+            # Give workers the remaining shared budget to exit.
+            for process in workers:
+                if not process.is_alive():
                     continue
                 remaining = max(0.0, deadline - time.monotonic())
-                if process.is_alive():
-                    process.join(min(0.1, remaining))
-                if process.is_alive():
-                    try:
-                        process.kill()
-                    except OSError:
-                        pass
-                    remaining = max(0.0, deadline - time.monotonic())
-                    process.join(min(0.1, remaining))
-        with _workers_lock:
-            return all(
-                process not in _active_workers or not process.is_alive()
-                for process in workers
-            )
-    finally:
-        with _workers_lock:
+                if remaining:
+                    process.join(remaining)
+
+            # Escalate only workers that did not respond to terminate().
+            for process in workers:
+                if not process.is_alive():
+                    continue
+                try:
+                    process.kill()
+                except (OSError, ValueError):
+                    pass
+                remaining = max(0.0, deadline - time.monotonic())
+                if remaining:
+                    process.join(remaining)
+
+            return all(not process.is_alive() for process in workers)
+        finally:
             _workers_stopping = False
 
 
