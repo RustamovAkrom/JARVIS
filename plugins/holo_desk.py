@@ -263,7 +263,16 @@ def _screen():
 
 
 def is_open() -> bool:
-    return _desk["window"] is not None
+    w = _desk["window"]
+    if w is None:
+        return False
+    visible = D.on_gui(w.isVisible)
+    if visible:
+        return True
+    # A failed native-window recreation must not leave a stale "open" state or
+    # keep the camera/gesture service claimed indefinitely.
+    close_desk()
+    return False
 
 
 def _locked() -> bool:
@@ -485,7 +494,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not ok:
                 return f"status=failed reason={why}."
         w = _desk["window"]
-        D.on_gui(lambda: w.set_mode(mode))
+        visible = D.on_gui(lambda: w.set_mode(mode))
+        if not visible:
+            close_desk()
+            return "status=failed reason=Windows could not create the transparent overlay. The desk was closed cleanly; try opening it again."
         said = (
             "The panels now float over the user's screen; the mouse is theirs, the hands move the "
             "panels."

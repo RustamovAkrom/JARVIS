@@ -1025,16 +1025,26 @@ class RoutinesPanel(ListPanel):
 
     def load(self):
         from datetime import datetime
-        from core.routines import desktop
+        from core.routines.runtime import get_engine
 
-        eng = desktop.engine()
+        # The routines package exposes its active engine through runtime; it has
+        # no ``desktop`` module (desktop automation lives under core.tasks).
+        eng = get_engine()
         if eng is None:
             return {"rows": []}
         rows = []
-        for r in eng.list():
+        for r in eng.list() or []:
+            if not isinstance(r, dict):
+                continue
             if not r.get("enabled") or r.get("system") or not r.get("next_ts"):
                 continue
-            rows.append((float(r["next_ts"]), r.get("name") or r.get("text") or ""))
+            try:
+                timestamp = float(r["next_ts"])
+            except (TypeError, ValueError, OverflowError):
+                continue
+            name = str(r.get("name") or r.get("text") or "").strip()
+            if name:
+                rows.append((timestamp, name))
         rows.sort()
         return {
             "rows": [
@@ -1554,24 +1564,38 @@ class HoloDesk(QWidget):
                 | Qt.WindowType.Tool
                 | Qt.WindowType.WindowTransparentForInput
             )
-        self.setWindowFlags(flags)
+        # Set the surface attributes before recreating the native window. On
+        # Windows, changing translucency while the fullscreen QWidget is still
+        # visible can leave its layered surface detached from the new HWND.
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, overlay)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, not overlay)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, overlay)
+        self.setWindowFlags(flags)
 
-    def set_mode(self, mode: str) -> None:
-        if mode not in ("camera", "overlay") or mode == self.mode:
-            return
+    def set_mode(self, mode: str) -> bool:
+        if mode not in ("camera", "overlay"):
+            return False
+        if mode == self.mode:
+            return self.isVisible()
         screen = self.screen()
+        geometry = screen.geometry() if screen is not None else self.geometry()
+        # Windows must create the layered HWND with translucency already set.
+        # Toggling WA_TranslucentBackground on the existing HWND makes
+        # UpdateLayeredWindowIndirect fail with ERROR_INVALID_PARAMETER.
+        self.hide()
+        self.destroy()
         self.mode = mode
         self._apply_mode()
-        if screen is not None:
-            self.setGeometry(screen.geometry())
+        self.setGeometry(geometry)
         self.showFullScreen()
         if mode == "camera":
             self.raise_()
             self.activateWindow()
+        else:
+            self.raise_()
+        self.update()
         self.sounds.play("open")
+        return self.isVisible()
 
     # ── opening and closing ────────────────────────────────────────────────
     def open_on(self, screen) -> None:
