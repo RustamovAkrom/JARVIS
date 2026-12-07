@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 from importlib.util import find_spec
 from typing import Any, AsyncIterator, Optional
+from urllib.parse import urlsplit
 
 from .base import DEFAULT_CAPS, Field, FunctionCall
 
@@ -137,6 +138,30 @@ CATALOG = (
         "values": {"base_url": PRESETS["Jan"], **_LOCAL_BUDGET},
     },
     {
+        "id": "atomic_chat",
+        "label": "Atomic Chat (Qwen 3.5)",
+        "note": "OpenAI-compatible · local · Bearer token may be required",
+        "local": True,
+        "custom_endpoint": True,
+        "values": {
+            "base_url": "http://127.0.0.1:1337/v1",
+            "model": "ggml-org/Qwen3_5-4B-Q4_K_M",
+            **_LOCAL_BUDGET,
+        },
+    },
+    {
+        "id": "custom_local",
+        "label": "Custom local endpoint",
+        "note": "OpenAI-compatible · your computer · manual model or REFRESH",
+        "local": True,
+        "custom_endpoint": True,
+        "values": {
+            "base_url": "http://127.0.0.1:1337/v1",
+            "model": "",
+            **_LOCAL_BUDGET,
+        },
+    },
+    {
         "id": "groq",
         "label": "Groq",
         "note": "cloud · very fast · free tier",
@@ -196,7 +221,7 @@ CATALOG = (
         "id": "custom",
         "label": "Something else",
         "note": "type the address yourself",
-        "local": None,
+        "local": False,
         "values": {},
     },
 )
@@ -228,6 +253,28 @@ def _normalise(url: str) -> str:
     if not path:
         url += "/v1"
     return url
+
+
+def validate_endpoint(url: str, *, require_local: bool = False) -> str:
+    """Return a normalized OpenAI-compatible endpoint or raise ValueError."""
+    raw = (url or "").strip()
+    if "://" in raw and raw.split("://", 1)[0].lower() not in ("http", "https"):
+        raise ValueError("Use an http:// or https:// endpoint with a host name.")
+    normalized = _normalise(url)
+    if not normalized:
+        raise ValueError("Enter an endpoint address.")
+    try:
+        parts = urlsplit(normalized)
+        _ = parts.port  # Force validation of malformed/out-of-range ports.
+    except ValueError as exc:
+        raise ValueError("The endpoint address or port is invalid.") from exc
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ValueError("Use an http:// or https:// endpoint with a host name.")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("Do not include credentials, query strings, or fragments in the endpoint.")
+    if require_local and not _is_own_hardware(normalized):
+        raise ValueError("Offline custom endpoints must use localhost, a private IP, or a .local/.lan host.")
+    return normalized
 
 
 def _int_or(value, default):
@@ -787,14 +834,14 @@ PROVIDER = {
             "Model",
             kind="choice",
             choices=(),
-            hint="Press LIST to read the models this server offers",
+            hint="Select REFRESH to load models from this server",
         ),
         Field(
             "api_key",
             "API key",
             kind="secret",
             required=False,
-            hint="Local servers usually need none",
+            hint="If this local server requires a token, enter it here.",
         ),
         # Filled in by TEST, not asked. The user is the wrong person to ask
         # whether a model is multimodal — see OpenAICompatLLM.can_see. Kept as a

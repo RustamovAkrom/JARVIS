@@ -7,6 +7,8 @@ from PyQt6.QtWidgets import QVBoxLayout, QWidget, QPushButton, QComboBox, QLabel
 
 from gui.components.settings import SettingRow, SettingsSection
 from gui.themes.tokens import Space
+from memory.config_manager import get_ui_language
+from memory.translations import translate
 
 
 class VoiceAudioPage(QWidget):
@@ -20,6 +22,7 @@ class VoiceAudioPage(QWidget):
         parent=None,
     ):
         super().__init__(parent)
+        self._status_source: tuple[str, dict[str, str]] | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(Space.LG)
@@ -35,6 +38,7 @@ class VoiceAudioPage(QWidget):
             activation = SettingsSection(
                 "Voice activation",
                 "Wake word and push-to-talk settings remain connected to the existing Controls handlers.",
+                translator=self._tr,
             )
             controls = QPushButton("Wake word and push-to-talk controls")
             controls.setObjectName("voice_activation_controls")
@@ -46,12 +50,14 @@ class VoiceAudioPage(QWidget):
                     "Wake word and push-to-talk",
                     "Open the existing controls for microphone activation behavior.",
                     controls,
+                    translator=self._tr,
                 )
             )
             layout.addWidget(activation)
         sensitivity = SettingsSection(
             "Wake word sensitivity",
             "Higher values reduce false activations; lower values make detection more sensitive. The detector runs locally.",
+            translator=self._tr,
         )
         self.threshold_combo = QComboBox()
         self.threshold_combo.setObjectName("wake_word_threshold")
@@ -69,9 +75,12 @@ class VoiceAudioPage(QWidget):
                 "Detection threshold",
                 "Adjust wake-word detection sensitivity.",
                 self.threshold_combo,
+                translator=self._tr,
             )
         )
-        sensitivity.add_row(SettingRow("Status", "", self.threshold_error))
+        sensitivity.add_row(
+            SettingRow("Status", "", self.threshold_error, translator=self._tr)
+        )
         layout.addWidget(sensitivity)
         layout.addStretch(1)
 
@@ -81,8 +90,23 @@ class VoiceAudioPage(QWidget):
         try:
             result = self._threshold_changed(float(self.threshold_combo.currentData()))
             if result is not None:
-                self.threshold_error.setText("Sensitivity saved and applied.")
+                self._set_status("Sensitivity saved and applied.")
                 self.threshold_error.show()
         except Exception as exc:
-            self.threshold_error.setText(f"Could not apply sensitivity: {exc}")
+            self._set_status("Could not apply sensitivity: {error}", error=str(exc))
             self.threshold_error.show()
+
+    def _tr(self, text: str, **values: str) -> str:
+        return translate(text, get_ui_language(), **values)
+
+    def _set_status(self, source: str, **values: str) -> None:
+        self._status_source = source, values
+        self.threshold_error.setText(self._tr(source, **values))
+
+    def retranslate(self) -> None:
+        """Refresh visible settings copy after a locale change."""
+        for section in self.findChildren(SettingsSection):
+            section.retranslate()
+        if self._status_source is not None:
+            source, values = self._status_source
+            self.threshold_error.setText(self._tr(source, **values))

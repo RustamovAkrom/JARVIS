@@ -10,7 +10,9 @@ def test_pyside6_binding_aliases_qt_modules_in_clean_process():
     if importlib.util.find_spec("PySide6") is None:
         pytest.skip("PySide6 is installed only in the dedicated compatibility job")
     if importlib.util.find_spec("PySide6.QtWebEngineWidgets") is None:
-        pytest.skip("PySide6-WebEngine is installed only in the dedicated compatibility job")
+        pytest.skip(
+            "PySide6-WebEngine is installed only in the dedicated compatibility job"
+        )
     script = r"""
 from core.qt import BINDING
 from core.qt.QtCore import QObject, Signal, Slot

@@ -24,6 +24,8 @@ tasks/
 cloud_state/
 databases/
 
+codex-promt.md
+
 **/token*.json
 **/client_secret*.json
 *credentials*.json

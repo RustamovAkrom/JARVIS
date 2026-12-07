@@ -10,13 +10,11 @@ main Gemini Live session; there is no separate vision session here.
 from __future__ import annotations
 
 import io
-import json
 import time
 
 import numpy as np
 
 from core.lazyimport import LazyModule, installed
-from core.runtime_paths import PATHS
 
 # OpenCV is 224 ms and is only ever touched by the webcam path — see
 # core/lazyimport.py. Screen capture, which is what this action does on almost
@@ -42,27 +40,10 @@ except ImportError:
     _PIL = False
 
 
-_CONFIG_PATH = PATHS.api_config_file
-
-
-def _load_config() -> dict:
-    try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-
-def _save_config_key(key: str, value) -> None:
-    try:
-        cfg = _load_config()
-        cfg[key] = value
-        _CONFIG_PATH.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
-    except Exception as e:
-        print(f"[Vision] ⚠️  Could not save config key '{key}': {e}")
-
-
 def _get_os() -> str:
-    return _load_config().get("os_system", "windows").lower()
+    from memory.config_manager import get_os_system
+
+    return get_os_system()
 
 
 _IMG_MAX_W = 1280
@@ -138,19 +119,31 @@ def _detect_camera_index() -> int:
     for idx in range(6):
         if _probe_camera(idx, backend):
             print(f"[Vision] ✅ Camera found at index {idx}")
-            _save_config_key("camera_index", idx)
+            _remember_camera_index(idx)
             return idx
         print(f"[Vision] ⚠️  Camera index {idx}: no usable frame")
 
     print("[Vision] ⚠️  No camera found — defaulting to index 0")
-    _save_config_key("camera_index", 0)
+    _remember_camera_index(0)
     return 0
 
 
+def _remember_camera_index(index: int) -> None:
+    """Persist the detected camera without making capture depend on storage."""
+    from memory.config_manager import save_camera_index
+
+    try:
+        save_camera_index(index)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[Vision] Could not save camera selection: {type(exc).__name__}")
+
+
 def _get_camera_index() -> int:
-    cfg = _load_config()
-    if "camera_index" in cfg:
-        return int(cfg["camera_index"])
+    from memory.config_manager import get_camera_index
+
+    index = get_camera_index()
+    if index is not None:
+        return index
     return _detect_camera_index()
 
 

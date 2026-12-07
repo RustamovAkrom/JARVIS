@@ -83,6 +83,7 @@ def test_routine_settings_list_toggle_remove_and_quiet(monkeypatch):
 def test_integrated_listener_needs_no_companion_executable(monkeypatch):
     app = QApplication.instance() or QApplication([])
     import gui.settings.categories.automation as automation
+
     monkeypatch.setattr(automation, "listener_status", lambda: None)
     monkeypatch.setattr(automation, "autostart_enabled", lambda: False)
     page = AutomationSettingsPage()
@@ -95,14 +96,17 @@ def test_integrated_listener_needs_no_companion_executable(monkeypatch):
 def test_listener_toggle_uses_shared_cli_lifecycle(monkeypatch):
     app = QApplication.instance() or QApplication([])
     import gui.settings.categories.automation as automation
+
     calls = []
     monkeypatch.setattr(
-        automation, "start_listener",
-        lambda: (calls.append("start") or (True, "Starting."))
+        automation,
+        "start_listener",
+        lambda: (calls.append("start") or (True, "Starting.")),
     )
     monkeypatch.setattr(
-        automation, "stop_listener",
-        lambda: (calls.append("stop") or (True, "Stopping."))
+        automation,
+        "stop_listener",
+        lambda: (calls.append("stop") or (True, "Stopping.")),
     )
     monkeypatch.setattr(automation, "listener_status", lambda: None)
     monkeypatch.setattr(automation, "autostart_enabled", lambda: False)
@@ -118,15 +122,16 @@ def test_listener_toggle_uses_shared_cli_lifecycle(monkeypatch):
 def test_autostart_is_independent_of_current_listener_state(monkeypatch):
     app = QApplication.instance() or QApplication([])
     import gui.settings.categories.automation as automation
+
     configured = []
     monkeypatch.setattr(
-        automation, "set_autostart_enabled",
-        lambda enabled: (configured.append(enabled) or enabled)
+        automation,
+        "set_autostart_enabled",
+        lambda enabled: (configured.append(enabled) or enabled),
     )
     monkeypatch.setattr(automation, "listener_status", lambda: None)
     monkeypatch.setattr(
-        automation, "autostart_enabled",
-        lambda: bool(configured and configured[-1])
+        automation, "autostart_enabled", lambda: bool(configured and configured[-1])
     )
     page = AutomationSettingsPage()
     page._toggle_clap_autostart(True)

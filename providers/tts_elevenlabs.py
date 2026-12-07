@@ -282,7 +282,7 @@ PROVIDER = {
             "Voice",
             kind="choice",
             choices=(),
-            hint="Press LIST to read the voices on your account",
+            hint="Select REFRESH to load voices from your account",
         ),
         Field(
             "model",

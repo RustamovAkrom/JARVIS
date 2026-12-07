@@ -10,7 +10,6 @@ from pathlib import Path
 
 from core.runtime_paths import PATHS
 
-
 _QT_APP = None
 
 
@@ -114,7 +113,10 @@ def restart_listener():
             return start_listener()
         time.sleep(0.1)
 
-    return False, "JARVIS listener did not stop within 4 seconds; restart was cancelled."
+    return (
+        False,
+        "JARVIS listener did not stop within 4 seconds; restart was cancelled.",
+    )
 
 
 def autostart_enabled() -> bool:
@@ -129,5 +131,3 @@ def set_autostart_enabled(enabled: bool) -> bool:
 
     Autostart.set(bool(enabled))
     return Autostart.enabled()
-
-

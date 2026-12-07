@@ -40,7 +40,9 @@ class GeneralSettingsPage(QWidget):
         layout.addWidget(self.error_label)
 
         basics = SettingsSection(
-            "Application behavior", "Startup and everyday application preferences."
+            "Application behavior",
+            "Startup and everyday application preferences.",
+            translator=self._tr,
         )
         layout.addWidget(basics)
         self._add_toggle(
@@ -66,16 +68,15 @@ class GeneralSettingsPage(QWidget):
         )
 
         language = SettingsSection(
-            self._tr("Language & region"),
-            self._tr(
-                "Choose your interface language and preferred country or region in one place."
-            ),
+            "Language & region",
+            "Choose your interface language and preferred country or region in one place.",
+            translator=self._tr,
         )
         self.language_combo = QComboBox()
         self.language_combo.setObjectName("app_language")
-        self.language_combo.setAccessibleName("Interface language")
+        self.language_combo.setAccessibleName(self._tr("Interface language"))
         self.language_combo.setAccessibleDescription(
-            "Choose the interface language. Restart JARVIS to apply it throughout the interface."
+            self._tr("Choose the interface language. Changes apply as you navigate.")
         )
         for code, name in languages.items():
             self.language_combo.addItem(name, code)
@@ -83,8 +84,9 @@ class GeneralSettingsPage(QWidget):
         language.add_row(
             SettingRow(
                 "Interface language",
-                "Choose a supported language. Restart JARVIS to apply it throughout the interface.",
+                "Choose a supported language. Changes apply as you navigate.",
                 self.language_combo,
+                translator=self._tr,
             )
         )
         self._current_language = current_language
@@ -102,17 +104,18 @@ class GeneralSettingsPage(QWidget):
             self.country_combo.currentIndexChanged.connect(country_changed)
         language.add_row(
             SettingRow(
-                self._tr("Country or region"),
-                self._tr(
-                    "Your country or region is saved separately from your interface language. You can change it at any time."
-                ),
+                "Country or region",
+                "Your country or region is saved separately from your interface language. You can change it at any time.",
                 self.country_combo,
+                translator=self._tr,
             )
         )
         layout.addWidget(language)
 
         shortcuts = SettingsSection(
-            "Keyboard shortcuts", "Available throughout the main JARVIS window."
+            "Keyboard shortcuts",
+            "Available throughout the main JARVIS window.",
+            translator=self._tr,
         )
         for name, shortcut in (
             ("Mute microphone", "F4"),
@@ -127,7 +130,7 @@ class GeneralSettingsPage(QWidget):
             value.setStyleSheet(
                 f"color:{C.TEXT}; background:{C.PANEL2}; border:1px solid {C.BORDER}; border-radius:5px; padding:5px 9px;"
             )
-            shortcuts.add_row(SettingRow(name, "", value))
+            shortcuts.add_row(SettingRow(name, "", value, translator=self._tr))
         layout.addWidget(shortcuts)
         layout.addStretch(1)
         self.refresh_state()
@@ -137,6 +140,19 @@ class GeneralSettingsPage(QWidget):
         from memory.config_manager import get_ui_language
 
         return translate(text, get_ui_language())
+
+    def retranslate(self) -> None:
+        """Refresh the visible General Settings copy after a language change."""
+        for section in self.findChildren(SettingsSection):
+            section.retranslate()
+        self.language_combo.setAccessibleDescription(
+            self._tr("Choose the interface language. Changes apply as you navigate.")
+        )
+        placeholder = self.country_combo.findData("")
+        if placeholder >= 0:
+            self.country_combo.setItemText(
+                placeholder, self._tr("Select your country or region")
+            )
 
     def _add_toggle(self, section, title, description, setting_id, state_id):
         control = QCheckBox()
@@ -155,7 +171,9 @@ class GeneralSettingsPage(QWidget):
                 key, action
             )
         )
-        section.add_row(SettingRow(title, description, control))
+        section.add_row(
+            SettingRow(title, description, control, translator=self._tr)
+        )
 
     def _apply_toggle(self, state_id: str, action_id: str):
         control = self.findChild(QCheckBox, action_id)

@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "active_chat_id": "8cdb142d2e7346369c0f884dd3f2e0b0",
+    "chats": [
+        {
+            "id": "8cdb142d2e7346369c0f884dd3f2e0b0",
+            "title": "New chat",
+            "created_at": "2026-12-06 12:04:35",
+            "updated_at": "2026-12-06 12:04:35",
+            "turns": [],
+            "context": [],
+            "resume_handle": ""
+        }
+    ]
+}

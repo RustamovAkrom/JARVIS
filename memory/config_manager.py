@@ -1,8 +1,16 @@
+import copy
+import datetime
 import json
+import platform
 import re
+import shutil
+import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
+
 from core.runtime_paths import PATHS
 from core.user_data import update_json
 
@@ -16,6 +24,11 @@ CONFIG_DIR = PATHS.config_dir
 CONFIG_FILE = PATHS.api_config_file
 CLAP_LISTENER_FILE = CONFIG_DIR / "clap_listener.json"
 OBSIDIAN_CONFIG_FILE = CONFIG_DIR / "obsidian_vault.json"
+CONFIG_SCHEMA_VERSION = 1
+CONFIG_SCHEMA_VERSION_KEY = "config_schema_version"
+TASK_MAX_PARALLEL_DEFAULT = 2
+_CONFIG_LISTENER_LOCK = threading.RLock()
+_CONFIG_LISTENERS: dict[int, Callable] = {}
 OBSIDIAN_CONFIG_KEYS = frozenset(
     {"vault_path", "daily_folder", "daily_format", "new_note_folder"}
 )
@@ -23,6 +36,37 @@ OBSIDIAN_CONFIG_KEYS = frozenset(
 
 def ensure_config_dir() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def backup_and_reset_settings() -> Path:
+    """Back up JARVIS configuration files, then restore application defaults.
+
+    The backup contains credentials and private settings; callers must explain
+    this before invoking the operation. Conversation archives and memory data
+    are stored elsewhere and are not touched.
+    """
+    ensure_config_dir()
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    backup_dir = CONFIG_DIR / "backups" / f"settings-reset-{stamp}"
+    backup_dir.mkdir(parents=True, exist_ok=False)
+    paths = (CONFIG_FILE, CLAP_LISTENER_FILE, OBSIDIAN_CONFIG_FILE)
+    for path in paths:
+        if path.exists():
+            shutil.copy2(path, backup_dir / path.name)
+    for path in paths:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+    # Write the minimum valid root document so migration and later settings
+    # saves start from the same platform defaults as a fresh profile.
+    update_json(
+        CONFIG_FILE,
+        lambda data: data.update(
+            {"os_system": platform.system().lower(), CONFIG_SCHEMA_VERSION_KEY: CONFIG_SCHEMA_VERSION}
+        ),
+    )
+    return backup_dir
 
 
 def config_exists() -> bool:
@@ -37,10 +81,80 @@ def load_api_keys() -> dict:
     if not CONFIG_FILE.exists():
         return {}
     try:
-        return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, json.JSONDecodeError:
         print("❌ Failed to load api_keys.json")
         return {}
+    if not isinstance(data, dict):
+        print("Failed to load api_keys.json")
+        return {}
+    if _config_version(data) < CONFIG_SCHEMA_VERSION:
+        try:
+            return update_json(CONFIG_FILE, _migrate_config)
+        except (OSError, RuntimeError, ValueError):
+            # A read-only profile remains usable with accessor defaults. The
+            # next successful config write will persist the migration.
+            return data
+    return data
+
+
+def _config_version(data: dict) -> int:
+    value = data.get(CONFIG_SCHEMA_VERSION_KEY, 0)
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _migrate_config(data: dict) -> None:
+    """Apply additive root-config migrations without dropping unknown keys."""
+    version = _config_version(data)
+    while version < CONFIG_SCHEMA_VERSION:
+        if version == 0:
+            data.setdefault("tasks_max_parallel", TASK_MAX_PARALLEL_DEFAULT)
+            version = 1
+            data[CONFIG_SCHEMA_VERSION_KEY] = version
+        else:
+            raise RuntimeError(f"No config migration is defined for version {version}")
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigChange:
+    """Key-only notification emitted after a successful config write."""
+
+    changed_keys: frozenset[str]
+
+
+def subscribe_config_changes(
+    listener: Callable[["ConfigChange"], object],
+) -> Callable[[], None]:
+    """Subscribe to in-process config writes and return an unsubscribe callback.
+
+    Notifications contain changed key names only, never configuration values.
+    Callbacks run on the thread that performed the save and should queue UI
+    work onto the appropriate application thread.
+    """
+    if not callable(listener):
+        raise TypeError("listener must be callable")
+    with _CONFIG_LISTENER_LOCK:
+        _CONFIG_LISTENERS[id(listener)] = listener
+
+    def unsubscribe() -> None:
+        with _CONFIG_LISTENER_LOCK:
+            _CONFIG_LISTENERS.pop(id(listener), None)
+
+    return unsubscribe
+
+
+def _notify_config_change(changed_keys: frozenset[str]) -> None:
+    if not changed_keys:
+        return
+    event = ConfigChange(changed_keys)
+    with _CONFIG_LISTENER_LOCK:
+        listeners = tuple(_CONFIG_LISTENERS.values())
+    for listener in listeners:
+        try:
+            listener(event)
+        except Exception:
+            # A settings observer must not make a persisted save fail.
+            continue
 
 
 def read_clap_launcher() -> dict:
@@ -49,7 +163,7 @@ def read_clap_launcher() -> dict:
         return {}
     try:
         data = json.loads(CLAP_LISTENER_FILE.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except OSError, UnicodeDecodeError, json.JSONDecodeError:
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -109,6 +223,46 @@ def get_country_code() -> str:
     value = load_api_keys().get("country_code", "")
     value = str(value or "").strip().upper()
     return value if len(value) == 2 and value.isalpha() else ""
+
+
+def get_os_system() -> str:
+    """Return a supported OS identifier from config or detect the host OS."""
+    aliases = {
+        "windows": "windows",
+        "win32": "windows",
+        "win": "windows",
+        "mac": "mac",
+        "macos": "mac",
+        "darwin": "mac",
+        "linux": "linux",
+    }
+    configured = load_api_keys().get("os_system", "")
+    normalized = aliases.get(str(configured or "").strip().casefold())
+    if normalized:
+        return normalized
+    return {
+        "windows": "windows",
+        "darwin": "mac",
+        "linux": "linux",
+    }.get(platform.system().casefold(), "linux")
+
+
+def get_camera_index() -> int | None:
+    """Return a valid persisted camera index, or None for automatic choice."""
+    value = load_api_keys().get("camera_index")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 0:
+        return value
+    return None
+
+
+def save_camera_index(index: int) -> int:
+    """Persist a non-negative camera index through the atomic config writer."""
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+        raise ValueError("camera_index must be a non-negative integer")
+    _patch_config(camera_index=index)
+    return index
 
 
 def save_country_code(country_code: str) -> None:
@@ -851,7 +1005,23 @@ def _patch_config(**fields) -> None:
 
 def _update_config(update) -> dict:
     ensure_config_dir()
-    return update_json(CONFIG_FILE, update)
+    previous = {}
+
+    def migrate_and_update(data: dict) -> None:
+        previous.update(copy.deepcopy(data))
+        _migrate_config(data)
+        update(data)
+        _migrate_config(data)
+
+    saved = update_json(CONFIG_FILE, migrate_and_update)
+    missing = object()
+    changed_keys = frozenset(
+        key
+        for key in previous.keys() | saved.keys()
+        if previous.get(key, missing) != saved.get(key, missing)
+    )
+    _notify_config_change(changed_keys)
+    return saved
 
 
 def get_input_device() -> str:
@@ -891,7 +1061,7 @@ def _normalize_clap_listener(raw: dict | None) -> dict:
 
     try:
         claps = int(raw.get("claps", settings["claps"]))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         claps = settings["claps"]
     settings["claps"] = claps if claps in (1, 2) else 2
 
@@ -903,7 +1073,7 @@ def _normalize_clap_listener(raw: dict | None) -> dict:
     level = raw.get("level")
     try:
         level = float(level) if level is not None else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         level = None
     settings["level"] = level if level is not None and 0.0 < level <= 1.0 else None
     settings["notify_heard"] = bool(raw.get("notify_heard", False))
@@ -960,7 +1130,6 @@ def save_clap_launcher(**updates) -> dict:
     return save_clap_listener(**updates)
 
 
-
 def get_plugins_subsystem_enabled() -> bool:
     """Global optional-plugin switch. Built-in actions are unaffected."""
     value = load_api_keys().get("plugins_subsystem_enabled", True)
@@ -990,7 +1159,7 @@ def get_plugin_config(namespace: str) -> dict:
             return {}
         try:
             values = json.loads(OBSIDIAN_CONFIG_FILE.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        except OSError, UnicodeDecodeError, json.JSONDecodeError:
             return {}
         if not isinstance(values, dict):
             return {}
@@ -1056,7 +1225,18 @@ PROVIDER_MODE_PIPELINE = "pipeline"  # configurable voice/model/voice stack
 PROVIDER_ENVIRONMENTS = ("online", "offline")
 PROVIDER_SELECTIONS = ("online", "offline", "auto")
 _LOCAL_CATALOG_IDS = frozenset(
-    {"ollama", "lmstudio", "llamacpp", "vllm", "jan", "local", "piper", "system"}
+    {
+        "ollama",
+        "lmstudio",
+        "llamacpp",
+        "vllm",
+        "jan",
+        "atomic_chat",
+        "custom_local",
+        "local",
+        "piper",
+        "system",
+    }
 )
 
 
@@ -1545,3 +1725,54 @@ def save_update_settings(
         data["updates"] = current
 
     _update_config(merge)
+
+
+def get_auto_repair_enabled() -> bool:
+    """Whether failed provider sessions clear their cached runtime before retry."""
+    value = load_api_keys().get("auto_repair_enabled", True)
+    return value if isinstance(value, bool) else True
+
+
+def save_auto_repair_enabled(enabled: bool) -> bool:
+    """Persist the safe, application-only provider recovery option."""
+    value = bool(enabled)
+    _patch_config(auto_repair_enabled=value)
+    return value
+
+
+TASK_MAX_PARALLEL_MIN = 1
+TASK_MAX_PARALLEL_MAX = 4
+
+
+def get_tasks_max_parallel() -> int:
+    """Return the validated worker limit for background tasks.
+
+    The default and bounds intentionally match the original desktop task
+    runtime so existing user configuration keeps its behavior.
+    """
+    value = load_api_keys().get("tasks_max_parallel", TASK_MAX_PARALLEL_DEFAULT)
+    if isinstance(value, bool):
+        return TASK_MAX_PARALLEL_DEFAULT
+    if isinstance(value, int):
+        normalized = value
+    elif isinstance(value, str):
+        try:
+            normalized = int(value.strip())
+        except (TypeError, ValueError, OverflowError):
+            return TASK_MAX_PARALLEL_DEFAULT
+    else:
+        return TASK_MAX_PARALLEL_DEFAULT
+    return max(TASK_MAX_PARALLEL_MIN, min(TASK_MAX_PARALLEL_MAX, normalized))
+
+
+def save_tasks_max_parallel(value: int) -> int:
+    """Persist a valid background-task worker limit and return it."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("tasks_max_parallel must be an integer")
+    if not TASK_MAX_PARALLEL_MIN <= value <= TASK_MAX_PARALLEL_MAX:
+        raise ValueError(
+            "tasks_max_parallel must be between "
+            f"{TASK_MAX_PARALLEL_MIN} and {TASK_MAX_PARALLEL_MAX}"
+        )
+    _patch_config(tasks_max_parallel=value)
+    return value

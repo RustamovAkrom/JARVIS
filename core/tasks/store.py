@@ -10,6 +10,7 @@ sub-question, hence the key.
 Written through a temporary file and a rename, so a crash or a power cut
 mid-write leaves the previous version rather than half of a new one.
 """
+
 from __future__ import annotations
 
 import json
@@ -32,7 +33,9 @@ def new_id() -> str:
 def write_json(path: Path, data) -> None:
     """Atomically persist JSON with a unique temporary file per writer."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -54,6 +57,7 @@ def write_json(path: Path, data) -> None:
         except OSError:
             pass
 
+
 def read_json(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -66,7 +70,9 @@ class TaskStore:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         # Metadata/checkpoints stay separate from user-generated workspace files.
-        self.workspaces_dir = Path(workspaces_dir) if workspaces_dir else self.root / "workspaces"
+        self.workspaces_dir = (
+            Path(workspaces_dir) if workspaces_dir else self.root / "workspaces"
+        )
         self.workspaces_dir.mkdir(parents=True, exist_ok=True)
         self._migrate_legacy_metadata()
         self._lock = threading.RLock()
@@ -105,7 +111,7 @@ class TaskStore:
                     with source.open("rb") as src, destination.open("xb") as dst:
                         shutil.copyfileobj(src, dst)
                     source.unlink()
-                except (OSError, FileExistsError):
+                except OSError, FileExistsError:
                     continue
 
     # ── tasks ────────────────────────────────────────────────────────────────
@@ -156,8 +162,10 @@ class TaskStore:
 
     def all(self) -> list[dict]:
         with self._lock:
-            return sorted((json.loads(json.dumps(t)) for t in self._tasks.values()),
-                          key=lambda t: t.get("created", 0))
+            return sorted(
+                (json.loads(json.dumps(t)) for t in self._tasks.values()),
+                key=lambda t: t.get("created", 0),
+            )
 
     # ── checkpoints ──────────────────────────────────────────────────────────
     def _turns_path(self, tid: str, key: str = "") -> Path:
@@ -176,7 +184,9 @@ class TaskStore:
             task = self._tasks.pop(str(tid), None)
             if task is None:
                 return False
-            for path in [self._path(tid), self._turns_path(tid)] + list(self.root.glob(f"{tid}.*.turns.json")):
+            for path in [self._path(tid), self._turns_path(tid)] + list(
+                self.root.glob(f"{tid}.*.turns.json")
+            ):
                 try:
                     path.unlink(missing_ok=True)
                 except OSError:
@@ -187,16 +197,25 @@ class TaskStore:
     def delete_finished(self) -> int:
         """Delete all terminal tasks and their task-owned data."""
         with self._lock:
-            ids = [tid for tid, task in self._tasks.items()
-                   if task.get("status") not in ("queued", "scheduled", "running", "waiting_quota")]
+            ids = [
+                tid
+                for tid, task in self._tasks.items()
+                if task.get("status")
+                not in ("queued", "scheduled", "running", "waiting_quota")
+            ]
         return sum(1 for tid in ids if self.delete(tid))
 
     # ── housekeeping ─────────────────────────────────────────────────────────
     def _prune(self) -> None:
         """Keep the newest finished tasks; their reports live on regardless."""
-        finished = sorted((t for t in self._tasks.values()
-                           if t.get("status") in ("done", "failed", "cancelled")),
-                          key=lambda t: t.get("created", 0))
+        finished = sorted(
+            (
+                t
+                for t in self._tasks.values()
+                if t.get("status") in ("done", "failed", "cancelled")
+            ),
+            key=lambda t: t.get("created", 0),
+        )
         for t in finished[:-_KEEP_FINISHED]:
             tid = t["id"]
             self._tasks.pop(tid, None)

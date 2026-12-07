@@ -57,6 +57,9 @@ jobs:
       - name: Install project dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Validate UI translation coverage and catalogs
+        run: python -m tools.i18n_coverage --strict
+
       - name: Run unit tests
         if: runner.os == 'Linux'
         shell: bash

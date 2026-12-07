@@ -1,4 +1,5 @@
 """Fail-closed authorization for persistent background Task Engine tools."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,10 +12,17 @@ class Decision:
     reason: str = ""
 
 
-SAFE_TASK_TOOLS = frozenset({
-    "search_web", "web_search", "fetch_page", "notes",
-    "write_file", "file_processor", "recall_memory",
-})
+SAFE_TASK_TOOLS = frozenset(
+    {
+        "search_web",
+        "web_search",
+        "fetch_page",
+        "notes",
+        "write_file",
+        "file_processor",
+        "recall_memory",
+    }
+)
 
 COMPUTER_TOOL_PERMISSIONS: Mapping[str, Mapping[str, tuple[str, ...]]] = {
     "computer_control": {
@@ -55,7 +63,11 @@ def authorize_task_tool(name: str, args: dict | None = None) -> Decision:
         return Decision(False, f"Unknown or unsupported computer action '{action}'.")
 
     try:
-        from memory.config_manager import get_computer_access_settings, get_computer_permissions
+        from memory.config_manager import (
+            get_computer_access_settings,
+            get_computer_permissions,
+        )
+
         access = get_computer_access_settings()
         grants = get_computer_permissions()
     except Exception:
@@ -64,10 +76,15 @@ def authorize_task_tool(name: str, args: dict | None = None) -> Decision:
     if access.get("mode") != "agent":
         return Decision(False, "Computer control is disabled in JARVIS Agent mode.")
     if access.get("access_level") != "full":
-        return Decision(False, "This action requires temporary Full Access. Background approval requests are not yet supported.")
+        return Decision(
+            False,
+            "This action requires temporary Full Access. Background approval requests are not yet supported.",
+        )
     missing = [cap for cap in required if not bool(grants.get(cap, False))]
     if missing:
-        return Decision(False, "Denied by JARVIS Computer Permissions: " + ", ".join(missing))
+        return Decision(
+            False, "Denied by JARVIS Computer Permissions: " + ", ".join(missing)
+        )
     return Decision(True)
 
 

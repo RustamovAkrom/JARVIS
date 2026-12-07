@@ -337,6 +337,10 @@ Telegram Remote uses outbound HTTPS polling and an explicit allowlist of authori
 
 JARVIS targets Windows, macOS and Linux. Feature availability depends on the operating system, desktop session, hardware and installed system utilities.
 
+### Windows CPU requirements
+
+The current Windows x64 release requires an x86-64 processor with **SSE4.1** because its bundled prebuilt CTranslate2 runtime, used by faster-whisper, documents SSE4.1 as its minimum. This excludes processors such as the AMD Athlon II X4 645, which has SSE4a but not SSE4.1. The release workflow requests a NumPy build with `cpu-baseline=none`, which is intended to avoid a NumPy SSE4.1/SSE4.2/AVX baseline while retaining runtime dispatch; the packaged NumPy binary has not yet been verified on legacy hardware. JARVIS probes NumPy, Qt, OpenCV, PyAV and CTranslate2 in a disposable process and reports import failures, but this is not a substitute for testing the final installer on a legacy CPU. See the [native dependency compatibility audit](docs/architecture/native-dependency-compatibility.md) for known and unverified requirements.
+
 | Platform | Status | Notes |
 |---|---|---|
 | Windows | Supported; stable packaged releases are available. | Broadest integration coverage, including Windows-specific audio, window and application controls. |

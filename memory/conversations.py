@@ -46,7 +46,9 @@ def _writer_loop() -> None:
             with _lock, (DIR / filename).open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
         except Exception:
-            print("[ConversationRecall] write failed; check the conversation storage folder.")
+            print(
+                "[ConversationRecall] write failed; check the conversation storage folder."
+            )
         finally:
             _queue.task_done()
 

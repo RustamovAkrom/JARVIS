@@ -96,12 +96,12 @@ from PyQt6.QtGui import (
 # absent on a stripped-down system, so a failure here disables one feature
 # rather than stopping JARVIS from starting.
 try:
-    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PyQt6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QGraphicsVideoItem
 
     HAVE_VIDEO = True
 except Exception as _e:  # noqa: BLE001 - reported, never fatal
-    QAudioOutput = QMediaPlayer = QGraphicsVideoItem = None
+    QAudioOutput = QMediaDevices = QMediaPlayer = QGraphicsVideoItem = None
     HAVE_VIDEO = False
     print(f"[Video] playback unavailable ({_e}) — the HUD will not show video.")
 
@@ -3592,7 +3592,9 @@ class ProvidersOverlay(_HudOverlay):
     _live_ready = pyqtSignal()
     # (provider id, [(value, label), ...]) from a worker that went and asked an
     # endpoint what it offers.
-    _models_ready = pyqtSignal(str, list)
+    _models_ready = pyqtSignal(str, str, list, str)
+    _test_ready = pyqtSignal(str, str, bool, str, object)
+    _install_ready = pyqtSignal(str, bool, str)
     _OW = 760  # the window's own minimum is 820
 
     # Which provider fills each slot, and what the slot is FOR — in the words
@@ -3636,8 +3638,12 @@ class ProvidersOverlay(_HudOverlay):
         # nothing in this folder may run before somebody opens it.
         self._live_ready.connect(self._on_live_ready)
         self._models_ready.connect(self._on_models_ready)
-        self._model_cache: dict[str, list] = {}
-        self._fetching: set = set()
+        self._test_ready.connect(self._on_test_ready)
+        self._install_ready.connect(self._on_install_ready)
+        self._model_cache: dict[tuple[str, str], list] = {}
+        self._fetching: set[tuple[str, str]] = set()
+        self._testing: set[tuple[str, str]] = set()
+        self._installing: set[str] = set()
         for _kind in ("tts", "stt", "llm"):
             for _decl in registry.discover(_kind):
                 try:
@@ -3842,6 +3848,19 @@ class ProvidersOverlay(_HudOverlay):
         apply_btn.clicked.connect(self._apply)
         row.addWidget(apply_btn, 2)
 
+        defaults_btn = QPushButton(self._tr("MAKE DEFAULT"))
+        self._defaults_button = defaults_btn
+        defaults_btn.setFixedHeight(34)
+        defaults_btn.setFont(QFont(FONT_MONO, 8, QFont.Weight.DemiBold))
+        defaults_btn.setAccessibleName(self._tr("Make AI Providers default"))
+        defaults_btn.setToolTip(
+            self._tr(
+                "Switch to Online Gemini Live and clear both provider selections. Saved credentials are kept."
+            )
+        )
+        defaults_btn.clicked.connect(self._make_provider_defaults)
+        row.addWidget(defaults_btn, 1)
+
         close = QPushButton(self._tr("CLOSE"))
         self._close_button = close
         close.setFixedHeight(34)
@@ -3857,6 +3876,46 @@ class ProvidersOverlay(_HudOverlay):
         outer.addLayout(row)
         self._refresh_cards()
         self._update_footer()
+
+    def _make_provider_defaults(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            self._tr("Make AI Providers default"),
+            self._tr(
+                "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available."
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        from memory.config_manager import save_providers
+
+        empty_pipeline = {"stt": "", "llm": "", "tts": ""}
+        save_providers(
+            environment="online",
+            selection="online",
+            mode="gemini",
+            online_mode="gemini",
+            pipeline=empty_pipeline,
+            pipelines={"online": empty_pipeline, "offline": empty_pipeline},
+            sidecar="",
+            sidecar_first=False,
+        )
+        self._environment = self._provider_category = "online"
+        self._mode = "gemini"
+        self._mode_drafts = {"online": "gemini", "offline": "pipeline"}
+        self._pipeline_drafts = {"online": dict(empty_pipeline), "offline": dict(empty_pipeline)}
+        self._pipe = dict(empty_pipeline)
+        self._picked.clear()
+        try:
+            self._registry.reset()
+        except Exception:
+            pass
+        self._rebuild_body()
+        self._refresh_cards()
+        self._update_footer()
+        self.changed.emit()
 
     def set_embedded(self, embedded: bool = True) -> None:
         """Switch the provider form between floating-window and Settings use.
@@ -4020,56 +4079,106 @@ class ProvidersOverlay(_HudOverlay):
             self._rebuild_body()
 
     # ── Asking an endpoint what it has, without being asked to ──────────────
-    def _fetch_models(self, pid: str) -> None:
-        """Go and get the model list in the background.
-
-        Pressing LIST worked, and making somebody press it was still wrong: at
-        the moment a local server is chosen, the one thing they need is the list
-        of models on it, and the app can simply go and read it. A button whose
-        only job is "now do the obvious next thing" is a button that should not
-        exist.
-
-        Off the interface thread, because it is a network call — a local server
-        answers in milliseconds and a cloud one does not, and a panel that
-        freezes while it finds out is worse than one that fills in a second
-        later. Failure is silent: not reaching the endpoint yet is the normal
-        state while somebody is still typing an address, and TEST is where a
-        real answer about reachability belongs."""
+    def _fetch_models(self, pid: str, *, force: bool = False) -> None:
+        """Discover models off the UI thread and cache them per endpoint."""
         import threading
 
-        if not pid or pid in self._fetching:
+        if not pid:
             return
         try:
             values = self._values(pid) or dict(self._get_cfg(pid))
+            decl = self._registry.get_declaration(pid) or {}
         except Exception:
             values = dict(self._get_cfg(pid))
-        if not values.get("base_url") and not values.get("api_key"):
+            decl = {}
+        if decl.get("kind") != "llm":
             return
-        self._fetching.add(pid)
+        endpoint = str(values.get("base_url") or "").strip().rstrip("/")
+        if not endpoint:
+            self._say(pid, self._tr("Enter an endpoint before loading models."), C.ACC)
+            return
+        key = (pid, endpoint)
+        if key in self._fetching:
+            return
+        if key in self._model_cache and not force:
+            self._on_models_ready(pid, endpoint, self._model_cache[key], "")
+            return
+
+        self._fetching.add(key)
+        self._say(pid, self._tr("Loading models..."), C.TEXT_DIM)
 
         def work():
             items = []
+            error = ""
             try:
                 inst = self._registry.build(pid, values)
-                if hasattr(inst, "models"):
-                    items = [(m, m) for m in inst.models(timeout=6.0)]
-                elif hasattr(inst, "voices"):
-                    items = list(inst.voices())
-            except Exception:
-                items = []
+                model_list = getattr(inst, "models", None)
+                if model_list is None:
+                    raise RuntimeError("This provider does not support model discovery.")
+                items = [(str(model), str(model)) for model in model_list(timeout=8.0)]
+            except Exception as exc:
+                error = self._safe_provider_error(exc, values)
             finally:
-                self._fetching.discard(pid)
-            if items:
-                self._models_ready.emit(pid, items)
+                self._fetching.discard(key)
+            self._models_ready.emit(pid, endpoint, items, error)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _prepare(self, pid: str) -> None:
-        """Let a provider get itself ready as soon as it is configured.
+    def _on_models_ready(self, pid: str, endpoint: str, items: list, error: str) -> None:
+        key = (pid, endpoint)
+        if not error:
+            self._model_cache[key] = list(items)
+        if self.isHidden():
+            return
+        current_endpoint = str(self._values(pid).get("base_url") or "").strip().rstrip("/")
+        if current_endpoint != endpoint:
+            return  # Ignore a late result from another endpoint/profile.
+        if error:
+            self._say(pid, self._tr("Could not load models: {error}", error=error), C.RED)
+            return
+        if not items:
+            self._say(
+                pid,
+                self._tr("No models found. Load one on the server or type its ID."),
+                C.ACC,
+            )
+            return
 
-        Piper uses it to download the chosen voice. Generic on purpose: the
-        panel asks whether the module has a `prepare`, and providers that do not
-        need one are simply skipped — nothing here knows what a voice is."""
+        entry = self._edits.get(pid, {}).get("model")
+        if entry is not None and isinstance(entry[0], QComboBox):
+            box = entry[0]
+            keep = box.currentText()
+            box.blockSignals(True)
+            box.clear()
+            for value, label in items:
+                box.addItem(str(label), str(value))
+            index = box.findData(keep)
+            if index >= 0:
+                box.setCurrentIndex(index)
+            elif keep:
+                box.setCurrentText(keep)
+            box.blockSignals(False)
+        self._say(
+            pid,
+            self._tr("Found {count} models. Select one or type a model ID.", count=len(items)),
+            C.GREEN,
+        )
+
+    def _safe_provider_error(self, exc: Exception, values: dict) -> str:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status in (401, 403):
+            return self._tr(
+                "Authentication failed (HTTP {status}). Enter the server token in API key, then refresh.",
+                status=status,
+            )
+        message = " ".join(str(exc).split())
+        key = str(values.get("api_key") or "").strip()
+        if key:
+            message = message.replace(key, "[hidden]")
+        return f"{type(exc).__name__}: {message[:180]}"
+
+    def _prepare(self, pid: str) -> None:
+        """Let a provider fetch its selected assets without blocking the UI."""
         import threading
 
         try:
@@ -4082,39 +4191,14 @@ class ProvidersOverlay(_HudOverlay):
             return
         values = self._values(pid) or dict(self._get_cfg(pid))
 
-        def report(ok, msg):
+        def report(ok, message):
             colour = C.TEXT_DIM if ok is None else (C.GREEN if ok else C.RED)
             mark = "" if ok is None else ("✓  " if ok else "✕  ")
-            QTimer.singleShot(0, lambda: self._say(pid, mark + msg, colour))
+            QTimer.singleShot(0, lambda: self._say(pid, mark + message, colour))
 
-        threading.Thread(target=lambda: fn(values, report), daemon=True).start()
-
-    def _on_models_ready(self, pid: str, items: list) -> None:
-        self._model_cache[pid] = list(items)
-        if self.isHidden():
-            return
-        key = "voice_id" if any(v != l for v, l in items) else "model"
-        entry = self._edits.get(pid, {}).get(key)
-        if entry is None:
-            entry = self._edits.get(pid, {}).get("model")
-        if entry is None or not isinstance(entry[0], QComboBox):
-            return
-        box = entry[0]
-        keep = box.currentText()
-        box.clear()
-        for value, label in items:
-            box.addItem(str(label), str(value))
-        j = box.findData(keep)
-        if j >= 0:
-            box.setCurrentIndex(j)
-        elif keep:
-            box.setCurrentText(keep)
-        self._say(
-            pid,
-            f"{len(items)} model{'s' if len(items) != 1 else ''} "
-            f"found on this server — pick one above.",
-            C.TEXT_DIM,
-        )
+        threading.Thread(
+            target=lambda: fn(values, report), daemon=True, name=f"provider-prepare-{pid}"
+        ).start()
 
     def _set_mode(self, value: str) -> None:
         if self._environment != "online":
@@ -4294,6 +4378,18 @@ class ProvidersOverlay(_HudOverlay):
         self._status.clear()
 
         if self._mode == "pipeline":
+            if self._environment == "offline":
+                guide, guide_layout = self._box(
+                    [self._label("LOCAL SETUP", 8, C.PRI, bold=True)]
+                )
+                guide_layout.addWidget(
+                    self._label(
+                        "Start your local model server separately, choose a model, then press REFRESH. Install local speech engines here; models and voices download on first use.",
+                        7,
+                        C.TEXT_DIM,
+                    )
+                )
+                self._body_lay.addWidget(guide)
             for slot, num, name, what in self._SLOTS:
                 self._body_lay.addWidget(self._slot_box(slot, num, name, what))
         else:
@@ -4525,7 +4621,12 @@ class ProvidersOverlay(_HudOverlay):
             else:
                 label = str(label)
             note = entry.get("note") or ""
-            if not decl.get("_available", True):
+            missing_local_runtime = bool(
+                entry.get("local") is True
+                and decl.get("install_module")
+                and not self._module_installed(decl.get("install_module"))
+            )
+            if not decl.get("_available", True) or missing_local_runtime:
                 note = (note + " · " + self._tr("needs install")).strip(" ·")
             box.addItem(f"{label}{'   —  ' + note if note else ''}", (pid, eid))
 
@@ -4557,12 +4658,18 @@ class ProvidersOverlay(_HudOverlay):
         if pid_now:
             self._fields_into(lay, slot, pid_now, eid_now)
             # If a list was already fetched, use it; if not, go and get one.
-            if self._model_cache.get(pid_now):
-                QTimer.singleShot(
-                    0, lambda p=pid_now: self._on_models_ready(p, self._model_cache[p])
-                )
-            else:
-                QTimer.singleShot(0, lambda p=pid_now: self._fetch_models(p))
+            if (self._registry.get_declaration(pid_now) or {}).get("kind") == "llm":
+                endpoint = str(self._values(pid_now).get("base_url") or "").strip().rstrip("/")
+                cache_key = (pid_now, endpoint)
+                if cache_key in self._model_cache:
+                    QTimer.singleShot(
+                        0,
+                        lambda p=pid_now, e=endpoint, k=cache_key: self._on_models_ready(
+                            p, e, self._model_cache[k], ""
+                        ),
+                    )
+                else:
+                    QTimer.singleShot(0, lambda p=pid_now: self._fetch_models(p))
         return w
 
     def _slot_changed(self, slot: str, box: QComboBox) -> None:
@@ -4580,9 +4687,20 @@ class ProvidersOverlay(_HudOverlay):
                 if _p == pid and _e == eid:
                     values = dict(entry.get("values") or {})
                     values["catalog"] = eid
+                    previous = self._get_cfg(pid)
+                    if (
+                        previous.get("base_url")
+                        and previous.get("base_url") != values.get("base_url")
+                    ):
+                        # A model ID belongs to its endpoint. Do not retain an
+                        # Atomic Chat model when switching the catalog to Ollama.
+                        values["model"] = ""
+                    if entry.get("local") is True:
+                        # Never carry a cloud credential into an offline
+                        # endpoint when switching catalog entries.
+                        values["api_key"] = ""
                     save_provider_config(pid, values)
                     break
-            self._fetch_models(pid)
         QTimer.singleShot(0, self._rebuild_body)
 
     def _fields_into(self, lay, slot: str, pid: str, eid: str) -> None:
@@ -4612,7 +4730,7 @@ class ProvidersOverlay(_HudOverlay):
         # presence of the key is what put an empty "API address" box under
         # "Whisper on this computer", inviting somebody to fill in a field that
         # backend never reads.
-        custom = "base_url" not in entry_values
+        custom = bool(entry.get("custom_endpoint", "base_url" not in entry_values))
 
         # Three buckets, tracked explicitly.
         #
@@ -4638,7 +4756,7 @@ class ProvidersOverlay(_HudOverlay):
                     f,
                 )
                 continue
-            if f.key == "api_key" and is_local:
+            if f.key == "api_key" and is_local and not custom:
                 carried[f.key] = (self._line(str(stored.get(f.key, "") or "")), f)
                 continue
             if f.key == "backend":
@@ -4682,6 +4800,19 @@ class ProvidersOverlay(_HudOverlay):
         # Buttons and status.
         status = self._label("", 7, C.TEXT_DIM)
         self._status[pid] = status
+        install_module = decl.get("install_module")
+        local_runtime_missing = bool(
+            is_local and install_module and not self._module_installed(install_module)
+        )
+        if local_runtime_missing:
+            status.setText(
+                self._tr(
+                    "Required for local speech. Install it once; downloaded models stay on this computer."
+                )
+            )
+            status.setStyleSheet(
+                f"color:{C.ACC2}; background:transparent; border:none;"
+            )
 
         brow = QHBoxLayout()
         brow.setSpacing(6)
@@ -4698,7 +4829,9 @@ class ProvidersOverlay(_HudOverlay):
                     lambda _=0, p=pid: self._toggle_more(p),
                 )
             )
-        if not decl.get("_available", True) and decl.get("install"):
+        if decl.get("install") and (
+            not decl.get("_available", True) or local_runtime_missing
+        ):
             brow.addWidget(
                 self._btn(
                     self._tr("INSTALL {package}", package=decl["install"]),
@@ -4989,42 +5122,86 @@ class ProvidersOverlay(_HudOverlay):
             lb.setText(text)
             lb.setStyleSheet(f"color: {colour}; background: transparent; border: none;")
 
-    def _test(self, pid: str) -> None:
-        # Read the boxes BEFORE letting Qt run. `processEvents` will happily
-        # deliver a queued rebuild, which deletes the very widgets this is
-        # about to read — and a deleted QWidget raises rather than returning
-        # something wrong, so it takes the click down with it.
-        values = self._values(pid)
-        self._say(pid, "checking…", C.TEXT_DIM)
-        QApplication.processEvents()
-        try:
-            inst = self._registry.build(pid, values)
-            probe = getattr(inst, "probe", None)
-            if probe is None:
-                self._say(pid, "Nothing to check for this one.", C.TEXT_DIM)
-                return
-            ok, msg = probe()
-        except Exception as e:
-            self._say(pid, f"✕  {type(e).__name__}: {str(e)[:150]}", C.RED)
-            return
-        self._say(pid, ("✓  " if ok else "✕  ") + msg, C.GREEN if ok else C.ACC)
-        # TEST is also where "can this model see?" gets answered — by asking the
-        # endpoint, not the user. Write the answer back into the stored settings
-        # so the assistant is told the truth about its own eyes.
-        seen = (getattr(inst, "caps", {}) or {}).get("vision")
-        if ok and seen is not None:
-            from memory.config_manager import save_provider_config
+    @staticmethod
+    def _module_installed(module_name: str) -> bool:
+        from importlib.util import find_spec
 
-            save_provider_config(
-                pid,
-                {"vision": "1" if seen else ""},
-                environment=self._environment,
-            )
-            entry = self._edits.get(pid, {}).get("vision")
-            if entry is not None and isinstance(entry[0], QComboBox):
-                entry[0].setCurrentIndex(1 if seen else 0)
+        try:
+            return bool(module_name and find_spec(str(module_name)) is not None)
+        except (ImportError, ModuleNotFoundError, ValueError):
+            return False
+
+    def _on_install_ready(self, pid: str, good: bool, message: str) -> None:
+        self._installing.discard(pid)
+        if good:
+            self._registry.refresh(pid)
+            self._rebuild_body()
+        self._say(pid, message, C.GREEN if good else C.RED)
+
+    def _test(self, pid: str) -> None:
+        """Test a provider in a worker and report the result in its card."""
+        import inspect
+        import threading
+
+        values = self._values(pid)
+        endpoint = str(values.get("base_url") or "").strip().rstrip("/")
+        key = (pid, endpoint)
+        if key in self._testing:
+            return
+        self._testing.add(key)
+        self._say(pid, self._tr("Testing connection..."), C.TEXT_DIM)
+
+        def work():
+            ok = False
+            message = ""
+            seen = None
+            try:
+                inst = self._registry.build(pid, values)
+                probe = getattr(inst, "probe", None)
+                if probe is None:
+                    raise RuntimeError("This provider does not provide a connection test.")
+                kwargs = {}
+                try:
+                    if "check_vision" in inspect.signature(probe).parameters:
+                        kwargs["check_vision"] = False
+                except (TypeError, ValueError):
+                    pass
+                ok, message = probe(**kwargs)
+                if "check_vision" not in kwargs:
+                    seen = (getattr(inst, "caps", {}) or {}).get("vision")
+            except Exception as exc:
+                message = self._safe_provider_error(exc, values)
+            self._test_ready.emit(pid, endpoint, bool(ok), str(message), seen)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_test_ready(self, pid: str, endpoint: str, ok: bool, message: str, seen) -> None:
+        self._testing.discard((pid, endpoint))
+        current_endpoint = str(self._values(pid).get("base_url") or "").strip().rstrip("/")
+        if current_endpoint != endpoint:
+            return
+        self._say(pid, message, C.GREEN if ok else C.RED)
+        if not ok or seen is None:
+            return
+        from memory.config_manager import save_provider_config
+
+        save_provider_config(
+            pid,
+            {
+                "vision": "1" if seen else "",
+                "vision_model": self._values(pid).get("model", ""),
+            },
+            environment=self._environment,
+        )
+        entry = self._edits.get(pid, {}).get("vision")
+        if entry is not None and isinstance(entry[0], QComboBox):
+            entry[0].setCurrentIndex(1 if seen else 0)
 
     def _list(self, pid: str) -> None:
+        decl = self._registry.get_declaration(pid) or {}
+        if decl.get("kind") == "llm":
+            self._fetch_models(pid, force=True)
+            return
         values = self._values(pid)  # before processEvents — see _test
         self._say(pid, "reading…", C.TEXT_DIM)
         QApplication.processEvents()
@@ -5076,14 +5253,28 @@ class ProvidersOverlay(_HudOverlay):
 
         decl = self._registry.get_declaration(pid) or {}
         pkg = decl.get("install")
-        if not pkg:
+        if not pkg or pid in self._installing:
             return
-        self._say(pid, f"installing {pkg} — this can take a minute…", C.ACC2)
+        import sys as _sys
+        if getattr(_sys, "frozen", False):
+            self._say(
+                pid,
+                self._tr("This build does not include {package}. Install a build with local speech support.", package=pkg),
+                C.RED,
+            )
+            return
+        self._installing.add(pid)
+        self._say(
+            pid,
+            self._tr("Installing {package} - this may take a few minutes.", package=pkg),
+            C.ACC2,
+        )
 
         def work():
             try:
+                command = [_sys.executable, "-m", "pip", "install", pkg]
                 r = subprocess.run(
-                    [_sys.executable, "-m", "pip", "install", pkg],
+                    command,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     timeout=900,
@@ -5091,15 +5282,15 @@ class ProvidersOverlay(_HudOverlay):
                 good = r.returncode == 0
                 tail = r.stdout.decode("utf-8", "replace").strip().splitlines()
                 msg = (
-                    "✓  installed — close and reopen this panel"
+                    self._tr("Installed. Select TEST to verify the local model.")
                     if good
                     else (tail[-1][:150] if tail else "pip failed")
                 )
+                if not good and any("No module named pip" in line for line in tail):
+                    msg = self._tr("pip is unavailable in this Python environment. Install the dependency with the project setup instructions.")
             except Exception as e:
                 good, msg = False, f"{type(e).__name__}: {str(e)[:120]}"
-            QTimer.singleShot(
-                0, lambda: self._say(pid, msg, C.GREEN if good else C.RED)
-            )
+            self._install_ready.emit(pid, good, msg)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -5140,6 +5331,39 @@ class ProvidersOverlay(_HudOverlay):
                     eid,
                 )
 
+        selected_llm = str(self._pipe.get("llm") or "")
+        if selected_llm:
+            llm_cfg = dict(creds.get(selected_llm) or {})
+            selected_entry = next(
+                (
+                    entry
+                    for provider_id, entry_id, entry, _decl in self._catalog("llm")
+                    if provider_id == selected_llm
+                    and entry_id == str(self._picked.get("llm") or "")
+                ),
+                {},
+            )
+            if selected_entry.get("custom_endpoint"):
+                from providers.llm_openai import validate_endpoint
+
+                try:
+                    llm_cfg["base_url"] = validate_endpoint(
+                        str(llm_cfg.get("base_url") or ""), require_local=True
+                    )
+                except ValueError as exc:
+                    self._say(selected_llm, str(exc), C.RED)
+                    self._update_footer()
+                    return
+            missing = self._registry.missing_fields(selected_llm, llm_cfg)
+            if missing:
+                self._say(
+                    selected_llm,
+                    self._tr("Complete the required fields: {fields}", fields=", ".join(missing)),
+                    C.RED,
+                )
+                self._update_footer()
+                return
+
         self._pipeline_drafts[self._environment] = dict(self._pipe)
         self._mode_drafts[self._environment] = self._mode
         sidecar_pid = self._sidecar
@@ -5157,6 +5381,7 @@ class ProvidersOverlay(_HudOverlay):
             pipeline=dict(self._pipe),
             pipelines=self._pipeline_drafts,
             creds=creds,
+            selection=self._environment,
             sidecar=sidecar_pid if self._environment == "online" else None,
             sidecar_first=sidecar_first if self._environment == "online" else None,
         )
@@ -8505,6 +8730,14 @@ class MainWindow(QMainWindow):
             self._video_sound_out.setMuted(True)
             self._video_sound.setAudioOutput(self._video_sound_out)
 
+            # Qt keeps an audio endpoint that was current when playback began.
+            # Windows can invalidate it when a headset is plugged in, so keep
+            # both video paths on the newly selected system output.
+            self._media_devices = QMediaDevices(self)
+            self._media_devices.audioOutputsChanged.connect(
+                self._on_audio_outputs_changed
+            )
+
             self._video_sync = QTimer(self)
             self._video_sync.setInterval(1000)
             self._video_sync.timeout.connect(self._sync_video_sound)
@@ -8517,6 +8750,7 @@ class MainWindow(QMainWindow):
             self._video_sound = None
             self._video_sound_out = None
             self._video_sync = None
+            self._media_devices = None
             _miss = QLabel("Video playback is not available in this Qt install.")
             _miss.setAlignment(Qt.AlignmentFlag.AlignCenter)
             _miss.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
@@ -8941,6 +9175,7 @@ class MainWindow(QMainWindow):
         language = combo.currentData()
         if not language or language == self._ui_language:
             return
+        previous_language = self._ui_language
         try:
             self._save_ui_language(language)
         except (ValueError, OSError) as exc:
@@ -8949,6 +9184,9 @@ class MainWindow(QMainWindow):
             combo.blockSignals(False)
             QMessageBox.warning(self, "Language", str(exc))
             return
+        from gui.i18n import retranslate_widget_tree
+
+        retranslate_widget_tree(self, previous_language, language)
         language_combos = [getattr(self, "_ui_language_combo", None)]
         if self._settings_center is not None:
             language_combos.append(
@@ -8961,14 +9199,98 @@ class MainWindow(QMainWindow):
                     max(0, language_combo.findData(language))
                 )
                 language_combo.blockSignals(False)
+        if self._settings_center is not None:
+            from gui.settings.categories.general import GeneralSettingsPage
+            from gui.settings.categories.audio import VoiceAudioPage
+            from gui.settings.categories.identity import AssistantIdentityPage
+            from gui.settings.categories.conversations import ConversationMemoryPage
+
+            for page in self._settings_center.findChildren(GeneralSettingsPage):
+                page.retranslate()
+            for page in self._settings_center.findChildren(VoiceAudioPage):
+                page.retranslate()
+            for page in self._settings_center.findChildren(AssistantIdentityPage):
+                page.retranslate()
+            for page in self._settings_center.findChildren(ConversationMemoryPage):
+                page.retranslate()
         QMessageBox.information(
             self,
             _translate("Language", language),
             _translate(
-                "Language saved. Restart JARVIS to apply it throughout the interface.",
+                "Language saved. Translated interface text was updated.",
                 language,
             ),
         )
+
+    def start_config_reload_monitor(self) -> None:
+        """Watch external config replacements for the validated live subset."""
+        if hasattr(self, "_config_reload_timer"):
+            return
+        from memory.config_snapshot import ConfigSnapshotStore
+
+        self._config_snapshot_store = ConfigSnapshotStore()
+        if self._config_snapshot_store.last_error:
+            self._log_sig.emit(
+                "[Config] Could not validate live-reload settings; current runtime "
+                "state is retained."
+            )
+        self._config_reload_timer = QTimer(self)
+        self._config_reload_timer.setInterval(1500)
+        self._config_reload_timer.timeout.connect(self._reload_external_config)
+        self._config_reload_timer.start()
+
+    def _reload_external_config(self) -> None:
+        store = getattr(self, "_config_snapshot_store", None)
+        if store is None:
+            return
+        result = store.reload_if_changed()
+        if result is None:
+            return
+        if result.error:
+            self._log_sig.emit(
+                "[Config] External settings were invalid; retaining the last "
+                "valid values."
+            )
+            return
+        if "ui_language" in result.changed_keys:
+            previous_language = self._ui_language
+            if isinstance(self, QWidget):
+                from gui.i18n import retranslate_widget_tree
+
+                retranslate_widget_tree(
+                    self, previous_language, result.snapshot.ui_language
+                )
+            self._ui_language = result.snapshot.ui_language
+            language_combos = [getattr(self, "_ui_language_combo", None)]
+            if self._settings_center is not None:
+                language_combos.append(
+                    self._settings_center.findChild(QComboBox, "app_language")
+                )
+                from gui.settings.categories.general import GeneralSettingsPage
+                from gui.settings.categories.audio import VoiceAudioPage
+                from gui.settings.categories.identity import AssistantIdentityPage
+                from gui.settings.categories.conversations import ConversationMemoryPage
+
+                for page in self._settings_center.findChildren(GeneralSettingsPage):
+                    page.retranslate()
+                for page in self._settings_center.findChildren(VoiceAudioPage):
+                    page.retranslate()
+                for page in self._settings_center.findChildren(AssistantIdentityPage):
+                    page.retranslate()
+                for page in self._settings_center.findChildren(ConversationMemoryPage):
+                    page.retranslate()
+            for combo in language_combos:
+                if isinstance(combo, QComboBox):
+                    combo.blockSignals(True)
+                    combo.setCurrentIndex(
+                        max(0, combo.findData(result.snapshot.ui_language))
+                    )
+                    combo.blockSignals(False)
+        if "tasks_max_parallel" in result.changed_keys:
+            self._log_sig.emit(
+                "[Config] Task parallelism changed; it applies when the task "
+                "engine is recreated."
+            )
 
     def _style_tab_scrollers(self, tabs: QTabWidget) -> None:
         """Replace Qt's native tab arrows with small theme-matched icons."""
@@ -9405,6 +9727,10 @@ class MainWindow(QMainWindow):
             return
         # A video and the live camera cannot share the centre of the HUD.
         self._cam_stop.set()
+        try:
+            self._on_audio_outputs_changed()
+        except Exception:
+            pass
 
         self._video_title.setText(f"▶  {(title or 'VIDEO')[:44].upper()}")
         self._video_split = bool(audio_source)
@@ -9537,6 +9863,34 @@ class MainWindow(QMainWindow):
         self._video_on = False
         self._hud_cam_stack.setCurrentIndex(0)
         self._sync_mic_for_video()  # gives the microphone back
+
+    def _on_audio_outputs_changed(self) -> None:
+        """Move active video audio to the output Windows currently defaults to."""
+        if not HAVE_VIDEO:
+            return
+        try:
+            device = QMediaDevices.defaultAudioOutput()
+        except Exception:
+            return
+        name = ""
+        try:
+            name = device.description()
+        except Exception:
+            pass
+        for output in (self._video_audio, self._video_sound_out):
+            if output is None:
+                continue
+            try:
+                was_muted = output.isMuted()
+                output.setDevice(device)
+                output.setMuted(was_muted)
+            except Exception as exc:
+                self._log_sig.emit(
+                    f"[Video] Could not switch audio output"
+                    f"{f' to {name}' if name else ''}: {exc}"
+                )
+        if name:
+            self._log_sig.emit(f"[Video] Audio output changed to {name}.")
 
     def _set_video_muted(self, muted: bool) -> None:
         """Silence whichever output is carrying the sound for this video."""
@@ -14108,6 +14462,29 @@ class MainWindow(QMainWindow):
                 refresh_diagnostics,
             )
         )
+        from memory.config_manager import get_auto_repair_enabled, save_auto_repair_enabled
+
+        self._auto_repair_check = QCheckBox(self._tr("Enable automatic recovery"))
+        self._auto_repair_check.setObjectName("auto_repair_enabled")
+        self._auto_repair_check.setAccessibleName(
+            self._tr("Enable automatic recovery")
+        )
+        self._auto_repair_check.setToolTip(
+            self._tr(
+                "On provider failure, clear the cached runtime and retry using the selected Online or Offline profile."
+            )
+        )
+        self._auto_repair_check.setChecked(get_auto_repair_enabled())
+        self._auto_repair_check.toggled.connect(save_auto_repair_enabled)
+        diagnostics.add_row(
+            SettingRow(
+                self._tr("Automatic recovery"),
+                self._tr(
+                    "On provider failure, clear the cached runtime and retry using the selected Online or Offline profile."
+                ),
+                self._auto_repair_check,
+            )
+        )
         layout.addWidget(diagnostics)
 
         self._experimental_features_section = SettingsSection(
@@ -14227,6 +14604,40 @@ class MainWindow(QMainWindow):
 
     def _handle_settings_action(self, action_id: str):
         """Keep Settings Center open and navigate to its embedded category."""
+        if action_id == "restore_all_defaults":
+            answer = QMessageBox.question(
+                self,
+                self._tr("Restore all defaults"),
+                self._tr(
+                    "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?"
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                from memory.config_manager import backup_and_reset_settings
+
+                backup = backup_and_reset_settings()
+                from providers import registry
+
+                registry.reset()
+            except Exception as exc:
+                QMessageBox.warning(
+                    self,
+                    self._tr("Restore all defaults"),
+                    self._tr("Could not reset settings: {error}", error=str(exc)),
+                )
+                return
+            QMessageBox.information(
+                self,
+                self._tr("Settings restored"),
+                self._tr(
+                    "JARVIS settings are back at their defaults. Backup: {path}. Restart JARVIS to reload every section."
+                ).format(path=backup),
+            )
+            return
         # The console is a main-workspace surface. Keep Settings open while
         # revealing it; update controls are now a Settings Center category.
         if action_id == "console":
@@ -19210,100 +19621,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._ui_language = language
             self._language_missing = False
             if previous_language != language:
-                from memory.translations import translate_from
+                from gui.i18n import retranslate_widget_tree
 
-                for widget in self.findChildren(QWidget):
-                    if isinstance(widget, QLabel):
-                        widget.setText(
-                            translate_from(widget.text(), previous_language, language)
-                        )
-                    elif isinstance(widget, (QPushButton, QCheckBox, QToolButton)):
-                        widget.setText(
-                            translate_from(widget.text(), previous_language, language)
-                        )
-                    if widget.toolTip():
-                        widget.setToolTip(
-                            translate_from(
-                                widget.toolTip(), previous_language, language
-                            )
-                        )
-                    if widget.accessibleName():
-                        widget.setAccessibleName(
-                            translate_from(
-                                widget.accessibleName(), previous_language, language
-                            )
-                        )
-                    if widget.windowTitle():
-                        widget.setWindowTitle(
-                            translate_from(
-                                widget.windowTitle(), previous_language, language
-                            )
-                        )
-                    if isinstance(widget, QLineEdit):
-                        widget.setPlaceholderText(
-                            translate_from(
-                                widget.placeholderText(), previous_language, language
-                            )
-                        )
-                    if isinstance(widget, QComboBox):
-                        blocked = widget.blockSignals(True)
-                        for index in range(widget.count()):
-                            widget.setItemText(
-                                index,
-                                translate_from(
-                                    widget.itemText(index), previous_language, language
-                                ),
-                            )
-                        widget.blockSignals(blocked)
-                    elif isinstance(widget, QTabBar):
-                        blocked = widget.blockSignals(True)
-                        for index in range(widget.count()):
-                            widget.setTabText(
-                                index,
-                                translate_from(
-                                    widget.tabText(index), previous_language, language
-                                ),
-                            )
-                        widget.blockSignals(blocked)
-                    elif isinstance(widget, QTabWidget):
-                        for index in range(widget.count()):
-                            widget.setTabText(
-                                index,
-                                translate_from(
-                                    widget.tabText(index), previous_language, language
-                                ),
-                            )
-                    elif isinstance(widget, QListWidget):
-                        for index in range(widget.count()):
-                            item = widget.item(index)
-                            item.setText(
-                                translate_from(item.text(), previous_language, language)
-                            )
-                            item.setToolTip(
-                                translate_from(
-                                    item.toolTip(), previous_language, language
-                                )
-                            )
-                    if widget.__class__.__name__ == "ProvidersOverlay":
-                        widget._ui_language = language
-                for action in self.findChildren(QAction):
-                    action.setText(
-                        translate_from(action.text(), previous_language, language)
-                    )
-                    if action.toolTip():
-                        action.setToolTip(
-                            translate_from(
-                                action.toolTip(), previous_language, language
-                            )
-                        )
-                if self._settings_center is not None:
-                    self._settings_center.setWindowTitle(
-                        translate_from(
-                            self._settings_center.windowTitle(),
-                            previous_language,
-                            language,
-                        )
-                    )
+                retranslate_widget_tree(self, previous_language, language)
                 language_combo = getattr(self, "_ui_language_combo", None)
                 if isinstance(language_combo, QComboBox):
                     blocked = language_combo.blockSignals(True)
@@ -19427,6 +19747,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         # Closing the main JARVIS window means the application should exit.
         # Do not leave the Qt event loop alive because of auxiliary windows.
         if event.isAccepted():
+            config_timer = getattr(self, "_config_reload_timer", None)
+            if config_timer is not None:
+                config_timer.stop()
             app = QApplication.instance()
             if app is not None:
                 QTimer.singleShot(0, app.quit)
@@ -20061,98 +20384,21 @@ class JarvisUI:
         engine = getattr(self._win, "_task_engine", None)
         if engine is None:
             return {"ok": False, "error": "Task Engine is unavailable"}
-        payload = dict(payload or {})
-        action = str(action or "").strip().lower()
-        try:
-            if action == "start":
-                task_text = str(
-                    payload.get("task") or payload.get("query") or ""
-                ).strip()
-                if not task_text:
-                    return {"ok": False, "error": "task description is required"}
-                task = engine.start(
-                    task_text,
-                    agent=str(payload.get("agent") or "general"),
-                    minutes=payload.get("minutes"),
-                    rounds=payload.get("rounds"),
-                    deliver=str(payload.get("deliver") or "voice"),
-                    origin="assistant",
-                    title=str(payload.get("title") or ""),
-                )
-                self._win._task_panel_update_sig.emit(engine.list(limit=100))
-                return {"ok": True, "task": task}
-            if action in {"list", "search"}:
-                tasks = engine.list(limit=100)
-                if action == "search":
-                    query = str(payload.get("query") or "").strip().casefold()
-                    if query:
-                        tasks = [
-                            item
-                            for item in tasks
-                            if query in str(item.get("title") or "").casefold()
-                            or query in str(item.get("task") or "").casefold()
-                            or query
-                            in str(
-                                item.get("report") or item.get("result") or ""
-                            ).casefold()
-                            or query in str(item.get("id") or "").casefold()
-                        ]
-                return {"ok": True, "tasks": tasks}
-            if action == "delete":
-                task_id = str(payload.get("task_id") or "").strip()
-                deleted = engine.delete_task(task_id)
-                self._win._task_panel_update_sig.emit(engine.list(limit=100))
-                return {"ok": deleted, "task_id": task_id}
-            if action == "delete_history":
-                deleted = engine.delete_history()
-                self._win._task_panel_update_sig.emit(engine.list(limit=100))
-                return {"ok": True, "deleted": deleted}
-            task_id = str(payload.get("task_id") or "").strip()
-            if not task_id:
-                return {"ok": False, "error": "task_id is required"}
-            task = engine.get(task_id)
-            if not task:
-                return {"ok": False, "error": "task not found", "task_id": task_id}
-            if action == "status":
-                return {"ok": True, "task": task}
-            if action == "cancel":
-                return {"ok": engine.cancel(task_id), "task_id": task_id}
-            if action == "finish":
-                return {"ok": engine.cancel(task_id, finish=True), "task_id": task_id}
-            if action == "steer":
-                note = str(payload.get("note") or "").strip()
-                if not note:
-                    return {"ok": False, "error": "note is required"}
-                return {"ok": engine.steer(task_id, note), "task_id": task_id}
-            if action == "retry":
-                budget = (
-                    task.get("budget") if isinstance(task.get("budget"), dict) else {}
-                )
-                retry = engine.start(
-                    task.get("task", ""),
-                    agent=task.get("agent", "general"),
-                    minutes=budget.get("minutes"),
-                    rounds=budget.get("rounds"),
-                    deliver=task.get("deliver", "panel"),
-                    origin="assistant",
-                    title=task.get("title", ""),
-                )
-                self._win._task_panel_update_sig.emit(engine.list(limit=100))
-                return {"ok": True, "task": retry}
-            if action == "result":
-                return {
-                    "ok": True,
-                    "task": task,
-                    "result": task.get("report") or task.get("result") or "",
-                }
-            return {"ok": False, "error": f"unknown action: {action}"}
-        except Exception as exc:
-            self.write_log(f"[Tasks] Tool action failed: {exc}")
-            return {"ok": False, "error": str(exc)}
+        from core.tasks.commands import TaskCommandService
+
+        return TaskCommandService(
+            engine,
+            on_change=self._win._task_panel_update_sig.emit,
+            log=self.write_log,
+        ).execute(action, payload)
 
     def bind_task_engine(self, engine) -> None:
         """Thread-safe binding entry point; all widget work is queued to Qt."""
         self._win._task_engine_bind_sig.emit(engine)
+
+    def start_config_reload_monitor(self) -> None:
+        """Start config-file monitoring after the desktop UI is composed."""
+        self._win.start_config_reload_monitor()
 
     def _update_task_panel_ui(self, tasks) -> None:
         panel = getattr(self._win, "_task_panel", None)

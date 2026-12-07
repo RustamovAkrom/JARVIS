@@ -393,9 +393,11 @@ def search_memory(query: str, limit: int = 8) -> str:
                 updated = entry.get("updated", "") if isinstance(entry, dict) else ""
                 if updated:
                     try:
-                        age = (datetime.now() - datetime.strptime(updated, "%Y-%m-%d")).days
+                        age = (
+                            datetime.now() - datetime.strptime(updated, "%Y-%m-%d")
+                        ).days
                         s += max(0.0, 2.0 - (age / 365.0))
-                    except (TypeError, ValueError):
+                    except TypeError, ValueError:
                         pass
                 rows.append((s, cat, key, val, updated))
 
@@ -520,7 +522,9 @@ def duplicate_entries() -> list[dict]:
             findings.append({"type": "duplicate", "entries": rows})
 
     for category in ("preferences", "projects", "wishes", "notes"):
-        items = memory.get(category, {}) if isinstance(memory.get(category), dict) else {}
+        items = (
+            memory.get(category, {}) if isinstance(memory.get(category), dict) else {}
+        )
         keys = list(items)
         for index, left_key in enumerate(keys):
             left = _entry_value(items[left_key]).casefold()
@@ -531,13 +535,23 @@ def duplicate_entries() -> list[dict]:
                 if left and right and left_key == right_key:
                     continue
                 if left.startswith("not ") and left[4:] == right:
-                    findings.append({
-                        "type": "contradiction",
-                        "entries": [
-                            {"category": category, "key": left_key, "value": _entry_value(items[left_key])},
-                            {"category": category, "key": right_key, "value": _entry_value(items[right_key])},
-                        ],
-                    })
+                    findings.append(
+                        {
+                            "type": "contradiction",
+                            "entries": [
+                                {
+                                    "category": category,
+                                    "key": left_key,
+                                    "value": _entry_value(items[left_key]),
+                                },
+                                {
+                                    "category": category,
+                                    "key": right_key,
+                                    "value": _entry_value(items[right_key]),
+                                },
+                            ],
+                        }
+                    )
     return findings
 
 

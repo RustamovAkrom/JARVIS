@@ -22,6 +22,7 @@ PUBLIC ADDRESSES ONLY
     second time it is looked up could still slip through. It closes the easy
     and the accidental case, which is the one that happens.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -33,12 +34,14 @@ from urllib.parse import urljoin, urlparse
 
 from core import outcome
 
-_MAX_BYTES = 6_000_000          # a page larger than this is not an article
+_MAX_BYTES = 6_000_000  # a page larger than this is not an article
 _MAX_PDF_BYTES = 20_000_000
 _MAX_REDIRECTS = 4
 _TIMEOUT = 20
-_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
 
 
 class Refused(ValueError):
@@ -59,13 +62,21 @@ def check_url(url: str) -> str:
     if not host:
         raise Refused("the address has no host")
     try:
-        infos = socket.getaddrinfo(host, parts.port or (443 if parts.scheme == "https" else 80))
+        infos = socket.getaddrinfo(
+            host, parts.port or (443 if parts.scheme == "https" else 80)
+        )
     except socket.gaierror:
         raise Refused(f"'{host}' does not resolve") from None
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
-        if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
-                or ip.is_multicast or ip.is_unspecified):
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
             raise Refused(f"'{host}' points at a local or private network address")
     return url
 
@@ -75,12 +86,27 @@ def _text_from_html(raw: bytes, encoding: str | None) -> tuple[str, str]:
 
     soup = BeautifulSoup(raw, "html.parser", from_encoding=encoding)
     title = (soup.title.get_text(" ", strip=True) if soup.title else "")[:300]
-    for tag in soup(["script", "style", "noscript", "svg", "nav", "footer", "header",
-                     "aside", "form", "iframe", "button"]):
+    for tag in soup(
+        [
+            "script",
+            "style",
+            "noscript",
+            "svg",
+            "nav",
+            "footer",
+            "header",
+            "aside",
+            "form",
+            "iframe",
+            "button",
+        ]
+    ):
         tag.decompose()
     root = soup.find("article") or soup.find("main") or soup.body or soup
     lines = []
-    for el in root.find_all(["h1", "h2", "h3", "h4", "p", "li", "td", "th", "pre", "blockquote"]):
+    for el in root.find_all(
+        ["h1", "h2", "h3", "h4", "p", "li", "td", "th", "pre", "blockquote"]
+    ):
         text = el.get_text(" ", strip=True)
         if not text:
             continue
@@ -91,7 +117,7 @@ def _text_from_html(raw: bytes, encoding: str | None) -> tuple[str, str]:
         else:
             lines.append(text)
     body = "\n".join(lines).strip()
-    if len(body) < 200:                     # pages that are not built from <p>
+    if len(body) < 200:  # pages that are not built from <p>
         body = root.get_text("\n", strip=True)
     body = re.sub(r"\n{3,}", "\n\n", body)
     return title, body
@@ -124,8 +150,13 @@ def fetch_document(url: str) -> dict:
     resp = None
     try:
         for _ in range(_MAX_REDIRECTS + 1):
-            resp = requests.get(current, headers={"User-Agent": _UA, "Accept-Language": "*"},
-                                timeout=_TIMEOUT, allow_redirects=False, stream=True)
+            resp = requests.get(
+                current,
+                headers={"User-Agent": _UA, "Accept-Language": "*"},
+                timeout=_TIMEOUT,
+                allow_redirects=False,
+                stream=True,
+            )
             if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
                 nxt = resp.headers.get("Location")
                 resp.close()
@@ -136,7 +167,7 @@ def fetch_document(url: str) -> dict:
             break
         else:
             raise FetchError("too many redirects")
-    except (Refused, FetchError):
+    except Refused, FetchError:
         raise
     except Exception as e:
         raise FetchError(f"could not load the page ({type(e).__name__})") from None
@@ -146,7 +177,11 @@ def fetch_document(url: str) -> dict:
         raise FetchError(f"the site answered {resp.status_code}")
 
     ctype = (resp.headers.get("Content-Type") or "").lower()
-    limit = _MAX_PDF_BYTES if "pdf" in ctype or current.lower().endswith(".pdf") else _MAX_BYTES
+    limit = (
+        _MAX_PDF_BYTES
+        if "pdf" in ctype or current.lower().endswith(".pdf")
+        else _MAX_BYTES
+    )
     chunks, size = [], 0
     try:
         for chunk in resp.iter_content(65536):

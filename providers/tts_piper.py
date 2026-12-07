@@ -476,6 +476,7 @@ PROVIDER = {
     "hint": "A neural voice on this computer, in about 50 languages",
     "requires": ("piper",),
     "install": "piper-tts",
+    "install_module": "piper",
     "catalog": (
         {
             "id": "piper",

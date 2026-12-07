@@ -51,7 +51,7 @@ jarvis clap start --foreground
 # Ctrl+C stops a foreground listener.
 ```
 
-For troubleshooting, foreground mode prints detector decisions and microphone errors directly in the terminal. The persistent log is stored in the active JARVIS profile under `logs/clap_listener.log`; startup output from the desktop process is in `logs/jarvis.log`.
+For troubleshooting, foreground mode prints detector decisions and microphone errors directly in the terminal. The persistent log is stored in the active JARVIS profile under `logs/clap_listener.log`; desktop startup and console output are mirrored to `logs/jarvis.log` with timestamps and severity levels. In a source checkout with `.env` set to `DEBUG=true`, this is `<repository>/logs/jarvis.log`. A valid boolean `DEBUG` process variable (`true` or `false`) takes precedence over `.env`; an invalid value such as `release` is ignored in favor of the `.env` setting. Packaged builds keep logs in the active user profile.
 
 A deliberate double clap should be two sharp claps roughly 0.12–1.0 seconds apart, with quiet before, between and after them. If a device does not support 16 kHz input natively, JARVIS captures at its native input rate and resamples locally for detection.
 

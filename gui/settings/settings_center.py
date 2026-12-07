@@ -226,6 +226,18 @@ class SettingsCenter(QDialog):
         self.navigation = QListWidget()
         self.navigation.setAccessibleName("Settings categories and results")
         side.addWidget(self.navigation, 1)
+        reset_all = QPushButton(self._tr("Restore all defaults"))
+        reset_all.setObjectName("RestoreAllDefaultsButton")
+        reset_all.setAccessibleName(self._tr("Restore all settings to defaults"))
+        reset_all.setToolTip(
+            self._tr(
+                "Back up the current configuration, then restore JARVIS settings to defaults."
+            )
+        )
+        reset_all.clicked.connect(
+            lambda: self.action_requested.emit("restore_all_defaults")
+        )
+        side.addWidget(reset_all)
         content_layout.addWidget(sidebar)
 
         self.pages = QStackedWidget()

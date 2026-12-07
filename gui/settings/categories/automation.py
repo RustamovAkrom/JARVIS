@@ -92,7 +92,9 @@ class AutomationSettingsPage(QWidget):
         self.clap_status.setObjectName("clap_listener_status")
         self.clap_status.setWordWrap(True)
         self.clap_status.setStyleSheet(f"color:{C.TEXT_MED};")
-        self.clap_autostart = QCheckBox("Start the listener automatically when I sign in")
+        self.clap_autostart = QCheckBox(
+            "Start the listener automatically when I sign in"
+        )
         self.clap_autostart.setObjectName("clap_listener_autostart")
         clap.add_row(
             SettingRow(
@@ -194,7 +196,9 @@ class AutomationSettingsPage(QWidget):
                     "Stopped. The listener can run without keeping the JARVIS window open."
                 )
             else:
-                self.clap_status.setText(str(live.get("text") or "Running in the background."))
+                self.clap_status.setText(
+                    str(live.get("text") or "Running in the background.")
+                )
         except Exception as exc:
             self.clap_status.setText(f"Could not read listener status: {exc}")
 

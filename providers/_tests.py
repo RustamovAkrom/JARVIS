@@ -1225,9 +1225,11 @@ def test_panel_settings_survive():
     except Exception as e:
         check("PyQt6 available", False, str(e))
         return
-    app = QApplication.instance() or QApplication([])
-
+    # QtWebEngine must be imported before a QCoreApplication is constructed.
+    # Importing the facade loads gui.app.main_window and QtWebEngineWidgets.
     import ui as UI
+
+    app = QApplication.instance() or QApplication([])
     from memory.config_manager import (
         get_pipeline,
         get_provider_config,
@@ -1326,22 +1328,35 @@ def test_panel_settings_survive():
         ov._picked.update({"stt": "local", "llm": "ollama", "tts": "piper"})
         ov._rebuild_body()
 
+        # Ollama needs a model ID. Enter one in the same editable field a user
+        # would fill after selecting a model server; otherwise _apply correctly
+        # rejects this incomplete pipeline and every persistence assertion
+        # below becomes a misleading cascade of failures.
+        model_field = ov._edits.get("openai_compat", {}).get("model")
+        check("offline model field is present", model_field is not None)
+        if model_field is not None:
+            model_field[0].setCurrentText("qwen3:8b")
+        check(
+            "offline Ollama model is configured",
+            bool(ov._values("openai_compat").get("model")),
+        )
+
         # The apply operation writes one configuration transaction.
-        import pathlib
-
         writes = [0]
-        real = pathlib.Path.write_text
+        import core.user_data as user_data
 
-        def counted(self, *a, **k):
-            if self.name == "api_keys.json":
+        real = user_data.atomic_write_text
+
+        def counted(path, *a, **k):
+            if Path(path).name == "api_keys.json":
                 writes[0] += 1
-            return real(self, *a, **k)
+            return real(path, *a, **k)
 
-        pathlib.Path.write_text = counted
+        user_data.atomic_write_text = counted
         try:
             ov._apply()
         finally:
-            pathlib.Path.write_text = real
+            user_data.atomic_write_text = real
 
         check("APPLY writes config once", writes[0] == 1, str(writes[0]))
         check(

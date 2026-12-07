@@ -37,9 +37,7 @@ _SECRET_KEY_PARTS = tuple(
     re.sub(r"[^a-z0-9]", "", name.lower()) for name in _SECRET_NAMES
 )
 _SECRET_KEY = re.compile(
-    r"(?i)(?:^|[_-])(?:"
-    + "|".join(re.escape(name) for name in _SECRET_NAMES)
-    + r")$"
+    r"(?i)(?:^|[_-])(?:" + "|".join(re.escape(name) for name in _SECRET_NAMES) + r")$"
 )
 _SECRET_ASSIGNMENT = re.compile(
     r"""(?ix)

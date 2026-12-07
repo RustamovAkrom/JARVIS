@@ -30,7 +30,9 @@ def test_record_search_and_forget(monkeypatch, tmp_path):
     assert conv.stats()["exchanges"] == 0
 
 
-def test_record_redacts_credentials_but_keeps_ordinary_conversation(monkeypatch, tmp_path):
+def test_record_redacts_credentials_but_keeps_ordinary_conversation(
+    monkeypatch, tmp_path
+):
     monkeypatch.setattr(conv, "DIR", tmp_path)
     monkeypatch.setattr(
         conv, "_cache", {"at": float("inf"), "value": {"enabled": True, "days": 90}}

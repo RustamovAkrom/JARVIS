@@ -151,9 +151,15 @@ def test_custom_white_or_black_hex_does_not_switch_theme_mode():
     assert current_theme_mode() == "dark"
 
 
-def test_theme_mode_is_persisted_independently():
+def test_theme_mode_is_persisted_independently(monkeypatch, tmp_path):
     assert apply_ui_accent(DEFAULT_UI_COLOR)
-    settings = QSettings("JARVIS", "JARVIS")
+    import gui.themes.tokens as theme_tokens
+
+    # Keep the test isolated from the host registry or user-level QSettings.
+    settings = QSettings(
+        str(tmp_path / "jarvis.ini"), QSettings.Format.IniFormat
+    )
+    monkeypatch.setattr(theme_tokens, "_THEME_SETTINGS", settings)
     try:
         assert apply_ui_theme("light")
         settings.sync()
