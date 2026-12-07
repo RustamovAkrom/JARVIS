@@ -404,7 +404,7 @@ def _expired_reason(cfg: dict, e: Exception) -> str:
         return f"session couldn't be renewed ({e})"
     try:
         age = time.time() - float(cfg.get(_SINCE_KEY) or 0)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         age = 0
     if cfg.get(_SINCE_KEY) and age >= _TESTING_LIFE - 3600:
         return "testing_expired"

@@ -358,7 +358,7 @@ class ContextPanel(QWidget):
     def _integer(value: Any) -> int:
         try:
             return max(0, int(value))
-        except TypeError, ValueError, OverflowError:
+        except (TypeError, ValueError, OverflowError):
             return 0
 
     def _refresh_if_visible(self) -> None:

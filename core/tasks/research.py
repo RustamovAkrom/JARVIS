@@ -164,7 +164,7 @@ def parse_json(text: str):
             continue
         try:
             value, _end = decoder.raw_decode(raw, index)
-        except json.JSONDecodeError, ValueError:
+        except (json.JSONDecodeError, ValueError):
             continue
         if isinstance(value, dict):
             return value

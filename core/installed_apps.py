@@ -289,7 +289,7 @@ def _launch_desktop(app: App) -> bool:
                 stderr=subprocess.DEVNULL,
                 timeout=15,
             )
-        except OSError, subprocess.SubprocessError:
+        except (OSError, subprocess.SubprocessError):
             continue
         if r.returncode == 0:
             return True

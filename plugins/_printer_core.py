@@ -262,7 +262,7 @@ class BambuBackend(PrinterBackend):
         # paho 2.x requires an explicit callback-API version; fall back for 1.x.
         try:
             client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)  # type: ignore[attr-defined]
-        except AttributeError, TypeError:
+        except (AttributeError, TypeError):
             client = mqtt.Client()
 
         client.username_pw_set("bblp", code)
@@ -676,7 +676,7 @@ class BambuJpegFeed(CameraFeed):
                     yield body
                 elif size < 64:
                     return  # a short non-image reply is a refusal
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return
 
     def close(self) -> None:

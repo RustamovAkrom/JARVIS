@@ -260,7 +260,7 @@ class TaskTools:
             return outcome.failed("search_web", "search needs a query")
         try:
             n = max(3, min(15, int(args.get("max_results") or 8)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             n = 8
         rows = (
             _ddg_news(query, max_results=n)

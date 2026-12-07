@@ -107,7 +107,7 @@ python-docx                  # file_processor — .docx reading
 nvidia-ml-py                 # system_monitor + the HUD's GPU meter (NVIDIA)
 pandas
 pydub
-audioop-lts
+audioop-lts; python_version >= "3.13"
 soundfile
 imageio-ffmpeg
 holehe>=1.61                 # osint_toolkit — email account discovery

@@ -215,7 +215,7 @@ def _run_unwrapped(parameters: dict, player=None, session_memory=None) -> str:
                 return "When should it be? I need a date and time."
             try:
                 dur = max(1, min(1440, int(parameters.get("duration_minutes") or 60)))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 dur = 60
             all_day = _is_all_day(start, parameters.get("all_day"))
             try:
@@ -260,7 +260,7 @@ def _run_unwrapped(parameters: dict, player=None, session_memory=None) -> str:
         if action in ("next", "upcoming"):
             try:
                 count = max(1, min(15, int(parameters.get("count") or 5)))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 count = 5
             resp = (
                 service.events()
@@ -289,7 +289,7 @@ def _run_unwrapped(parameters: dict, player=None, session_memory=None) -> str:
                 return "What should I search your calendar for?"
             try:
                 count = max(1, min(15, int(parameters.get("count") or 5)))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 count = 5
             resp = (
                 service.events()

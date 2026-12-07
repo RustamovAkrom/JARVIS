@@ -110,7 +110,7 @@ def cfg() -> dict:
         elif isinstance(default, float):
             try:
                 out[key] = max(0.5, min(60.0, float(str(raw).strip())))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 pass
         else:
             out[key] = str(raw).strip()

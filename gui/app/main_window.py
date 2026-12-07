@@ -528,7 +528,7 @@ class HudCanvas(QWidget):
         don't make the waveform stutter; _step() decays it back down."""
         try:
             lv = float(level)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         if lv < 0.0:
             lv = 0.0
@@ -7777,7 +7777,7 @@ class _WinPTYTerminal:
             if not ready:
                 return ""
             return self._process.read(65536) or ""
-        except BlockingIOError, EOFError, OSError:
+        except (BlockingIOError, EOFError, OSError):
             return ""
 
     def write(self, data):
@@ -7795,7 +7795,7 @@ class _WinPTYTerminal:
     def isalive(self):
         try:
             return bool(self._process.isalive())
-        except OSError, RuntimeError:
+        except (OSError, RuntimeError):
             return False
 
     def kill(self):
@@ -11352,7 +11352,7 @@ class MainWindow(QMainWindow):
             try:
                 build = int(platform.version().split(".")[-1])
                 os_name = f"Windows {11 if build >= 22000 else 10}"
-            except ValueError, IndexError:
+            except (ValueError, IndexError):
                 pass
         self._os_lbl = QLabel(f"{self._tr('OS')}         {os_name}")
         self._os_lbl.setFont(QFont(FONT_MONO, 8))
@@ -14944,7 +14944,7 @@ class MainWindow(QMainWindow):
                             "kali-linux",
                         )
                         shells.append((f"kali:{distro}", "Kali Linux (WSL)"))
-                except OSError, subprocess.SubprocessError:
+                except (OSError, subprocess.SubprocessError):
                     pass
         else:
             if shutil.which("pwsh"):
@@ -15153,7 +15153,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 if pty.isalive():
                     try:
                         pid = pty.pid
-                    except AttributeError, RuntimeError, TypeError, ValueError:
+                    except (AttributeError, RuntimeError, TypeError, ValueError):
                         pid = None
                     if os.name == "nt" and pid:
                         result = subprocess.run(
@@ -15420,7 +15420,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             self._current_file = None
             try:
                 save_active_project_file("")
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 pass
             self._log.append_log(f"ERR: Could not update active project file — {exc}")
 
@@ -19309,7 +19309,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         for reminder in reminders:
             try:
                 due = float(reminder.get("due", 0))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 continue
             if due <= now:
                 continue

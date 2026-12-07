@@ -91,7 +91,7 @@ def _read_file() -> bytes | None:
             os.close(fd)
         try:
             value = bytes.fromhex(raw.decode("ascii"))
-        except UnicodeDecodeError, ValueError:
+        except (UnicodeDecodeError, ValueError):
             continue
         if len(value) == _KEY_BYTES:
             return value

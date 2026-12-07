@@ -17,7 +17,7 @@ def country_options() -> list[tuple[str, str]]:
             if "_" not in locale_name:
                 continue
             code = locale_name.rsplit("_", 1)[-1].upper()
-        except TypeError, ValueError, RuntimeError:
+        except (TypeError, ValueError, RuntimeError):
             continue
         if name and len(code) == 2 and code.isalpha():
             options[code] = name

@@ -435,7 +435,7 @@ def discover_plugins(
                     isolate = isolation in ("process", "isolated")
                     if isolate:
                         module = metadata_module
-                except SyntaxError, ValueError:
+                except (SyntaxError, ValueError):
                     # Trusted bundled plugins retain their dynamic metadata
                     # compatibility; explicitly isolated modules must be static.
                     pass

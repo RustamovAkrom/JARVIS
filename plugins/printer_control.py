@@ -201,7 +201,7 @@ def _eta_clock(remaining_min) -> str | None:
     """Turn 'minutes left' into a wall-clock finish time like '15:40'."""
     try:
         m = int(remaining_min)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
     if m <= 0:
         return None
@@ -591,7 +591,7 @@ def _num(value, default=None):
     """Coerce Gemini's numeric argument to an int, or return `default`."""
     try:
         return int(round(float(value)))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 

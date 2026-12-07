@@ -91,7 +91,7 @@ def find_wireshark() -> str | None:
 def _int_or_none(value: str) -> int | None:
     try:
         return int(value) if value else None
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
 
 
@@ -122,7 +122,7 @@ def _record_from_fields(line: str) -> PacketRecord | None:
         return None
     try:
         packet_time = float(timestamp)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         packet_time = time.time()
     protocol = (protocol or "OTHER").upper()[:32]
     flags = ("S" if syn == "1" else "") + ("A" if ack == "1" else "")

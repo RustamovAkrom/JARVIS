@@ -367,7 +367,7 @@ def _num(value: Any, default: float) -> float:
             value = value.strip().replace(",", ".")
         number = float(value)
         return number if math.isfinite(number) else default
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -543,7 +543,7 @@ def _parse_utc(text: str) -> Optional[float]:
     frac = float("0." + m.group(7)) if m.group(7) else 0.0
     try:
         return calendar.timegm((y, mo, d, h, mi, s, 0, 0, 0)) + frac
-    except ValueError, OverflowError:
+    except (ValueError, OverflowError):
         return None
 
 
@@ -817,7 +817,7 @@ def _resolve_location(text: str = "", force: bool = False) -> Optional[dict]:
     try:
         s, n, w, e = (float(x) for x in first.get("boundingbox") or [])
         extent = max(0.5, min(3000.0, distance_km(s, w, n, e) / 2))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         pass
     display = str(first.get("display_name") or text)
     place = {
@@ -1456,7 +1456,7 @@ def fetch_aircraft(lat: float, lon: float, radius_km: float) -> Optional[list]:
         for a in (data or {}).get("ac") or []:
             try:
                 alat, alon = float(a["lat"]), float(a["lon"])
-            except KeyError, TypeError, ValueError:
+            except (KeyError, TypeError, ValueError):
                 continue
             if _num(a.get("seen_pos", a.get("seen")), 0) > 60:
                 continue

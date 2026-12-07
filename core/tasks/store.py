@@ -111,7 +111,7 @@ class TaskStore:
                     with source.open("rb") as src, destination.open("xb") as dst:
                         shutil.copyfileobj(src, dst)
                     source.unlink()
-                except OSError, FileExistsError:
+                except (OSError, FileExistsError):
                     continue
 
     # ── tasks ────────────────────────────────────────────────────────────────

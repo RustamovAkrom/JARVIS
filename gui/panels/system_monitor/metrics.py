@@ -201,7 +201,7 @@ class _SysMetrics:
                 return None
             values = [float(value) for value in fields[:4]]
             return values[0], values[1], values[2], values[3]
-        except OSError, ValueError, subprocess.SubprocessError:
+        except (OSError, ValueError, subprocess.SubprocessError):
             return None
 
     def _set_gpu_details(

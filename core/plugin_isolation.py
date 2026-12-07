@@ -208,7 +208,7 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
                 if process.is_alive():
                     try:
                         process.terminate()
-                    except OSError, ValueError:
+                    except (OSError, ValueError):
                         pass
 
             # Give workers the remaining shared budget to exit.
@@ -225,7 +225,7 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
                     continue
                 try:
                     process.kill()
-                except OSError, ValueError:
+                except (OSError, ValueError):
                     pass
                 remaining = max(0.0, deadline - time.monotonic())
                 if remaining:
@@ -260,7 +260,7 @@ def _worker(
                     resource.RLIMIT_AS,
                     (address_limit, address_limit),
                 )
-            except AttributeError, ValueError, OSError:
+            except (AttributeError, ValueError, OSError):
                 pass
 
         import plugins

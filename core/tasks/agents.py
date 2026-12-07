@@ -109,7 +109,7 @@ def parse(text: str, file: str = "") -> AgentProfile:
     def _int(key, default, lo, hi):
         try:
             return max(lo, min(hi, int(meta.get(key, default))))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             raise ValueError(f"{key} must be a whole number") from None
 
     return AgentProfile(

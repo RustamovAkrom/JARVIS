@@ -582,7 +582,7 @@ def send_wake(cfg: dict) -> str:
         )
     try:
         port = int(cfg.get("wake_port") or 9)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         port = 9
     try:
         addr = socket.gethostbyname(host)  # every time: DDNS addresses move
@@ -721,7 +721,7 @@ def normalise_briefing(raw: dict | None) -> dict:
     for t in times or []:
         try:
             clean.add(_hhmm(t))
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             pass
     b["times"] = sorted(clean) or ["08:00"]
     try:
@@ -744,7 +744,7 @@ def normalise_briefing(raw: dict | None) -> dict:
     b["language"] = str(raw.get("language") or "").strip()[:40]
     try:
         b["updated"] = float(raw.get("updated") or 0)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         b["updated"] = 0.0
     return b
 
@@ -2460,7 +2460,7 @@ def serve(runtime, host: str, port: int, cert: Path, key: Path):
                     state.link.path.read_text(encoding="utf-8")
                 ).get("secret", "")
                 secret_cache["mtime"] = mtime
-            except OSError, ValueError:
+            except (OSError, ValueError):
                 pass  # mid-write: keep the previous one for this request
         return secret_cache["secret"]
 
@@ -2491,7 +2491,7 @@ def serve(runtime, host: str, port: int, cert: Path, key: Path):
             self.request.settimeout(70)
             try:
                 self.request.do_handshake()
-            except ssl.SSLError, OSError:
+            except (ssl.SSLError, OSError):
                 raise ConnectionAbortedError from None
             super().setup()
 
@@ -3451,7 +3451,7 @@ class Runtime:
 
         try:
             minutes = int(minutes)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         if (
             -840 <= minutes <= 840

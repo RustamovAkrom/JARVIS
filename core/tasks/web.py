@@ -167,7 +167,7 @@ def fetch_document(url: str) -> dict:
             break
         else:
             raise FetchError("too many redirects")
-    except Refused, FetchError:
+    except (Refused, FetchError):
         raise
     except Exception as e:
         raise FetchError(f"could not load the page ({type(e).__name__})") from None

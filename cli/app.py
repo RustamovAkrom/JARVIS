@@ -19,7 +19,7 @@ def _version() -> str:
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
             return str(data.get("project", {}).get("version", "unknown"))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             continue
     return "unknown"
 
@@ -128,7 +128,7 @@ def _attach_parent_console() -> None:
         # ATTACH_PARENT_PROCESS makes CLI output visible in PowerShell/CMD while
         # leaving Explorer launches and the background listener windowless.
         kernel32.AttachConsole(ctypes.c_uint32(0xFFFFFFFF))
-    except OSError, AttributeError:
+    except (OSError, AttributeError):
         pass
 
     # If this was an Explorer/autostart invocation, keep argparse and background

@@ -18,7 +18,7 @@ def collect_diagnostics() -> dict:
     for module in ("PyQt6", "sounddevice", "google.genai", "playwright", "mcp"):
         try:
             checks[module] = importlib.util.find_spec(module) is not None
-        except ImportError, ModuleNotFoundError, ValueError:
+        except (ImportError, ModuleNotFoundError, ValueError):
             checks[module] = False
 
     audio = {

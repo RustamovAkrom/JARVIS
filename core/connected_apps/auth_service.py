@@ -120,7 +120,7 @@ class OAuthService:
             expires_at = (
                 time.time() + max(0, int(expires)) if expires is not None else 0
             )
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             expires_at = 0
         values["expires_at"] = str(expires_at)
         delete = [key for key in ("refresh_token", "id_token") if key not in values]
@@ -145,7 +145,7 @@ class OAuthService:
         token = self.store.get_credential(cid, "access_token")
         try:
             expires = float(self.store.get_credential(cid, "expires_at") or 0)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             expires = 0
         if token and (expires <= 0 or expires > time.time() + 60):
             return token
@@ -159,7 +159,7 @@ class OAuthService:
             token = self.store.get_credential(cid, "access_token")
             try:
                 expires = float(self.store.get_credential(cid, "expires_at") or 0)
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 expires = 0
             if token and (expires <= 0 or expires > time.time() + 60):
                 return token
@@ -193,7 +193,7 @@ class OAuthService:
                             "resource": self.store.get_credential(cid, "oauth_resource")
                         },
                     )
-                except ValueError, KeyError, TypeError:
+                except (ValueError, KeyError, TypeError):
                     raise RuntimeError(
                         "OAuth authorization required; metadata is unavailable"
                     ) from None

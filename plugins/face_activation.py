@@ -425,7 +425,7 @@ def _verify_hash(value: str, encoded: str) -> bool:
             "sha256", value.encode("utf-8"), bytes.fromhex(salt), 310_000
         ).hex()
         return hmac.compare_digest(actual, expected)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return False
 
 

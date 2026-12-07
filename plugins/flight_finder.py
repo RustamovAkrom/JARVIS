@@ -399,7 +399,7 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
     return_raw = (params.get("return_date") or "").strip()
     try:
         passengers = int(params.get("passengers", 1))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return "Passenger count must be a whole number between 1 and 9."
     if not 1 <= passengers <= 9:
         return "Passenger count must be between 1 and 9."

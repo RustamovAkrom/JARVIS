@@ -184,7 +184,7 @@ def _rgb(hex_colour: str) -> tuple[int, int, int]:
     h = hex_colour.lstrip("#")
     try:
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-    except ValueError, IndexError:
+    except (ValueError, IndexError):
         return 56, 214, 255
 
 

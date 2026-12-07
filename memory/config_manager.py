@@ -82,7 +82,7 @@ def load_api_keys() -> dict:
         return {}
     try:
         data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         print("❌ Failed to load api_keys.json")
         return {}
     if not isinstance(data, dict):
@@ -163,7 +163,7 @@ def read_clap_launcher() -> dict:
         return {}
     try:
         data = json.loads(CLAP_LISTENER_FILE.read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, json.JSONDecodeError:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -205,7 +205,7 @@ def get_ui_opacity() -> int:
         return 100
     try:
         value = round(value)
-    except OverflowError, ValueError:
+    except (OverflowError, ValueError):
         return 100
     return max(60, min(100, value))
 
@@ -306,7 +306,7 @@ def get_conversation_memory() -> dict:
     raw = raw if isinstance(raw, dict) else {}
     try:
         days = int(raw.get("days", CONVERSATION_MEMORY_DEFAULTS["days"]))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         days = CONVERSATION_MEMORY_DEFAULTS["days"]
     return {"enabled": bool(raw.get("enabled", False)), "days": max(1, min(3650, days))}
 
@@ -319,7 +319,7 @@ def save_conversation_memory(*, enabled=None, days=None) -> dict:
     if days is not None:
         try:
             value = int(days)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             raise ValueError("days must be an integer") from None
         if not 1 <= value <= 3650:
             raise ValueError("days must be between 1 and 3650")
@@ -339,7 +339,7 @@ def get_presence_settings() -> dict:
     raw = raw if isinstance(raw, dict) else {}
     try:
         away_minutes = int(raw.get("away_minutes", PRESENCE_DEFAULTS["away_minutes"]))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         away_minutes = PRESENCE_DEFAULTS["away_minutes"]
     return {
         "enabled": bool(raw.get("enabled", PRESENCE_DEFAULTS["enabled"])),
@@ -357,7 +357,7 @@ def save_presence_settings(*, enabled=None, away_minutes=None, greet=None) -> di
     if away_minutes is not None:
         try:
             minutes = int(away_minutes)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             raise ValueError("away_minutes must be an integer") from None
         if not 1 <= minutes <= 240:
             raise ValueError("away_minutes must be between 1 and 240")
@@ -375,7 +375,7 @@ def get_workspace_path() -> str:
         return ""
     try:
         path = Path(value).expanduser().resolve()
-    except OSError, RuntimeError:
+    except (OSError, RuntimeError):
         return ""
     return str(path) if path.is_dir() else ""
 
@@ -420,7 +420,7 @@ def get_project_history() -> list[dict]:
             normalized = str(path)
             name = str(item.get("name") or path.name or raw_path)
             available = path.is_dir()
-        except OSError, RuntimeError, ValueError:
+        except (OSError, RuntimeError, ValueError):
             normalized = raw_path
             name = str(item.get("name") or Path(raw_path).name or raw_path)
             available = False
@@ -429,7 +429,7 @@ def get_project_history() -> list[dict]:
         seen.add(normalized)
         try:
             last_opened = float(item.get("last_opened") or 0)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             last_opened = 0.0
         result.append(
             {
@@ -546,7 +546,7 @@ def get_wake_word_threshold() -> float:
     value = load_api_keys().get("wake_word_threshold", WAKE_WORD_THRESHOLD_DEFAULT)
     try:
         value = float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return WAKE_WORD_THRESHOLD_DEFAULT
     if not 0.1 <= value <= 0.95:
         return WAKE_WORD_THRESHOLD_DEFAULT
@@ -556,7 +556,7 @@ def get_wake_word_threshold() -> float:
 def save_wake_word_threshold(threshold: float) -> float:
     try:
         value = float(threshold)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         raise ValueError("Wake word threshold must be a number") from None
     if not 0.1 <= value <= 0.95:
         raise ValueError("Wake word threshold must be between 0.10 and 0.95")
@@ -656,7 +656,7 @@ def get_turn_tuning() -> dict:
     def _int(key, default, lo, hi):
         try:
             return max(lo, min(hi, int(cfg.get(key, default))))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return default
 
     return {
@@ -765,7 +765,7 @@ def get_computer_access_settings() -> dict[str, str | int | float]:
     access = str(cfg.get("computer_access_level", "approve")).lower()
     try:
         expires_at = max(0.0, float(cfg.get("computer_access_expires_at", 0) or 0))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         expires_at = 0.0
     remaining = max(0.0, expires_at - time.time()) if expires_at else 0.0
     # Legacy Full Access with no expiry is expired rather than indefinite.
@@ -806,7 +806,7 @@ def save_computer_access_settings(
                 expiry = float(
                     load_api_keys().get("computer_access_expires_at", 0) or 0
                 )
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 expiry = 0.0
             if expiry <= time.time():
                 updates["computer_access_expires_at"] = time.time() + 15 * 60
@@ -815,7 +815,7 @@ def save_computer_access_settings(
         current = load_api_keys()
         try:
             expiry = float(current.get("computer_access_expires_at", 0) or 0)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             expiry = 0.0
         if (
             str(current.get("computer_access_level", "")).lower() == "full"
@@ -833,7 +833,7 @@ def get_cursor_assistant_settings() -> dict:
     style = str(cfg.get("style", "halo")).lower()
     try:
         size = int(cfg.get("size", 24))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         size = 24
     actions = cfg.get("menu_actions", DEFAULT_CURSOR_MENU_ACTIONS)
     if not isinstance(actions, list):
@@ -874,7 +874,7 @@ def save_cursor_assistant_settings(values: dict) -> None:
     if "size" in values:
         try:
             size = int(values["size"])
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             size = 24
         current["size"] = size if size in CURSOR_SIZES else 24
     if "hotkey" in values:
@@ -1061,7 +1061,7 @@ def _normalize_clap_listener(raw: dict | None) -> dict:
 
     try:
         claps = int(raw.get("claps", settings["claps"]))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         claps = settings["claps"]
     settings["claps"] = claps if claps in (1, 2) else 2
 
@@ -1073,7 +1073,7 @@ def _normalize_clap_listener(raw: dict | None) -> dict:
     level = raw.get("level")
     try:
         level = float(level) if level is not None else None
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         level = None
     settings["level"] = level if level is not None and 0.0 < level <= 1.0 else None
     settings["notify_heard"] = bool(raw.get("notify_heard", False))
@@ -1159,7 +1159,7 @@ def get_plugin_config(namespace: str) -> dict:
             return {}
         try:
             values = json.loads(OBSIDIAN_CONFIG_FILE.read_text(encoding="utf-8"))
-        except OSError, UnicodeDecodeError, json.JSONDecodeError:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return {}
         if not isinstance(values, dict):
             return {}
@@ -1633,7 +1633,7 @@ def get_workspace_layout_settings() -> dict:
             for item in value:
                 try:
                     sizes.append(max(0, min(100000, int(item))))
-                except TypeError, ValueError:
+                except (TypeError, ValueError):
                     sizes.append(0)
             if any(sizes):
                 result[key] = sizes
@@ -1650,7 +1650,7 @@ def save_workspace_layout_settings(**sizes: list[int]) -> None:
             continue
         try:
             fields[key] = [max(0, min(100000, int(item))) for item in value]
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
     if not fields:
         return

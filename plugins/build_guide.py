@@ -187,7 +187,7 @@ def _setting_bool(key: str, default: bool) -> bool:
 def _setting_float(key: str, default: float) -> float:
     try:
         return float(_setting(key, default))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -287,7 +287,7 @@ def _fold(value: Any) -> str:
 def _num(value: Any, default: float) -> float:
     try:
         return float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -308,7 +308,7 @@ def _coords(value: Any, size: int) -> Optional[list]:
         return None
     try:
         nums = [max(0.0, min(1000.0, float(v))) for v in value]
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
     if size == 4 and (nums[2] - nums[0] < 4 or nums[3] - nums[1] < 4):
         return None
@@ -2041,7 +2041,7 @@ def _reference(query: str, component: str, player) -> str:
                 int(item.get("width") or 0) and int(item.get("width") or 0) < 400
             ):
                 continue
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             pass
         got = _download_image(url)
         if not got:

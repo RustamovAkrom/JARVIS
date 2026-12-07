@@ -309,7 +309,7 @@ class SettingsCenter(QDialog):
                 ctypes.sizeof(backdrop),
             )
             self._native_backdrop_enabled = result == 0
-        except AttributeError, OSError, TypeError, ValueError:
+        except (AttributeError, OSError, TypeError, ValueError):
             self._native_backdrop_enabled = False
 
     def _make_category_pages(self):

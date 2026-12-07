@@ -315,7 +315,7 @@ def _read_reminder_index() -> list[dict]:
         data = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
         rows = data.get("reminders", []) if isinstance(data, dict) else []
         return [row for row in rows if isinstance(row, dict)]
-    except OSError, json.JSONDecodeError, TypeError, ValueError:
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return []
 
 
@@ -335,7 +335,7 @@ def list_reminders() -> list[dict]:
                 for row in rows:
                     try:
                         due = float(row.get("due") or 0)
-                    except TypeError, ValueError:
+                    except (TypeError, ValueError):
                         continue
                     reminder_id = str(row.get("id") or "").strip()
                     if reminder_id and due > 0 and due < cutoff:
@@ -349,7 +349,7 @@ def list_reminders() -> list[dict]:
     def _due(row):
         try:
             return float(row.get("due") or 0)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return 0.0
 
     return sorted(rows, key=_due)

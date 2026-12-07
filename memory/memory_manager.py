@@ -397,7 +397,7 @@ def search_memory(query: str, limit: int = 8) -> str:
                             datetime.now() - datetime.strptime(updated, "%Y-%m-%d")
                         ).days
                         s += max(0.0, 2.0 - (age / 365.0))
-                    except TypeError, ValueError:
+                    except (TypeError, ValueError):
                         pass
                 rows.append((s, cat, key, val, updated))
 

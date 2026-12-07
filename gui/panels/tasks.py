@@ -715,7 +715,7 @@ class TaskPanel(QWidget):
                 .datetime.fromtimestamp(timestamp)
                 .strftime("%Y-%m-%d %H:%M:%S")
             )
-        except TypeError, ValueError, OSError:
+        except (TypeError, ValueError, OSError):
             return "—"
 
     def _report_path(self, task):
@@ -754,7 +754,7 @@ class TaskPanel(QWidget):
             return None
         try:
             return Path(str(value))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return None
 
     def _open_selected_workspace(self):

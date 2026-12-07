@@ -821,7 +821,7 @@ class _JarvisProfile:
     def _player_api(ui_file: Path) -> str:
         try:
             tree = ast.parse(ui_file.read_text(encoding="utf-8"))
-        except OSError, SyntaxError:
+        except (OSError, SyntaxError):
             return ""
         lines = []
         for node in tree.body:

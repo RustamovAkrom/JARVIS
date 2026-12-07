@@ -73,7 +73,7 @@ def _remove_registry_entry(key: str) -> None:
             # transition here so the registry entry cannot remain stale.
             _registry.transition(key, SensorState.REGISTERED)
         _registry.unregister(key)
-    except RuntimeError, ValueError:
+    except (RuntimeError, ValueError):
         # Registry state must never break the legacy sensor API.
         pass
 

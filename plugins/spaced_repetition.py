@@ -273,7 +273,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return "Tell me what topic the flashcards should cover."
         try:
             count = max(1, min(50, int(parameters.get("count") or 10)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             count = 10
         deck = (parameters.get("deck") or topic[:30]).strip() or "default"
         language = (parameters.get("language") or "").strip()

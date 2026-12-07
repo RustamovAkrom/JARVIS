@@ -227,7 +227,7 @@ def _validate_arguments(schema: dict[str, Any], arguments: Any) -> None:
         argument_bytes = len(
             json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode("utf-8")
         )
-    except TypeError, ValueError, RecursionError:
+    except (TypeError, ValueError, RecursionError):
         raise ValueError("Tool schema or arguments are not valid JSON data") from None
     if schema_bytes > 256 * 1024:
         raise ValueError("Tool input schema is too large")
@@ -235,7 +235,7 @@ def _validate_arguments(schema: dict[str, Any], arguments: Any) -> None:
         raise ValueError("Tool arguments are too large")
     try:
         _validate_value(schema, arguments, "arguments")
-    except TypeError, KeyError, OverflowError, RecursionError:
+    except (TypeError, KeyError, OverflowError, RecursionError):
         # Malformed/untrusted schemas must fail closed with a stable error.
         raise ValueError(
             "Tool schema contains invalid validation constraints"
