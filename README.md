@@ -348,13 +348,13 @@ The current Windows x64 release requires an x86-64 processor with **SSE4.1** bec
 | Linux X11 / Xorg | Source installation supported. | Desktop automation depends on the graphical session and utilities available on the distribution. |
 | Linux Wayland | Source application can run with limitations. | Wayland restricts cross-application capture, synthetic input and window control for security reasons. |
 
-Python **3.14** is the version declared by the project and used by CI. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
+Python **3.14** is the development and Windows release version. Python **3.12–3.14** are covered by the compatibility test matrix. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
 
 ## Installation
 
 ### Requirements
 
-- Python 3.14.
+- Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI currently covers 3.12, 3.13 and 3.14).
 - Windows, macOS or Linux.
 - Internet access for initial dependency/browser installation and hosted AI services.
 - A Gemini API key for the default Gemini Live engine.
@@ -449,7 +449,7 @@ Back up the active profile to preserve settings, credentials, memory, conversati
 
 ### Development environment
 
-Use Python 3.14 and create a virtual environment using the installation steps above. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
+Use Python 3.14 for development and create a virtual environment using the installation steps above. The compatibility floor is Python 3.12; CI tests 3.12, 3.13 and 3.14. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
 
 ### Run tests
 
@@ -468,7 +468,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests
 ```
 
-CI runs the test suite on Windows, Ubuntu and macOS with Python 3.14. A separate compatibility job verifies the optional PySide6 Qt binding. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
+CI runs the test suite on Windows, Ubuntu and macOS with Python 3.12, 3.13 and 3.14. A separate compatibility job verifies the optional PySide6 Qt binding on Python 3.14. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
 
 ### Add a built-in action
 
