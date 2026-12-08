@@ -186,9 +186,9 @@ def _stop_worker(process: mp.Process) -> bool:
 def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
     """Terminate active plugin workers within one shared shutdown deadline.
 
-    Keep the worker registry locked while inspecting and joining processes.
-    The owning run thread performs process cleanup, so this prevents shutdown
-    from racing that cleanup while the child process exits independently.
+    Reserve part of the timeout for forced termination. A worker that does not
+    exit after terminate() must still receive a kill() request and a chance to
+    be reaped before the caller's deadline expires.
     """
     global _workers_stopping
     timeout = float(timeout)
@@ -203,7 +203,7 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
         try:
             workers = tuple(_active_workers)
 
-            # Request termination for every worker before waiting.
+            # Request graceful termination for every worker before waiting.
             for process in workers:
                 if process.is_alive():
                     try:
@@ -211,15 +211,21 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
                     except (OSError, ValueError):
                         pass
 
-            # Give workers the remaining shared budget to exit.
+            # Do not spend the entire shutdown budget waiting for terminate().
+            # Keep a bounded grace period, leaving time for kill() and reaping.
+            grace_deadline = min(
+                deadline,
+                time.monotonic() + min(0.5, timeout * 0.25),
+            )
             for process in workers:
                 if not process.is_alive():
                     continue
-                remaining = max(0.0, deadline - time.monotonic())
+                remaining = max(0.0, grace_deadline - time.monotonic())
                 if remaining:
                     process.join(remaining)
 
-            # Escalate only workers that did not respond to terminate().
+            # Force-stop every remaining worker before waiting for any one
+            # worker, so a slow process cannot delay escalation for the rest.
             for process in workers:
                 if not process.is_alive():
                     continue
@@ -227,6 +233,11 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
                     process.kill()
                 except (OSError, ValueError):
                     pass
+
+            # Reap workers using the remaining shared deadline.
+            for process in workers:
+                if not process.is_alive():
+                    continue
                 remaining = max(0.0, deadline - time.monotonic())
                 if remaining:
                     process.join(remaining)
