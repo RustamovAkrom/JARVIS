@@ -245,7 +245,7 @@ def _run_unconfirmed(parameters: dict, player=None, session_memory=None) -> str:
         if action in ("check", "search"):
             try:
                 count = max(1, min(15, int(parameters.get("count") or 5)))
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 count = 5
             q = (parameters.get("query") or "").strip() or (
                 "is:unread" if action == "check" else ""

@@ -3,6 +3,7 @@
 The live assistant owns one runtime instance. UI code receives snapshots and
 commands through an adapter; this module intentionally has no Qt dependency.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -671,7 +671,7 @@ def _ask(
         import inspect
 
         accepts = "think" in inspect.signature(hooks.ask).parameters
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         accepts = False
     if accepts:
         return hooks.ask(system, prompt, pictures, think=think)

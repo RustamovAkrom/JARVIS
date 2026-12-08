@@ -164,7 +164,7 @@ def _detect_vault() -> Path | None:
                 for depth2 in depth1.iterdir():
                     if depth2.is_dir() and (depth2 / ".obsidian").is_dir():
                         return depth2.resolve()
-        except PermissionError, OSError:
+        except (PermissionError, OSError):
             continue
     return None
 
@@ -611,7 +611,9 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
             to_write = f"# {path.stem}\n\n{body}\n"
             path.write_text(redact_sensitive_text(to_write), encoding="utf-8")
     except Exception:
-        return "I couldn't write to that note because the vault could not write the file."
+        return (
+            "I couldn't write to that note because the vault could not write the file."
+        )
 
     if existed:
         push_undo(f"added to {path.stem}", _undo_restore(path, previous))
@@ -724,7 +726,9 @@ def _do_open(vault: Path, note: str, player) -> str:
                 ["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
     except Exception:
-        return "I couldn't open Obsidian. Check that the app is installed and available."
+        return (
+            "I couldn't open Obsidian. Check that the app is installed and available."
+        )
     return f"Opening '{path.stem}' in Obsidian."
 
 

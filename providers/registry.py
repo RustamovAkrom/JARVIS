@@ -126,6 +126,19 @@ def reset() -> None:
         _instances.clear()
 
 
+def refresh(provider_id: str = "") -> None:
+    """Recheck optional dependency availability after an install completes."""
+    with _discovery_lock:
+        if provider_id:
+            decl = _declarations.pop(provider_id, None)
+            if decl:
+                _failed.pop(str(decl.get("_module") or ""), None)
+        else:
+            _declarations.clear()
+            _failed.clear()
+    reset()
+
+
 def defaults(provider_id: str) -> dict:
     decl = get_declaration(provider_id)
     if decl is None:

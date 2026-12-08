@@ -25,6 +25,7 @@ The header is read by hand — `key: value`, one per line — so profiles need n
 YAML package. A file that is not valid is skipped with a reason in the log and
 never stops the others loading.
 """
+
 from __future__ import annotations
 
 import re
@@ -33,7 +34,15 @@ from pathlib import Path
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 MODES = ("", "agent", "research")
-KNOWN_TOOLS = ("search_web", "web_search", "fetch_page", "notes", "write_file", "file_processor", "recall_memory")
+KNOWN_TOOLS = (
+    "search_web",
+    "web_search",
+    "fetch_page",
+    "notes",
+    "write_file",
+    "file_processor",
+    "recall_memory",
+)
 
 
 @dataclass
@@ -52,11 +61,14 @@ class AgentProfile:
 # Used only when agents/ is missing or holds nothing valid, so a broken install
 # still has one agent that can do something.
 FALLBACK = AgentProfile(
-    name="general", title="General",
+    name="general",
+    title="General",
     description="Any long piece of work.",
     tools=["search_web", "fetch_page", "notes", "write_file"],
-    minutes=10, rounds=40,
-    instructions="Carry the task through to the end with your tools, then write a clear result.")
+    minutes=10,
+    rounds=40,
+    instructions="Carry the task through to the end with your tools, then write a clear result.",
+)
 
 
 def parse(text: str, file: str = "") -> AgentProfile:
@@ -78,7 +90,11 @@ def parse(text: str, file: str = "") -> AgentProfile:
     name = meta.get("name", "").lower()
     if not _NAME_RE.match(name):
         raise ValueError("name must be 2-32 lowercase letters, digits, - or _")
-    tools = list(dict.fromkeys(t.strip() for t in re.split(r"[,\s]+", meta.get("tools", "")) if t.strip()))
+    tools = list(
+        dict.fromkeys(
+            t.strip() for t in re.split(r"[,\s]+", meta.get("tools", "")) if t.strip()
+        )
+    )
     if not tools:
         raise ValueError("tools is empty — an agent with no tools can only guess")
     unknown = sorted(set(tools) - set(KNOWN_TOOLS))
@@ -96,10 +112,17 @@ def parse(text: str, file: str = "") -> AgentProfile:
         except (TypeError, ValueError):
             raise ValueError(f"{key} must be a whole number") from None
 
-    return AgentProfile(name=name, title=meta.get("title") or name.title(),
-                        description=meta.get("description", ""), tools=tools,
-                        minutes=_int("minutes", 10, 1, 720), rounds=_int("rounds", 40, 1, 400),
-                        instructions=body, file=file, mode="" if mode == "agent" else mode)
+    return AgentProfile(
+        name=name,
+        title=meta.get("title") or name.title(),
+        description=meta.get("description", ""),
+        tools=tools,
+        minutes=_int("minutes", 10, 1, 720),
+        rounds=_int("rounds", 40, 1, 400),
+        instructions=body,
+        file=file,
+        mode="" if mode == "agent" else mode,
+    )
 
 
 def load(dirs, log=print) -> dict[str, AgentProfile]:

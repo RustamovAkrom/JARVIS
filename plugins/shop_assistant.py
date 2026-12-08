@@ -552,7 +552,7 @@ def _read_unmarked(pages: dict[str, dict], limit: int = 6) -> None:
     for row in _rows(data, "offers"):
         try:
             url, info = todo[int(row.get("p")) - 1]
-        except TypeError, ValueError, IndexError:
+        except (TypeError, ValueError, IndexError):
             continue
         price = shop.parse_price(row.get("price"))
         if not price:
@@ -725,7 +725,7 @@ def _match(items: list[dict], cands: list[dict], lang: str) -> None:
             try:
                 idx = int(v.get("c")) - 1
                 item = int(v.get("item")) - 1
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 continue
             if 0 <= idx < len(cands) and 0 <= item < len(items):
                 fit = str(v.get("fit") or "").lower()
@@ -766,7 +766,7 @@ def _ranked(items: list[dict], cands: list[dict]) -> list[list[dict]]:
             try:
                 ceiling = float(it["max_price"])
                 mine = [c for c in mine if c["price"] <= ceiling]
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 pass
         # A comparison site's "from" price is a hint, not an offer to buy: it
         # stays, but after every real shop.
@@ -848,7 +848,7 @@ def _verify(cands: list[dict], lang: str) -> None:
         for row in _rows(data, "checks"):
             try:
                 c = todo[int(row.get("o")) - 1]
-            except TypeError, ValueError, IndexError:
+            except (TypeError, ValueError, IndexError):
                 continue
             c["verified"] = True
             paid = shop.parse_price(row.get("price"))

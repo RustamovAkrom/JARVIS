@@ -159,7 +159,7 @@ class RemindersPanel(QWidget):
                         stamp,
                     )
                 )
-            except TypeError, ValueError, OverflowError, OSError:
+            except (TypeError, ValueError, OverflowError, OSError):
                 continue
 
         valid_rows.sort(key=lambda entry: (entry[0], entry[1]))

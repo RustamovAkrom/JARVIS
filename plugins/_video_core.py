@@ -121,7 +121,7 @@ def is_media_file(path: str) -> bool:
     try:
         p = Path(str(path or "")).expanduser()
         return p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return False
 
 
@@ -133,7 +133,7 @@ def source_key(source: str) -> str:
         if p.is_file():
             st = p.stat()
             s = f"file:{p.resolve()}:{st.st_size}:{int(st.st_mtime)}"
-    except OSError, ValueError:
+    except (OSError, ValueError):
         pass
     return hashlib.sha1(s.encode("utf-8", "replace")).hexdigest()
 

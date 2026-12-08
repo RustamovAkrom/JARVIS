@@ -62,6 +62,69 @@ class SettingsComponentTests(unittest.TestCase):
         self.assertIn(f"color:{C.TEXT}", _row_style())
         self.assertNotIn(f"color:{C.WHITE}", _row_style())
 
+    def test_general_settings_retranslate_visible_copy_and_accessibility(self):
+        state = {
+            "autostart": lambda: False,
+            "morning_brief": lambda: False,
+            "fullscreen": lambda: False,
+        }
+        with patch("memory.config_manager.get_ui_language", return_value="en"):
+            page = GeneralSettingsPage(
+                state=state,
+                actions={},
+                languages={"en": "English", "ru": "Русский"},
+                current_language=lambda: "en",
+                language_changed=lambda *_: None,
+                current_country=lambda: "",
+            )
+        auto_start = next(
+            row
+            for row in page.findChildren(SettingRow)
+            if row._source_title == "Auto-start"
+        )
+        self.assertEqual(auto_start.title_label.text(), "Auto-start")
+        with patch("memory.config_manager.get_ui_language", return_value="ru"):
+            page.retranslate()
+        self.assertEqual(auto_start.title_label.text(), "Автозапуск")
+        self.assertEqual(auto_start.control.accessibleName(), "Автозапуск")
+        self.assertEqual(page.country_combo.itemText(0), "Выберите страну или регион")
+
+    def test_voice_audio_settings_retranslate_section_rows_and_accessibility(self):
+        from gui.settings.categories.audio import VoiceAudioPage
+
+        with patch("gui.settings.categories.audio.get_ui_language", return_value="en"):
+            page = VoiceAudioPage(
+                QWidget(), wake_threshold=0.5, threshold_changed=lambda _value: 1.0
+            )
+        try:
+            section = next(
+                item
+                for item in page.findChildren(SettingsSection)
+                if item._source_title == "Wake word sensitivity"
+            )
+            row = next(
+                item
+                for item in section.findChildren(SettingRow)
+                if item._source_title == "Detection threshold"
+            )
+            self.assertEqual(section.title_label.text(), "Wake word sensitivity")
+            page._apply_threshold(page.threshold_combo.currentIndex())
+            self.assertEqual(page.threshold_error.text(), "Sensitivity saved and applied.")
+            with patch("gui.settings.categories.audio.get_ui_language", return_value="ru"):
+                page.retranslate()
+            self.assertEqual(
+                section.title_label.text(), translate("Wake word sensitivity", "ru")
+            )
+            self.assertEqual(row.title_label.text(), translate("Detection threshold", "ru"))
+            self.assertEqual(
+                row.control.accessibleName(), translate("Detection threshold", "ru")
+            )
+            self.assertEqual(
+                page.threshold_error.text(), translate("Sensitivity saved and applied.", "ru")
+            )
+        finally:
+            page.close()
+
     def test_tray_mode_close_requires_explicit_full_exit_confirmation(self):
         owner = QMainWindow()
         owner._tr = lambda value, **_kwargs: value
@@ -968,6 +1031,144 @@ class SettingsComponentTests(unittest.TestCase):
         )
         self.assertFalse(failed.apply())
         self.assertFalse(failed.feedback.isHidden())
+
+    def test_identity_settings_retranslate_choices_placeholder_and_feedback(self):
+        with patch("gui.settings.categories.identity.get_ui_language", return_value="en"):
+            page = AssistantIdentityPage(
+                assistant_name="JARVIS",
+                user_name="",
+                voice="Charon",
+                voices=("Charon",),
+                apply_changes=lambda *_: True,
+            )
+        try:
+            self.assertEqual(page.personality_combo.itemText(0), "Professional")
+            self.assertTrue(page.apply())
+            with patch(
+                "gui.settings.categories.identity.get_ui_language", return_value="ru"
+            ):
+                page.retranslate()
+            self.assertEqual(
+                page.personality_combo.itemText(0), translate("Professional", "ru")
+            )
+            self.assertEqual(
+                page.custom_instructions.placeholderText(),
+                translate(
+                    "Example: Prefer practical examples. Explain technical trade-offs. Use metric units.",
+                    "ru",
+                ),
+            )
+            self.assertEqual(
+                page.feedback.text(),
+                translate(
+                    "Profile saved. Behavior preferences apply to the next live session; voice changes reconnect the session.",
+                    "ru",
+                ),
+            )
+            self.assertEqual(page.apply_button.text(), translate("Apply changes", "ru"))
+        finally:
+            page.close()
+
+    def test_conversation_settings_retranslate_dynamic_status(self):
+        from gui.settings.categories.conversations import ConversationMemoryPage
+
+        stats = {
+            "exchanges": 3,
+            "days_with_conversations": 2,
+            "dropped_writes": 1,
+            "first": "2026-12-01",
+            "last": "2026-12-02",
+        }
+        with (
+            patch(
+                "gui.settings.categories.conversations.get_conversation_memory",
+                return_value={"enabled": True, "days": 90},
+            ),
+            patch(
+                "gui.settings.categories.conversations.conversations.stats",
+                return_value=stats,
+            ),
+            patch(
+                "gui.settings.categories.conversations.get_ui_language",
+                return_value="en",
+            ),
+        ):
+            page = ConversationMemoryPage()
+        try:
+            self.assertIn("3 recall exchanges", page.status.text())
+            self.assertEqual(page.enabled.text(), "Store new conversations locally")
+            with patch(
+                "gui.settings.categories.conversations.get_ui_language",
+                return_value="ru",
+            ):
+                page.retranslate()
+            self.assertEqual(
+                page.enabled.text(), translate("Store new conversations locally", "ru")
+            )
+            self.assertEqual(page.days.suffix(), translate(" days", "ru"))
+            self.assertEqual(
+                page.status.text(),
+                translate(
+                    "{exchanges} recall exchanges across {days} days; dropped writes: {dropped}. First: {first}; last: {last}.",
+                    "ru",
+                    **{
+                        "exchanges": 3,
+                        "days": 2,
+                        "dropped": 1,
+                        "first": "2026-12-01",
+                        "last": "2026-12-02",
+                    },
+                ),
+            )
+        finally:
+            page.close()
+
+    def test_retranslate_widget_tree_updates_catalogued_live_widgets_and_preserves_state(self):
+        from PyQt6.QtGui import QAction
+        from PyQt6.QtWidgets import QListWidget, QMenu, QTabWidget
+        from gui.i18n import retranslate_widget_tree
+
+        root = QWidget()
+        root.setWindowTitle("Settings")
+        label = QLabel("Settings", root)
+        button = QPushButton("Cancel", root)
+        button.setAccessibleDescription("Apply changes")
+        edit = QLineEdit(root)
+        edit.setPlaceholderText("Apply changes")
+        combo = QComboBox(root)
+        combo.addItem("Settings", "settings")
+        combo.addItem("Cancel", "cancel")
+        combo.setCurrentIndex(1)
+        combo_events = []
+        combo.currentIndexChanged.connect(combo_events.append)
+        tabs = QTabWidget(root)
+        tabs.addTab(QWidget(), "Settings")
+        listing = QListWidget(root)
+        listing.addItem("Settings")
+        action = QAction("Cancel", root)
+        root.addAction(action)
+        menu = QMenu("Settings", root)
+
+        retranslate_widget_tree(root, "en", "ru")
+        self.assertEqual(label.text(), translate("Settings", "ru"))
+        self.assertEqual(button.text(), translate("Cancel", "ru"))
+        self.assertEqual(
+            button.accessibleDescription(), translate("Apply changes", "ru")
+        )
+        self.assertEqual(edit.placeholderText(), translate("Apply changes", "ru"))
+        self.assertEqual(combo.currentData(), "cancel")
+        self.assertEqual(combo.currentText(), translate("Cancel", "ru"))
+        self.assertEqual(combo_events, [])
+        self.assertEqual(tabs.tabText(0), translate("Settings", "ru"))
+        self.assertEqual(listing.item(0).text(), translate("Settings", "ru"))
+        self.assertEqual(action.text(), translate("Cancel", "ru"))
+        self.assertEqual(menu.title(), translate("Settings", "ru"))
+        self.assertEqual(root.windowTitle(), translate("Settings", "ru"))
+
+        retranslate_widget_tree(root, "ru", "en")
+        self.assertEqual(button.text(), "Cancel")
+        self.assertEqual(combo.currentData(), "cancel")
+        self.assertEqual(tabs.tabText(0), "Settings")
 
     def test_embedded_audio_panel_keeps_apply_live_without_legacy_close_button(self):
         with (

@@ -8,7 +8,13 @@ datas = []
 # Ship only runtime assets. Fonts are not registered or used by the UI, while
 # the banner and desktop PNG are documentation/source artwork (the app icon is
 # already embedded as config/jarvis.ico).
-for folder in ("assets/icons", "assets/vendor", "dashboard", "actions"):
+for folder in (
+    "assets/icons",
+    "assets/vendor",
+    "dashboard",
+    "actions",
+    "locales",
+):
     candidate = root / folder
     if candidate.exists():
         datas.append((str(candidate), folder))
@@ -63,7 +69,17 @@ playwright_datas, playwright_binaries, playwright_hiddenimports = collect_all(
 datas.extend(playwright_datas)
 binaries = list(playwright_binaries)
 
-hiddenimports = ["PyQt6.QtNetwork", *playwright_hiddenimports]
+# Both local speech engines are first-party settings choices and are declared
+# as project dependencies. Their imports are dynamic, so collect package
+# modules and native runtime libraries explicitly for the frozen release.
+speech_hiddenimports = []
+for package in ("faster_whisper", "ctranslate2", "piper"):
+    package_datas, package_binaries, package_hiddenimports = collect_all(package)
+    datas.extend(package_datas)
+    binaries.extend(package_binaries)
+    speech_hiddenimports.extend(package_hiddenimports)
+
+hiddenimports = ["PyQt6.QtNetwork", *playwright_hiddenimports, *speech_hiddenimports]
 for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
     try:
         hiddenimports += runtime_submodules(package)

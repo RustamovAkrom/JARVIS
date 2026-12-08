@@ -20,6 +20,7 @@ THE RULES
     Files stay in the task's folder. Anything the user attached is copied into
     it at the start; reads and writes resolve inside it and refuse to leave.
 """
+
 from __future__ import annotations
 
 import time
@@ -35,46 +36,82 @@ _MAX_WRITE = 2_000_000
 _DECLS = {
     "search_web": {
         "name": "search_web",
-        "description": ("Search the web and get a list of results — title, address and snippet — "
-                        "to choose which pages to read with fetch_page. Try several phrasings, and "
-                        "other languages where the topic is better covered. news=true for recent "
-                        "news articles."),
-        "parameters": {"type": "OBJECT", "properties": {
-            "query": {"type": "STRING"},
-            "max_results": {"type": "INTEGER", "description": "3-15, default 8"},
-            "news": {"type": "BOOLEAN"}},
-            "required": ["query"]},
+        "description": (
+            "Search the web and get a list of results — title, address and snippet — "
+            "to choose which pages to read with fetch_page. Try several phrasings, and "
+            "other languages where the topic is better covered. news=true for recent "
+            "news articles."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "query": {"type": "STRING"},
+                "max_results": {"type": "INTEGER", "description": "3-15, default 8"},
+                "news": {"type": "BOOLEAN"},
+            },
+            "required": ["query"],
+        },
     },
     "fetch_page": {
         "name": "fetch_page",
-        "description": ("Read a web page or an online PDF in full — the page's own text, not a search "
-                        "snippet. Use it on the most promising results before relying on them. "
-                        "Public http(s) addresses only."),
-        "parameters": {"type": "OBJECT", "properties": {
-            "url": {"type": "STRING", "description": "the full address, starting with http"},
-            "max_chars": {"type": "INTEGER", "description": "how much text to return, 2000-40000 "
-                                                            "(default 15000)"}},
-            "required": ["url"]},
+        "description": (
+            "Read a web page or an online PDF in full — the page's own text, not a search "
+            "snippet. Use it on the most promising results before relying on them. "
+            "Public http(s) addresses only."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "url": {
+                    "type": "STRING",
+                    "description": "the full address, starting with http",
+                },
+                "max_chars": {
+                    "type": "INTEGER",
+                    "description": "how much text to return, 2000-40000 "
+                    "(default 15000)",
+                },
+            },
+            "required": ["url"],
+        },
     },
     "notes": {
         "name": "notes",
-        "description": ("Your working notes for this task, kept on disk. add = record one finding, "
-                        "with the URL it came from; read = get them all back. Long tasks trim old tool "
-                        "results out of your memory to save space — your notes are never trimmed, so "
-                        "note everything you will need for the final result."),
-        "parameters": {"type": "OBJECT", "properties": {
-            "action": {"type": "STRING", "enum": ["add", "read"]},
-            "text": {"type": "STRING", "description": "for add: the finding and its source"}},
-            "required": ["action"]},
+        "description": (
+            "Your working notes for this task, kept on disk. add = record one finding, "
+            "with the URL it came from; read = get them all back. Long tasks trim old tool "
+            "results out of your memory to save space — your notes are never trimmed, so "
+            "note everything you will need for the final result."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "action": {"type": "STRING", "enum": ["add", "read"]},
+                "text": {
+                    "type": "STRING",
+                    "description": "for add: the finding and its source",
+                },
+            },
+            "required": ["action"],
+        },
     },
     "write_file": {
         "name": "write_file",
-        "description": ("Save a file for the user in this task's folder — a table as CSV, a draft, "
-                        "collected data. Returns where it was saved."),
-        "parameters": {"type": "OBJECT", "properties": {
-            "path": {"type": "STRING", "description": "a file name, e.g. comparison.csv"},
-            "content": {"type": "STRING"}},
-            "required": ["path", "content"]},
+        "description": (
+            "Save a file for the user in this task's folder — a table as CSV, a draft, "
+            "collected data. Returns where it was saved."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "path": {
+                    "type": "STRING",
+                    "description": "a file name, e.g. comparison.csv",
+                },
+                "content": {"type": "STRING"},
+            },
+            "required": ["path", "content"],
+        },
     },
     "recall_memory": {
         "name": "recall_memory",
@@ -117,6 +154,7 @@ class TaskTools:
     def _action(self, name: str) -> dict:
         if name not in self._borrowed:
             import importlib
+
             tool = getattr(importlib.import_module(f"actions.{name}"), "TOOL", None)
             if not (isinstance(tool, dict) and callable(tool.get("handler"))):
                 raise RuntimeError(f"actions/{name}.py has no usable TOOL")
@@ -136,18 +174,25 @@ class TaskTools:
                 continue
             desc = tool["description"]
             if name == "file_processor":
-                desc = ("Read, summarise or analyse a file in this task's folder. Files the user "
-                        "attached are in inputs/. file_path is relative to the task's folder.")
+                desc = (
+                    "Read, summarise or analyse a file in this task's folder. Files the user "
+                    "attached are in inputs/. file_path is relative to the task's folder."
+                )
             elif name == "web_search":
-                desc = ("A quick synthesised answer from a search engine, with sources. Good for "
-                        "orienting; for evidence, read the pages themselves with fetch_page. "
-                        "mode: search | news | research | price | compare.")
-            out.append({"name": name, "description": desc, "parameters": tool["parameters"]})
+                desc = (
+                    "A quick synthesised answer from a search engine, with sources. Good for "
+                    "orienting; for evidence, read the pages themselves with fetch_page. "
+                    "mode: search | news | research | price | compare."
+                )
+            out.append(
+                {"name": name, "description": desc, "parameters": tool["parameters"]}
+            )
         return out
 
     def execute(self, name: str, args: dict) -> str:
         # Background agents re-check the live JARVIS policy for every tool call.
         from core.tasks.security import authorize_task_tool
+
         decision = authorize_task_tool(name, args)
         if not decision.allowed:
             return outcome.failed(name, decision.reason)
@@ -165,17 +210,28 @@ class TaskTools:
                 return self._write(args)
             if name == "recall_memory":
                 from memory.memory_manager import search_memory
+
                 return search_memory(str(args.get("query") or ""), limit=8)
             from core.action_loader import _call_handler
+
             if name == "file_processor":
                 if str(args.get("action") or "").lower() in ("run", "test"):
-                    return outcome.failed(name, "running code is not available to background tasks")
+                    return outcome.failed(
+                        name, "running code is not available to background tasks"
+                    )
                 if not args.get("file_path"):
                     return outcome.failed(name, "file_path is required")
                 args["file_path"] = str(_inside(self.workdir, args["file_path"]))
-            result = str(_call_handler(self._action(name)["handler"], args, {}) or "Done.")
-            if "<<<UNTRUSTED" not in result and name in ("file_processor", "web_search"):
-                result = outcome.untrusted("file" if name == "file_processor" else "web", result)
+            result = str(
+                _call_handler(self._action(name)["handler"], args, {}) or "Done."
+            )
+            if "<<<UNTRUSTED" not in result and name in (
+                "file_processor",
+                "web_search",
+            ):
+                result = outcome.untrusted(
+                    "file" if name == "file_processor" else "web", result
+                )
             return result
         except Exception as e:
             return outcome.failed(name, f"{type(e).__name__}: {e}")
@@ -206,14 +262,23 @@ class TaskTools:
             n = max(3, min(15, int(args.get("max_results") or 8)))
         except (TypeError, ValueError):
             n = 8
-        rows = _ddg_news(query, max_results=n) if args.get("news") else _ddg_search(query, max_results=n)
+        rows = (
+            _ddg_news(query, max_results=n)
+            if args.get("news")
+            else _ddg_search(query, max_results=n)
+        )
         rows = [r for r in rows or [] if r.get("url")]
         if not rows:
-            return outcome.failed("search_web", "no results — try other words or another language",
-                                  query=query)
+            return outcome.failed(
+                "search_web",
+                "no results — try other words or another language",
+                query=query,
+            )
         lines = [f"Results for: {query}"]
         for i, r in enumerate(rows, 1):
-            lines.append(f"{i}. {r.get('title', '')}\n   {r['url']}\n   {(r.get('snippet') or '')[:300]}")
+            lines.append(
+                f"{i}. {r.get('title', '')}\n   {r['url']}\n   {(r.get('snippet') or '')[:300]}"
+            )
         return outcome.untrusted("web", "\n".join(lines))
 
     def _notes(self, args: dict) -> str:
@@ -234,7 +299,11 @@ class TaskTools:
         content = str(args.get("content") or "")
         if len(content.encode("utf-8")) > _MAX_WRITE:
             return outcome.failed("write_file", "that is larger than 2 MB")
-        target = _inside(self.workdir / "files", str(args.get("path") or "").strip() or "output.txt")
+        target = _inside(
+            self.workdir / "files", str(args.get("path") or "").strip() or "output.txt"
+        )
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        return outcome.done("write_file", saved=str(target), bytes=target.stat().st_size)
+        return outcome.done(
+            "write_file", saved=str(target), bytes=target.stat().st_size
+        )

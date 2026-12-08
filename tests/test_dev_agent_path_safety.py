@@ -35,7 +35,7 @@ class DevAgentPathSafetyTests(unittest.TestCase):
             outside.mkdir()
             try:
                 (root / "link").symlink_to(outside, target_is_directory=True)
-            except OSError, NotImplementedError:
+            except (OSError, NotImplementedError):
                 self.skipTest("symlink creation is unavailable")
             try:
                 with self.assertRaises(ValueError):

@@ -201,7 +201,7 @@ class _HttpError(Exception):
 def _num(value, default: float) -> float:
     try:
         return float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -282,7 +282,7 @@ PROVIDER = {
             "Voice",
             kind="choice",
             choices=(),
-            hint="Press LIST to read the voices on your account",
+            hint="Select REFRESH to load voices from your account",
         ),
         Field(
             "model",

@@ -50,6 +50,23 @@ class ProviderRegistrySafetyTests(unittest.TestCase):
         self.assertIn("test_provider", registry.failures())
         self.assertIn("dependency probe failed", registry.failures()["test_provider"])
 
+    def test_refresh_rechecks_cached_provider_availability(self):
+        installed = False
+
+        def available():
+            return installed
+
+        module = self._module(lambda _cfg: object(), available)
+        with patch.object(registry.importlib, "import_module", return_value=module):
+            first = registry.discover("llm")[0]
+            self.assertFalse(first["_available"])
+
+            installed = True
+            registry.refresh("test_provider")
+            refreshed = registry.discover("llm")[0]
+
+        self.assertTrue(refreshed["_available"])
+
     def test_same_configuration_is_constructed_once_across_threads(self):
         created = []
         created_lock = threading.Lock()

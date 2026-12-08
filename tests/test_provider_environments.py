@@ -7,6 +7,28 @@ from memory import config_manager
 
 
 class ProviderEnvironmentTests(unittest.TestCase):
+    def test_custom_local_endpoint_is_offline_catalog_entry(self):
+        from providers.llm_openai import CATALOG
+
+        custom = next(item for item in CATALOG if item["id"] == "custom_local")
+        self.assertIs(custom["local"], True)
+        self.assertEqual(
+            custom["values"]["base_url"], "http://127.0.0.1:1337/v1"
+        )
+        self.assertEqual(custom["values"]["model"], "")
+
+    def test_custom_local_endpoint_is_validated_and_cannot_be_cloud(self):
+        from providers.llm_openai import validate_endpoint
+
+        self.assertEqual(
+            validate_endpoint("127.0.0.1:1337/v1", require_local=True),
+            "http://127.0.0.1:1337/v1",
+        )
+        with self.assertRaisesRegex(ValueError, "Offline custom endpoints"):
+            validate_endpoint("https://api.example.com/v1", require_local=True)
+        with self.assertRaisesRegex(ValueError, "http:// or https://"):
+            validate_endpoint("file:///tmp/model", require_local=True)
+
     def test_legacy_local_pipeline_is_detected_as_offline(self):
         legacy = {
             "mode": "pipeline",
@@ -95,6 +117,48 @@ class ProviderEnvironmentTests(unittest.TestCase):
         self.assertEqual(providers["pipeline"]["llm"], "ollama")
         self.assertEqual(providers["environment"], "offline")
         self.assertEqual(providers["online_mode"], "pipeline")
+
+    def test_custom_local_endpoint_settings_switch_without_online_leakage(self):
+        data = {"providers": {"environment": "offline", "creds": {}}}
+
+        def apply_update(**changes):
+            data.update(changes)
+
+        with (
+            patch.object(
+                config_manager,
+                "get_providers",
+                side_effect=lambda: data["providers"],
+            ),
+            patch.object(config_manager, "_patch_config", side_effect=apply_update),
+        ):
+            config_manager.save_provider_config(
+                "openai",
+                {
+                    "catalog": "custom_local",
+                    "base_url": "http://127.0.0.1:1337/v1",
+                    "model": "qwen3.5",
+                },
+                environment="offline",
+            )
+            config_manager.save_provider_config(
+                "openai",
+                {
+                    "catalog": "groq",
+                    "base_url": "https://api.groq.com/openai/v1",
+                    "model": "llama-3.3-70b-versatile",
+                    "api_key": "online-secret",
+                },
+                environment="online",
+            )
+
+        offline = data["providers"]["creds_offline"]["openai"]
+        online = data["providers"]["creds_online"]["openai"]
+        self.assertEqual(offline["base_url"], "http://127.0.0.1:1337/v1")
+        self.assertEqual(offline["model"], "qwen3.5")
+        self.assertNotEqual(offline.get("api_key"), "online-secret")
+        self.assertEqual(online["catalog"], "groq")
+        self.assertEqual(online["api_key"], "online-secret")
 
     def test_provider_credentials_are_isolated_by_environment(self):
         data = {

@@ -13,10 +13,57 @@ import re
 from logging.handlers import RotatingFileHandler
 import shutil
 import sys
+import threading
 from dataclasses import dataclass
+from core.security_logging import redact_sensitive_text
 from pathlib import Path
 
 APP_ID = "JARVIS"
+
+
+class _LoggingStream:
+    """Mirror console output to the app logger while preserving the terminal."""
+
+    def __init__(self, stream, logger: logging.Logger, level: int) -> None:
+        self._stream = stream
+        self._logger = logger
+        self._level = level
+        self._pending = ""
+        self._lock = threading.RLock()
+
+    def write(self, value) -> int:
+        text = str(value)
+        written = self._stream.write(text)
+        with self._lock:
+            self._pending += text
+            while "\n" in self._pending:
+                line, self._pending = self._pending.split("\n", 1)
+                if line.strip():
+                    self._logger.log(
+                        self._level, "%s", redact_sensitive_text(line.rstrip())
+                    )
+        return written if written is not None else len(text)
+
+    def flush(self) -> None:
+        self._stream.flush()
+        with self._lock:
+            if self._pending.strip():
+                self._logger.log(
+                    self._level,
+                    "%s",
+                    redact_sensitive_text(self._pending.rstrip()),
+                )
+            self._pending = ""
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _mirror_console_to_log(logger: logging.Logger) -> None:
+    for name, level in (("stdout", logging.INFO), ("stderr", logging.ERROR)):
+        stream = getattr(sys, name, None)
+        if stream is not None and not isinstance(stream, _LoggingStream):
+            setattr(sys, name, _LoggingStream(stream, logger, level))
 
 
 def _load_dotenv(source_root: Path) -> None:
@@ -66,6 +113,15 @@ def _load_dotenv(source_root: Path) -> None:
             continue
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
+        if key.casefold() == "debug":
+            # DEBUG is a boolean. Stale launcher values such as "release" are
+            # invalid and must not mask the source checkout's .env setting.
+            inherited = os.environ.get(key)
+            valid_boolean = {"1", "0", "true", "false", "yes", "no", "on", "off"}
+            if inherited is None or inherited.strip().casefold() not in valid_boolean:
+                if value.strip().casefold() in valid_boolean:
+                    os.environ[key] = value
+            continue
         os.environ.setdefault(key, value)
 
 
@@ -278,6 +334,7 @@ def configure_logging(paths: RuntimePaths = PATHS) -> logging.Logger:
         logger.addHandler(handler)
     logger.setLevel(logging.DEBUG if paths.debug else logging.INFO)
     logger.propagate = False
+    _mirror_console_to_log(logger)
     if fallback_message:
         logger.warning(fallback_message)
     return logger
@@ -402,6 +459,12 @@ def initialize_user_data(paths: RuntimePaths = PATHS) -> None:
     """Create the user profile and perform safe first-run legacy copying."""
     paths.ensure_user_dirs()
     logger = configure_logging(paths)
+    logger.info(
+        "Logging initialized (mode=%s, debug=%s, file=%s)",
+        paths.mode,
+        paths.debug,
+        paths.logs_dir / "jarvis.log",
+    )
     migrated = migrate_legacy_user_data(paths)
     if migrated:
         logger.info(

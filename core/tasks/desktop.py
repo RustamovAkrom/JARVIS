@@ -10,6 +10,7 @@ main.py calls attach(ui) once the interface exists, which is also what resumes
 anything a restart interrupted. The background_tasks tool calls ensure(), so a
 test harness or a plugin without main.py still gets an engine.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,8 +38,9 @@ def agents_dir() -> Path:
 
 def _max_parallel() -> int:
     try:
-        from memory.config_manager import load_api_keys
-        return max(1, min(4, int(load_api_keys().get("tasks_max_parallel") or 2)))
+        from memory.config_manager import get_tasks_max_parallel
+
+        return get_tasks_max_parallel()
     except Exception:
         return 2
 
@@ -67,18 +69,23 @@ def _migrate_legacy_background_tasks(engine) -> None:
             if not source_id or not query:
                 continue
             already_imported = any(
-                task.get("legacy_source_id") == source_id
-                for task in engine.store.all()
+                task.get("legacy_source_id") == source_id for task in engine.store.all()
             )
             if already_imported:
                 continue
             old_status = str(row.get("status") or "queued").lower()
-            status = old_status if old_status in {"done", "failed", "cancelled"} else "queued"
+            status = (
+                old_status
+                if old_status in {"done", "failed", "cancelled"}
+                else "queued"
+            )
             tid = new_id()
             created = float(row.get("created") or time.time())
-            finished = float(row.get("updated") or 0) if status in {
-                "done", "failed", "cancelled"
-            } else 0.0
+            finished = (
+                float(row.get("updated") or 0)
+                if status in {"done", "failed", "cancelled"}
+                else 0.0
+            )
             task = {
                 "id": tid,
                 "agent": profile.name if profile else "general",
@@ -139,6 +146,7 @@ def ensure(player=None):
             _player = player
         if _engine is None:
             from core.tasks.engine import TaskEngine
+
             _engine = TaskEngine(
                 tasks_dir(),
                 reports_dir(),
@@ -204,25 +212,35 @@ def _notify(event: str, task: dict | None, text: str) -> None:
         _call("show_content", "BACKGROUND TASK", body[:4000])
         if deliver == "voice":
             from core import outcome
+
             delivery_note = (
                 "The full result is on the screen and saved as a report."
                 if report
                 else "The result is on the screen, but the report file could not be saved."
             )
-            _call("request_say",
-                  "[BACKGROUND TASK FINISHED] A task the user gave you earlier is done: "
-                  f"'{(task.get('task') or '')[:200]}'. Tell the user in one or two sentences "
-                  f"what came of it and that {delivery_note} Speak in the user's language. "
-                  "Do not call any tool for this.\n"
-                  + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
+            _call(
+                "request_say",
+                "[BACKGROUND TASK FINISHED] A task the user gave you earlier is done: "
+                f"'{(task.get('task') or '')[:200]}'. Tell the user in one or two sentences "
+                f"what came of it and that {delivery_note} Speak in the user's language. "
+                "Do not call any tool for this.\n"
+                + outcome.untrusted("task-result", (task.get("result") or "")[:3000]),
+            )
     elif event == "failed":
-        _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}")
+        _call(
+            "write_log",
+            f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}",
+        )
         if deliver != "silent":
-            _call("request_say",
-                  f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
-                  f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
-                  f"sentence, in their language. Do not call any tool for this.")
+            _call(
+                "request_say",
+                f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
+                f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
+                f"sentence, in their language. Do not call any tool for this.",
+            )
     elif event == "waiting":
-        _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")
+        _call(
+            "write_log", f"SYS: Background task waiting for a model (quota) — {title}"
+        )
     elif event == "cancelled":
         _call("write_log", f"SYS: Background task cancelled — {title}")

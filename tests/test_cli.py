@@ -44,15 +44,21 @@ def test_config_supports_boolean_switches():
 
 def test_cli_rejects_conflicting_level_options():
     import pytest
+
     with pytest.raises(SystemExit):
         dispatch(["clap", "config", "set", "--level", "0.5", "--reset-level"])
 
 
 def test_background_listener_process_is_detached(monkeypatch, tmp_path):
     import cli.commands.clap as clap
+
     monkeypatch.setattr(clap, "listener_status", lambda: None)
-    monkeypatch.setattr(clap, "_listener_command", lambda: ["JARVIS.exe", "--clap-listener"])
-    monkeypatch.setattr(clap, "PATHS", SimpleNamespace(logs_dir=tmp_path, app_root=tmp_path))
+    monkeypatch.setattr(
+        clap, "_listener_command", lambda: ["JARVIS.exe", "--clap-listener"]
+    )
+    monkeypatch.setattr(
+        clap, "PATHS", SimpleNamespace(logs_dir=tmp_path, app_root=tmp_path)
+    )
     created = []
 
     class FakeProcess:

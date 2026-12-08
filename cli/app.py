@@ -55,14 +55,18 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor",
         help="Check platform capabilities, runtime dependencies and microphone access.",
     )
-    doctor.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+    doctor.add_argument(
+        "--json", action="store_true", help="Print machine-readable JSON."
+    )
 
     cli = commands.add_parser(
         "cli",
         help="Install or repair the per-user jarvis command.",
     )
     cli_actions = cli.add_subparsers(dest="cli_action", required=True)
-    cli_actions.add_parser("install", help="Register the jarvis command in the user PATH.")
+    cli_actions.add_parser(
+        "install", help="Register the jarvis command in the user PATH."
+    )
 
     clap = commands.add_parser(
         "clap",
@@ -223,7 +227,9 @@ def dispatch(argv: list[str] | None = None) -> int | None:
                     '$env:Path = "$env:LOCALAPPDATA\\Programs\\JARVIS\\bin;$env:Path"'
                 )
             else:
-                print('For the current terminal run: export PATH="$HOME/.local/bin:$PATH"')
+                print(
+                    'For the current terminal run: export PATH="$HOME/.local/bin:$PATH"'
+                )
             print("New terminal sessions will load the persistent PATH entry.")
         elif result.path_updated:
             print("PATH updated. Open a new terminal to load the registered command.")
@@ -245,6 +251,7 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return 0
 
     from cli.commands import clap as service
+
     action = args.clap_action
 
     if action == "start":
@@ -267,7 +274,11 @@ def dispatch(argv: list[str] | None = None) -> int | None:
     if action == "status":
         result = service.listener_status()
         if args.json:
-            print(json.dumps(result or {"running": False, "text": "Stopped"}, ensure_ascii=False))
+            print(
+                json.dumps(
+                    result or {"running": False, "text": "Stopped"}, ensure_ascii=False
+                )
+            )
         elif result is None:
             print("JARVIS listener: stopped")
         else:
@@ -323,9 +334,7 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             "sensitivity": (
                 "low"
                 if settings.get("sensitivity") == "low"
-                else "high"
-                if settings.get("sensitivity") == "high"
-                else "normal"
+                else "high" if settings.get("sensitivity") == "high" else "normal"
             ),
             "notify_heard": settings.get("notify_heard") is True,
             "greet": settings.get("greet") is True,
@@ -334,5 +343,3 @@ def dispatch(argv: list[str] | None = None) -> int | None:
         return 0
 
     return 0
-
-

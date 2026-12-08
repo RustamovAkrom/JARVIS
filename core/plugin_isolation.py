@@ -260,7 +260,7 @@ def _worker(
                     resource.RLIMIT_AS,
                     (address_limit, address_limit),
                 )
-            except AttributeError, ValueError, OSError:
+            except (AttributeError, ValueError, OSError):
                 pass
 
         import plugins

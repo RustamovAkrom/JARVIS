@@ -67,7 +67,7 @@ def test_user_plugin_symlink_outside_plugin_directory_is_rejected(
     link = plugin_dir / "outside_plugin.py"
     try:
         link.symlink_to(outside)
-    except OSError, NotImplementedError:
+    except (OSError, NotImplementedError):
         link.write_text(outside.read_text(encoding="utf-8"), encoding="utf-8")
         original_is_symlink = Path.is_symlink
         monkeypatch.setattr(

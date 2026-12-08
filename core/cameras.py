@@ -326,7 +326,7 @@ def open_fast(index: int, want: tuple[int, int, int] | None = None):
     try:
         cams = list_cameras()
         name = next(c["name"] for c in cams if c["index"] == int(index))
-    except StopIteration, Exception:
+    except (StopIteration, Exception):
         return None
     mf = _media_foundation_names()
     if not mf:
@@ -423,7 +423,7 @@ def chosen(cams: list[dict] | None = None) -> int | None:
     idx = cfg.get("camera_index")
     try:
         return None if idx is None else int(idx)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
 
 

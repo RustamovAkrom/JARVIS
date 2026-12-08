@@ -421,7 +421,7 @@ class PiperTTS:
 def _num(value, default: float) -> float:
     try:
         return float(value)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return default
 
 
@@ -476,6 +476,7 @@ PROVIDER = {
     "hint": "A neural voice on this computer, in about 50 languages",
     "requires": ("piper",),
     "install": "piper-tts",
+    "install_module": "piper",
     "catalog": (
         {
             "id": "piper",

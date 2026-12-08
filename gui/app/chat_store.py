@@ -44,7 +44,7 @@ class ChatStore:
             return []
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError, TypeError:
+        except (OSError, ValueError, TypeError):
             return []
         rows = value.get("turns", []) if isinstance(value, dict) else []
         return (

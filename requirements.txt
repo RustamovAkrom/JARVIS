@@ -21,6 +21,8 @@ av>=19.0.0
 # directly, and a package you import is a package you depend on — relying on
 # somebody else's transitive dependency works right up until they drop it.
 httpx>=0.27,<1
+faster-whisper>=1.1,<2
+piper-tts>=1.3,<2
 py3langid>=0.3.0  # offline typed-language detection
 
 # ── Web search & browser control ──────────────────────────────────────────────
@@ -105,7 +107,7 @@ python-docx                  # file_processor — .docx reading
 nvidia-ml-py                 # system_monitor + the HUD's GPU meter (NVIDIA)
 pandas
 pydub
-audioop-lts
+audioop-lts; python_version >= "3.13"
 soundfile
 imageio-ffmpeg
 holehe>=1.61                 # osint_toolkit — email account discovery
@@ -127,27 +129,11 @@ sherlock-project>=0.14.4     # osint_toolkit — username lookup CLI
 # recognition, language model and voice — or point only the assistant's
 # background requests at another provider.
 #
-# NOTHING IS NEEDED FOR MOST OF IT. Talking to a model — Ollama, LM Studio,
-# llama.cpp, vLLM, or a hosted API like Groq, OpenAI, DeepSeek or OpenRouter —
-# uses httpx, which is already above. The system's own voices (SAPI on Windows,
-# `say` on macOS, espeak-ng on Linux) need no Python package at all.
-#
-# Two things are downloads, and both install with one click from that panel:
-#
-#   pip install faster-whisper   # hearing: Whisper on YOUR CPU. No GPU, no
-#                                #   ffmpeg — the microphone's samples go
-#                                #   straight in. ~50 languages, detected per
-#                                #   sentence rather than configured.
-#   pip install piper-tts        # speaking: a neural voice on this machine, in
-#                                #   about 50 languages. Voices are ~60 MB each
-#                                #   and fetched on demand; the assistant uses
-#                                #   the one matching whatever language it just
-#                                #   heard you speak.
-#
-# Left out of the install for the same reason as everything else in this
-# section: together they are several hundred megabytes, and a fresh clone that
-# only ever uses Gemini should not pay for them. Deleting providers/ removes
-# the whole feature and the app runs exactly as it did before it existed.
+# ENGINE & PROVIDERS local options
+# OpenAI-compatible model servers use httpx, declared above. The local Whisper
+# and Piper runtimes are declared in the core dependency list and included in
+# source setup and release builds. Model weights and voice files download only
+# when selected; they are not embedded in the application.
 
 # ── Optional: local wake word ("Hey Jarvis") ──────────────────────────────────
 # Deliberately NOT installed by default — it's opt-in. Enable it (and download

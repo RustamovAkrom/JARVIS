@@ -124,17 +124,14 @@ class StreamingResampler:
         if self._next_position >= stop:
             return np.empty(0, dtype=np.float32)
 
-        positions = np.arange(
-            self._next_position, stop, self._step, dtype=np.float64
-        )
+        positions = np.arange(self._next_position, stop, self._step, dtype=np.float64)
         if positions.size == 0:
             return np.empty(0, dtype=np.float32)
 
         left = positions.astype(np.intp)
         fraction = (positions - left).astype(np.float32)
         output = (
-            self._buffer[left] * (1.0 - fraction)
-            + self._buffer[left + 1] * fraction
+            self._buffer[left] * (1.0 - fraction) + self._buffer[left + 1] * fraction
         ).astype(np.float32, copy=False)
 
         next_position = float(positions[-1] + self._step)

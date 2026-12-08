@@ -339,6 +339,9 @@ PROVIDER = {
     # nothing installed at all.
     "requires": (),
     "install": "faster-whisper",
+    # The hosted API backend works without this optional local runtime. Keep it
+    # visible to discovery, but let setup offer installation for local mode.
+    "install_module": "faster_whisper",
     # Hearing, named the way somebody choosing it would name it. The local entry
     # is first and is the one that needs no account, no key and no connection.
     "catalog": (

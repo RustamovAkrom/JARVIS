@@ -48,7 +48,7 @@ class ConnectedAppsStore:
             }
         except RuntimeError:
             raise
-        except OSError, ValueError, TypeError, json.JSONDecodeError:
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
             # A corrupt store is not silently treated as empty and overwritten.
             raise RuntimeError(f"Connected Apps store is unreadable: {self.path}")
 

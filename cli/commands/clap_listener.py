@@ -35,6 +35,7 @@ _APP_ID = "JARVIS_ClapListener"
 
 def log(msg: str) -> None:
     from core.security_logging import redact_sensitive_text
+
     safe_msg = redact_sensitive_text(msg)
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {safe_msg}"
     try:
@@ -116,7 +117,10 @@ def jarvis_running(exclude=()) -> bool:
             cmd = [os.path.normcase(str(c)) for c in p.cmdline()]
             if main in cmd:
                 return True
-            if any(c.endswith("main.py") for c in cmd) and os.path.normcase(p.cwd()) == root:
+            if (
+                any(c.endswith("main.py") for c in cmd)
+                and os.path.normcase(p.cwd()) == root
+            ):
                 return True
         except Exception:
             continue
@@ -128,9 +132,13 @@ class Autostart:
 
     _run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
     _plist = Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplistener.plist"
-    _legacy_plist = Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplauncher.plist"
+    _legacy_plist = (
+        Path.home() / "Library" / "LaunchAgents" / "com.jarvis.claplauncher.plist"
+    )
     _desktop = Path.home() / ".config" / "autostart" / "jarvis-clap-listener.desktop"
-    _legacy_desktop = Path.home() / ".config" / "autostart" / "jarvis-clap-launcher.desktop"
+    _legacy_desktop = (
+        Path.home() / ".config" / "autostart" / "jarvis-clap-launcher.desktop"
+    )
     _legacy_app_id = "JARVIS_ClapLauncher"
 
     @classmethod
@@ -214,21 +222,20 @@ class Autostart:
 
                 cls._plist.parent.mkdir(parents=True, exist_ok=True)
                 args = "".join(
-                    f"    <string>{escape(str(part))}</string>\n"
-                    for part in command
+                    f"    <string>{escape(str(part))}</string>\n" for part in command
                 )
                 cls._plist.write_text(
                     '<?xml version="1.0" encoding="UTF-8"?>\n'
                     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
                     '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
                     '<plist version="1.0"><dict>\n'
-                    '  <key>Label</key><string>com.jarvis.claplistener</string>\n'
-                    '  <key>ProgramArguments</key><array>\n'
+                    "  <key>Label</key><string>com.jarvis.claplistener</string>\n"
+                    "  <key>ProgramArguments</key><array>\n"
                     f"{args}"
-                    '  </array>\n'
+                    "  </array>\n"
                     f"  <key>WorkingDirectory</key><string>{escape(str(ROOT))}</string>\n"
-                    '  <key>RunAtLoad</key><true/>\n'
-                    '</dict></plist>\n',
+                    "  <key>RunAtLoad</key><true/>\n"
+                    "</dict></plist>\n",
                     encoding="utf-8",
                 )
             else:
@@ -269,7 +276,7 @@ def _desktop_entry_quote(value: str | Path) -> str:
 def open_file(path: Path) -> None:
     try:
         if sys.platform == "win32":
-            os.startfile(str(path))                       # type: ignore[attr-defined]
+            os.startfile(str(path))  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(path)])
         else:
@@ -304,7 +311,9 @@ def run_listener() -> int:
         return 0
 
     server = QLocalServer()
-    QLocalServer.removeServer(clap_ipc.server_name())  # safe while holding the singleton lock
+    QLocalServer.removeServer(
+        clap_ipc.server_name()
+    )  # safe while holding the singleton lock
     if not server.listen(clap_ipc.server_name()):
         log(f"could not open the control channel: {server.errorString()}")
         lock.unlock()
@@ -312,30 +321,50 @@ def run_listener() -> int:
 
     import sounddevice as sd
 
-    from core.clap import RATE, SENSITIVITY, ClapDetector, StreamingResampler, learn_level
-    from memory.config_manager import (get_clap_listener, get_input_device,
-                                       save_clap_listener)
+    from core.clap import (
+        RATE,
+        SENSITIVITY,
+        ClapDetector,
+        StreamingResampler,
+        learn_level,
+    )
+    from memory.config_manager import (
+        get_clap_listener,
+        get_input_device,
+        save_clap_listener,
+    )
 
     settings = get_clap_listener()
 
     class Bridge(QObject):
         clap = pyqtSignal()
-        heard = pyqtSignal(str)          # a detector decision worth showing
-        running = pyqtSignal(bool)       # from the process check's thread
+        heard = pyqtSignal(str)  # a detector decision worth showing
+        running = pyqtSignal(bool)  # from the process check's thread
+
     bridge = Bridge()
 
-    state = {"stream": None, "audio_resampler": None, "last_audio_status": "",
-             "paused": False, "child": None, "launched_at": 0.0,
-             "running": False, "closed_at": 0.0, "learning": None}
+    state = {
+        "stream": None,
+        "audio_resampler": None,
+        "last_audio_status": "",
+        "paused": False,
+        "child": None,
+        "launched_at": 0.0,
+        "running": False,
+        "closed_at": 0.0,
+        "learning": None,
+    }
 
     def pattern() -> str:
         n = settings["claps"]
         return "a clap" if n == 1 else ("a double clap" if n == 2 else f"{n} claps")
 
     def make_detector():
-        return ClapDetector(claps=settings["claps"],
-                            sensitivity=SENSITIVITY[settings["sensitivity"]],
-                            level=settings["level"])
+        return ClapDetector(
+            claps=settings["claps"],
+            sensitivity=SENSITIVITY[settings["sensitivity"]],
+            level=settings["level"],
+        )
 
     detector = {"d": make_detector()}
 
@@ -352,18 +381,30 @@ def run_listener() -> int:
         ),
         None,
     )
-    base_icon = (QIcon(str(icon_path)) if icon_path
-                 else app.style().standardIcon(app.style().StandardPixmap.SP_MediaPlay))
+    base_icon = (
+        QIcon(str(icon_path))
+        if icon_path
+        else app.style().standardIcon(app.style().StandardPixmap.SP_MediaPlay)
+    )
     dim_icon = QIcon(base_icon.pixmap(64, 64, QIcon.Mode.Disabled))
     tray = QSystemTrayIcon(base_icon)
     if not QSystemTrayIcon.isSystemTrayAvailable():
-        log("no system tray on this desktop: running without an icon "
-            "(stop it from JARVIS Setup -> Double-clap activation)")
+        log(
+            "no system tray on this desktop: running without an icon "
+            "(stop it from JARVIS Setup -> Double-clap activation)"
+        )
 
     def notify(text: str, ms: int = 3000, critical: bool = False) -> None:
-        tray.showMessage("JARVIS", text,
-                         QSystemTrayIcon.MessageIcon.Critical if critical
-                         else QSystemTrayIcon.MessageIcon.Information, ms)
+        tray.showMessage(
+            "JARVIS",
+            text,
+            (
+                QSystemTrayIcon.MessageIcon.Critical
+                if critical
+                else QSystemTrayIcon.MessageIcon.Information
+            ),
+            ms,
+        )
 
     def status_text() -> str:
         if state["learning"] is not None:
@@ -383,8 +424,10 @@ def run_listener() -> int:
         text = status_text()
         a_status.setText("●  " + text if state["stream"] is not None else "○  " + text)
         tray.setIcon(base_icon if state["stream"] is not None else dim_icon)
-        tray.setToolTip(f"JARVIS\n{text}\n"
-                        "Sound is analysed on this computer only; nothing is recorded.")
+        tray.setToolTip(
+            f"JARVIS\n{text}\n"
+            "Sound is analysed on this computer only; nothing is recorded."
+        )
 
     # ── microphone ───────────────────────────────────────────────────────────
     shown = {"reason": ""}
@@ -472,13 +515,19 @@ def run_listener() -> int:
             stream = None
             try:
                 sd.check_input_settings(
-                    device=device, channels=1, dtype="float32",
+                    device=device,
+                    channels=1,
+                    dtype="float32",
                     samplerate=sample_rate,
                 )
                 converter = StreamingResampler(sample_rate, RATE)
                 stream = sd.InputStream(
-                    samplerate=sample_rate, channels=1, dtype="float32",
-                    blocksize=512, device=device, callback=callback,
+                    samplerate=sample_rate,
+                    channels=1,
+                    dtype="float32",
+                    blocksize=512,
+                    device=device,
+                    callback=callback,
                 )
                 state["audio_resampler"] = converter
                 stream.start()
@@ -499,14 +548,12 @@ def run_listener() -> int:
                 errors.append(f"{sample_rate} Hz: {exc}")
                 state["audio_resampler"] = None
         else:
-            log(
-                f"could not open microphone {name!r}; attempted "
-                + "; ".join(errors)
-            )
+            log(f"could not open microphone {name!r}; attempted " + "; ".join(errors))
             notify(
                 "Microphone unavailable. Check OS microphone permission and "
                 "the selected input device; see the JARVIS listener log.",
-                6000, critical=True,
+                6000,
+                critical=True,
             )
         refresh()
 
@@ -548,11 +595,18 @@ def run_listener() -> int:
         close_mic("starting JARVIS")
         try:
             out = _open_jarvis_log(f"started by {source}")
-            command = [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
+            command = (
+                [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
+            )
             state["child"] = subprocess.Popen(
-                command, cwd=str(ROOT), env=_env(False),
-                stdout=out, stderr=subprocess.STDOUT, **_no_window())
-            out.close()             # the child holds its own handle
+                command,
+                cwd=str(ROOT),
+                env=_env(False),
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                **_no_window(),
+            )
+            out.close()  # the child holds its own handle
             state["launched_at"] = time.monotonic()
             state["running"] = True
             log(f"JARVIS started ({source}), pid {state['child'].pid}")
@@ -568,9 +622,15 @@ def run_listener() -> int:
         # start-up is said out loud, with where to look.
         child = state["child"]
         if child is not None and child.poll() is not None:
-            log(f"JARVIS exited during start-up with code {child.returncode} - see logs/jarvis.log")
-            notify(f"JARVIS stopped while starting (code {child.returncode}). "
-                   f"Details: {LOG_DIR / 'jarvis.log'}", 6000, critical=True)
+            log(
+                f"JARVIS exited during start-up with code {child.returncode} - see logs/jarvis.log"
+            )
+            notify(
+                f"JARVIS stopped while starting (code {child.returncode}). "
+                f"Details: {LOG_DIR / 'jarvis.log'}",
+                6000,
+                critical=True,
+            )
             state.update(child=None, running=False, launched_at=0.0)
             open_mic()
 
@@ -581,9 +641,15 @@ def run_listener() -> int:
         launch("a clap")
 
     def on_heard(reason: str) -> None:
-        if settings["notify_heard"] and state["learning"] is None and (
-                reason.startswith("clap") or reason.startswith("not quiet")
-                or reason.startswith("too")):
+        if (
+            settings["notify_heard"]
+            and state["learning"] is None
+            and (
+                reason.startswith("clap")
+                or reason.startswith("not quiet")
+                or reason.startswith("too")
+            )
+        ):
             notify(f"Heard: {reason}", 1500)
 
     bridge.clap.connect(on_clap)
@@ -617,10 +683,12 @@ def run_listener() -> int:
             refresh()
             return
         if time.monotonic() - state["launched_at"] < 10.0:
-            return                        # just started: not visible to the check yet
+            return  # just started: not visible to the check yet
         state["running"] = False
         child = state["child"]
-        if (was or (child is not None and child.poll() is not None)) and not state["closed_at"]:
+        if (was or (child is not None and child.poll() is not None)) and not state[
+            "closed_at"
+        ]:
             state["closed_at"] = time.monotonic()
             state["child"] = None
         if time.monotonic() - (state["closed_at"] or 0.0) >= _REARM_S:
@@ -636,7 +704,9 @@ def run_listener() -> int:
     # ── learning this microphone's clap ──────────────────────────────────────
     def learn() -> None:
         if state["running"] or state["paused"] or state["stream"] is None:
-            notify("Learning needs the microphone: close JARVIS and un-pause first.", 4000)
+            notify(
+                "Learning needs the microphone: close JARVIS and un-pause first.", 4000
+            )
             return
         state["learning"] = ClapDetector(learn=True)
         detector["d"] = state["learning"]
@@ -652,12 +722,18 @@ def run_listener() -> int:
             settings["level"] = level
             save_clap_listener(level=level)
             log(f"learned clap level {level:.4f} from {len(d.heard_levels)} claps")
-            notify(f"Learned - {len(d.heard_levels)} claps heard. Quieter sharp sounds "
-                   f"will no longer count.", 4000)
+            notify(
+                f"Learned - {len(d.heard_levels)} claps heard. Quieter sharp sounds "
+                f"will no longer count.",
+                4000,
+            )
         else:
             log(f"learning failed: {len(d.heard_levels) if d else 0} claps heard")
-            notify("I did not hear enough claps. Move closer to the microphone or "
-                   "raise its volume, then try again.", 5000)
+            notify(
+                "I did not hear enough claps. Move closer to the microphone or "
+                "raise its volume, then try again.",
+                5000,
+            )
         detector["d"] = make_detector()
         refresh()
 
@@ -680,15 +756,29 @@ def run_listener() -> int:
             buffer["data"].extend(bytes(sock.readAll()))
             if b"\x0a" not in buffer["data"]:
                 return
-            line = bytes(buffer["data"].split(b"\x0a", 1)[0]).decode("utf-8", "replace").strip().lower()
+            line = (
+                bytes(buffer["data"].split(b"\x0a", 1)[0])
+                .decode("utf-8", "replace")
+                .strip()
+                .lower()
+            )
             if line == "status":
-                reply = json.dumps({"listening": state["stream"] is not None,
-                                    "paused": state["paused"], "jarvis": state["running"],
-                                    "pattern": pattern(), "preloaded": False,
-                                    "text": status_text()})
+                reply = json.dumps(
+                    {
+                        "listening": state["stream"] is not None,
+                        "paused": state["paused"],
+                        "jarvis": state["running"],
+                        "pattern": pattern(),
+                        "preloaded": False,
+                        "text": status_text(),
+                    }
+                )
             elif line == "show":
-                notify(f"{status_text()}. To stop it: right-click this icon -> Quit, "
-                       f"or in JARVIS: Setup -> Double-clap activation.", 5000)
+                notify(
+                    f"{status_text()}. To stop it: right-click this icon -> Quit, "
+                    f"or in JARVIS: Setup -> Double-clap activation.",
+                    5000,
+                )
                 reply = "ok"
             elif line == "quit":
                 log("stopped from JARVIS")
@@ -722,6 +812,7 @@ def run_listener() -> int:
             close_mic("paused")
         else:
             open_mic()
+
     a_pause.toggled.connect(toggle_pause)
 
     m_pattern = menu.addMenu("Clap pattern")
@@ -735,8 +826,11 @@ def run_listener() -> int:
 
     m_sens = menu.addMenu("Sensitivity")
     g_sens = QActionGroup(m_sens)
-    for key, label in (("low", "Low - only clear, close claps"), ("normal", "Normal"),
-                       ("high", "High - softer or distant claps")):
+    for key, label in (
+        ("low", "Low - only clear, close claps"),
+        ("normal", "Normal"),
+        ("high", "High - softer or distant claps"),
+    ):
         a = m_sens.addAction(label)
         a.setCheckable(True)
         a.setChecked(settings["sensitivity"] == key)
@@ -767,6 +861,7 @@ def run_listener() -> int:
         except Exception as e:
             log(f"could not change start-at-login: {e!r}")
             a_auto.setChecked(Autostart.enabled())
+
     a_auto.toggled.connect(toggle_auto)
     a_log = menu.addAction("Open the log")
     a_log.triggered.connect(lambda: open_file(_LOG))
@@ -775,8 +870,12 @@ def run_listener() -> int:
     a_quit.triggered.connect(app.quit)
     tray.setContextMenu(menu)
     tray.activated.connect(
-        lambda reason: launch("a double-click on the tray icon")
-        if reason == QSystemTrayIcon.ActivationReason.DoubleClick else None)
+        lambda reason: (
+            launch("a double-click on the tray icon")
+            if reason == QSystemTrayIcon.ActivationReason.DoubleClick
+            else None
+        )
+    )
 
     def set_setting(key: str, value) -> None:
         settings[key] = value
@@ -797,8 +896,10 @@ def run_listener() -> int:
     state["running"] = jarvis_running()
     if not state["running"]:
         open_mic()
-        notify(f"Listening. {pattern()[0].upper() + pattern()[1:]} starts JARVIS. "
-               "Sound is analysed on this computer only.")
+        notify(
+            f"Listening. {pattern()[0].upper() + pattern()[1:]} starts JARVIS. "
+            "Sound is analysed on this computer only."
+        )
     refresh()
 
     code = app.exec()
@@ -807,4 +908,3 @@ def run_listener() -> int:
     lock.unlock()
     log("listener stopped")
     return code
-

@@ -1360,12 +1360,33 @@ def browser_control(
 def _log(player, text: str):
     # Results can contain page text, URLs, or typed values. Log only the
     # controlled action name so sensitive browser data never reaches logs.
-    safe_action = text if text in {
-        "switch", "list_browsers", "close_all", "close", "go_to", "search",
-        "new_tab", "click", "type", "scroll", "fill_form", "smart_click",
-        "smart_type", "get_text", "get_url", "press", "screenshot", "back",
-        "forward", "reload",
-    } else "action"
+    safe_action = (
+        text
+        if text
+        in {
+            "switch",
+            "list_browsers",
+            "close_all",
+            "close",
+            "go_to",
+            "search",
+            "new_tab",
+            "click",
+            "type",
+            "scroll",
+            "fill_form",
+            "smart_click",
+            "smart_type",
+            "get_text",
+            "get_url",
+            "press",
+            "screenshot",
+            "back",
+            "forward",
+            "reload",
+        }
+        else "action"
+    )
     print(f"[Browser] {safe_action}")
     if player:
         print(f"[Browser] {safe_action}")  # terminal, not the HUD

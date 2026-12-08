@@ -240,7 +240,7 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
                     resource_metadata = response.json()
                     if isinstance(resource_metadata, dict):
                         break
-            except httpx.HTTPError, ValueError:
+            except (httpx.HTTPError, ValueError):
                 continue
         if not isinstance(resource_metadata, dict):
             raise RuntimeError(
@@ -285,7 +285,7 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
                     ):
                         authorization_metadata = payload
                         break
-            except httpx.HTTPError, ValueError:
+            except (httpx.HTTPError, ValueError):
                 continue
         if not isinstance(authorization_metadata, dict):
             raise RuntimeError("Could not discover OAuth authorization-server metadata")

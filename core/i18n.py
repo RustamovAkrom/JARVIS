@@ -47,7 +47,7 @@ def t(text: str, /, **values: Any) -> str:
         return translated
     try:
         return Formatter().vformat(translated, (), _SafeFormat(values))
-    except ValueError, TypeError, KeyError:
+    except (ValueError, TypeError, KeyError):
         return translated
 
 
@@ -59,5 +59,5 @@ def in_language(text: str, language: str, **values: Any) -> str:
         return translated
     try:
         return Formatter().vformat(translated, (), _SafeFormat(values))
-    except ValueError, TypeError, KeyError:
+    except (ValueError, TypeError, KeyError):
         return translated

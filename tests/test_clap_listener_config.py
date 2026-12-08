@@ -17,11 +17,23 @@ def test_listener_defaults(monkeypatch, tmp_path):
     [
         (
             {"claps": 1, "sensitivity": "high", "level": 0.42, "greet": False},
-            {"claps": 1, "sensitivity": "high", "level": 0.42, "notify_heard": False, "greet": False},
+            {
+                "claps": 1,
+                "sensitivity": "high",
+                "level": 0.42,
+                "notify_heard": False,
+                "greet": False,
+            },
         ),
         (
             {"claps": 99, "sensitivity": "invalid", "level": 2.0},
-            {"claps": 2, "sensitivity": "normal", "level": None, "notify_heard": False, "greet": True},
+            {
+                "claps": 2,
+                "sensitivity": "normal",
+                "level": None,
+                "notify_heard": False,
+                "greet": True,
+            },
         ),
     ],
 )
@@ -60,7 +72,9 @@ def test_save_does_not_modify_api_key_config(monkeypatch, tmp_path):
     api_config.write_text(original, encoding="utf-8")
     monkeypatch.setattr(config, "CONFIG_FILE", api_config)
     monkeypatch.setattr(config, "CLAP_LISTENER_FILE", tmp_path / "clap_listener.json")
-    saved = config.save_clap_listener(claps=1, sensitivity="high", level=0.35, greet=False)
+    saved = config.save_clap_listener(
+        claps=1, sensitivity="high", level=0.35, greet=False
+    )
 
     assert saved["claps"] == 1
     assert api_config.read_text(encoding="utf-8") == original

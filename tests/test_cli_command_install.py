@@ -87,9 +87,7 @@ def test_fish_installer_uses_fish_startup_directory(tmp_path):
 
 def test_path_merge_is_idempotent():
     existing = "/usr/bin:/home/user/.local/bin"
-    merged, changed = _merge_path(
-        existing, "/home/user/.local/bin", separator=":"
-    )
+    merged, changed = _merge_path(existing, "/home/user/.local/bin", separator=":")
     assert merged == existing
     assert changed is False
 

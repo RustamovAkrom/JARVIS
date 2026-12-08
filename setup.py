@@ -15,8 +15,8 @@ PLATFORM_NAMES = {
     "Darwin": "macOS",
 }
 
-MIN_PY = (3, 14)  # required by pyproject.toml and uv.lock
-MAX_PY = (3, 14)  # highest version currently tested
+MIN_PY = (3, 12)  # oldest version covered by the CI compatibility matrix
+MAX_PY = (3, 14)  # current development version and newest CI matrix entry
 
 
 def _run(label: str, args: list[str]) -> None:

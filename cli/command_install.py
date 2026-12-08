@@ -4,6 +4,7 @@ Source installs point the shim at the active Python environment and checkout.
 Frozen installs point it at the packaged executable. PATH changes are scoped to
 the current user and are written with platform-native mechanisms.
 """
+
 from __future__ import annotations
 
 import os
@@ -41,7 +42,10 @@ def _merge_path(existing: str, entry: str, *, separator: str) -> tuple[str, bool
     """Prepend an entry unless an equivalent path is already present."""
     normalized = os.path.normcase(os.path.normpath(entry)).rstrip("\\/")
     for item in existing.split(separator):
-        if item and os.path.normcase(os.path.normpath(item)).rstrip("\\/") == normalized:
+        if (
+            item
+            and os.path.normcase(os.path.normpath(item)).rstrip("\\/") == normalized
+        ):
             return existing, False
     return (f"{entry}{separator}{existing}" if existing else entry), True
 
@@ -167,7 +171,11 @@ def install_cli_command(
     environment = dict(os.environ if env is None else env)
     user_home = Path(home or Path.home()).expanduser().resolve()
     is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
-    default_root = Path(sys.executable).resolve().parent if is_frozen else Path(__file__).resolve().parents[1]
+    default_root = (
+        Path(sys.executable).resolve().parent
+        if is_frozen
+        else Path(__file__).resolve().parents[1]
+    )
     root = Path(app_root or default_root).expanduser().resolve()
     interpreter = Path(python_executable or sys.executable).expanduser().resolve()
 
@@ -180,12 +188,18 @@ def install_cli_command(
         command = [str(interpreter), str(main_script)]
 
     if platform == "Windows":
-        local_app_data = Path(environment.get("LOCALAPPDATA", user_home / "AppData" / "Local"))
+        local_app_data = Path(
+            environment.get("LOCALAPPDATA", user_home / "AppData" / "Local")
+        )
         bin_dir = local_app_data / "Programs" / "JARVIS" / "bin"
         command_path = bin_dir / "jarvis.cmd"
         content = _windows_launcher(command, root)
-        if command_path.exists() and _MARKER not in command_path.read_text(encoding="utf-8", errors="replace"):
-            raise FileExistsError(f"Refusing to overwrite an unrelated command: {command_path}")
+        if command_path.exists() and _MARKER not in command_path.read_text(
+            encoding="utf-8", errors="replace"
+        ):
+            raise FileExistsError(
+                f"Refusing to overwrite an unrelated command: {command_path}"
+            )
         _write_atomic(command_path, content)
         changed = _register_windows_path(bin_dir)
         return InstallResult(command_path, bin_dir, changed)
@@ -193,8 +207,12 @@ def install_cli_command(
     bin_dir = user_home / ".local" / "bin"
     command_path = bin_dir / "jarvis"
     content = _posix_launcher(command, root)
-    if command_path.exists() and _MARKER not in command_path.read_text(encoding="utf-8", errors="replace"):
-        raise FileExistsError(f"Refusing to overwrite an unrelated command: {command_path}")
+    if command_path.exists() and _MARKER not in command_path.read_text(
+        encoding="utf-8", errors="replace"
+    ):
+        raise FileExistsError(
+            f"Refusing to overwrite an unrelated command: {command_path}"
+        )
     _write_atomic(command_path, content, executable=True)
 
     shell = Path(environment.get("SHELL", "")).name
@@ -214,5 +232,7 @@ def install_cli_command(
         shell_files = (user_home / ".profile", user_home / ".zprofile")
         block = _shell_block()
 
-    changed_files = tuple(path for path in shell_files if _ensure_shell_block(path, block))
+    changed_files = tuple(
+        path for path in shell_files if _ensure_shell_block(path, block)
+    )
     return InstallResult(command_path, bin_dir, bool(changed_files), changed_files)

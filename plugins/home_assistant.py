@@ -531,7 +531,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             brightness = (
                 int(brightness) if brightness not in (None, "", 0, "0") else None
             )
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             brightness = None
 
         if action == "on":

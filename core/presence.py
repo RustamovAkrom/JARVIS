@@ -230,7 +230,7 @@ class Presence:
                 self.away_minutes = max(
                     1.0, float(settings.get("away_minutes", self.away_minutes))
                 )
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 pass
             if not self.enabled:
                 self._away = False

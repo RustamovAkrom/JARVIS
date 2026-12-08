@@ -33,10 +33,16 @@ def collect_diagnostics() -> dict:
         import sounddevice as sd
 
         default_device = sd.default.device[0]
-        device = int(default_device) if default_device is not None and int(default_device) >= 0 else None
+        device = (
+            int(default_device)
+            if default_device is not None and int(default_device) >= 0
+            else None
+        )
         info = sd.query_devices(device, "input")
         audio["device"] = str(info.get("name") or "system default")
-        audio["native_sample_rate"] = int(round(float(info.get("default_samplerate") or 0)))
+        audio["native_sample_rate"] = int(
+            round(float(info.get("default_samplerate") or 0))
+        )
         audio["available"] = int(info.get("max_input_channels", 0)) > 0
         try:
             sd.check_input_settings(
@@ -52,7 +58,13 @@ def collect_diagnostics() -> dict:
     home = Path.home()
     if sys.platform == "win32":
         import os
-        bin_dir = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local")) / "Programs" / "JARVIS" / "bin"
+
+        bin_dir = (
+            Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+            / "Programs"
+            / "JARVIS"
+            / "bin"
+        )
         command_path = bin_dir / "jarvis.cmd"
     else:
         command_path = home / ".local" / "bin" / "jarvis"
@@ -98,21 +110,33 @@ def run_doctor(*, as_json: bool = False) -> int:
         print(f"  Native sample rate: {audio['native_sample_rate']} Hz")
         print(
             "  16 kHz input: "
-            + ("supported" if audio["supports_16000_hz"] else "not supported; native-rate resampling will be used")
+            + (
+                "supported"
+                if audio["supports_16000_hz"]
+                else "not supported; native-rate resampling will be used"
+            )
         )
     else:
         print(f"  Unavailable: {audio['error'] or 'no default input device'}")
 
     caps = result["desktop_capabilities"]
     print("\nDesktop integration:")
-    print(f"  Input control: {'available' if caps['can_control_input'] else 'restricted'}")
-    print(f"  Screen capture: {'available' if caps['can_capture_screen'] else 'restricted'}")
-    print(f"  Window focus: {'available' if caps['can_focus_windows'] else 'restricted'}")
+    print(
+        f"  Input control: {'available' if caps['can_control_input'] else 'restricted'}"
+    )
+    print(
+        f"  Screen capture: {'available' if caps['can_capture_screen'] else 'restricted'}"
+    )
+    print(
+        f"  Window focus: {'available' if caps['can_focus_windows'] else 'restricted'}"
+    )
     for note in caps["notes"]:
         print(f"  Note: {note}")
 
     cli = result["cli"]
     print("\nCLI:")
     print(f"  Launcher: {cli['launcher_path']}")
-    print(f"  Found on current PATH: {'yes' if cli['available_in_current_path'] else 'no (open a new terminal after setup)'}")
+    print(
+        f"  Found on current PATH: {'yes' if cli['available_in_current_path'] else 'no (open a new terminal after setup)'}"
+    )
     return 0

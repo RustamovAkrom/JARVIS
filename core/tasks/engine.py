@@ -29,10 +29,12 @@ Nothing in here knows about Qt, main.py or the cloud server. What a finished
 task does next is the `notify` callback's business, so the desktop and the
 server can each announce it their own way.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import tempfile
@@ -46,13 +48,15 @@ from core.tasks import agents as agent_profiles
 from core.tasks.brain import NoModel
 from core.tasks.store import TaskStore, new_id
 
+_LOGGER = logging.getLogger("jarvis.tasks")
+
 ACTIVE = ("queued", "scheduled", "running", "waiting_quota")
 MAX_ATTEMPTS = 3
-QUOTA_WAIT = 300                 # seconds a task sleeps when no model answered
+QUOTA_WAIT = 300  # seconds a task sleeps when no model answered
 _RESULT_CAP = 40_000
 _TOOL_LEDGER_LIMIT = 256
 _TOOL_LEDGER_RESULT_CAP = 12_000
-_CONTEXT_CHARS = 160_000         # past this, old tool results are shortened
+_CONTEXT_CHARS = 160_000  # past this, old tool results are shortened
 _KEEP_RECENT_TOOL_TURNS = 8
 
 _WORKER_RULES = """
@@ -83,15 +87,18 @@ def _slug(text: str) -> str:
     return s[:40].strip("-") or "task"
 
 
-def trim_turns(turns: list, limit: int = _CONTEXT_CHARS,
-               keep_recent: int = _KEEP_RECENT_TOOL_TURNS) -> list:
+def trim_turns(
+    turns: list, limit: int = _CONTEXT_CHARS, keep_recent: int = _KEEP_RECENT_TOOL_TURNS
+) -> list:
     """The conversation as the model should see it: whole while it is small;
     once it is not, older tool results are cut to their first lines. Calls and
     their results are never removed — only shortened — so no result is ever
     left without the call it answers."""
-    size = sum(len(str(t.get("text") or "")) +
-               sum(len(str(r.get("result") or "")) for r in t.get("results") or [])
-               for t in turns)
+    size = sum(
+        len(str(t.get("text") or ""))
+        + sum(len(str(r.get("result") or "")) for r in t.get("results") or [])
+        for t in turns
+    )
     if size <= limit:
         return turns
     tool_idx = [i for i, t in enumerate(turns) if t.get("role") == "tool"]
@@ -99,9 +106,17 @@ def trim_turns(turns: list, limit: int = _CONTEXT_CHARS,
     out = []
     for i, t in enumerate(turns):
         if i in old:
-            t = dict(t, results=[dict(r, result=str(r.get("result") or "")[:500] +
-                                      "\n[shortened to save space — your notes hold what mattered]")
-                                 for r in t["results"]])
+            t = dict(
+                t,
+                results=[
+                    dict(
+                        r,
+                        result=str(r.get("result") or "")[:500]
+                        + "\n[shortened to save space — your notes hold what mattered]",
+                    )
+                    for r in t["results"]
+                ],
+            )
         out.append(t)
     return out
 
@@ -112,25 +127,46 @@ def default_context() -> dict:
     ctx = {"assistant_name": "JARVIS", "user_name": "", "language": ""}
     try:
         from memory.config_manager import load_api_keys
+
         cfg = load_api_keys()
-        ctx["assistant_name"] = (cfg.get("assistant_name") or "JARVIS").strip() or "JARVIS"
+        ctx["assistant_name"] = (
+            cfg.get("assistant_name") or "JARVIS"
+        ).strip() or "JARVIS"
         ctx["user_name"] = (cfg.get("user_name") or "").strip()
     except Exception:
         pass
     try:
         from memory.memory_manager import load_memory
+
         lang = (load_memory().get("identity") or {}).get("language") or {}
-        ctx["language"] = str(lang.get("value") if isinstance(lang, dict) else lang or "").strip()
+        ctx["language"] = str(
+            lang.get("value") if isinstance(lang, dict) else lang or ""
+        ).strip()
     except Exception:
         pass
     return ctx
 
 
 class TaskEngine:
-    def __init__(self, root, reports_dir, agents_dirs, notify=None, max_parallel: int = 2,
-                 tools_factory=None, ask_fn=None, clock=time.time, tick: float = 1.0,
-                 log=print, context_fn=None, autostart: bool = True, workspaces_dir=None):
-        self.store = TaskStore(Path(root), workspaces_dir=Path(workspaces_dir) if workspaces_dir else None)
+    def __init__(
+        self,
+        root,
+        reports_dir,
+        agents_dirs,
+        notify=None,
+        max_parallel: int = 2,
+        tools_factory=None,
+        ask_fn=None,
+        clock=time.time,
+        tick: float = 1.0,
+        log=print,
+        context_fn=None,
+        autostart: bool = True,
+        workspaces_dir=None,
+    ):
+        self.store = TaskStore(
+            Path(root), workspaces_dir=Path(workspaces_dir) if workspaces_dir else None
+        )
         self.reports_dir = Path(reports_dir)
         self.agents_dirs = [Path(d) for d in agents_dirs]
         self.notify = notify or (lambda *_a: None)
@@ -160,12 +196,15 @@ class TaskEngine:
 
     def _default_tools(self, task: dict, profile):
         from core.tasks.tools import TaskTools
+
         return TaskTools(self.store.workdir(task["id"]), profile.tools, log=self._log)
 
     # ── lifecycle ────────────────────────────────────────────────────────────
     def start_scheduler(self) -> None:
         if self._thread is None:
-            self._thread = threading.Thread(target=self._loop, daemon=True, name="task-scheduler")
+            self._thread = threading.Thread(
+                target=self._loop, daemon=True, name="task-scheduler"
+            )
             self._thread.start()
 
     def shutdown(self, wait: float = 0.0) -> None:
@@ -191,16 +230,31 @@ class TaskEngine:
                 continue
             attempts = int(t.get("attempts") or 0) + 1
             if attempts > MAX_ATTEMPTS:
-                self._finish(t["id"], "failed",
-                             error=f"interrupted {attempts - 1} times before it could finish")
+                self._finish(
+                    t["id"],
+                    "failed",
+                    error=f"interrupted {attempts - 1} times before it could finish",
+                )
                 continue
-            self.store.mutate(t["id"], lambda x, a=attempts: x.update(status="queued", attempts=a))
+            self.store.mutate(
+                t["id"], lambda x, a=attempts: x.update(status="queued", attempts=a)
+            )
             self._event(t["id"], "state", "resuming after an interruption")
 
     # ── the public surface ───────────────────────────────────────────────────
-    def start(self, task: str, agent: str = "general", minutes=None, rounds=None,
-              deliver: str = "voice", origin: str = "desk", not_before: float = 0.0,
-              files=None, title: str = "", extra: dict | None = None) -> dict:
+    def start(
+        self,
+        task: str,
+        agent: str = "general",
+        minutes=None,
+        rounds=None,
+        deliver: str = "voice",
+        origin: str = "desk",
+        not_before: float = 0.0,
+        files=None,
+        title: str = "",
+        extra: dict | None = None,
+    ) -> dict:
         """`extra` is the caller's own bookkeeping, kept on the task and never read
         here — the cloud body keeps which chat a task reports to. It cannot
         overwrite a field the engine owns."""
@@ -208,8 +262,11 @@ class TaskEngine:
         if not text:
             raise ValueError("the task is empty")
         profiles = self.agents()
-        prof = profiles.get(str(agent or "").lower()) or profiles.get("general") \
+        prof = (
+            profiles.get(str(agent or "").lower())
+            or profiles.get("general")
             or next(iter(profiles.values()))
+        )
         now = self._clock()
         minutes = max(1, min(720, int(minutes or prof.minutes)))
         rounds = max(1, min(400, int(rounds or prof.rounds)))
@@ -217,16 +274,30 @@ class TaskEngine:
         copied = self._copy_inputs(tid, files or [])
         not_before = float(not_before or 0)
         task_doc = {
-            "id": tid, "agent": prof.name, "title": _title(title or text), "task": text,
+            "id": tid,
+            "agent": prof.name,
+            "title": _title(title or text),
+            "task": text,
             "workspace": str(self.store.workdir(tid)),
-            "origin": origin, "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
+            "origin": origin,
+            "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
             "status": "scheduled" if not_before > now else "queued",
-            "created": now, "started": 0.0, "finished": 0.0, "not_before": not_before,
+            "created": now,
+            "started": 0.0,
+            "finished": 0.0,
+            "not_before": not_before,
             "budget": {"minutes": minutes, "rounds": rounds},
             "used": {"rounds": 0, "seconds": 0.0},
-            "attempts": 0, "quota_until": 0.0, "wrap_up": False,
-            "notes_in": [], "events": [], "files": copied,
-            "result": "", "report": "", "error": "", "tool_ledger": {},
+            "attempts": 0,
+            "quota_until": 0.0,
+            "wrap_up": False,
+            "notes_in": [],
+            "events": [],
+            "files": copied,
+            "result": "",
+            "report": "",
+            "error": "",
+            "tool_ledger": {},
         }
         for key, value in (extra or {}).items():
             task_doc.setdefault(key, value)
@@ -257,8 +328,9 @@ class TaskEngine:
 
     def delete_history(self) -> int:
         """Delete all terminal tasks, including their generated reports."""
-        ids = [task["id"] for task in self.store.all()
-               if task.get("status") not in ACTIVE]
+        ids = [
+            task["id"] for task in self.store.all() if task.get("status") not in ACTIVE
+        ]
         return sum(1 for tid in ids if self.delete_task(tid))
 
     def cancel(self, tid: str, finish: bool = False) -> bool:
@@ -267,13 +339,17 @@ class TaskEngine:
             return False
         with self._lock:
             flags = self._flags.get(tid)
-            if flags is not None:                   # running now
+            if flags is not None:  # running now
                 flags["finish" if finish else "cancel"] = True
                 return True
-        if finish and (self.store.load_turns(tid) or (t.get("research") or {}).get("plan")):
+        if finish and (
+            self.store.load_turns(tid) or (t.get("research") or {}).get("plan")
+        ):
             # It has work to write up but is not running: let it run one last,
             # tool-less round as soon as a worker and a model are free.
-            self.store.update(tid, wrap_up=True, status="queued", not_before=0.0, quota_until=0.0)
+            self.store.update(
+                tid, wrap_up=True, status="queued", not_before=0.0, quota_until=0.0
+            )
             self._wake.set()
             return True
         self._finish(tid, "cancelled")
@@ -305,13 +381,26 @@ class TaskEngine:
             for t in self.store.all():
                 if len(self._workers) >= self.max_parallel:
                     return
-                if t["status"] not in ("queued", "scheduled", "waiting_quota") or t["id"] in self._workers:
+                if (
+                    t["status"] not in ("queued", "scheduled", "waiting_quota")
+                    or t["id"] in self._workers
+                ):
                     continue
-                if now < float(t.get("not_before") or 0) or now < float(t.get("quota_until") or 0):
+                if now < float(t.get("not_before") or 0) or now < float(
+                    t.get("quota_until") or 0
+                ):
                     continue
-                self._flags[t["id"]] = {"cancel": False, "finish": bool(t.get("wrap_up")), "halt": False}
-                th = threading.Thread(target=self._work, args=(t["id"],), daemon=True,
-                                      name=f"task-{t['id']}")
+                self._flags[t["id"]] = {
+                    "cancel": False,
+                    "finish": bool(t.get("wrap_up")),
+                    "halt": False,
+                }
+                th = threading.Thread(
+                    target=self._work,
+                    args=(t["id"],),
+                    daemon=True,
+                    name=f"task-{t['id']}",
+                )
                 self._workers[t["id"]] = th
                 th.start()
 
@@ -329,23 +418,34 @@ class TaskEngine:
 
     def _system_prompt(self, task: dict, profile, has_web: bool) -> str:
         ctx = self._context_fn()
-        lines = [f"You are {ctx['assistant_name']}, working on a task in the background: the "
-                 f"same assistant the user talks to, doing a longer piece of work while the "
-                 f"conversation carries on. The user will read or hear the result when you finish.",
-                 "", f"[YOUR ROLE: {profile.title}]", profile.instructions.strip(), _WORKER_RULES,
-                 f"[NOW] {(ctx.get('now') or datetime.now()).strftime('%A %d %B %Y, %H:%M')} "
-                 f"(the user's local time)"]
+        lines = [
+            f"You are {ctx['assistant_name']}, working on a task in the background: the "
+            f"same assistant the user talks to, doing a longer piece of work while the "
+            f"conversation carries on. The user will read or hear the result when you finish.",
+            "",
+            f"[YOUR ROLE: {profile.title}]",
+            profile.instructions.strip(),
+            _WORKER_RULES,
+            f"[NOW] {(ctx.get('now') or datetime.now()).strftime('%A %d %B %Y, %H:%M')} "
+            f"(the user's local time)",
+        ]
         if ctx.get("user_name"):
             lines.append(f"[USER] Call the user {ctx['user_name']}.")
         if ctx.get("language"):
-            lines.append(f"[LANGUAGE] If the task does not make its language clear, write in "
-                         f"{ctx['language']}.")
+            lines.append(
+                f"[LANGUAGE] If the task does not make its language clear, write in "
+                f"{ctx['language']}."
+            )
         budget = task["budget"]
-        lines.append(f"[BUDGET] About {budget['minutes']} minutes and {budget['rounds']} tool rounds. "
-                     f"Pace the work to fit; you will be told when it is spent.")
+        lines.append(
+            f"[BUDGET] About {budget['minutes']} minutes and {budget['rounds']} tool rounds. "
+            f"Pace the work to fit; you will be told when it is spent."
+        )
         if has_web:
-            lines.append("[PRIVACY] You can reach the web, so you are not given the user's stored "
-                         "memories. Do not ask the user for personal details.")
+            lines.append(
+                "[PRIVACY] You can reach the web, so you are not given the user's stored "
+                "memories. Do not ask the user for personal details."
+            )
         return "\n".join(lines)
 
     def _run(self, tid: str) -> None:
@@ -361,6 +461,7 @@ class TaskEngine:
 
         if getattr(profile, "mode", "") == "research":
             from core.tasks.research import ResearchRunner
+
             ResearchRunner(self, tid, flags, ask, tools, profile).run()
             return
 
@@ -368,12 +469,16 @@ class TaskEngine:
         if not turns:
             opening = f"[TASK]\n{task['task']}"
             if task.get("files"):
-                opening += "\n\n[ATTACHED FILES, in inputs/]\n" + "\n".join(task["files"])
+                opening += "\n\n[ATTACHED FILES, in inputs/]\n" + "\n".join(
+                    task["files"]
+                )
             turns = [{"role": "user", "text": opening}]
             self.store.save_turns(tid, turns)
 
         now = self._clock()
-        self.store.mutate(tid, lambda x: x.update(status="running", started=x.get("started") or now))
+        self.store.mutate(
+            tid, lambda x: x.update(status="running", started=x.get("started") or now)
+        )
         if not task.get("started"):
             self._notify("started", tid, "")
         self._event(tid, "state", "running")
@@ -384,7 +489,7 @@ class TaskEngine:
         while True:
             round_began = self._clock()
             if flags["halt"]:
-                return                               # shutdown: stays `running`, resumes later
+                return  # shutdown: stays `running`, resumes later
             if flags["cancel"]:
                 self._finish(tid, "cancelled")
                 return
@@ -392,25 +497,38 @@ class TaskEngine:
             fresh = self.store.get(tid)
             if fresh["notes_in"]:
                 notes = list(fresh["notes_in"])
-                turns.append({"role": "user", "text": "[UPDATE FROM THE USER, while you work]\n"
-                                                      + "\n".join(f"- {n}" for n in notes)})
+                turns.append(
+                    {
+                        "role": "user",
+                        "text": "[UPDATE FROM THE USER, while you work]\n"
+                        + "\n".join(f"- {n}" for n in notes),
+                    }
+                )
                 self.store.mutate(tid, lambda x: x.update(notes_in=[]))
 
             budget = fresh["budget"]
             spent = used_s >= budget["minutes"] * 60 or rounds >= budget["rounds"]
             final = bool(flags["finish"] or fresh.get("wrap_up") or spent)
             if final:
-                why = ("the user asked you to stop and write it up" if (flags["finish"] or fresh.get("wrap_up"))
-                       else "the time or round budget is spent")
-                turns.append({"role": "user", "text": f"[STOP — {why}] Do not call any more tools. "
-                                                      f"Write the final result now from what you have, and "
-                                                      f"say plainly what is unfinished."})
+                why = (
+                    "the user asked you to stop and write it up"
+                    if (flags["finish"] or fresh.get("wrap_up"))
+                    else "the time or round budget is spent"
+                )
+                turns.append(
+                    {
+                        "role": "user",
+                        "text": f"[STOP — {why}] Do not call any more tools. "
+                        f"Write the final result now from what you have, and "
+                        f"say plainly what is unfinished.",
+                    }
+                )
 
             try:
                 reply = ask(system, trim_turns(turns), None if final else decls)
             except NoModel as e:
                 if final:
-                    turns.pop()                      # ask again next time, same words
+                    turns.pop()  # ask again next time, same words
                 self.store.save_turns(tid, turns)
                 self._account(tid, used_s + (self._clock() - round_began), rounds)
                 if e.transient:
@@ -422,7 +540,13 @@ class TaskEngine:
                 self._finish(tid, "failed", error=str(e))
                 return
 
-            turns.append({"role": "model", "text": reply.get("text") or "", "calls": reply.get("calls") or []})
+            turns.append(
+                {
+                    "role": "model",
+                    "text": reply.get("text") or "",
+                    "calls": reply.get("calls") or [],
+                }
+            )
             if reply.get("text"):
                 last_text = reply["text"]
             calls = reply.get("calls") or []
@@ -432,7 +556,9 @@ class TaskEngine:
                 used_s += self._clock() - round_began
                 self._account(tid, used_s, rounds + (0 if final else 1))
                 result = (reply.get("text") or last_text or "").strip()
-                self._complete(tid, result or "The task ended without a written result.")
+                self._complete(
+                    tid, result or "The task ended without a written result."
+                )
                 return
 
             if reply.get("text"):
@@ -444,7 +570,9 @@ class TaskEngine:
                 if flags["cancel"] or flags["halt"]:
                     break
                 name, args = call["name"], call.get("args") or {}
-                sig = name + json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+                sig = name + json.dumps(
+                    args, sort_keys=True, ensure_ascii=False, default=str
+                )
                 if sig not in batch_results:
                     self._event(tid, "tool", f"{name} {self._arg_hint(args)}")
                     # The turn index is stable across a restart until its tool
@@ -458,7 +586,9 @@ class TaskEngine:
                         args,
                         lambda name=name, args=args: tools.execute(name, args),
                     )
-                results.append({"id": call["id"], "name": name, "result": batch_results[sig]})
+                results.append(
+                    {"id": call["id"], "name": name, "result": batch_results[sig]}
+                )
             if len(results) < len(calls):
                 # Stopped mid-round: drop the unanswered model turn rather than
                 # checkpoint a call with no result, which the next request would reject.
@@ -471,8 +601,9 @@ class TaskEngine:
             self.store.save_turns(tid, turns)
             self._account(tid, used_s, rounds)
 
-    def execute_tool_once(self, tid: str, round_key: str, name: str,
-                          args: dict, execute):
+    def execute_tool_once(
+        self, tid: str, round_key: str, name: str, args: dict, execute
+    ):
         """Persist tool intent/results to avoid replaying side effects after restart.
 
         This provides conservative at-most-once recovery: a completed invocation
@@ -523,7 +654,7 @@ class TaskEngine:
                     entries.items(),
                     key=lambda item: float(item[1].get("started_at") or 0),
                 )
-                for old_key, _ in oldest[:len(entries) - _TOOL_LEDGER_LIMIT]:
+                for old_key, _ in oldest[: len(entries) - _TOOL_LEDGER_LIMIT]:
                     entries.pop(old_key, None)
 
         self.store.mutate(tid, mark_started)
@@ -549,7 +680,9 @@ class TaskEngine:
         else:
             # Research control tools return small tuples (message, closed); keep
             # their JSON-compatible shape so a resumed round sees the same value.
-            stored_result = json.loads(json.dumps(result, ensure_ascii=False, default=str))
+            stored_result = json.loads(
+                json.dumps(result, ensure_ascii=False, default=str)
+            )
 
         def mark_completed(current):
             entry = current.setdefault("tool_ledger", {}).get(operation_id)
@@ -573,17 +706,26 @@ class TaskEngine:
 
     # ── bookkeeping ──────────────────────────────────────────────────────────
     def _account(self, tid: str, seconds: float, rounds: int) -> None:
-        self.store.mutate(tid, lambda x: x.update(used={"rounds": rounds, "seconds": round(seconds, 1)}))
+        self.store.mutate(
+            tid,
+            lambda x: x.update(used={"rounds": rounds, "seconds": round(seconds, 1)}),
+        )
 
     def _event(self, tid: str, kind: str, text: str) -> None:
-        entry = {"t": self._clock(), "kind": kind, "text": " ".join(str(text or "").split())[:300]}
+        entry = {
+            "t": self._clock(),
+            "kind": kind,
+            "text": " ".join(str(text or "").split())[:300],
+        }
         self.store.mutate(tid, lambda x: x.setdefault("events", []).append(entry))
 
     def _notify(self, event: str, tid: str, text: str) -> None:
         try:
             self.notify(event, self.store.get(tid), text)
         except Exception:
-            traceback.print_exc()
+            _LOGGER.exception(
+                "Task notification callback failed (task=%s, event=%s)", tid, event
+            )
 
     def _complete(self, tid: str, result: str) -> None:
         task = self.store.get(tid)
@@ -610,14 +752,34 @@ class TaskEngine:
         stamp = time.strftime("%Y-%m-%d", time.localtime(now))
         path = self.reports_dir / f"{stamp}-{_slug(task['title'])}-{task['id']}.md"
         minutes = task["used"]["seconds"] / 60
-        started = time.strftime("%Y-%m-%d %H:%M", time.localtime(task.get("started") or task["created"]))
+        started = time.strftime(
+            "%Y-%m-%d %H:%M", time.localtime(task.get("started") or task["created"])
+        )
         finished = time.strftime("%Y-%m-%d %H:%M", time.localtime(now))
         notes = self.store.workdir(task["id"]) / "notes.md"
-        parts = [f"# {task['title']}", "",
-                 f"> {task['agent']} · {started} → {finished} · {task['used']['rounds']} rounds · "
-                 f"{minutes:.1f} min", "", f"**Task:** {task['task']}", "", "---", "", result.strip(), ""]
+        parts = [
+            f"# {task['title']}",
+            "",
+            f"> {task['agent']} · {started} → {finished} · {task['used']['rounds']} rounds · "
+            f"{minutes:.1f} min",
+            "",
+            f"**Task:** {task['task']}",
+            "",
+            "---",
+            "",
+            result.strip(),
+            "",
+        ]
         if notes.exists():
-            parts += ["", "---", "", "## Working notes", "", notes.read_text(encoding="utf-8").strip(), ""]
+            parts += [
+                "",
+                "---",
+                "",
+                "## Working notes",
+                "",
+                notes.read_text(encoding="utf-8").strip(),
+                "",
+            ]
         content = "\n".join(parts)
         fd, temp_name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
@@ -646,12 +808,20 @@ class TaskEngine:
 
     def _finish(self, tid: str, status: str, **fields) -> None:
         now = self._clock()
-        self.store.mutate(tid, lambda x: x.update(status=status, finished=now, wrap_up=False, **fields))
-        self._event(tid, "state", status + (f": {fields['error']}" if fields.get("error") else ""))
+        self.store.mutate(
+            tid,
+            lambda x: x.update(status=status, finished=now, wrap_up=False, **fields),
+        )
+        self._event(
+            tid,
+            "state",
+            status + (f": {fields['error']}" if fields.get("error") else ""),
+        )
         self._notify(status, tid, fields.get("result") or fields.get("error") or "")
 
     def _copy_inputs(self, tid: str, files) -> list[str]:
         import shutil
+
         names = []
         dest = self.store.workdir(tid) / "inputs"
         for f in files or []:

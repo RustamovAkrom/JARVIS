@@ -371,7 +371,7 @@ def _open_external_editor(project_dir: Path, editor: str) -> bool:
             stderr=subprocess.DEVNULL,
         )
         return True
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return False
 
 

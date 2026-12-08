@@ -30,7 +30,9 @@ def test_cli_config_output_contains_only_public_settings(monkeypatch, capsys):
 
 def test_obsidian_create_and_append_redact_markdown_and_undo(monkeypatch, tmp_path):
     undo_callbacks = []
-    monkeypatch.setattr(obsidian_vault, "push_undo", lambda _label, fn: undo_callbacks.append(fn))
+    monkeypatch.setattr(
+        obsidian_vault, "push_undo", lambda _label, fn: undo_callbacks.append(fn)
+    )
     monkeypatch.setattr(obsidian_vault, "get_assistant_name", lambda: "JARVIS")
     vault = tmp_path / "vault"
     vault.mkdir()
@@ -64,13 +66,21 @@ def test_obsidian_create_and_append_redact_markdown_and_undo(monkeypatch, tmp_pa
     assert "Created" in result
 
 
-def test_shop_state_file_redacts_nested_secrets_and_preserves_shopping_data(monkeypatch, tmp_path):
+def test_shop_state_file_redacts_nested_secrets_and_preserves_shopping_data(
+    monkeypatch, tmp_path
+):
     state_file = tmp_path / "shop" / "state.json"
     monkeypatch.setattr(shop_assistant, "STATE_FILE", state_file)
     state = {
         "query": "blue mug",
         "currency": "USD",
-        "items": [{"name": "Blue mug", "price": 12.5, "auth": {"bearerToken": "shopping-secret"}}],
+        "items": [
+            {
+                "name": "Blue mug",
+                "price": 12.5,
+                "auth": {"bearerToken": "shopping-secret"},
+            }
+        ],
     }
 
     shop_assistant._save_state(state)
@@ -83,7 +93,9 @@ def test_shop_state_file_redacts_nested_secrets_and_preserves_shopping_data(monk
     assert state["items"][0]["auth"]["bearerToken"] == "shopping-secret"
 
 
-def test_shop_state_write_error_does_not_echo_sensitive_exception(monkeypatch, tmp_path, capsys):
+def test_shop_state_write_error_does_not_echo_sensitive_exception(
+    monkeypatch, tmp_path, capsys
+):
     monkeypatch.setattr(shop_assistant, "STATE_FILE", tmp_path / "state.json")
 
     def fail_write(**_kwargs):
