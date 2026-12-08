@@ -184,11 +184,12 @@ def _stop_worker(process: mp.Process) -> bool:
 
 
 def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
-    """Terminate active plugin workers within one shared shutdown deadline.
+    """Terminate active plugin workers and reap them before returning.
 
-    Reserve part of the timeout for forced termination. A worker that does not
-    exit after terminate() must still receive a kill() request and a chance to
-    be reaped before the caller's deadline expires.
+    The caller's timeout bounds how long we wait, not whether the shutdown
+    request is delivered. In particular, do not hold _workers_lock while
+    joining child processes: the owning run thread needs that lock to perform
+    its own cleanup after the child exits.
     """
     global _workers_stopping
     timeout = float(timeout)
@@ -198,54 +199,57 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
         )
     deadline = time.monotonic() + min(timeout, 30.0)
 
+    # Prevent new workers from registering while we take a stable snapshot.
     with _workers_lock:
         _workers_stopping = True
-        try:
-            workers = tuple(_active_workers)
+        workers = tuple(_active_workers)
 
-            # Request graceful termination for every worker before waiting.
-            for process in workers:
+    try:
+        # Signal all workers before waiting for any individual process.
+        for process in workers:
+            try:
                 if process.is_alive():
-                    try:
-                        process.terminate()
-                    except (OSError, ValueError):
-                        pass
+                    process.terminate()
+            except (OSError, ValueError):
+                pass
 
-            # Do not spend the entire shutdown budget waiting for terminate().
-            # Keep a bounded grace period, leaving time for kill() and reaping.
-            grace_deadline = min(
-                deadline,
-                time.monotonic() + min(0.5, timeout * 0.25),
-            )
-            for process in workers:
-                if not process.is_alive():
-                    continue
-                remaining = max(0.0, grace_deadline - time.monotonic())
-                if remaining:
-                    process.join(remaining)
+        # A short grace period allows normal process teardown, but leaves
+        # most of the budget for forced termination and reaping.
+        grace_deadline = min(deadline, time.monotonic() + min(0.2, timeout * 0.1))
+        for process in workers:
+            try:
+                if process.is_alive():
+                    remaining = max(0.0, grace_deadline - time.monotonic())
+                    if remaining:
+                        process.join(remaining)
+            except (AssertionError, OSError, ValueError):
+                continue
 
-            # Force-stop every remaining worker before waiting for any one
-            # worker, so a slow process cannot delay escalation for the rest.
-            for process in workers:
-                if not process.is_alive():
-                    continue
-                try:
+        # Force-stop all remaining children without serial per-process waits.
+        for process in workers:
+            try:
+                if process.is_alive():
                     process.kill()
-                except (OSError, ValueError):
-                    pass
+            except (OSError, ValueError):
+                pass
 
-            # Reap workers using the remaining shared deadline.
-            for process in workers:
+        # Reap children against one shared deadline. A process that has exited
+        # may still need join() to collect its exit status and release handles.
+        for process in workers:
+            try:
+                if process.is_alive():
+                    remaining = max(0.0, deadline - time.monotonic())
+                    if remaining:
+                        process.join(remaining)
                 if not process.is_alive():
-                    continue
-                remaining = max(0.0, deadline - time.monotonic())
-                if remaining:
-                    process.join(remaining)
+                    process.join(0)
+            except (AssertionError, OSError, ValueError):
+                pass
 
-            return all(not process.is_alive() for process in workers)
-        finally:
+        return all(not process.is_alive() for process in workers)
+    finally:
+        with _workers_lock:
             _workers_stopping = False
-
 
 def _worker(
     plugin_path: str,
