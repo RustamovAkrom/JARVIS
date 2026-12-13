@@ -606,10 +606,20 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
                 else ("\n" if previous.endswith("\n") else "\n\n")
             )
             to_write = previous + sep + body + "\n"
-            path.write_text(redact_sensitive_text(to_write), encoding="utf-8")
+            if redact_sensitive_text(to_write) != to_write:
+                return (
+                    "I found content that looks like credentials or secrets, so I didn't save it. "
+                    "Please remove sensitive values and try again."
+                )
+            path.write_text(to_write, encoding="utf-8")
         else:
             to_write = f"# {path.stem}\n\n{body}\n"
-            path.write_text(redact_sensitive_text(to_write), encoding="utf-8")
+            if redact_sensitive_text(to_write) != to_write:
+                return (
+                    "I found content that looks like credentials or secrets, so I didn't save it. "
+                    "Please remove sensitive values and try again."
+                )
+            path.write_text(to_write, encoding="utf-8")
     except Exception:
         return (
             "I couldn't write to that note because the vault could not write the file."
