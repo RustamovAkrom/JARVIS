@@ -576,11 +576,6 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
         body = (content or "").strip()
         to_write = f"# {safe_title}\n\n{body}\n" if body else f"# {safe_title}\n"
         safe_to_write = redact_sensitive_text(to_write)
-        if safe_to_write != to_write:
-            return (
-                "I found content that looks like credentials or secrets, so I didn't save it. "
-                "Please remove sensitive values and try again."
-            )
         path.write_text(safe_to_write, encoding="utf-8")
     except Exception:
         return "I couldn't create that note because the vault could not write the file."
@@ -618,17 +613,11 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
             )
             to_write = safe_previous + sep + safe_body + "\n"
             safe_to_write = redact_sensitive_text(to_write)
-            if safe_to_write != to_write:
-                return (
-                    "I found content that looks like credentials or secrets, so I didn't save it. "
-                    "Please remove sensitive values and try again."
-                )
             path.write_text(safe_to_write, encoding="utf-8")
             previous = safe_previous
         else:
             to_write = f"# {path.stem}\n\n{body}\n"
             safe_to_write = redact_sensitive_text(to_write)
-            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(safe_to_write, encoding="utf-8")
     except Exception:
         return (
