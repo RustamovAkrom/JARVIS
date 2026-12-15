@@ -575,8 +575,9 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
         safe_title = path.stem
         body = (content or "").strip()
         to_write = f"# {safe_title}\n\n{body}\n" if body else f"# {safe_title}\n"
-        safe_to_write = redact_sensitive_text(to_write)
-        path.write_text(safe_to_write, encoding="utf-8")
+        if redact_sensitive_text(to_write) != to_write:
+            return "I couldn't create that note because it appears to contain sensitive information. Remove credentials or secrets and try again."
+        path.write_text(to_write, encoding="utf-8")
     except Exception:
         return "I couldn't create that note because the vault could not write the file."
 
@@ -601,24 +602,15 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
                 if previous.endswith("\n\n")
                 else ("\n" if previous.endswith("\n") else "\n\n")
             )
-            # Sanitize secrets already present in the note and the new content.
-            # This preserves ordinary Markdown while ensuring secrets do not remain
-            # in the persisted note or in the undo snapshot.
-            safe_previous = redact_sensitive_text(previous)
-            safe_body = redact_sensitive_text(body)
-            sep = (
-                ""
-                if safe_previous.endswith("\n\n")
-                else ("\n" if safe_previous.endswith("\n") else "\n\n")
-            )
-            to_write = safe_previous + sep + safe_body + "\n"
-            safe_to_write = redact_sensitive_text(to_write)
-            path.write_text(safe_to_write, encoding="utf-8")
-            previous = safe_previous
+            to_write = previous + sep + body + "\n"
+            if redact_sensitive_text(to_write) != to_write:
+                return "I couldn't write to that note because it appears to contain sensitive information. Remove credentials or secrets and try again."
+            path.write_text(to_write, encoding="utf-8")
         else:
             to_write = f"# {path.stem}\n\n{body}\n"
-            safe_to_write = redact_sensitive_text(to_write)
-            path.write_text(safe_to_write, encoding="utf-8")
+            if redact_sensitive_text(to_write) != to_write:
+                return "I couldn't write to that note because it appears to contain sensitive information. Remove credentials or secrets and try again."
+            path.write_text(to_write, encoding="utf-8")
     except Exception:
         return (
             "I couldn't write to that note because the vault could not write the file."
