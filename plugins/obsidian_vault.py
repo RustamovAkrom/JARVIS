@@ -617,7 +617,8 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
                 else ("\n" if safe_previous.endswith("\n") else "\n\n")
             )
             to_write = safe_previous + sep + safe_body + "\n"
-            path.write_text(to_write, encoding="utf-8")
+            safe_to_write = redact_sensitive_text(to_write)
+            path.write_text(safe_to_write, encoding="utf-8")
             previous = safe_previous
         else:
             to_write = f"# {path.stem}\n\n{body}\n"
