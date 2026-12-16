@@ -53,6 +53,10 @@ MODELS = (
 )
 DEFAULT_MODEL = MODELS[0]
 
+# The voice used when the settings name none. Any voice on the account can be
+# chosen instead from the Voice field.
+DEFAULT_VOICE = "x8syuETaTA9JYwAbE2JM"
+
 # Asked for in this order. The first is free of any conversion; the second needs
 # decoding but is available on every account.
 _PCM = "pcm_24000"
@@ -62,7 +66,7 @@ _MP3 = "mp3_44100_128"
 class ElevenLabsTTS:
     def __init__(self, cfg: dict):
         self.key = (cfg.get("api_key") or "").strip()
-        self.voice_id = (cfg.get("voice_id") or "").strip()
+        self.voice_id = (cfg.get("voice_id") or DEFAULT_VOICE).strip()
         self.model = (cfg.get("model") or DEFAULT_MODEL).strip()
         self.stability = _num(cfg.get("stability"), 0.5)
         self.similarity = _num(cfg.get("similarity"), 0.75)
@@ -282,6 +286,8 @@ PROVIDER = {
             "Voice",
             kind="choice",
             choices=(),
+            default=DEFAULT_VOICE,
+            required=False,
             hint="Select REFRESH to load voices from your account",
         ),
         Field(
