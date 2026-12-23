@@ -1,6 +1,6 @@
 # Migration status
 
-Updated 2026-12-23. **Phase 1 is complete and committed. Phase 2 is in progress; results of each step are in `PHASE_2_PLAN.md`.**
+Updated 2026-12-24. **Phase 1 is complete and committed. Phase 2 is in progress; results of each step are in `PHASE_2_PLAN.md`.**
 
 ## Confirmed bugs
 
@@ -36,6 +36,8 @@ Defects found and fixed in Phase 2:
 | B10 | Without a microphone or speaker JARVIS reconnected endlessly | Test without Qt |
 | B11 | An answer identical to the previous one was not shown for typed messages | Test without Qt |
 | B12 | With the microphone muted in the system, JARVIS showed LISTENING and never said that it hears nothing | `test_mic_check.py` |
+| B13 | A refused restart, shutdown, lock or Wi-Fi change was reported as done | `test_system_power.py` |
+| B14 | A failure while reading the computer's state ended the conversation and forced a reconnect | `test_supervisor.py` |
 
 No setting or data format changed. Way back: revert the commits; `.instance.lock` in the profile is an empty file and may be deleted.
 

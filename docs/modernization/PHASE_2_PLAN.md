@@ -123,7 +123,8 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 4 Adapters, part 1 | 90f8222 | 971 passed, 0 failed, 7 skipped | [Run 51421349710](https://github.com/RustamovAkrom/JARVIS/actions/runs/51421349710): Windows, Ubuntu, PySide6 and the full suite on macOS with Python 3.12 passed; 3 macOS jobs were cancelled by the next push |
 | 4 Adapters, part 2: opening files | 55e56d3 | 980 passed, 0 failed, 7 skipped | Covered by the run for part 3 |
 | 4 Adapters, part 3: volume | 8e72ce4 | 989 passed, 0 failed, 7 skipped | [Run 51424209937](https://github.com/RustamovAkrom/JARVIS/actions/runs/51424209937): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
-| 4 Adapters, part 4: power, Wi-Fi, processes | the commit after it | 1010 passed, 0 failed, 7 skipped | Pending |
+| 4 Adapters, part 4: power, Wi-Fi, processes | 4346bec | 1010 passed, 0 failed, 7 skipped | [Run 51427755278](https://github.com/RustamovAkrom/JARVIS/actions/runs/51427755278): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
+| 5 Divide `main.py`, part 1: monitors | the commit after it | 1037 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
 
@@ -150,4 +151,13 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - Lock, screen off, restart and shutdown are in `core/system/power.py`, Wi-Fi in `network.py`, starting hidden programs and stopping them in `process.py`. The older checks went to 120.
 - **Changed on purpose:** a refused restart, shutdown, lock or Wi-Fi change is now an error. Before, JARVIS said "done" even when the system had refused. On Windows the screen is locked by asking Windows, not by pressing Win+L, which Windows may ignore from a program.
 - Not tried for real, because it would interrupt the person: restart, shutdown, lock, screen off and Wi-Fi. Tests replace the system commands. Stopping a program with its child is tested with real programs.
-- Still to do in step 4: move the audio device code behind the adapters.
+- Audio devices, cameras, presence, credentials and the single-copy lock stay where they are. Each is already one module with one interface for all systems, so moving them would change names and nothing else.
+- With that the code of step 4 is done. It is complete when a full macOS run passes.
+
+### Step 5, first part: monitors
+
+- The five monitors (routines, presence, computer health, watched topics, own remarks) moved from `main.py` to `core/monitors.py`. The 20 tests of what they may say were written first and passed on the old code.
+- `core/supervisor.py` starts a failed background job again after 5, 15, 60 and then every 300 seconds. The person sees one message, not one for each attempt. Automatic sleep, the automatic choice of provider and phone sound run under it too. The greeting, the briefing and the voice preparation are tried once.
+- Shown with the real main loop, a fake model and a monitor broken on purpose, 34 seconds: the old code opened 3 sessions, the new code 1. Both stop in 1.3 seconds.
+- The monitors still live as long as one session, as before, so a routine cannot start while there is no connection to run it.
+- Still to do in step 5: tool calls (`ToolGateway`) and the AI session.

@@ -114,7 +114,7 @@ flowchart LR
 
 1. **`UiPort`**: a typed protocol extracted from `JarvisUI`. The current Qt window becomes its first implementation, IPC the second. This happens before any Rust work.
 2. **`ToolGateway`**: the only path to execute a tool. Replaces inline checks in `_execute_tool`.
-3. **`SessionSupervisor`**: owns the engine session. Monitors, routines and the dashboard run outside its `TaskGroup`.
+3. **`SessionSupervisor`**: owns the engine session. Monitors and routines run under `core/supervisor.py`, so their failures cannot end it.
 4. **Declarative panels**: plugins return panel data (table, chart, map, form) and each frontend renders it. Plugins stop creating windows.
 5. **Platform adapters**: the only place that tests which system is running (`CROSS_PLATFORM.md`).
 6. **No AI logic in Rust**: the interface shows state and sends commands. It never decides whether an action is allowed.

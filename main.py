@@ -1,6 +1,6 @@
 import platform as _platform
 
-#  Console must survive non-UTF-8 code pages 
+#  Console must survive non-UTF-8 code pages
 # Every status line in this file carries an emoji, and on a legacy Windows
 # console the active code page is the system one — cp1254 in Turkey, cp1251 in
 # Russia, cp932 in Japan. Printing an emoji there raises UnicodeEncodeError, and
@@ -157,13 +157,11 @@ from core.live_session_errors import policy_close_reason as _live_policy_close_r
 from core.action_loader import strip_meta
 from actions.system_monitor import SystemMonitor, get_system_status
 from actions.proactive import ProactiveEngine
-from core.presence import Presence, build_return_prompt, os_idle_seconds, screen_locked
-from actions.background_monitor import (
-    add_monitor,
-    remove_monitor,
-    list_monitors,
-    check_all as monitor_check_all,
-)
+from core.monitors import Monitors
+from core.presence import Presence
+from core.supervisor import keep_running, once
+from actions import background_monitor
+from actions.background_monitor import add_monitor, list_monitors, remove_monitor
 from actions.web_search import _news as _fetch_news_sync
 from memory.config_manager import (
     get_brief_enabled,
@@ -905,7 +903,14 @@ class JarvisLive:
             logger=lambda msg: print(msg),
         )
         set_engine(self._routine_engine)
-        self._routine_session_started = False
+        self._monitors = Monitors(
+            self,
+            presence=self._presence,
+            system=self._sys_monitor,
+            topics=background_monitor,
+            proactive=self._proactive,
+            routines=self._routine_engine,
+        )
 
         # Dynamic, bounded status context for each new Live session.
         from core import situation
@@ -962,7 +967,7 @@ class JarvisLive:
                 "SYS: Some plugins could not start. JARVIS Core remains available."
             )
 
-        #  Wake word 
+        #  Wake word
         # _awake gates the mic (see _listen_audio) and the background speakers.
         # It is True whenever wake word is OFF, so default behaviour is unchanged.
         self._wake_enabled = get_wake_word_enabled()
@@ -1092,6 +1097,24 @@ class JarvisLive:
         self.ui.set_state("SLEEPING")
         self.ui.write_log(f"SYS: Sleeping — {reason}. Say 'Hey Jarvis' to wake me.")
 
+    # What core.monitors may see of the assistant.
+    @property
+    def awake(self) -> bool:
+        return self._awake
+
+    @property
+    def speaking(self) -> bool:
+        with self._speaking_lock:
+            return self._is_speaking
+
+    @property
+    def last_user_speech(self) -> float:
+        return self._last_user_speech
+
+    @property
+    def recent_turns(self) -> list[str]:
+        return self._session_log
+
     async def _run_sleep_watch(self) -> None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
         while True:
@@ -1105,7 +1128,7 @@ class JarvisLive:
             if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
                 self.sleep(reason="no speech for 2 minutes")
 
-    #  Wake word: UI callbacks (called from the Qt thread) 
+    #  Wake word: UI callbacks (called from the Qt thread)
 
     def _ui_wake_toggle(self, enable: bool) -> str:
         """Enable/disable wake word from the settings UI. Returns a status token:
@@ -1825,7 +1848,7 @@ class JarvisLive:
                 _all_decls.append(
                     {
                         "name": _safe,
-                        "description": f"Connected app {_row.get('app','')}: {_tool}. {_row.get('description','')}".strip(),
+                        "description": f"Connected app {_row.get('app', '')}: {_tool}. {_row.get('description', '')}".strip(),
                         "parameters": _schema,
                     }
                 )
@@ -2306,7 +2329,7 @@ class JarvisLive:
                     result = (
                         (
                             "Things I can undo, most recent first:\n"
-                            + "\n".join(f"{i+1}. {t}" for i, t in enumerate(items))
+                            + "\n".join(f"{i + 1}. {t}" for i, t in enumerate(items))
                         )
                         if items
                         else "I have not changed anything I can undo yet."
@@ -2654,7 +2677,7 @@ class JarvisLive:
                 # out until it can be tried on real hardware.
                 return
 
-            #  Echo tail 
+            #  Echo tail
             # The speaking flag has dropped but the speakers have not finished.
             # Sending this to the model is how an assistant hears itself, decides
             # it was addressed, and answers its own last sentence. The microphone
@@ -2752,9 +2775,7 @@ class JarvisLive:
                 watch.pause(time.monotonic())  # silenced here, on purpose
                 continue
             if watch.should_ask_system(time.monotonic()):
-                watch.system_says(
-                    await asyncio.to_thread(mic_check.system_muted, name)
-                )
+                watch.system_says(await asyncio.to_thread(mic_check.system_muted, name))
             text = watch.message(time.monotonic())
             if text:
                 self.ui.write_log(f"SYS: {i18n.t(text)}")
@@ -3115,7 +3136,9 @@ class JarvisLive:
             print("[JARVIS] Output device: custom device selected")
         elif get_output_device():
             print("[JARVIS] Selected output unavailable; using system default")
-            self.ui.write_log("SYS: Selected speaker unavailable; using system default.")
+            self.ui.write_log(
+                "SYS: Selected speaker unavailable; using system default."
+            )
 
         # Ask the device how far behind the speakers actually are, rather than
         # assuming. This is what the echo tail is sized from, so a machine with a
@@ -3126,8 +3149,8 @@ class JarvisLive:
             if 0.0 < lat < 1.0:
                 self._out_latency = lat
             print(
-                f"[JARVIS] 🔊 Output latency {self._out_latency*1000:.0f} ms "
-                f"→ echo tail {(self._out_latency + _TAIL_MARGIN)*1000:.0f} ms"
+                f"[JARVIS] 🔊 Output latency {self._out_latency * 1000:.0f} ms "
+                f"→ echo tail {(self._out_latency + _TAIL_MARGIN) * 1000:.0f} ms"
             )
         except Exception:
             pass
@@ -3249,7 +3272,7 @@ class JarvisLive:
             stream.stop()
             stream.close()
 
-    #  Morning briefing 
+    #  Morning briefing
 
     async def _send_clap_welcome(self) -> None:
         """A short, tool-free greeting when JARVIS was launched by the clap listener."""
@@ -3439,7 +3462,7 @@ class JarvisLive:
 
         asyncio.create_task(_deliver_news())
 
-    #  Session memory 
+    #  Session memory
 
     async def _save_session_summary(self) -> None:
         """Summarise the current session in 1-2 sentences and save to long_term.json."""
@@ -3478,39 +3501,7 @@ class JarvisLive:
         except Exception as e:
             print(f"[Memory] ⚠️ Session summary failed: {e}")
 
-    #  System monitor 
-
-    async def _send_presence_inbox(self, *, returned: bool = False) -> None:
-        """Deliver held notifications as one bounded, non-tool summary."""
-        if not self.session or self.ui.auth_locked:
-            return
-        settings = await asyncio.to_thread(get_presence_settings)
-        items = self._presence.take_inbox()
-        if not returned and not items:
-            return
-        prompt = build_return_prompt(items, greet=settings.get("greet", True))
-        if prompt is None:
-            return
-        try:
-            await self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": prompt}]},
-                turn_complete=True,
-            )
-        except Exception:
-            for item in items:
-                self._presence.hold(
-                    item.get("kind", "notification"),
-                    item.get("text", ""),
-                    item.get("label", ""),
-                )
-            raise
-
-    def _notify_or_hold(self, kind: str, text: str, label: str = "") -> bool:
-        """Return True when notification is held because the user is away."""
-        if self._presence.away:
-            self._presence.hold(kind, text, label)
-            return True
-        return False
+    #  System monitor
 
     def _presence_situation(self) -> str:
         try:
@@ -3525,7 +3516,7 @@ class JarvisLive:
                 return ""
             quiet = self._routine_engine.quiet_hours()
             names = ", ".join(str(r.get("name") or r.get("id"))[:60] for r in rows[:5])
-            more = f" and {len(rows)-5} more" if len(rows) > 5 else ""
+            more = f" and {len(rows) - 5} more" if len(rows) > 5 else ""
             return f"{len(rows)} enabled routine(s): {names}{more}; quiet hours: {quiet or 'off'}."
         except Exception:
             return ""
@@ -3541,197 +3532,7 @@ class JarvisLive:
         except Exception:
             return ""
 
-    async def _run_routine_scheduler(self) -> None:
-        """Tick persisted routines without blocking the Live event loop."""
-        try:
-            from memory import conversations as _conversations
-
-            await asyncio.to_thread(_conversations.prune)
-        except Exception as exc:
-            print(
-                f"[ConversationRecall] retention cleanup failed: {type(exc).__name__}: {exc}"
-            )
-        while True:
-            try:
-                if not self._routine_session_started:
-                    self._routine_engine.session_started(awake=self._awake)
-                    self._routine_session_started = True
-                await asyncio.to_thread(self._routine_engine.tick)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                print(f"[Routines] Scheduler tick failed: {type(exc).__name__}: {exc}")
-            await asyncio.sleep(5)
-
-    async def _run_presence_monitor(self) -> None:
-        """Poll OS presence and deliver queued notifications when the user returns."""
-        poll_count = 0
-        last_locked = None
-        while True:
-            try:
-                settings = await asyncio.to_thread(get_presence_settings)
-                self._presence.apply(settings)
-                if not settings.get("enabled", True):
-                    await asyncio.sleep(5)
-                    continue
-
-                idle = await asyncio.to_thread(os_idle_seconds)
-                locked = last_locked
-                if poll_count % 3 == 0:
-                    locked = await asyncio.to_thread(screen_locked)
-                    last_locked = locked
-
-                change = self._presence.poll(idle, locked)
-                if change:
-                    event, away_seconds = change
-                    if event == "away":
-                        reason = self._presence.reason or "unknown"
-                        message = f"User away ({reason})."
-                    else:
-                        message = f"User returned after {away_seconds / 60:.1f} min."
-                    print(f"[Presence] {message}")
-                    try:
-                        self.ui.write_log(f"SYS: Presence — {message}")
-                    except Exception:
-                        pass
-                if change and change[0] == "back":
-                    try:
-                        await self._send_presence_inbox(returned=True)
-                    except Exception as exc:
-                        print(f"[Presence] Could not deliver return summary: {exc}")
-                # Deliver queued items even if the return transition happened
-                # while the UI was locked or Presence was disabled/re-enabled.
-                if (
-                    not self._presence.away
-                    and self._presence.inbox_size()
-                    and self.session
-                    and self._awake
-                    and not self.ui.auth_locked
-                ):
-                    try:
-                        await self._send_presence_inbox(returned=False)
-                    except Exception as exc:
-                        print(
-                            f"[Presence] Could not deliver queued notifications: {exc}"
-                        )
-                poll_count += 1
-                await asyncio.sleep(2)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                print(f"[Presence] Poll failed: {type(exc).__name__}: {exc}")
-                await asyncio.sleep(5)
-
-    async def _run_system_monitor(self) -> None:
-        """Background task: voice alerts when metrics exceed thresholds."""
-        while True:
-            await asyncio.sleep(10)
-            alert = await asyncio.to_thread(self._sys_monitor.check)
-            if not alert or not self.session or not self._awake or self.ui.auth_locked:
-                continue
-            # Don't interrupt an active conversation
-            with self._speaking_lock:
-                speaking = self._is_speaking
-            if speaking or (time.monotonic() - self._last_user_speech) < 10:
-                continue
-            if self._notify_or_hold("system_monitor", alert):
-                continue
-            try:
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": alert}]},
-                    turn_complete=True,
-                )
-            except Exception as e:
-                print(f"[Monitor] ⚠️ Could not send alert: {e}")
-
-    #  Background monitor 
-
-    async def _run_background_monitor(self) -> None:
-        """Check user-configured topics once per day; speak alerts when new headlines appear."""
-        await asyncio.sleep(300)  # wait 5 min after startup before first check
-        while True:
-            if self.session and self._awake and not self.ui.auth_locked:
-                # Don't interrupt if user spoke recently or JARVIS is mid-sentence
-                with self._speaking_lock:
-                    speaking = self._is_speaking
-                recent_speech = (time.monotonic() - self._last_user_speech) < 30
-                if not speaking and not recent_speech:
-                    try:
-                        alerts = await asyncio.to_thread(monitor_check_all)
-                        memory = load_memory()
-                        lang_e = memory.get("identity", {}).get("language", {})
-                        lang = (
-                            lang_e.get("value", "")
-                            if isinstance(lang_e, dict)
-                            else str(lang_e)
-                        ).strip() or "English"
-                        for alert in alerts:
-                            if self.ui.auth_locked:
-                                break
-                            if self._notify_or_hold("background_monitor", alert):
-                                print(
-                                    "[Presence] Monitor alert queued while user is away."
-                                )
-                                continue
-                            msg = (
-                                f"{alert}\n\n"
-                                f"Inform the user about this development naturally in {lang}. "
-                                "One brief sentence only. Do not call tools."
-                            )
-                            await self.session.send_client_content(
-                                turns={"role": "user", "parts": [{"text": msg}]},
-                                turn_complete=True,
-                            )
-                            print("[JARVIS] Monitor alert sent.")
-                            await asyncio.sleep(6)
-                    except Exception as e:
-                        print(f"[Monitor] ⚠️ Background check error: {e}")
-            await asyncio.sleep(1800)  # check every 30 minutes
-
-    #  Proactive mode 
-
-    async def _run_proactive_mode(self) -> None:
-        """
-        Background task: periodically checks if the user has been silent long enough,
-        then hands time + memory context to Gemini so it can decide what (if anything)
-        to say proactively. No hardcoded rules — Gemini makes the call.
-        """
-        while True:
-            await asyncio.sleep(60)  # evaluate once per minute
-
-            if not self.session or not self._awake or self.ui.auth_locked:
-                continue
-
-            with self._speaking_lock:
-                speaking = self._is_speaking
-            if speaking or self._presence.away:
-                continue
-
-            if not self._proactive.should_trigger(self._last_user_speech):
-                continue
-
-            self._proactive.mark_triggered()
-
-            try:
-                memory = await asyncio.to_thread(load_memory)
-                monitors = await asyncio.to_thread(list_monitors)
-                recent_turns = self._session_log[-8:] if self._session_log else []
-                prompt = self._proactive.build_prompt(
-                    memory=memory,
-                    monitors=monitors or None,
-                    recent_turns=recent_turns or None,
-                )
-                if self.ui.auth_locked:
-                    continue
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": prompt}]},
-                    turn_complete=True,
-                )
-                print("[JARVIS] Proactive check-in.")
-            except Exception as e:
-                print(f"[Proactive] ⚠️ {e}")
-
-    #  Phone audio relay 
+    #  Phone audio relay
 
     async def _relay_phone_audio(self) -> None:
         """Forward phone mic PCM chunks from dashboard queue into the Gemini Live session."""
@@ -3766,8 +3567,7 @@ class JarvisLive:
                 dashboard.request_shutdown()
             except Exception as exc:
                 print(
-                    f"[Dashboard] Shutdown request failed: "
-                    f"{type(exc).__name__}: {exc}"
+                    f"[Dashboard] Shutdown request failed: {type(exc).__name__}: {exc}"
                 )
 
         command_task = self._dashboard_commands_task
@@ -3842,7 +3642,7 @@ class JarvisLive:
 
     #  main loop ─
 
-    #  Which engine holds the conversation 
+    #  Which engine holds the conversation
     # Everything in this section is inert on a default install: `_engine_mode()`
     # reads one key out of the config that is already loaded, gets "gemini", and
     # returns before the providers package is imported. Delete the folder and
@@ -4075,7 +3875,7 @@ class JarvisLive:
             # For Online/Auto, preserve the existing safety net and report the
             # selected pipeline failure in the visible log.
             self.ui.write_log(
-                f"SYS: local engine unavailable ({e}) — " f"using Gemini Live."
+                f"SYS: local engine unavailable ({e}) — using Gemini Live."
             )
             print(f"[JARVIS] Pipeline engine unavailable: {e}")
             return None
@@ -4189,9 +3989,7 @@ class JarvisLive:
                             status,
                         )
 
-    async def _announce_task_result(
-        self, title: str, status: str, result: str
-    ) -> None:
+    async def _announce_task_result(self, title: str, status: str, result: str) -> None:
         """Ask the active assistant session to announce a completed task."""
         if self._presence.away:
             summary = result[:1200] if result else "No written result was produced."
@@ -4200,9 +3998,7 @@ class JarvisLive:
                 f"Background task {status}: {title}. {summary}",
                 title,
             )
-            _LOGGER.info(
-                "Queued task notification for return: %s (%s)", title, status
-            )
+            _LOGGER.info("Queued task notification for return: %s (%s)", title, status)
             return
         session = self.session
         if session is None or not self._awake or self.ui.auth_locked:
@@ -4223,13 +4019,9 @@ class JarvisLive:
                 turns={"role": "user", "parts": [{"text": prompt}]},
                 turn_complete=True,
             )
-            _LOGGER.info(
-                "Task completion announcement sent: %s (%s)", title, status
-            )
+            _LOGGER.info("Task completion announcement sent: %s (%s)", title, status)
         except Exception:
-            _LOGGER.exception(
-                "Could not announce task result: %s (%s)", title, status
-            )
+            _LOGGER.exception("Could not announce task result: %s (%s)", title, status)
 
     async def run(self):
         self._loop = asyncio.get_event_loop()
@@ -4501,29 +4293,37 @@ class JarvisLive:
                         )
 
                     tg.create_task(self._watch_reconnect())
-                    tg.create_task(self._watch_auto_provider())
                     tg.create_task(self._watch_stall())
                     tg.create_task(self._send_realtime())
                     tg.create_task(self._listen_audio())
                     tg.create_task(self._receive_audio())
                     tg.create_task(self._play_audio())
-                    tg.create_task(
-                        self._run_routine_scheduler(), name="jarvis-routines"
-                    )
-                    tg.create_task(self._run_presence_monitor(), name="jarvis-presence")
-                    tg.create_task(self._run_system_monitor())
-                    tg.create_task(self._run_background_monitor())
-                    tg.create_task(self._run_proactive_mode())
-                    tg.create_task(self._run_sleep_watch())
+
+                    # Below this line nothing may end the conversation.
+                    report = self.ui.write_log
+                    monitors = self._monitors
+                    background = [
+                        ("Routines", monitors.routines),
+                        ("Presence detection", monitors.presence),
+                        ("Computer monitoring", monitors.system),
+                        ("Watched topics", monitors.topics),
+                        ("Proactive remarks", monitors.proactive),
+                        ("Automatic sleep", self._run_sleep_watch),
+                        ("Automatic provider choice", self._watch_auto_provider),
+                    ]
                     if self._dashboard:
-                        tg.create_task(self._relay_phone_audio())
+                        background.append(("Phone sound", self._relay_phone_audio))
+                    for name, job in background:
+                        tg.create_task(keep_running(name, job, report), name=name)
 
                     # Bring a local engine's speech model up before anybody
                     # speaks. Measured: without it the FIRST sentence waits 8.9
                     # seconds and every one after it 1.2 — and eight seconds of
                     # nothing is how a working assistant gets reported broken.
                     if self._engine is not None:
-                        tg.create_task(self._engine.warmup())
+                        tg.create_task(
+                            once("Voice preparation", self._engine.warmup, report)
+                        )
 
                     # Morning briefing — fires once per process launch (if enabled).
                     # Skipped in wake-word mode: it comes up asleep, and a briefing
@@ -4536,14 +4336,18 @@ class JarvisLive:
                         and not self.ui.auth_locked
                     ):
                         self._briefing_sent = True
-                        tg.create_task(self._send_startup_briefing())
+                        tg.create_task(
+                            once("Briefing", self._send_startup_briefing, report)
+                        )
                     elif (
                         self._clap_welcome
                         and not self._clap_welcome_sent
                         and self._awake
                         and not self.ui.auth_locked
                     ):
-                        tg.create_task(self._send_clap_welcome())
+                        tg.create_task(
+                            once("Greeting", self._send_clap_welcome, report)
+                        )
 
             except KeyboardInterrupt:
                 raise
@@ -4782,9 +4586,7 @@ class JarvisLive:
                 if is_net_err:
                     from core.reconnect import next_backoff
 
-                    _conn_backoff = next_backoff(
-                        getattr(self, "_conn_backoff", 3)
-                    )
+                    _conn_backoff = next_backoff(getattr(self, "_conn_backoff", 3))
                     self._conn_backoff = _conn_backoff
                     self.ui.write_log(
                         f"NET: Connection failed — retrying in {_conn_backoff}s. "
@@ -4828,8 +4630,7 @@ class JarvisLive:
                     print("[Routines] Scheduler tick did not stop within 3s.")
             except Exception as exc:
                 print(
-                    f"[Routines] Shutdown cleanup failed: "
-                    f"{type(exc).__name__}: {exc}"
+                    f"[Routines] Shutdown cleanup failed: {type(exc).__name__}: {exc}"
                 )
             try:
                 from core.tasks.desktop import shutdown as shutdown_tasks
@@ -4862,7 +4663,7 @@ class JarvisLive:
             try:
                 await self._shutdown_dashboard()
             except Exception as exc:
-                print(f"[Dashboard] Shutdown failed: " f"{type(exc).__name__}: {exc}")
+                print(f"[Dashboard] Shutdown failed: {type(exc).__name__}: {exc}")
             print("[JARVIS] Shutdown complete.")
             try:
                 self._inputlock.clear()
@@ -4875,9 +4676,7 @@ class JarvisLive:
                 # no-op instead of joining those workers on the GUI thread.
                 self.ui.shutdown_services()
             except Exception as exc:
-                print(
-                    f"[JARVIS] Shutdown cleanup failed: " f"{type(exc).__name__}: {exc}"
-                )
+                print(f"[JARVIS] Shutdown cleanup failed: {type(exc).__name__}: {exc}")
             finally:
                 # Emit a Qt signal instead of quitting QApplication from the
                 # asyncio worker. The GUI thread must run MainWindow.closeEvent

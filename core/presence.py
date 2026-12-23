@@ -193,6 +193,13 @@ class Presence:
         with self._lock:
             return max(0.0, self._clock() - self._since) if self.away else 0.0
 
+    def hold_if_away(self, kind: str, text: str, label: str = "") -> bool:
+        """Keep a message for later when nobody is there. True when it was kept."""
+        if not self.away:
+            return False
+        self.hold(kind, text, label)
+        return True
+
     def hold(self, kind: str, text: str, label: str = "") -> bool:
         text = " ".join(str(text or "").split())[:700]
         if not text:
