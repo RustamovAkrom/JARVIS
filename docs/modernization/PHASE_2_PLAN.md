@@ -120,9 +120,10 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 2 `UiPort` | 435408f, d8013de | 929 passed, 0 failed, 7 skipped | Covered by the run for step 3 |
 | 3 Without Qt | 30d74da | 944 passed, 0 failed, 7 skipped | [Run 51411276040](https://github.com/RustamovAkrom/JARVIS/actions/runs/51411276040): 10 of 13 jobs passed, 3 never ran |
 | Muted microphone message | 3a0af39 | 954 passed, 0 failed, 7 skipped | [Run 51417387609](https://github.com/RustamovAkrom/JARVIS/actions/runs/51417387609): 9 of 13 jobs passed, the 4 macOS jobs never ran |
-| 4 Adapters, part 1 | 90f8222 | 971 passed, 0 failed, 7 skipped | [Run 51421349710](https://github.com/RustamovAkrom/JARVIS/actions/runs/51421349710): Windows, Ubuntu, PySide6 and the full suite on macOS with Python 3.12 passed; 3 macOS jobs still waiting for a machine |
-| 4 Adapters, part 2: opening files | 55e56d3 | 980 passed, 0 failed, 7 skipped | Pending |
-| 4 Adapters, part 3: volume | the commit after it | 989 passed, 0 failed, 7 skipped | Pending |
+| 4 Adapters, part 1 | 90f8222 | 971 passed, 0 failed, 7 skipped | [Run 51421349710](https://github.com/RustamovAkrom/JARVIS/actions/runs/51421349710): Windows, Ubuntu, PySide6 and the full suite on macOS with Python 3.12 passed; 3 macOS jobs were cancelled by the next push |
+| 4 Adapters, part 2: opening files | 55e56d3 | 980 passed, 0 failed, 7 skipped | Covered by the run for part 3 |
+| 4 Adapters, part 3: volume | 8e72ce4 | 989 passed, 0 failed, 7 skipped | [Run 51424209937](https://github.com/RustamovAkrom/JARVIS/actions/runs/51424209937): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
+| 4 Adapters, part 4: power, Wi-Fi, processes | the commit after it | 1010 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
 
@@ -146,4 +147,7 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - A new system check outside `core/system/` fails a test; older ones are listed, 139 at first, and may only become fewer.
 - Opening a file, folder or address goes through `core/system/opening.py`. It replaces six copies in the browser tool, task panel, disk map, Obsidian plugin and clap listener. A name that looks like an option is refused. On macOS a refusal is now reported by the task panel, disk map and clap listener too. The older checks went from 139 to 127.
 - The system volume moved unchanged to `core/system/volume.py`. The core no longer calls the tool above it to read the volume. Read and set on a real Windows computer; macOS and Linux only with simulated programs.
-- Still to do in step 4: move the process, power, network and audio device code behind the adapters.
+- Lock, screen off, restart and shutdown are in `core/system/power.py`, Wi-Fi in `network.py`, starting hidden programs and stopping them in `process.py`. The older checks went to 120.
+- **Changed on purpose:** a refused restart, shutdown, lock or Wi-Fi change is now an error. Before, JARVIS said "done" even when the system had refused. On Windows the screen is locked by asking Windows, not by pressing Win+L, which Windows may ignore from a program.
+- Not tried for real, because it would interrupt the person: restart, shutdown, lock, screen off and Wi-Fi. Tests replace the system commands. Stopping a program with its child is tested with real programs.
+- Still to do in step 4: move the audio device code behind the adapters.

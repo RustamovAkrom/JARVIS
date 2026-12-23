@@ -22,6 +22,9 @@ pyautogui = LazyModule("pyautogui", _configure_pyautogui)
 pyperclip = LazyModule("pyperclip")
 
 from core import confirm, outcome
+from core.system.network import toggle_wifi
+from core.system.power import lock_screen, restart, screen_off, shut_down
+from core.system.process import HIDDEN
 from core.system.volume import (
     volume_down,
     volume_get,
@@ -33,32 +36,6 @@ from core.system.volume import (
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
-
-if _OS == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
-
-
-def _get_macos_wifi_interface() -> str:
-    try:
-        result = subprocess.run(
-            ["networksetup", "-listallhardwareports"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        lines = result.stdout.splitlines()
-        for i, line in enumerate(lines):
-            if "Wi-Fi" in line or "AirPort" in line:
-                for j in range(i, min(i + 4, len(lines))):
-                    if lines[j].startswith("Device:"):
-                        return lines[j].split(":", 1)[1].strip()
-    except Exception:
-        pass
-    return "en0"
 
 
 def media_next() -> None:
@@ -92,7 +69,7 @@ def brightness_get() -> int | None:
                 encoding="utf-8",
                 errors="replace",
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
             return max(0, min(100, int(r.stdout.strip())))
         if (
@@ -142,7 +119,7 @@ def brightness_set(value: int) -> None:
             ],
             capture_output=True,
             timeout=5,
-            **_WIN_HIDE,
+            **HIDDEN,
         )
     elif _OS == "Linux":
         subprocess.run(["brightnessctl", "set", f"{value}%"], capture_output=True)
@@ -181,7 +158,7 @@ def brightness_up():
                 ],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
         except Exception as e:
             print(f"[Settings] Brightness up failed on Windows: {e}")
@@ -220,7 +197,7 @@ def brightness_down():
                 ],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
         except Exception as e:
             print(f"[Settings] Brightness down failed on Windows: {e}")
@@ -585,22 +562,6 @@ def take_screenshot():
         pyautogui.hotkey("ctrl", "print_screen")
 
 
-def lock_screen():
-    if _OS == "Windows":
-        pyautogui.hotkey("win", "l")
-    elif _OS == "Darwin":
-        subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
-    else:
-        for cmd in [
-            ["gnome-screensaver-command", "-l"],
-            ["xdg-screensaver", "lock"],
-            ["loginctl", "lock-session"],
-        ]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
-                subprocess.run(cmd, capture_output=True)
-                return
-
-
 def open_system_settings():
     if _OS == "Windows":
         pyautogui.hotkey("win", "i")
@@ -628,20 +589,6 @@ def open_file_explorer():
                 subprocess.Popen(cmd)
                 return
         subprocess.Popen(["xdg-open", str(Path.home())])
-
-
-def sleep_display():
-    if _OS == "Windows":
-        try:
-            import ctypes
-
-            ctypes.windll.user32.SendMessageW(0xFFFF, 0x0112, 0xF170, 2)
-        except Exception as e:
-            print(f"[Settings] sleep_display failed: {e}")
-    elif _OS == "Darwin":
-        subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
-    else:
-        subprocess.run(["xset", "dpms", "force", "off"], capture_output=True)
 
 
 def open_run():
@@ -703,75 +650,6 @@ def dark_mode():
             print(f"[Settings] dark_mode Linux failed: {e}")
 
 
-def toggle_wifi():
-    if _OS == "Darwin":
-        iface = _get_macos_wifi_interface()
-        result = subprocess.run(
-            ["networksetup", "-getairportpower", iface],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        state = "off" if "On" in result.stdout else "on"
-        subprocess.run(
-            ["networksetup", "-setairportpower", iface, state], capture_output=True
-        )
-    elif _OS == "Windows":
-        try:
-            subprocess.run(
-                [
-                    "powershell",
-                    "-Command",
-                    "$adapter = Get-NetAdapter | Where-Object {$_.PhysicalMediaType -eq 'Native 802.11'};"
-                    "if ($adapter.Status -eq 'Up') { Disable-NetAdapter -Name $adapter.Name -Confirm:$false }"
-                    "else { Enable-NetAdapter -Name $adapter.Name -Confirm:$false }",
-                ],
-                capture_output=True,
-                timeout=10,
-                **_WIN_HIDE,
-            )
-        except Exception as e:
-            print(f"[Settings] toggle_wifi Windows failed: {e}")
-    else:
-        try:
-            result = subprocess.run(
-                ["nmcli", "radio", "wifi"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            state = "off" if "enabled" in result.stdout else "on"
-            subprocess.run(["nmcli", "radio", "wifi", state], capture_output=True)
-        except Exception as e:
-            print(f"[Settings] toggle_wifi Linux failed: {e}")
-
-
-def restart_computer():
-    if _OS == "Windows":
-        subprocess.run(["shutdown", "/r", "/t", "10"], capture_output=True, **_WIN_HIDE)
-    elif _OS == "Darwin":
-        subprocess.run(
-            ["osascript", "-e", 'tell application "System Events" to restart'],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(["systemctl", "reboot"], capture_output=True)
-
-
-def shutdown_computer():
-    if _OS == "Windows":
-        subprocess.run(["shutdown", "/s", "/t", "10"], capture_output=True)
-    elif _OS == "Darwin":
-        subprocess.run(
-            ["osascript", "-e", 'tell application "System Events" to shut down'],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(["systemctl", "poweroff"], capture_output=True)
-
-
 ACTION_MAP: dict[str, callable] = {
     "volume_up": volume_up,
     "volume_down": volume_down,
@@ -780,8 +658,8 @@ ACTION_MAP: dict[str, callable] = {
     "toggle_mute": volume_mute,
     "brightness_up": brightness_up,
     "brightness_down": brightness_down,
-    "sleep_display": sleep_display,
-    "screen_off": sleep_display,
+    "sleep_display": screen_off,
+    "screen_off": screen_off,
     "pause_video": pause_video,
     "play_pause": pause_video,
     "close_app": close_app,
@@ -830,8 +708,8 @@ ACTION_MAP: dict[str, callable] = {
     "open_run": open_run,
     "dark_mode": dark_mode,
     "toggle_wifi": toggle_wifi,
-    "restart": restart_computer,
-    "shutdown": shutdown_computer,
+    "restart": restart,
+    "shutdown": shut_down,
 }
 
 # ── What needs a human, and what just needs an undo ──────────────────────────

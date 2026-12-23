@@ -7,16 +7,13 @@ import secrets
 import string
 import subprocess
 
-if platform.system() == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
 import time
 import random
 from pathlib import Path
 
 from core import appidentity, outcome
 from core.runtime_paths import PATHS
+from core.system.process import HIDDEN
 from core.lazyimport import LazyModule, installed
 
 # pyautogui and pyperclip are imported on first USE, not at launch — see
@@ -402,7 +399,7 @@ def _focus_window(title: str) -> str:
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
             time.sleep(0.3)
             return f"Focused window: {title}"

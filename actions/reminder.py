@@ -12,12 +12,7 @@ from xml.sax.saxutils import escape
 from datetime import datetime
 from pathlib import Path
 from core.runtime_paths import PATHS
-
-_CNW: dict = (
-    {"creationflags": subprocess.CREATE_NO_WINDOW}
-    if platform.system() == "Windows"
-    else {}
-)
+from core.system.process import HIDDEN
 
 
 def _get_os() -> str:
@@ -191,7 +186,7 @@ def _schedule_windows(
         text=True,
         encoding="utf-8",
         errors="replace",
-        **_CNW,
+        **HIDDEN,
     )
 
     try:
@@ -371,7 +366,7 @@ def _run_schtasks(*args: str) -> tuple[int, str]:
         # Russian Windows). The text is only shown to the user, never parsed.
         encoding="oem" if platform.system() == "Windows" else "utf-8",
         errors="replace",
-        **_CNW,
+        **HIDDEN,
         check=False,
     )
     detail = (result.stderr or result.stdout or "").strip()

@@ -20,11 +20,11 @@ Supports two backends — selected via  "llm_provider"  in config/api_keys.json:
 import json
 import re
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Callable, Generator
 from core.runtime_paths import PATHS
+from core.system.process import HIDDEN
 
 import requests
 
@@ -105,10 +105,12 @@ def ensure_ollama_running(timeout: int = 15) -> bool:
 
     print("[LLM] Ollama not running — launching 'ollama serve'…")
     try:
-        kwargs: dict = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        subprocess.Popen(["ollama", "serve"], **kwargs)
+        subprocess.Popen(
+            ["ollama", "serve"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **HIDDEN,
+        )
     except FileNotFoundError:
         print(
             "[LLM] 'ollama' command not found. Install Ollama from https://ollama.com"

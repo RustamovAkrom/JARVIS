@@ -92,12 +92,8 @@ from pathlib import Path
 
 from config import is_windows, is_mac, is_linux
 from core.runtime_paths import PATHS
-
-_CNW: dict = (
-    {"creationflags": subprocess.CREATE_NO_WINDOW}
-    if _platform_mod.system() == "Windows"
-    else {}
-)
+from core.system.power import shut_down
+from core.system.process import HIDDEN
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -373,7 +369,7 @@ def _steam_url(exe: Path, url: str) -> None:
         elif is_linux():
             subprocess.Popen(["xdg-open", url])
         else:
-            subprocess.Popen([str(exe), url], **_CNW)
+            subprocess.Popen([str(exe), url], **HIDDEN)
     except Exception as e:
         _log(f"⚠️ steam URL failed ({url}): {e}")
 
@@ -776,7 +772,7 @@ def _steam_pids() -> set[int]:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                **_CNW,
+                **HIDDEN,
             ).stdout
             for line in out.splitlines():
                 if line.startswith('"'):
@@ -825,7 +821,7 @@ def _client_running() -> bool:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                **_CNW,
+                **HIDDEN,
             ).stdout
             return "steam.exe" in out.lower()
         except Exception:
@@ -1495,7 +1491,7 @@ def _steam_ready(
             # -silent keeps the library window out of the user's face. The
             # sign-in screen still appears when it is needed, which is exactly
             # the moment this function exists for.
-            subprocess.Popen([str(exe), "-silent"], **_CNW)
+            subprocess.Popen([str(exe), "-silent"], **HIDDEN)
         except Exception as e:
             return False, f"Steam could not be started: {e}"
 
@@ -2247,15 +2243,6 @@ def _list_games(steam_path: Path | None) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Shutdown watch
 # ─────────────────────────────────────────────────────────────────────────────
-def _system_shutdown() -> None:
-    if is_windows():
-        subprocess.run(["shutdown", "/s", "/t", "10"], **_CNW)
-    elif is_mac():
-        subprocess.run(["osascript", "-e", 'tell app "System Events" to shut down'])
-    else:
-        subprocess.run(["systemctl", "poweroff"])
-
-
 def _watch_and_shutdown(
     steam_path: Path, speak=None, check_interval: int = 30, timeout_hours: int = 12
 ) -> None:
@@ -2283,7 +2270,12 @@ def _watch_and_shutdown(
                     "shutting the computer down now."
                 )
             time.sleep(5)
-            _system_shutdown()
+            try:
+                shut_down()
+            except RuntimeError as error:
+                _log(f"⚠️ shutdown failed: {error}")
+                if speak:
+                    speak(f"Tell the user the computer could not be shut down: {error}")
             return
 
     if speak:
@@ -2425,7 +2417,7 @@ def _update_epic(epic_exe: Path | None, game_name: str | None = None) -> str:
                     [str(epic_exe), url] if epic_exe else ["xdg-open", url]
                 )
             else:
-                subprocess.Popen([str(epic_exe), url], **_CNW)
+                subprocess.Popen([str(epic_exe), url], **HIDDEN)
             return f"Epic is checking {matched[0]['name']}."
         except Exception as e:
             return f"Epic update failed: {e}"
@@ -2441,7 +2433,7 @@ def _update_epic(epic_exe: Path | None, game_name: str | None = None) -> str:
                 )
             subprocess.Popen([str(epic_exe)])
         else:
-            subprocess.Popen([str(epic_exe)], **_CNW)
+            subprocess.Popen([str(epic_exe)], **HIDDEN)
         return (
             f"Epic Games Launcher is open; it will check {len(games)} games."
             if games
@@ -2466,7 +2458,7 @@ def _schedule_windows(hour: int, minute: int) -> str:
     task_name = "JARVIS_GameUpdater"
     script_path = Path(__file__).resolve()
     subprocess.run(
-        ["schtasks", "/Delete", "/TN", task_name, "/F"], capture_output=True, **_CNW
+        ["schtasks", "/Delete", "/TN", task_name, "/F"], capture_output=True, **HIDDEN
     )
     result = None
     for extra in (["/RL", "HIGHEST", "/RU", "SYSTEM"], []):
@@ -2490,7 +2482,7 @@ def _schedule_windows(hour: int, minute: int) -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-            **_CNW,
+            **HIDDEN,
         )
         if result.returncode == 0:
             return f"Daily game update scheduled for {hour:02d}:{minute:02d}."
@@ -2580,7 +2572,7 @@ def _cancel_scheduled_update() -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-            **_CNW,
+            **HIDDEN,
         )
         return (
             "The scheduled update is cancelled."
@@ -2647,7 +2639,7 @@ def _next_run_windows() -> str:
             encoding="utf-8",
             errors="replace",
             timeout=20,
-            **_CNW,
+            **HIDDEN,
         )
         value = result.stdout.strip()
         return value if result.returncode == 0 and value else ""
@@ -2663,7 +2655,7 @@ def _schedule_status() -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
-            **_CNW,
+            **HIDDEN,
         )
         if result.returncode != 0:
             return "No game update is scheduled."

@@ -8,6 +8,8 @@ import time
 
 import psutil
 
+from core.system.process import HIDDEN
+
 _OS = platform.system()
 
 
@@ -186,11 +188,7 @@ class _SysMetrics:
                 encoding="utf-8",
                 errors="replace",
                 timeout=3,
-                creationflags=(
-                    getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                    if _OS == "Windows"
-                    else 0
-                ),
+                **HIDDEN,
             )
             if result.returncode != 0 or not result.stdout.strip():
                 return None

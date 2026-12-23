@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from core.runtime_paths import PATHS
+from core.system.process import HIDDEN
 
 FROZEN = bool(getattr(sys, "frozen", False))
 ROOT = PATHS.app_root
@@ -74,14 +75,6 @@ def python_exe() -> str:
         if windowless.exists():
             return str(windowless)
     return str(executable)
-
-
-def _no_window() -> dict:
-    return (
-        {"creationflags": subprocess.CREATE_NO_WINDOW}
-        if sys.platform == "win32"
-        else {}
-    )
 
 
 def jarvis_running(exclude=()) -> bool:
@@ -601,7 +594,7 @@ def run_listener() -> int:
                 env=_env(False),
                 stdout=out,
                 stderr=subprocess.STDOUT,
-                **_no_window(),
+                **HIDDEN,
             )
             out.close()  # the child holds its own handle
             state["launched_at"] = time.monotonic()

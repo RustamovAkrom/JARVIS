@@ -11,7 +11,6 @@ import os
 import platform
 import random
 import re
-import signal
 import shutil
 import subprocess
 import sys
@@ -22,11 +21,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
-
-if platform.system() == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
 
 # Qt's video backend prints the ffmpeg stream banner — codec, bitrate, the
 # whole signed googlevideo URL — to the console for every stream it opens. That
@@ -147,6 +141,7 @@ from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from memory.translations import LANGUAGES, translate as _translate
 from core.runtime_paths import PATHS
+from core.system.process import kill_tree
 from core.user_data import update_json
 
 
@@ -15160,20 +15155,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if isinstance(pty, dict):
                 process = pty["process"]
                 if process.poll() is None:
-                    if os.name == "nt":
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
-                    else:
-                        os.killpg(process.pid, signal.SIGKILL)
+                    detail = kill_tree(process.pid, group=True)
+                    if os.name != "nt":
                         process.wait(timeout=1)
-                        detail = ""
                     if process.poll() is None:
                         raise OSError(
                             detail or f"taskkill could not stop PID {process.pid}"
@@ -15191,15 +15175,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     except (AttributeError, RuntimeError, TypeError, ValueError):
                         pid = None
                     if os.name == "nt" and pid:
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
+                        detail = kill_tree(pid)
                         if pty.isalive():
                             pty.kill()
                     else:
@@ -15214,19 +15190,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 except Exception:
                     alive = True
                 if alive:
-                    if os.name == "nt":
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(pty.pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
-                    else:
-                        os.kill(pty.pid, signal.SIGKILL)
-                        detail = ""
+                    detail = kill_tree(pty.pid)
                     if isinstance(pty, _QProcessTerminal):
                         pty.wait_for_finished(1000)
                     if pty.isalive():
