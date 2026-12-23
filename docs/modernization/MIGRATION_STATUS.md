@@ -107,7 +107,7 @@ Or enter the key again in setup. A protected key opens only for the same Windows
 | Real app started offscreen with a dummy key | Runs; no listening port; key converted; key absent from the log |
 | Ruff error rules (`F,E9,PLE`) | 166 findings, 177 before; none fixed by suppression |
 
-Not run: live voice session, a real phone, real UAC prompt, a real screen-agent task, installer, macOS and Linux, dependency CVE scan. CI has not run on this branch: the test workflow is not set up for it yet (Phase 2, step 1).
+Not run: live voice session, a real phone, real UAC prompt, a real screen-agent task, installer, macOS and Linux, dependency CVE scan. CI results since then are in `PHASE_2_PLAN.md`.
 
 ## Known issues left open
 

@@ -124,7 +124,8 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 4 Adapters, part 2: opening files | 55e56d3 | 980 passed, 0 failed, 7 skipped | Covered by the run for part 3 |
 | 4 Adapters, part 3: volume | 8e72ce4 | 989 passed, 0 failed, 7 skipped | [Run 51424209937](https://github.com/RustamovAkrom/JARVIS/actions/runs/51424209937): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
 | 4 Adapters, part 4: power, Wi-Fi, processes | 4346bec | 1010 passed, 0 failed, 7 skipped | [Run 51427755278](https://github.com/RustamovAkrom/JARVIS/actions/runs/51427755278): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
-| 5 Divide `main.py`, part 1: monitors | the commit after it | 1037 passed, 0 failed, 7 skipped | Pending |
+| 5 Divide `main.py`, part 1: monitors | 61b3c30 | 1037 passed, 0 failed, 7 skipped | Windows, Ubuntu and PySide6 green; the macOS jobs were still waiting for a machine |
+| 5, review of part 1: one recovery rule | the commit after it | 1062 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
 
@@ -157,7 +158,18 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 ### Step 5, first part: monitors
 
 - The five monitors (routines, presence, computer health, watched topics, own remarks) moved from `main.py` to `core/monitors.py`. The 20 tests of what they may say were written first and passed on the old code.
-- `core/supervisor.py` starts a failed background job again after 5, 15, 60 and then every 300 seconds. The person sees one message, not one for each attempt. Automatic sleep, the automatic choice of provider and phone sound run under it too. The greeting, the briefing and the voice preparation are tried once.
+- **Corrected after review.** The first version said that every failed job was tried again after 5, 15, 60 and 300 seconds. That was true only for computer health: the other monitors caught their own errors and tried again at a fixed pace, without telling anyone. Now each monitor is one step, and `core/supervisor.py` alone does the repeating.
+
+| Question | Answer |
+|---|---|
+| Handled on the spot | A message the session did not take is kept and delivered later (an own remark is dropped). One routine or one topic of several does not stop the others. A line the window cannot show is dropped |
+| Goes to the supervisor | Every other failure of a step |
+| Tried again after | 5, 15, 60, then every 300 seconds, but never sooner than the usual pace. Growing waits: presence and routines from 5, computer health and sleep from 10 and 5, provider choice from 15, own remarks from 60. **Watched topics have no growing waits**: always half an hour |
+| The person sees | One line when a job fails, one when it works again, at most one failure line per job and hour, also across reconnects. The console has every failure |
+| Session ends | The job is cancelled at once: no retry, no message. A cancelled answer inside a job counts as a failure, otherwise the job would vanish silently |
+
+- A routine that is due while the scheduler keeps failing can start up to five minutes late. Before, the scheduler tried every five seconds for ever.
+- The greeting, the briefing, the voice preparation and the removal of old conversations are tried once.
 - Shown with the real main loop, a fake model and a monitor broken on purpose, 34 seconds: the old code opened 3 sessions, the new code 1. Both stop in 1.3 seconds.
 - The monitors still live as long as one session, as before, so a routine cannot start while there is no connection to run it.
 - Still to do in step 5: tool calls (`ToolGateway`) and the AI session.

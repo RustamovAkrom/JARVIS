@@ -159,7 +159,7 @@ from actions.system_monitor import SystemMonitor, get_system_status
 from actions.proactive import ProactiveEngine
 from core.monitors import Monitors
 from core.presence import Presence
-from core.supervisor import keep_running, once
+from core.supervisor import Step, Supervisor
 from actions import background_monitor
 from actions.background_monitor import add_monitor, list_monitors, remove_monitor
 from actions.web_search import _news as _fetch_news_sync
@@ -903,6 +903,7 @@ class JarvisLive:
             logger=lambda msg: print(msg),
         )
         set_engine(self._routine_engine)
+        self._supervisor = Supervisor(lambda line: self.ui.write_log(line))
         self._monitors = Monitors(
             self,
             presence=self._presence,
@@ -1115,18 +1116,17 @@ class JarvisLive:
     def recent_turns(self) -> list[str]:
         return self._session_log
 
-    async def _run_sleep_watch(self) -> None:
+    async def _run_sleep_watch(self) -> Step | None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
-        while True:
-            await asyncio.sleep(5)
-            if not self._wake_enabled or not self._awake:
-                continue
-            with self._speaking_lock:
-                speaking = self._is_speaking
-            if speaking:
-                continue
-            if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
-                self.sleep(reason="no speech for 2 minutes")
+        if not self._wake_enabled or not self._awake:
+            return Step.IDLE
+        with self._speaking_lock:
+            speaking = self._is_speaking
+        if speaking:
+            return Step.IDLE
+        if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
+            self.sleep(reason="no speech for 2 minutes")
+        return None
 
     #  Wake word: UI callbacks (called from the Qt thread)
 
@@ -3782,30 +3782,22 @@ class JarvisLive:
             print(f"[JARVIS] Could not resolve AI provider mode: {exc}")
             return "gemini"
 
-    async def _watch_auto_provider(self) -> None:
-        """Re-evaluate Auto periodically and reconnect only when its route changes."""
+    async def _watch_auto_provider(self) -> Step | None:
+        """Re-evaluate Auto and reconnect only when its route changes."""
         from memory.config_manager import (
             get_provider_environment,
             get_provider_selection,
         )
 
-        while True:
-            await asyncio.sleep(15)
-            if get_provider_selection() != "auto":
-                continue
-            try:
-                resolved = await asyncio.to_thread(self._resolve_auto_environment)
-                connected = getattr(self, "_connected_environment", "online")
-                if resolved != connected:
-                    self.ui.write_log(
-                        f"SYS: Auto switched to {resolved.title()} — reconnecting."
-                    )
-                    self.request_reconnect(
-                        keep_context=True, reason=f"Auto switched to {resolved}"
-                    )
-                    return
-            except Exception as exc:
-                print(f"[JARVIS] Auto provider check failed: {exc}")
+        if get_provider_selection() != "auto":
+            return Step.IDLE
+        resolved = await asyncio.to_thread(self._resolve_auto_environment)
+        connected = getattr(self, "_connected_environment", "online")
+        if resolved == connected:
+            return None
+        self.ui.write_log(f"SYS: Auto switched to {resolved.title()} — reconnecting.")
+        self.request_reconnect(keep_context=True, reason=f"Auto switched to {resolved}")
+        return Step.FINISHED
 
     def _resolve_engine_caps(self):
         """What the chosen engine can do — or None for Gemini Live.
@@ -4300,21 +4292,28 @@ class JarvisLive:
                     tg.create_task(self._play_audio())
 
                     # Below this line nothing may end the conversation.
-                    report = self.ui.write_log
-                    monitors = self._monitors
-                    background = [
-                        ("Routines", monitors.routines),
-                        ("Presence detection", monitors.presence),
-                        ("Computer monitoring", monitors.system),
-                        ("Watched topics", monitors.topics),
-                        ("Proactive remarks", monitors.proactive),
-                        ("Automatic sleep", self._run_sleep_watch),
-                        ("Automatic provider choice", self._watch_auto_provider),
-                    ]
+                    jobs = self._supervisor
+                    for name, step, every, first in [
+                        *self._monitors.jobs(),
+                        ("Automatic sleep", self._run_sleep_watch, 5, 5),
+                        (
+                            "Automatic provider choice",
+                            self._watch_auto_provider,
+                            15,
+                            15,
+                        ),
+                    ]:
+                        tg.create_task(jobs.repeat(name, step, every, first), name=name)
                     if self._dashboard:
-                        background.append(("Phone sound", self._relay_phone_audio))
-                    for name, job in background:
-                        tg.create_task(keep_running(name, job, report), name=name)
+                        tg.create_task(
+                            jobs.keep_running("Phone sound", self._relay_phone_audio)
+                        )
+                    tg.create_task(
+                        jobs.once(
+                            "Removing old conversations",
+                            self._monitors.forget_old_conversations,
+                        )
+                    )
 
                     # Bring a local engine's speech model up before anybody
                     # speaks. Measured: without it the FIRST sentence waits 8.9
@@ -4322,7 +4321,7 @@ class JarvisLive:
                     # nothing is how a working assistant gets reported broken.
                     if self._engine is not None:
                         tg.create_task(
-                            once("Voice preparation", self._engine.warmup, report)
+                            jobs.once("Voice preparation", self._engine.warmup)
                         )
 
                     # Morning briefing — fires once per process launch (if enabled).
@@ -4337,7 +4336,7 @@ class JarvisLive:
                     ):
                         self._briefing_sent = True
                         tg.create_task(
-                            once("Briefing", self._send_startup_briefing, report)
+                            jobs.once("Briefing", self._send_startup_briefing)
                         )
                     elif (
                         self._clap_welcome
@@ -4345,9 +4344,7 @@ class JarvisLive:
                         and self._awake
                         and not self.ui.auth_locked
                     ):
-                        tg.create_task(
-                            once("Greeting", self._send_clap_welcome, report)
-                        )
+                        tg.create_task(jobs.once("Greeting", self._send_clap_welcome))
 
             except KeyboardInterrupt:
                 raise
