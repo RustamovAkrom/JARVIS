@@ -157,6 +157,9 @@ class RuntimePaths:
     resource_root: Path
     user_data_root: Path
     debug: bool = False
+    # True when the user picked a separate profile (JARVIS_PROFILE_DIR,
+    # JARVIS_DATA_DIR or a named JARVIS_PROFILE) instead of the default one.
+    isolated: bool = False
 
     @property
     def tasks_dir(self) -> Path:
@@ -268,6 +271,7 @@ def _resolve_paths(
             mode = "portable"
 
     explicit = env.get("JARVIS_PROFILE_DIR") or env.get("JARVIS_DATA_DIR")
+    isolated = bool(explicit)
     if explicit:
         user_data_root = Path(explicit).expanduser().resolve()
     elif mode == "source" and debug:
@@ -285,6 +289,7 @@ def _resolve_paths(
             user_data_root = base
         elif profile:
             user_data_root = base / "profiles" / profile
+            isolated = True
         elif mode == "source":
             user_data_root = base / "profiles" / "development"
         elif mode == "portable":
@@ -292,7 +297,12 @@ def _resolve_paths(
         else:
             user_data_root = base
     return RuntimePaths(
-        mode, app_root, resource_root, user_data_root.resolve(), debug=debug
+        mode,
+        app_root,
+        resource_root,
+        user_data_root.resolve(),
+        debug=debug,
+        isolated=isolated,
     )
 
 
@@ -340,6 +350,11 @@ def configure_logging(paths: RuntimePaths = PATHS) -> logging.Logger:
     return logger
 
 
+# This index names jobs in the machine-wide OS scheduler. A copy in a separate
+# profile would let that profile cancel another profile's real reminders.
+_SCHEDULER_INDEX = Path("config") / "ui_reminders.json"
+
+
 def migrate_legacy_user_data(
     paths: RuntimePaths = PATHS, *, home: Path | None = None
 ) -> list[Path]:
@@ -347,6 +362,7 @@ def migrate_legacy_user_data(
 
     The originals are deliberately retained. Existing destination files always
     win, which protects newer settings and credentials from older app copies.
+    A separately chosen profile does not inherit the scheduled-reminder index.
     """
     copied: list[Path] = []
     candidates = []
@@ -378,6 +394,8 @@ def migrate_legacy_user_data(
                     if not source.is_file() or source.is_symlink():
                         continue
                     relative = source.relative_to(origin)
+                    if paths.isolated and Path(directory, relative) == _SCHEDULER_INDEX:
+                        continue
                     target = target_root / relative
                     if target.exists():
                         continue
