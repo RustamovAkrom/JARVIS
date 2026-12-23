@@ -31,7 +31,7 @@ Each step is one or more commits that work on their own. The full suite passes l
 | 6 | **Settings and credentials** | A typed settings file with a version. All credentials follow "Credentials" below. One plugin switch instead of two | Migration, backup and rollback tests on copies: old file, damaged file, interrupted write, way back. No credential is ever written in readable form |
 | 7 | **Fewer questions** | The levels, session trust and single computer control from `PRODUCT.md`; one Stop everything; see "Session trust" below | All present approval tests stay. New tests: trust ends on lock, quit, time and stop; is never given by Telegram, the model or outside content; never covers destructive or privileged actions; is not offered where a lock cannot be detected; migration never widens access |
 | 8 | **Smaller tool list** | A base set, and others found by search. Plugin information cached, so plugins load when first used | Tokens per session and start time before and after; a fixed set of requests still picks the right tool |
-| 9 | **Connection for the Rust interface** | Named pipe or Unix socket with versioned messages from one schema. Off by default. A closed list of commands and none that runs a tool directly. The clap listener's own channel moves to the same connection (planned for step 3, moved here so that it is not written twice) | Tests for another user, wrong secret, wrong version, oversized and broken messages, and reconnecting |
+| 9 | **Connection for the Rust interface** | Named pipe or Unix socket with versioned messages from one schema. Control messages only; the handshake can open the separate media channel (ADR-016), which is defined here and built in Phase 3. Off by default. A closed list of commands and none that runs a tool directly. The clap listener's own channel moves to the same connection (planned for step 3, moved here so that it is not written twice) | Tests for another user, wrong secret, wrong version, oversized and broken messages, and reconnecting |
 
 ## Credentials (step 6)
 
@@ -119,9 +119,10 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 1 CI | b16706f | not changed | Failed: see below |
 | 2 `UiPort` | 435408f, d8013de | 929 passed, 0 failed, 7 skipped | Covered by the run for step 3 |
 | 3 Without Qt | 30d74da | 944 passed, 0 failed, 7 skipped | [Run 51411276040](https://github.com/RustamovAkrom/JARVIS/actions/runs/51411276040): 10 of 13 jobs passed, 3 never ran |
-| Muted microphone message | 3a0af39 | 954 passed, 0 failed, 7 skipped | Pending |
+| Muted microphone message | 3a0af39 | 954 passed, 0 failed, 7 skipped | [Run 51417387609](https://github.com/RustamovAkrom/JARVIS/actions/runs/51417387609): 9 of 13 jobs passed, the 4 macOS jobs never ran |
+| 4 Adapters, part 1 | 90f8222 | 971 passed, 0 failed, 7 skipped | [Run 51421349710](https://github.com/RustamovAkrom/JARVIS/actions/runs/51421349710): Windows, Ubuntu, PySide6 and the full suite on macOS with Python 3.12 passed; 3 macOS jobs still waiting for a machine |
 
-**Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. The macOS failure of run 1636 is therefore neither explained nor shown to be fixed.
+**Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
 
 ### Step 1: what the first run found
 

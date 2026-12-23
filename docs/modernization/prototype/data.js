@@ -64,6 +64,8 @@ const APPS = [
   { id: 'ha', name: 'Home Assistant', add: 1, can: ['control lights and devices', 'управлять светом и устройствами', 'chiroq va qurilmalarni boshqarish'], asks: ['before unlocking doors', 'перед открытием дверей', 'eshik ochishdan oldin'] },
   { id: 'pr', name: ['3D printing', '3D-печать', '3D chop etish'], add: 1, can: ['follow a print', 'следить за печатью', 'chop etishni kuzatish'], asks: ['before starting one', 'перед запуском', 'boshlashdan oldin'] },
 ];
+// Spoken in the compact assistant with computer use on.
+const SAY_DO = ['Fix the venue total, it should be 4,200', 'Исправь сумму за площадку, должно быть 4 200', 'Joy summasini toʻgʻrila, 4 200 boʻlishi kerak'];
 const SAY = { me: ['When is the rehearsal?', 'Когда репетиция?', 'Repetitsiya qachon?'], j: ['On Thursday at 16:00, in the usual room. Dilnoza will be there.', 'В четверг в 16:00, в обычной комнате. Дильноза придёт.', 'Payshanba kuni 16:00 da, odatdagi xonada. Dilnoza ham keladi.'] };
 const QUICK = { q: ['How much is left in this budget?', 'Сколько осталось в этом бюджете?', 'Bu byudjetda qancha qoldi?'], a: (n) => [`${n} of 9,000 is left. The venue is the largest cost.`, `Осталось ${n} из 9 000. Больше всего уходит на площадку.`, `9 000 dan ${n} qoldi. Eng katta xarajat: joy.`] };
 
@@ -71,8 +73,20 @@ const ROWS = [
   [['Venue', 'Площадка', 'Joy'], 4000, 4200], [['Catering', 'Питание', 'Ovqat'], 2100, 2100], [['Print', 'Печать', 'Chop etish'], 650, 650], [['Equipment', 'Оборудование', 'Jihozlar'], 900, 900],
 ];
 const STEPS = [
-  { at: 'sheet', text: ['Looking at the Budget window', 'Смотрю на окно «Бюджет»', '«Byudjet» oynasiga qarayapman'] },
+  { at: 'sheet', text: ['Looking at Budget', 'Смотрю на «Бюджет»', '«Byudjet»ga qarayapman'] },
   { at: 'c0', text: ['Selecting the venue amount', 'Выделяю сумму за площадку', 'Joy summasini tanlayapman'] },
+  { at: 'pop', pop: 1, text: ['A window got in the way, closing it', 'Помешало окно, закрываю его', 'Oyna xalaqit berdi, yopyapman'] },
   { at: 'c0', type: 1, text: ['Typing 4,200', 'Ввожу 4 200', '4 200 kirityapman'] },
   { at: 'total', text: ['Checking the total', 'Проверяю итог', 'Jami summani tekshiryapman'] },
 ];
+const STEER = { say: ['Also highlight the total', 'Ещё выдели итог', 'Jamini ham ajratib koʻrsat'], step: { at: 'total', bold: 1, text: ['Highlighting the total', 'Выделяю итог', 'Jamini ajratyapman'] } };
+const GUIDE = {
+  text: ['The chart button is here. I haven’t pressed anything.', 'Кнопка диаграммы здесь. Я ничего не нажимал.', 'Diagramma tugmasi shu yerda. Men hech narsani bosmadim.'],
+  tip: ['Press here, then choose Bars', 'Нажмите сюда, затем «Столбцы»', 'Shu yerni bosing, soʻng «Ustunlar»'], act: ['Fix the venue total instead', 'Лучше исправь сумму', 'Yaxshisi summani toʻgʻrila'],
+};
+const MINI_IDEAS = ['do', 'show', 'ask'];
+const TRY = {
+  do: ['Fix the venue total: 4,200', 'Исправь сумму за площадку: 4 200', 'Joy summasini toʻgʻrila: 4 200'],
+  show: ['Show me how to add a chart', 'Покажи, как добавить диаграмму', 'Diagramma qoʻshishni koʻrsat'],
+  ask: ['How much is left?', 'Сколько осталось?', 'Qancha qoldi?'],
+};

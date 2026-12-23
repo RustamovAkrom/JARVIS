@@ -89,7 +89,7 @@ Revised 2026-12-23 after the owner's new product direction. ADR-008 to ADR-013 a
 | Text input | Russian, and an input method such as Pinyin |
 | No graphics card | Starts, or shows a clear message |
 
-The overlay for screen control may be a small separate native window in either case.
+Since ADR-015 the prototype must also show the compact assistant: a transparent window above others that does not take the focus, an outline that lets clicks through, and the orb at 60 frames per second under 5% of one core while moving and 0 frames while idle. The outline may be a small separate native window in either case.
 
 **Protection from change.** Screens use our own component layer, so the framework is named in one crate only.
 
@@ -106,6 +106,7 @@ The overlay for screen control may be a small separate native window in either c
 **Decision.** Evaluate `agent-desktop` as the engine under `core/screenact.py` and `core/screenview.py`. The look, act, verify loop and the policy stay ours.
 **Why.** Our element reading exists for Windows only. `agent-desktop` covers UI Automation, AX and AT-SPI under Apache-2.0, works by element instead of coordinates, and refuses when it cannot prove the target.
 **Limits.** Version 1.0 is from October 2026. On Wayland it types through GNOME only, and windows report no position. It is used in its library or read-only form behind our policy; its own MCP server is never given to the model, because that would go around the policy.
+**Also compare.** `xa11y`, a smaller Rust library with Python bindings over the same three system interfaces.
 **Test.** The Phase 5 benchmark against today's code on Windows. If it is not better or equal, only macOS and Linux use it.
 
 ## ADR-011: Fewer questions through risk levels and session trust. Accepted
@@ -129,3 +130,29 @@ The overlay for screen control may be a small separate native window in either c
 **Decision.** DPAPI on Windows, Keychain on macOS, Secret Service on Linux. Where none is available, the person chooses a passphrase or enters the credential at each start. A credential, or the key that protects it, is never written in readable form, and never without telling the person.
 **Why.** The present code does write the key to a file outside Windows, and in the last case stores the credential itself. This was silent apart from a line in the log.
 **Library.** `keyring` first, with its backends named explicitly.
+
+## ADR-015: Voice-first compact assistant, conversation second. Accepted
+
+**Decision.** JARVIS opens as a floating orb with a one-line input. The full window opens on demand. Routine work is silent. The orb, refined from today's, is the identity in every place. See `PRODUCT.md`.
+**Replaces.** The line proposed in the first prototype, the separate quick bar and the separate control bar.
+**Risk.** Wayland does not let an application place a window above others or see input everywhere. There, the compact assistant may be an ordinary small window. To be tested in Phase 3.
+
+## ADR-016: A separate binary channel for media. Accepted
+
+**Decision.** Control messages stay typed JSON. Pictures and voice levels use a second local connection with binary frames. Extends ADR-004.
+**Why.** Measured between two Python processes: a 1280x720 JPEG takes 2.2 ms as JSON and 0.08 ms as binary; a raw 1080p frame takes 95 ms and 5 ms. Shared memory saves another 0.05 ms on the JPEG, which does not pay for its cleanup and access rules.
+**Still open.** Rust to Python has not been measured. Phase 3 must do so with real capture.
+
+## ADR-017: Two loops for computer use. Accepted, to be proven in Phase 5
+
+**Decision.** A local loop finds elements, acts and checks the result. The model plans a batch of steps with expected results and is asked again only when something differs. Live video gives context, not control.
+**Why.** Gemini Live accepts one picture per second, and one model request on a picture took 1.1 s in our test (0.65 s on a list of elements). A screenshot before every click cannot be fast with that. Skydive streams the desktop into a model of its own, for which its pages mention no API.
+**Limit.** Games, remote desktops and drawing surfaces have no elements. They fall back to pictures and will be slower.
+**No promise.** Whether this comes near Skydive is unknown until the Phase 5 benchmark.
+
+## ADR-018: Gemini Live first, behind a provider interface. Accepted; model change proposed
+
+**Decision.** Gemini Live is the main path for live voice. Local and other providers stay. The core offers one session interface: audio in and out, text, picture, tool call, interruption, resume. Names of a provider stay inside its adapter.
+**Model.** Move from `gemini-3.1-flash-live-preview` to `gemini-live-1`, its stable replacement: from end of speech to tool call 1.48 s against 1.85 s, five tries each. This is a separate tested change.
+**Not now.** `gemini-live-duplex-1`: beta, best in English only, not meant to stay on, and priced per minute.
+**To handle.** Connections last about an hour, and sessions with video two minutes unless context compression is on, so resuming is a requirement. A session with video costs about $0.02 a minute before output; it runs only while the person has it on.

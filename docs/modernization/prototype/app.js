@@ -3,7 +3,7 @@ const copy = (v) => JSON.parse(JSON.stringify(v));
 let timers = [];
 const later = (fn, ms, tag) => { const t = { tag, id: setTimeout(() => { timers = timers.filter((x) => x !== t); fn(); }, ms) }; timers.push(t); };
 const cancel = (tag) => { timers.filter((t) => !tag || t.tag === tag).forEach((t) => clearTimeout(t.id)); timers = timers.filter((t) => tag && t.tag !== tag); };
-const VIEW = { talk: talkHTML, activity: activityHTML, library: libraryHTML, extensions: extensionsHTML, settings: settingsHTML };
+const VIEW = { talk: talkHTML, live: liveHTML, activity: activityHTML, library: libraryHTML, extensions: extensionsHTML, settings: settingsHTML };
 
 /* ---------- drawing ---------- */
 function put(el, html) {
@@ -22,19 +22,17 @@ function drawMain(top) {
   const now = $('#main .page');
   if (now && !top) now.scrollTop = y;
   if (S.place === 'talk') { if (top) toEnd(); grow(); }
-  setLines(S.status, $('#main'));
+  setOrbs(S.status, $('#main'));
 }
 function toEnd() { const s = $('#scroll'); if (s) s.scrollTop = s.scrollHeight; }
 function grow() { const d = $('#draft'); if (d) { d.style.height = 'auto'; d.style.height = `${d.scrollHeight}px`; } }
-function drawNav() { put($('#nav'), navHTML()); setLines(S.offline && !S.local ? 'offline' : S.status, $('#nav')); }
+function drawNav() { put($('#nav'), navHTML()); setOrbs(S.offline && !S.local ? 'offline' : S.status, $('#nav')); }
 function drawDesk() {
   put($('#sysbar'), sysbarHTML()); put($('#dock'), dockHTML());
   $('#menu')?.remove();
   if (S.menu) { $('#stage').insertAdjacentHTML('beforeend', menuHTML()); $('#menu button').focus(); }
 }
 function drawSheet() { put($('#sheet'), sheetHTML()); }
-function drawControl() { put($('#control'), controlHTML()); setLines(S.cc?.stage === 'run' ? 'working' : 'idle', $('#control')); drawMarks(); }
-function drawQuick() { put($('#quick'), quickHTML()); setLines(S.quick?.busy ? 'thinking' : 'idle', $('#quick')); }
 function draw() {
   const root = document.documentElement;
   root.lang = ['en', 'ru', 'uz'][S.lang];
@@ -46,14 +44,15 @@ function draw() {
   win.style.setProperty('--zoom', S.zoom);
   win.classList.toggle('away', S.away); win.classList.toggle('maxed', S.maxed);
   put($('#bench'), benchHTML()); put($('#chrome'), chromeHTML());
-  drawDesk(); drawSheet(); drawNav(); drawMain(); drawControl(); drawQuick();
+  drawDesk(); drawSheet(); drawNav(); drawMain(); drawMini(); drawMarks();
 }
 function status(s) {
   if (S.status === s) return;
   S.status = s; drawNav();
-  if (S.voice && S.place === 'talk') drawMain(); else setLines(s, $('#main'));
+  if (S.voice && S.place === 'talk') drawMain(); else setOrbs(s, $('#main'));
+  if (S.away) drawMini();
 }
-function rest() { status(S.cc?.stage === 'run' ? 'working' : S.items.some((m) => m.ask && !m.answer) ? 'needs' : 'idle'); }
+function rest() { status(S.cc?.stage === 'run' ? 'working' : S.cc?.stage === 'ask' || S.items.some((m) => m.ask && !m.answer) ? 'needs' : 'idle'); }
 function toast(html, action) {
   const el = document.createElement('div');
   el.className = 'toast'; el.innerHTML = `<span>${html}</span>`;
@@ -62,7 +61,7 @@ function toast(html, action) {
   setTimeout(() => el.remove(), 7000);
 }
 function go(place) { S.place = place; drawNav(); drawMain(true); }
-function show(away) { S.away = away; $('#win').classList.toggle('away', away); $('#win').inert = away; }
+function show(away) { S.away = away; $('#win').classList.toggle('away', away); $('#win').inert = away; drawMini(); drawMarks(); }
 function addDone(title, more, undo) {
   S.done.unshift({ id: Date.now() + Math.random(), time: clock(), title, more, undo });
 }
@@ -94,6 +93,7 @@ function say(text) {
   const kind = Object.keys(WORDS).find((k) => WORDS[k].test(words));
   drawMain(true);
   if (kind === 'sheet') return openControl();
+  if (ASKS_WHERE.test(words)) return guide();
   reply(kind || (files.length ? 'file' : 'other'));
 }
 function stopTalk() {
@@ -108,73 +108,35 @@ function answer(i, yes) {
   const m = S.items[i], a = ASK[m.ask];
   m.answer = yes ? 'yes' : 'no';
   if (yes) addDone(TEXT[a.yesDone], a.to ? ['You approved it here.', 'Вы одобрили здесь.', 'Siz shu yerda tasdiqladingiz.'] : a.files.join(', '), !!a.danger);
-  rest(); drawNav(); drawMain();
-  $('#draft')?.focus();
+  if (S.mini.ask) { S.mini.ask = 0; S.mini.out = TEXT[yes ? a.yesDone : a.noDone]; }
+  rest(); drawNav(); drawMain(); drawMini();
+  $(S.away ? '#mtext' : '#draft')?.focus();
 }
 
 /* ---------- voice ---------- */
 function startVoice() {
   if (S.streaming !== null) stopTalk();
-  show(false); S.place = 'talk'; S.voice = { stage: 'hear', said: '' };
-  if (S.micMuted) { status('idle'); drawNav(); drawMain(); return; }
-  status('listening'); drawNav(); drawMain();
-  const words = SAY.me[S.lang].split(' ');
-  words.forEach((_, i) => later(() => { S.voice.said = words.slice(0, i + 1).join(' '); $('#vsaid').textContent = S.voice.said; }, 1500 + i * 330, 'voice'));
-  const heard = 1500 + words.length * 330 + 700;
-  later(() => { S.items.push({ me: 1, text: SAY.me }); status('thinking'); }, heard, 'voice');
+  cancel('voice'); S.mini = { open: true, text: '' }; S.voice = { stage: 'hear', said: '' };
+  if (!S.away) S.place = 'talk';
+  const redraw = () => { drawNav(); if (S.away) drawMini(); else drawMain(); };
+  const heardSoFar = (list, n) => { S.voice.said = list.slice(0, n).join(' '); const el = $(S.away ? '#mini #vsaid' : '#main #vsaid'); if (el) el.textContent = S.voice.said; };
+  if (S.micMuted) { S.status = 'idle'; redraw(); return; }
+  S.status = 'listening'; redraw();
+  const act = S.away && S.live, ask = act ? SAY_DO : SAY.me, words = ask[S.lang].split(' ');
+  words.forEach((_, i) => later(() => heardSoFar(words, i + 1), 1300 + i * 300, 'voice'));
+  const heard = 1300 + words.length * 300 + 600;
+  if (act) { later(() => { S.voice = null; S.items.push({ me: 1, text: ask }); openControl(); }, heard, 'voice'); return; }
+  later(() => { S.items.push({ me: 1, text: ask }); status('thinking'); }, heard, 'voice');
   later(() => {
-    S.voice.stage = 'speak'; S.items.push({ text: SAY.j }); S.voice.said = ''; status('speaking');
+    S.items.push({ text: SAY.j });
+    if (S.away && S.set.reply !== 'speak' && S.set.reply !== 'talk') { S.voice = null; S.mini.out = SAY.j; rest(); drawMini(); return; }
+    S.voice.stage = 'speak'; S.voice.said = ''; status('speaking');
     const out = SAY.j[S.lang].split(' ');
-    out.forEach((_, i) => later(() => { S.voice.said = out.slice(0, i + 1).join(' '); $('#vsaid').textContent = S.voice.said; }, i * 260, 'voice'));
-    later(() => { S.voice.stage = 'done'; status('idle'); drawMain(); }, out.length * 260 + 900, 'voice');
-  }, heard + 1100, 'voice');
+    out.forEach((_, i) => later(() => heardSoFar(out, i + 1), i * 260, 'voice'));
+    later(() => { S.voice.stage = 'done'; if (S.away) { S.voice = null; S.mini.out = SAY.j; } status('idle'); redraw(); }, out.length * 260 + 900, 'voice');
+  }, heard + 1000, 'voice');
 }
-function endVoice() { cancel('voice'); S.voice = null; rest(); drawNav(); drawMain(true); $('#draft')?.focus(); }
-
-/* ---------- computer control ---------- */
-function openControl() {
-  cancel('cc'); S.quick = null; drawQuick(); show(true); S.venue = ROWS[0][1]; drawSheet();
-  S.cc = { stage: S.set.control === 'on' ? 'run' : S.set.control === 'off' ? 'off' : 'ask', i: 0 };
-  if (S.cc.stage === 'run') runControl(); else { rest(); if (S.cc.stage === 'ask') status('needs'); drawControl(); $('#control button')?.focus(); }
-}
-function runControl() {
-  S.cc.stage = 'run'; S.cc.since = Date.now(); status('working');
-  if (STEPS[S.cc.i].type) { S.venue = ROWS[0][2]; drawSheet(); }
-  drawControl();
-  later(() => {
-    if (S.cc.i + 1 < STEPS.length) { S.cc.i += 1; runControl(); return; }
-    S.cc.stage = 'done'; addDone(['Changed the venue amount to 4,200', 'Изменил сумму за площадку на 4 200', 'Joy summasi 4 200 ga oʻzgartirildi'], ['Budget.xlsx. It was 4,000.', 'Budget.xlsx. Было 4 000.', 'Budget.xlsx. Avval 4 000 edi.'], 'sheet');
-    S.items.push({ text: TEXT.ccDone }); rest(); drawControl(); drawMain(true);
-  }, 2400, 'cc');
-}
-function pauseControl(mouse) { if (S.cc?.stage !== 'run') return; cancel('cc'); S.cc.stage = 'paused'; S.cc.mouse = mouse; rest(); drawControl(); }
-function stopControl() { if (!S.cc) return; cancel('cc'); S.cc.stage = 'stopped'; rest(); drawControl(); drawMain(); }
-function drawMarks() {
-  const box = $('#marks'), c = S.cc;
-  if (!c || !['run', 'paused'].includes(c.stage)) { box.innerHTML = ''; return; }
-  const base = $('#stage').getBoundingClientRect();
-  const place = (el) => { const r = el.getBoundingClientRect(); return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }; };
-  const s = place($('#sheet')), t = place($(`#${STEPS[c.i].at}`));
-  if (!box.children.length) box.innerHTML = '<i class="win"></i><i></i><svg viewBox="0 0 24 24"><path d="M5 3l13 8-6 1.500L9 19z"/></svg>';
-  const set = (el, r, pad) => { el.style.cssText = `left:${r.x - pad}px;top:${r.y - pad}px;width:${r.w + pad * 2}px;height:${r.h + pad * 2}px`; };
-  set(box.children[0], s, 3); set(box.children[1], t, 2);
-  box.children[1].hidden = STEPS[c.i].at === 'sheet';
-  box.children[2].style.cssText = `left:${t.x + t.w * 0.6}px;top:${t.y + Math.min(t.h * 0.6, 120)}px`;
-}
-
-/* ---------- quick bar ---------- */
-function openQuick() {
-  if (!S.set.quickOn) return;
-  S.quick = { text: '', answer: null }; S.menu = null; drawDesk(); drawQuick(); $('#qtext').focus();
-}
-function quickAsk(text) {
-  if (!text.trim() || S.quick.busy) return;
-  const kind = Object.keys(WORDS).find((k) => WORDS[k].test(text));
-  const about = S.away && (kind === 'sheet' || !kind);
-  S.quick = { text, busy: 1 }; drawQuick();
-  later(() => { S.quick = { text, kind: about ? null : kind || 'other', answer: about ? QUICK.a(num(9000 - sum())) : REPLY[kind === 'sheet' ? 'other' : kind || 'other'].text }; drawQuick(); }, 900, 'quick');
-}
-function closeQuick() { cancel('quick'); S.quick = null; drawQuick(); }
+function endVoice() { cancel('voice'); S.voice = null; rest(); drawNav(); drawMain(true); drawMini(); $(S.away ? '#mtext' : '#draft')?.focus(); }
 
 /* ---------- stop everything ---------- */
 function stopAll() {
@@ -182,7 +144,7 @@ function stopAll() {
   cancel(); S.voice = null;
   if (S.streaming !== null) stopTalk();
   S.items.forEach((m) => { if (m.ask && !m.answer) m.answer = 'no'; });
-  S.tasks = []; S.quick = null; S.menu = null;
+  S.tasks = []; S.menu = null; S.live = false; S.pop = false; S.mini = { open: true, text: '' };
   if (S.cc && !['done', 'stopped'].includes(S.cc.stage)) S.cc = { ...S.cc, stage: 'stopped' };
   had.forEach((t) => addDone(t.title, TEXT.stopped));
   S.status = 'idle'; draw(); toast(T('stoppedAll')); $('#live').textContent = TEXT.stoppedAll[S.lang];

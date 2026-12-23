@@ -44,33 +44,50 @@ Details, checks and results in `PHASE_2_PLAN.md`.
 
 Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.
 
-Beside Phase 2, without holding it up: a clickable design prototype (`PROTOTYPE.md`), waiting for the owner's review.
+Beside Phase 2, without holding it up: a clickable design prototype (`PROTOTYPE.md`), revised for the voice-first direction (ADR-015), and measurements for the media channel and Gemini Live (`PERFORMANCE_REPORT.md`).
 
 ## Phase 3: Rust foundation
 
 - [ ] Prototype in GPUI Kit and Slint on the three systems. **Decision on ADR-008**
 - [ ] Connection to the core with generated types; start, health check and restart of the core
+- [ ] Media channel (ADR-016) with real capture: picture, voice levels and Stop at the same time
+- [ ] Compact assistant window: transparent, above others, without taking the focus; outline over other applications
+- [ ] Pause on the person's input and emergency stop, tested on each system including Wayland
 - [ ] Native adapters: tray, notifications, shortcuts, theme, displays, autostart
 - [ ] Design tokens and base components; en, ru, uz; keyboard and screen reader from the first screen
 
-Exit: the prototype holds a text conversation with the real core on real Windows, macOS and Linux desktops, and meets the limits in ADR-008.
+Exit, on real Windows, macOS and Linux desktops:
+
+1. The prototype holds a **spoken** and a text conversation with the real core.
+2. During it, the core receives the captured screen over the media channel, ten pictures a second for ten minutes, without growing memory. Capture to core has a measured median and 95th percentile.
+3. Stop arrives within 50 ms (95th percentile) while that runs.
+4. The limits in ADR-008 are met. What a system does not allow is written down, not hidden.
 
 ## Phase 4: Redesigned interface
 
-- [ ] Conversation and voice; confirmations and Stop everything; Activity; Library; Settings; Extensions; quick bar
+- [ ] Compact assistant first: orb, voice, input, Stop, confirmations, silent results
+- [ ] Then the full window: Conversation, Activity, Library, Extensions, Settings
 - [ ] Feature merges from `PRODUCT.md`; optional extensions
 - [ ] Opt-in preview, then default, with the Qt interface selectable for one release
 
-Exit: every task kept in the feature audit can be done in the new interface; accessibility criteria met.
+Exit: JARVIS can be used by voice without opening the full window; every task kept in the feature audit can be done in the new interface; accessibility criteria met.
+
+The Qt interface is removed only after equal function and real tests on the three systems.
 
 ## Phase 5: Computer Use and advanced AI
 
-- [ ] Benchmark first: success, time and wrong actions of today's agent
+- [ ] Benchmark first: success, time and wrong actions of today's agent. Also end of speech to first useful action, and each action to its visual check
+- [ ] Local loop with batched steps and expected results (ADR-017)
+- [ ] Live session with steering while work runs, resuming after a lost connection, and concurrent tools
 - [ ] `agent-desktop` evaluation (ADR-010); elements first, vision second
-- [ ] Control indicator, pause when the person moves the mouse, history
+- [ ] Session with visible start and end; nothing captured outside it
+- [ ] Pause on mouse or keyboard until the person resumes; emergency stop outside the model and the interface
+- [ ] History of tasks with undo where possible
 - [ ] Hints over the screen: outline a control, point at it, explain it
 - [ ] Interrupt JARVIS by voice, on speakers as well as headphones
 - [ ] Memory search measured, then ADR-013 reviewed
+
+Exit: a task set on real desktops of the three systems, with results published beside today's agent. Speed is described only with those numbers.
 
 ## Phase 6: Security, reliability, performance
 

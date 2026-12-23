@@ -24,6 +24,8 @@ function settingsHTML() {
       `<li><div class="grow" style="flex-basis:100%"><label for="wish">${L(['Anything it should always remember to do', 'О чём ему всегда помнить', 'Doim nimalarga amal qilsin'])}</label><textarea class="f" id="wish" data-set="wish" rows="2" style="margin-top:6px">${L(s.wish)}</textarea></div></li>`,
     ],
     sVoice: [
+      choose('reply', ['When a task is done', 'Когда задача выполнена', 'Ish tugaganda'], { show: ['Shows the result and stays silent.', 'Показывает результат и молчит.', 'Natijani koʻrsatadi, gapirmaydi.'], write: ['Also explains in writing.', 'Ещё и объясняет текстом.', 'Yozma tushuntiradi ham.'], speak: ['Also says the result aloud.', 'Ещё и говорит результат вслух.', 'Natijani ovoz chiqarib ham aytadi.'], talk: ['Talks with you while it works.', 'Разговаривает с вами во время работы.', 'Ish paytida siz bilan gaplashadi.'] }[s.reply],
+        [['show', ['Silent', 'Молча', 'Jim']], ['write', ['In writing', 'Текстом', 'Yozma']], ['speak', ['Aloud', 'Вслух', 'Ovozda']], ['talk', ['Conversation', 'Беседа', 'Suhbat']]]),
       choose('voice', ['Voice', 'Голос', 'Ovoz'], null, [['charon', 'Charon'], ['kore', 'Kore'], ['puck', 'Puck']]),
       choose('mic', ['Microphone', 'Микрофон', 'Mikrofon'], S.micMuted ? TEXT.micOff : null, [['sys', sys], ['usb', ['USB microphone', 'USB-микрофон', 'USB mikrofon']]]),
       choose('out', ['Speaker', 'Динамик', 'Karnay'], null, [['sys', sys], ['head', ['Headphones', 'Наушники', 'Quloqchin']]]),
@@ -37,12 +39,12 @@ function settingsHTML() {
     ],
     sMemory: [flip('remember', ['Remember useful facts', 'Запоминать полезное', 'Foydali maʼlumotlarni eslab qolish'], ['See and correct them in Library.', 'Посмотреть и исправить можно в Библиотеке.', 'Ularni Kutubxonada koʻrish va tuzatish mumkin.'])],
     sMore: [
-      flip('quickOn', TEXT.quick, [`Opens over any window with ${quickKey()}.`, `Открывается поверх любого окна: ${quickKey()}.`, `Istalgan oyna ustida ochiladi: ${quickKey()}.`]),
       flip('greet', ['Greet me when I come back', 'Встречать, когда я возвращаюсь', 'Qaytganimda kutib olsin']),
     ],
   };
   const adv = [
     choose('country', ['Country', 'Страна', 'Mamlakat'], null, [['auto', ['Detected: Uzbekistan', 'Определено: Узбекистан', 'Aniqlangan: Oʻzbekiston']], ['kz', ['Kazakhstan', 'Казахстан', 'Qozogʻiston']]]),
+    choose('speed', ['Speed of clicks and typing', 'Скорость нажатий и ввода', 'Bosish va yozish tezligi'], null, [['calm', ['Easy to follow', 'Чтобы успевать следить', 'Kuzatishga qulay']], ['normal', ['Normal', 'Обычная', 'Oddiy']], ['fast', ['Fast', 'Быстрая', 'Tez']]]),
     choose('quiet', ['Quiet hours', 'Тихие часы', 'Sokin soatlar'], null, [['auto', sys], ['night', '22:00–7:00']]),
     choose('folder', ['Project folder', 'Папка проектов', 'Loyihalar jildi'], null, [['auto', ['Documents / JARVIS', 'Документы / JARVIS', 'Hujjatlar / JARVIS']], ['other', ['Another folder', 'Другая папка', 'Boshqa jild']]]),
     flip('dev', ['Developer mode', 'Режим разработчика', 'Dasturchi rejimi']),
@@ -53,12 +55,12 @@ function settingsHTML() {
 }
 
 /* ---------- window frame, desktop ---------- */
-const PLACES = ['talk', 'activity', 'library', 'extensions', 'settings'];
+const PLACES = ['talk', 'live', 'activity', 'library', 'extensions', 'settings'];
 function navHTML() {
   const waiting = S.items.some((m) => m.ask && !m.answer && m.shown === undefined);
   const count = { activity: S.tasks.length || '', talk: waiting && S.place !== 'talk' ? '1' : '' };
   return PLACES.map((p, i) => `<button class="n" data-a="go:${p}" ${S.place === p ? 'aria-current="page"' : ''} title="${T(p)} (${mod()}${i + 1})">${icon(p)}<span class="w">${T(p)}</span>${count[p] ? `<span class="count">${count[p]}</span>` : ''}</button>`).join('')
-    + `<div class="state ${S.status === 'idle' ? '' : 'busy'}">${S.status !== 'idle' || S.tasks.length ? `<button class="b stopall" data-a="stopAll" title="${T('stopAll')}" aria-label="${T('stopAll')}">${icon('stop')}<span class="w">${T('stopAll')}</span></button>` : ''}${lineHTML()}<span class="w" id="word" role="status">${T(S.offline && !S.local ? 'offline' : S.status)}</span></div>`;
+    + `<div class="state ${S.status === 'idle' ? '' : 'busy'}">${S.status !== 'idle' || S.tasks.length ? `<button class="b stopall" data-a="stopAll" title="${T('stopAll')}" aria-label="${T('stopAll')}">${icon('stop')}<span class="w">${T('stopAll')}</span></button>` : ''}<div class="me2">${orbHTML()}<span class="w" id="word" role="status">${T(S.offline && !S.local ? 'offline' : S.status)}</span></div></div>`;
 }
 const chromeHTML = () => `<div class="t">${logo}<span>JARVIS</span></div><div class="c"><button class="n" data-a="minimize" aria-label="${T('minimize')}">${icon('min')}</button><button class="m" data-a="maximize" aria-label="${T('maximize')}">${icon('max')}</button><button class="x" data-a="closeWin" aria-label="${T('close')}">${icon('x')}</button></div>`;
 const clock = () => new Date().toLocaleTimeString(['en-GB', 'ru-RU', 'ru-RU'][S.lang], { hour: '2-digit', minute: '2-digit' });
@@ -75,32 +77,18 @@ function dockHTML() {
 function menuHTML() {
   if (S.menu !== 'tray') return '';
   const item = (a, pic, l) => `<button role="menuitem" data-a="${a}">${icon(pic)}${l}</button>`;
-  return `<div class="menu" id="menu" role="menu" style="right:10px;${S.os === 'win' ? 'bottom:52px' : 'top:32px'}"><small style="display:block;padding:8px 10px;max-width:230px">${T('tray')}</small>${item('showWin', 'talk', T('showJarvis'))}${item('trayTalk', 'mic', T('speak'))}${item('quick', 'find', T('quick'))}${item('stopAll', 'stop', T('stopAll'))}</div>`;
+  return `<div class="menu" id="menu" role="menu" style="right:10px;${S.os === 'win' ? 'bottom:52px' : 'top:32px'}"><small style="display:block;padding:8px 10px;max-width:230px">${T('tray')}</small>${item('showWin', 'talk', T('showJarvis'))}${item('trayTalk', 'mic', T('speak'))}${item('mini', 'grow', T('bMini'))}${item('stopAll', 'stop', T('stopAll'))}</div>`;
 }
 const sum = () => ROWS.reduce((n, r, i) => n + (i ? r[1] : S.venue), 0);
 function sheetHTML() {
-  return `<header>Budget.xlsx</header><table><tbody>${ROWS.map(([n, v], i) => `<tr><td>${L(n)}</td><td id="c${i}">${num(i ? v : S.venue)}</td></tr>`).join('')}<tr><td>${L(['Total', 'Итого', 'Jami'])}</td><td id="total">${num(sum())}</td></tr></tbody></table>`;
+  const tool = (l, id = '') => `<span ${id}>${L(l)}</span>`;
+  return `<header>Budget.xlsx</header><div class="ribbon">${tool(['Sort', 'Сортировка', 'Saralash'])}${tool(['Filter', 'Фильтр', 'Filtr'])}${tool(['Chart', 'Диаграмма', 'Diagramma'], 'id="chart"')}</div><table><tbody>${ROWS.map(([n, v], i) => `<tr><td>${L(n)}</td><td id="c${i}">${num(i ? v : S.venue)}</td></tr>`).join('')}<tr class="${S.bold ? 'strong' : ''}"><td>${L(['Total', 'Итого', 'Jami'])}</td><td id="total">${num(sum())}</td></tr></tbody></table>
+    ${S.pop ? `<div id="pop"><b>${L(['Update available', 'Доступно обновление', 'Yangilanish mavjud'])}</b><span>${L(['Later', 'Позже', 'Keyinroq'])}</span></div>` : ''}`;
 }
-function controlHTML() {
-  const c = S.cc;
-  if (!c) return '';
-  if (c.stage === 'off') return `<p>${T('ccOff')}</p><div class="go">${btn('ccSetting', T('ccSet'), 'main')}${btn('ccClose', T('close'))}</div>`;
-  if (c.stage === 'ask') return `<h2>${T('ccAsk')}</h2><p>${L(['Change the venue amount to 4,200 and check the total.', 'Изменить сумму за площадку на 4 200 и проверить итог.', 'Joy summasini 4 200 ga oʻzgartirish va jamini tekshirish.'])}</p><div class="go">${btn('ccAllow', T('allowTask'), 'main')}${btn('ccClose', T('notNow'))}</div>`;
-  if (c.stage === 'done' || c.stage === 'stopped') return `<div class="row"><div class="grow">${T(c.stage === 'done' ? 'ccDone' : 'ccStopped')}</div>${c.stage === 'done' ? btn('ccUndo', T('undo')) : ''}${btn('showWin', T('showJarvis'))}${ico('ccClose', 'x', T('close'))}</div>`;
-  const held = c.stage === 'paused';
-  return `${lineHTML()}<div class="row"><div class="grow"><b style="font-weight:600">${held ? T(c.mouse ? 'ccMouse' : 'paused') : T('ccIn')}</b><small id="ccStep">${c.i + 1}/${STEPS.length} · ${L(STEPS[c.i].text)}</small></div><div class="acts">${btn(held ? 'ccResume' : 'ccPause', T(held ? 'resume' : 'pause'))}${btn('ccStop', `${T('stop')} <small style="color:inherit">Esc</small>`, 'bad')}</div></div>`;
-}
-function quickHTML() {
-  const q = S.quick;
-  if (!q) return '';
-  return `<form id="qform"><input id="qtext" autocomplete="off" aria-label="${T('quickAsk')}" placeholder="${T('quickAsk')}" value="${esc(q.text)}"></form>${lineHTML()}${q.answer ? `<p role="status">${L(q.answer)}</p>` : ''}
-    <div class="foot"><small>${S.away ? `${T('sees')}: Budget.xlsx` : ''}</small>${q.answer ? btn('quickOpen', T('openIn')) : S.away && !q.busy ? btn('quickIdea', L(QUICK.q), 'text') : ''}${ico('quickClose', 'x', T('close'))}</div>`;
-}
-
 /* ---------- test bench ---------- */
 function benchHTML() {
   const f = (id, label, options, now) => `<label>${T(label)}<select id="b_${id}" data-bench="${id}">${options.map(([v, l]) => `<option value="${v}" ${String(now) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  return `<b>${T('bTitle')}</b>${f('show', 'bShow', [['', '…'], ['window', T('bWindow')], ['quick', T('quick')], ['control', T('bControl')], ['remote', T('bRemote')], ['mic', (S.micMuted ? '✓ ' : '') + T('bMic')], ['net', (S.offline ? '✓ ' : '') + T('bOff')]], '')}
+  return `<b>${T('bTitle')}</b>${f('show', 'bShow', [['', '…'], ['window', T('bWindow')], ['mini', T('bMini')], ['control', T('bControl')], ['remote', T('bRemote')], ['mic', (S.micMuted ? '✓ ' : '') + T('bMic')], ['net', (S.offline ? '✓ ' : '') + T('bOff')]], '')}
     ${f('os', 'bSystem', [['win', 'Windows'], ['mac', 'macOS'], ['linux', 'Linux']], S.os)}${f('theme', 'bTheme', [['auto', T('auto')], ['light', T('light')], ['dark', T('dark')]], S.theme)}
     ${f('width', 'bSize', [['full', T('full')], ['820', '820'], ['420', '420']], S.width)}${f('zoom', 'bText', [['1', '100%'], ['1.5', '150%'], ['2', '200%']], S.zoom)}${f('lang', 'bLang', [['0', 'English'], ['1', 'Русский'], ['2', 'Oʻzbekcha']], S.lang)}`;
 }

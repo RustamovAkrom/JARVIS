@@ -18,6 +18,35 @@ Phase 0 baseline, 2026-12-23. Windows 11, 16 logical CPUs, Python 3.14.7, throwa
 | Tool schemas per session | 69 tools, about 105,500 characters, roughly 26,000 tokens (4 characters per token estimate) |
 | Test suite | 30.9 s |
 
+## Media transport
+
+2026-12-24, same computer, `tools/benchmarks/media_transport.py`. Median time between two **Python** processes over a local pipe. Rust is not measured yet.
+
+| Content | JSON with base64 | Binary | Shared memory |
+| --- | --- | --- | --- |
+| 20 ms of audio | 0.05 ms | 0.03 ms | 0.02 ms |
+| JPEG 1280x720, 237 KB | 2.24 ms | 0.08 ms | 0.03 ms |
+| Raw 1080p frame | 94.9 ms | 5.3 ms | 0.9 ms |
+| Raw 4K frame | 323.7 ms | 22.1 ms | 3.7 ms |
+
+Finding what changed between two frames takes 2.4 ms at 1080p and 9.5 ms at 4K. Shrinking and encoding with Pillow takes 31 ms and 97 ms, far more than sending. That is the part worth moving to Rust.
+
+## Gemini
+
+2026-12-24, `tools/benchmarks/live_latency.py`, from the owner's network. **Synthetic English speech and drawn pictures**, not a microphone or a real desktop.
+
+| Path | Median | Range | Right |
+| --- | --- | --- | --- |
+| End of speech to tool call, `gemini-live-1` | 1.48 s | 1.44 to 1.50 | 5 of 5 |
+| The same, `gemini-3.1-flash-live-preview` (used today) | 1.85 s | 1.85 to 1.88 | 5 of 5 |
+| Picture to action, `gemini-3.5-flash-lite` | 1.08 s | 0.76 to 1.82 | 5 of 5 |
+| List of elements to action, same model | 0.65 s | 0.48 to 5.50 | 5 of 5 |
+| Noticing a change in live video, `gemini-live-1` | 0.91 s | 0.57 to 1.25 | 2 of 4 |
+
+The last row is not a result about accuracy: the two failed rounds were refused because the key's quota was used up. Five tries are enough to choose a direction, not to promise a speed.
+
+Not measured: Russian and Uzbek speech, a real microphone, `gemini-live-duplex-1`, reading elements from real applications, and action to visual check.
+
 ## Bottlenecks
 
 1. **Idle painting.** A 10-second idle profile attributes most interface work to the animated orb: 220 paints, about 77,000 ellipses, 2.2 s of `paintEvent` time (profiler overhead included). Pause it when hidden, lower the idle rate, cache sprites. Longer term, use the GPU in the Rust interface.

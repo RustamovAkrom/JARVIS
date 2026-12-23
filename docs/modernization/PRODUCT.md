@@ -1,6 +1,10 @@
 # Product direction
 
-Decided by the owner on 2026-12-23: JARVIS becomes a redesigned, light, cross-platform native application. The Rust interface is a new product, not a copy of the Qt one. Everything marked *(proposed)* still needs approval.
+Decided by the owner on 2026-12-23: JARVIS becomes a redesigned, light, cross-platform native application. The Rust interface is a new product, not a copy of the Qt one.
+
+Extended on 2026-12-24: JARVIS is a **voice-first desktop operator**. It listens, sees the application in use when asked to, does the work and stays quiet about it. Conversation in text remains complete, but is one way to use JARVIS and not its centre.
+
+Everything marked *(proposed)* still needs approval.
 
 ## Principles
 
@@ -9,38 +13,72 @@ Decided by the owner on 2026-12-23: JARVIS becomes a redesigned, light, cross-pl
 3. One control for each capability.
 4. Ask only when the answer matters, and say exactly what will happen.
 5. The window never waits for the AI, voice or a background task.
+6. Quiet, never hidden. JARVIS does not talk about routine work, but the person always sees that it is working, on what, and how to stop it.
+7. The person's hands come first. Mouse or keyboard input pauses JARVIS, and it stays paused until the person resumes it.
 
 ## Interface *(proposed)*
 
-A clickable prototype, its design decisions and the open questions are in `PROTOTYPE.md`. It proposes a line in place of the orb described below.
+A clickable prototype, its design decisions and the open questions are in `PROTOTYPE.md`.
 
-### Structure
+### Two experiences
 
-One window with a narrow sidebar and one main area. No permanent side panels.
+**Compact assistant.** What opens first, and all of JARVIS most of the time: the orb, a one-line input, microphone, Computer use, and Stop while something runs. It floats over other applications, folds to the orb alone, and opens from the shortcut or the tray. It replaces the quick bar and the control indicator proposed earlier, the mini orb and the cursor assistant.
+
+**Full JARVIS.** One window with a narrow sidebar and one main area, opened when there is something to read or manage.
 
 | Place | Contains | Replaces |
 | --- | --- | --- |
-| **Conversation** (home) | Messages, results shown inline, one input with voice, file and stop | HUD, chat panel, content panels |
+| **Conversation** | Messages, results shown inline, one input with voice, computer, file and stop | HUD, chat panel, content panels |
+| **Computer** | Whether JARVIS sees the screen, start and end of a session, earlier tasks | Screen agent panels |
 | **Activity** | Running and finished tasks, routines, what JARVIS did, undo | Tasks, activity and reminder panels, activity log |
 | **Library** | Memory, files and earlier conversations, with one search | Memory and history windows |
 | **Extensions** | Connected apps and plugins in one list | Connected Apps, Plugin manager, Plugin settings |
 | **Settings** | Six short sections and Advanced | 15 categories |
 
-Three small surfaces live outside the window:
+The tray icon shows the state and offers Talk, Pause, Stop everything and Quit.
 
-- **Quick bar**: opens with a shortcut over any application, takes one request, closes. Takes over the cursor assistant.
-- **Tray icon**: shows the state; menu with Talk, Pause, Stop everything, Quit.
-- **Control indicator**: while JARVIS uses the computer, shows the current step, the target and a Stop button.
+### The orb
 
-### Assistant status
+The orb is the face of JARVIS: today's sphere of joined points, kept and refined. Satellites, trails and outer glow are gone, and it draws only while it moves. Each state has its own shape, so it can be read without colour, and always a word next to it.
 
-One indicator with six states: idle, listening, thinking, speaking, working, needs you. Each has a word next to it, because colour and motion alone are not accessible. The animated orb stays as the identity of the voice mode only, stands still when idle and stops when hidden. Today it causes most of the idle load (`PERFORMANCE_REPORT.md`).
+| State | Shape |
+| --- | --- |
+| Idle | Still sphere |
+| Listening | Its surface follows the voice |
+| Thinking | Draws together and turns faster |
+| Speaking | Swells with speech |
+| Working | Opens into a ring with a runner |
+| Needs you | Still, inside a closed circle |
+| Paused | The ring stands still |
+
+### Silent by default
+
+One setting, "When a task is done":
+
+| Choice | Behaviour |
+| --- | --- |
+| **Silent** (default) | Shows progress and the result |
+| In writing | Also explains in the conversation |
+| Aloud | Also says the result |
+| Conversation | Talks while it works |
+
+A question, a problem and a stop are always shown, whatever the choice. A task never waits for narration to finish.
+
+### Computer use
+
+- A session starts and ends visibly. Outside a session nothing is captured. During one, the screen has a coloured edge and JARVIS names the application it sees.
+- It ends on Stop, lock, quit, or after one hour, like all trust for a session.
+- JARVIS shows the current step and marks its target. New instructions are accepted while it works.
+- Mouse or keyboard input pauses it at once. It never takes the pointer back by itself.
+- Asked "show me", it points and explains without pressing anything.
+- Stop works even if the interface or the model does not answer.
+- Destructive and privileged actions ask at this computer every time.
 
 ### Visual language
 
 | Element | Direction |
 | --- | --- |
-| Surfaces | Two flat levels and thin dividers. No cards inside cards, no glass panels, no glow |
+| Surfaces | Two flat levels and thin dividers. No cards inside cards and no glass panels. Only the orb has a soft light |
 | Colour | Neutral greys and one accent. Red only for destructive actions |
 | Type | The system font; four sizes; monospace only for code |
 | Spacing | 4 px grid; reading width limited to about 72 characters |

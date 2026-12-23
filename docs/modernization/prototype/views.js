@@ -1,13 +1,13 @@
 // State and drawing. Behaviour lives in app.js.
 const S = {
   lang: 0, os: 'win', theme: 'auto', sysDark: false, width: 'full', zoom: '1',
-  place: 'talk', status: 'idle', away: false, maxed: false, menu: null,
+  place: 'talk', status: 'idle', away: true, maxed: false, menu: null,
   items: [], title: null, files: [], draft: '', streaming: null, voice: null, micMuted: false, offline: false, local: false, dropping: false,
   tasks: [], plans: [], done: [], opened: null,
   shelf: [], query: '', kind: 'all', editing: null,
   apps: [], openApp: null, adding: null,
   set: {}, advanced: false,
-  quick: null, cc: null, venue: ROWS[0][1],
+  mini: { open: true, text: '', hello: 1 }, live: false, bold: false, pop: false, cc: null, venue: ROWS[0][1],
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const L = (v) => esc(Array.isArray(v) ? v[S.lang] : v);
@@ -27,6 +27,7 @@ const ICON = {
   find: '<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
   memory: '<path d="M6 4h12v16l-6-4-6 4z"/>', wifi: '<path d="M4 10a12 12 0 0 1 16 0M7 14a7.500 7.500 0 0 1 10 0M12 18h.01M4 3l16 18"/>',
   min: '<path d="M4 12h16"/>', max: '<rect x="5" y="5" width="14" height="14"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  live: '<rect x="3" y="4" width="18" height="12" rx="1.500"/><path d="M9 20h6M10 7.500l5 2.500-2.300.7-1 2.200z"/>', grow: '<path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6"/>', fold: '<path d="M6 10l6 6 6-6"/>',
   block: '<circle cx="12" cy="12" r="8"/><path d="M6.500 6.500l11 11"/>',
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -64,7 +65,7 @@ function noticeHTML() {
 function voiceHTML() {
   const v = S.voice;
   if (S.micMuted) return `<div class="voice" role="status"><div>${icon('micoff')}</div><p class="said">${T('micOff')}</p><p class="word">${T('micHelp')}</p><div class="go">${btn('micFix', T('micFix'), 'main')}${btn('endVoice', T('endVoice'))}</div></div>`;
-  return `<div class="voice"><p class="word" id="vword">${T(S.status)}</p>${lineHTML(true)}<p class="said" id="vsaid">${esc(v.said) || T('sayIt')}</p>
+  return `<div class="voice"><p class="word" id="vword">${T(S.status)}</p>${orbHTML('big')}<p class="said" id="vsaid">${esc(v.said) || T('sayIt')}</p>
     <div class="go">${S.status === 'speaking' ? btn('interrupt', T('interrupt'), 'main') : v.stage === 'done' ? btn('talkAgain', icon('mic') + T('sayAgain'), 'main') : ''}${btn('endVoice', T('endVoice'))}</div></div>`;
 }
 function talkHTML() {
@@ -72,22 +73,29 @@ function talkHTML() {
   if (S.voice) return top + voiceHTML();
   const body = S.items.length
     ? `<div class="page" id="scroll"><div class="talk" role="log">${S.items.map(itemHTML).join('')}</div></div>`
-    : `<div class="page"><div class="hello" style="min-height:100%;align-content:center"><h1>${T('start')}</h1><div>${IDEAS.map((d) => `<button data-a="idea:${d.k}">${L(d.text)}${icon('go')}</button>`).join('')}</div></div></div>`;
+    : `<div class="page"><div class="hello" style="min-height:100%;align-content:center">${orbHTML('mid')}<h1>${T('start')}</h1><div>${IDEAS.map((d) => `<button data-a="idea:${d.k}">${L(d.text)}${icon('go')}</button>`).join('')}</div></div></div>`;
   const busy = S.streaming !== null;
   return `${top}${body}${noticeHTML()}<form class="box" id="ask">
     ${S.files.length ? `<div class="chips">${S.files.map((f, i) => `<span class="chip">${esc(f)}${ico(`unfile:${i}`, 'x', `${T('remove')} ${esc(f)}`)}</span>`).join('')}</div>` : ''}
-    ${lineHTML()}<div class="in2">${ico('attach', 'clip', T('attach'))}<textarea id="draft" rows="1" aria-label="${T('ask')}" placeholder="${T('ask')}">${esc(S.draft)}</textarea>
-    ${ico('voice', 'mic', T('speak'))}${busy ? ico('stopTalk', 'stop', T('stop'), 'go1') : ico('send', 'up', T('send'), 'go1')}</div></form>${S.dropping ? '<div class="drop"></div>' : ''}`;
+    <div class="in2">${ico('attach', 'clip', T('attach'))}<textarea id="draft" rows="1" aria-label="${T('ask')}" placeholder="${T('ask')}">${esc(S.draft)}</textarea>
+    ${ico('voice', 'mic', T('speak'))}${ico('live', 'live', T('liveBtn'), S.live ? 'lit' : '')}${busy ? ico('stopTalk', 'stop', T('stop'), 'go1') : ico('send', 'up', T('send'), 'go1')}</div></form>${S.dropping ? '<div class="drop"></div>' : ''}`;
+}
+
+/* ---------- computer ---------- */
+function liveHTML() {
+  const runs = S.done.filter((d) => d.undo === 'sheet' || d.id === 12);
+  return `<div class="page"><div class="in"><div class="stagehead">${orbHTML('mid')}<div><h1>${T(S.live ? 'liveOn' : 'liveOff')}</h1><p>${T('liveText')}</p><div class="go">${S.live ? btn('live', T('liveStop')) : btn('live', T('liveStart'), 'main')}${btn('try:do', L(TRY.do), S.live ? 'main' : '')}</div><small>${T('liveEnd')}</small></div></div>
+    <section class="group"><h2>${T('lastRuns')}</h2><ul class="rows">${runs.map((d) => `<li class="${d.undone ? 'gone' : ''}"><div class="row wrap"><span class="time">${d.time}</span><div class="grow"><span>${L(d.title)}</span><small>${L(d.more)}</small></div><div class="acts">${d.undone ? `<span class="tag">${T('undone')}</span>` : btn(`undo:${d.id}`, T('undo'), 'text')}</div></div></li>`).join('')}</ul></section></div></div>`;
 }
 
 /* ---------- activity ---------- */
 function activityHTML() {
   const wait = S.items.findIndex((m) => m.ask && !m.answer && m.shown === undefined);
-  const cc = S.cc && !['ask', 'done', 'stopped', 'off'].includes(S.cc.stage);
+  const cc = busyCC();
   const now = [
     wait >= 0 ? `<li><div class="row wrap">${icon('talk')}<div class="grow"><span>${L(ASK[S.items[wait].ask].title)}</span><small>${T('waiting')}</small></div><div class="acts">${btn('go:talk', T('answer'), 'main')}</div></div></li>` : '',
     ...S.tasks.map((t) => `<li class="${t.held ? 'held' : ''}"><div class="row wrap">${icon('activity')}<div class="grow"><span>${L(t.title)}</span><small>${t.held ? T('paused') : L(t.step)}</small></div><div class="acts">${btn(`hold:${t.id}`, T(t.held ? 'resume' : 'pause'), 'text')}${btn(`end:${t.id}`, T('stop'), 'text')}</div></div><div class="bar" role="progressbar" aria-valuenow="${Math.round(t.p)}" aria-valuemin="0" aria-valuemax="100" aria-label="${L(t.title)}"><i style="width:${t.p}%"></i></div></li>`),
-    cc ? `<li><div class="row wrap">${icon('activity')}<div class="grow"><span>${T('ccIn')}</span><small>${L(STEPS[S.cc.i].text)}</small></div><div class="acts">${btn('ccStop', T('stop'), 'text')}</div></div></li>` : '',
+    cc ? `<li><div class="row wrap">${icon('activity')}<div class="grow"><span>${T('ccIn')}</span><small>${L(S.cc.steps[S.cc.i].text)}</small></div><div class="acts">${btn('ccStop', T('stop'), 'text')}</div></div></li>` : '',
   ].join('');
   return `<div class="page"><div class="in"><div class="head"><h1>${T('activity')}</h1>${now ? btn('stopAll', icon('stop') + T('stopAll'), 'narrow') : ''}</div>
     <section class="group" style="margin-top:0"><h2>${T('now')}</h2>${now ? `<ul class="rows">${now}</ul>` : `<p><small>${T('nothingNow')}</small></p>`}</section>

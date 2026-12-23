@@ -1,6 +1,6 @@
 # Reusable components
 
-Checked on 2026-12-23 in crates.io, GitHub and the projects' own documentation. Nothing here has been integrated. Before one is added: run it in the spike, check its dependency tree with `cargo deny` and `cargo audit`, and pin the version.
+Checked on 2026-12-23 and 24 in crates.io, GitHub and the projects' own documentation. Nothing here has been integrated. Before one is added: run it in the spike, check its dependency tree with `cargo deny` and `cargo audit`, and pin the version.
 
 ## Interface framework
 
@@ -23,6 +23,9 @@ GPUI Kit licence as stated on crates.io; GitHub did not recognise the licence fi
 | Reading and controlling applications | `agent-desktop` 1.4 (Vercel Labs): Rust, UI Automation, AX, AT-SPI; library and command line; read-only mode | Apache-2.0 | **Evaluate first**, ADR-010 |
 | The same | `cua` | MIT | Second choice |
 | The same | `terminator` | MIT | No: no change since June 2026 |
+| The same | `xa11y` 0.17: Rust with Python bindings, UI Automation, AX, AT-SPI2; since March 2026 | MIT | Compare with `agent-desktop` in Phase 5 |
+| Capturing the screen | `pinray` 0.2: Desktop Duplication, Graphics Capture, ScreenCaptureKit, PipeWire; since June 2026 | MIT | Try in Phase 3; young, its API still changes |
+| The same | `xcap` 0.11, widely used | Apache-2.0 | Second choice; its recording is marked unfinished |
 | Pipes and sockets | `interprocess` 2.4 with `tokio` | 0BSD or Apache-2.0, MIT | Use |
 | Shared message types | Pydantic to JSON Schema to `typify` | Apache-2.0 | Use; no hand-written copies |
 | Tray and menus | `tray-icon`, `muda` | MIT or Apache-2.0 | Use with GPUI Kit |

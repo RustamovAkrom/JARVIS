@@ -125,7 +125,8 @@ flowchart LR
 | --- | --- |
 | Transport | Windows named pipe with an ACL for the current user, remote clients rejected; Unix domain socket (0600) elsewhere. No TCP port. |
 | Authentication | Per-launch random secret passed by the parent over inherited stdin, never on the command line |
-| Framing | 4-byte length prefix, UTF-8 JSON, hard size limit. Separate binary frame type for images and audio levels |
+| Framing | 4-byte length prefix, UTF-8 JSON, hard size limit. Control messages only: no images, no audio |
+| Media | A second connection of the same kind, see below |
 | Envelope | `{v, id, kind: request/response/event/error, type, ts, payload}` |
 | Schema source | Pydantic models export JSON Schema; Rust types are generated; golden fixtures are tested on both sides |
 | Versioning | `hello` handshake with major.minor. Major mismatch refuses with a clear message; minor is additive |
@@ -135,7 +136,40 @@ flowchart LR
 | Commands | A closed list such as `conversation.send`, `task.cancel`, `confirm.resolve`. There is deliberately no `execute` or `run_tool` |
 | Confirmation | `confirm.resolve` must carry the id and nonce of the displayed request |
 
-Audio capture and playback stay in Python: that code is tuned for echo and barge-in, and moving it gives no user benefit.
+#### Media channel
+
+Control and media never share a connection, so a large picture cannot delay Stop.
+
+| Topic | Design |
+| --- | --- |
+| Transport | A second pipe or socket with the same access rules, opened with a one-time token received over the control connection |
+| Frame | Fixed binary header (version, kind, stream, sequence, capture time, size, format), then raw bytes. No JSON, no base64 |
+| Pictures | Cropped, shrunk and encoded next to the capture, on the Rust side. The core receives ready JPEG or WebP |
+| When late | Pictures and voice levels: the newest replaces the waiting one. Audio: in order, short bounded queue |
+| Lifetime | Exists only during a voice or computer session. Closing the session closes it, on both sides |
+| Shared memory | Not used at first. Measured gain for an encoded picture is 0.05 ms. It returns only if the core must read raw frames |
+
+Measurements are in `PERFORMANCE_REPORT.md`.
+
+Audio capture and playback stay in Python at first: that code is tuned for echo and barge-in, and moving 20 ms of sound costs 0.03 ms. The interface receives voice levels for the orb. Phase 3 measures whether moving capture to Rust is worth it.
+
+#### Two loops for computer use
+
+```mermaid
+flowchart LR
+  Voice[Speech or text] --> Live[Live session: understands, steers]
+  Live --> Plan[Planner: a batch of steps, each with the expected result]
+  Plan --> Gate[ToolGateway: policy]
+  Gate --> Act[Find element, act]
+  Act --> Check[Check locally: element state, changed area]
+  Check -->|as expected| Act
+  Check -->|different| Plan
+  Hand[Mouse or keyboard of the person] -->|pause| Act
+```
+
+The inner loop runs on this computer without a model. The model is asked again only when the result differs from what it expected. Coordinates from a picture are used only where an application offers no elements. No provider's names or message formats appear in the interface: it sees sessions, states, steps and results.
+
+Emergency stop and pause on input run outside the planner and the model connection, so neither can delay them.
 
 ## 5. Migration strategy
 
