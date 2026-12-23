@@ -8335,6 +8335,7 @@ class MainWindow(QMainWindow):
     _state_sig = pyqtSignal(str)
     _content_sig = pyqtSignal(str, str, str)  # (title, text, stable update key)
     _reconfig_sig = pyqtSignal()  # trigger setup overlay from any thread
+    _restore_sig = pyqtSignal()  # bring the window to the front from any thread
     _camera_sig = pyqtSignal(bytes)  # show camera frame preview (small overlay)
     _cam_stream_sig = pyqtSignal(bool)  # True=start live stream, False=stop
     _cam_frame_sig = pyqtSignal(bytes)  # live camera frame → HUD area
@@ -8547,6 +8548,7 @@ class MainWindow(QMainWindow):
             None  # callable: () -> list[dict] settings schemas, set by JarvisLive
         )
         self.get_plugin_status = None  # callable: () -> optional subsystem status
+        self.on_connected_apps_changed = None  # callable: () -> None
         self.on_wake_toggle = None  # callable: (enable: bool) -> str, set by JarvisLive
         self.on_wake_threshold_changed = None  # callable: (threshold: float) -> float
         self.on_presence_settings_changed = None  # callable: (settings: dict) -> None
@@ -9042,6 +9044,7 @@ class MainWindow(QMainWindow):
         self._state_sig.connect(self._apply_state)
         self._content_sig.connect(self._show_content)
         self._reconfig_sig.connect(self._show_reconfigure_setup)
+        self._restore_sig.connect(self._restore_from_tray)
         self._camera_sig.connect(self._show_camera_frame)
         self._confirm_sig.connect(self._show_confirm_banner)
         self._confirm_hide_sig.connect(self._hide_confirm_banner)
@@ -13427,14 +13430,16 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def _connected_apps_changed(self) -> None:
+        if self.on_connected_apps_changed:
+            self.on_connected_apps_changed()
+
     def _build_connected_apps_settings_page(self):
         try:
             from gui.settings.connected_apps_panel import ConnectedAppsPanel
 
             panel = ConnectedAppsPanel()
-            panel.connections_changed.connect(
-                lambda: getattr(self, "on_connected_apps_changed", lambda: None)()
-            )
+            panel.connections_changed.connect(self._connected_apps_changed)
         except Exception as exc:
             panel = QLabel(
                 self._tr(
@@ -20086,6 +20091,11 @@ class _RootShim:
 
 
 class JarvisUI:
+    """The Qt implementation of core.ui_port.UiPort."""
+
+    # Set by the core; see UiEvents.
+    request_say = None
+
     def __init__(self, face_path: str, size=None):
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
@@ -20218,6 +20228,26 @@ class JarvisUI:
     def muted(self, v: bool):
         if v != self._win._muted:
             self._win._toggle_mute()
+
+    @property
+    def plan_mode(self) -> bool:
+        return bool(self._win._chat_plan_mode)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._win._ready)
+
+    def restore_window(self) -> None:
+        """Thread-safe: show the window again and bring it to the front."""
+        self._win._restore_sig.emit()
+
+    @property
+    def on_connected_apps_changed(self):
+        return self._win.on_connected_apps_changed
+
+    @on_connected_apps_changed.setter
+    def on_connected_apps_changed(self, cb):
+        self._win.on_connected_apps_changed = cb
 
     @property
     def current_file(self) -> str | None:

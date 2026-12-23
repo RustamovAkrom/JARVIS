@@ -197,8 +197,8 @@ from core.viseme import VisemeStream
 from core.wake_word import (
     WakeWordDetector,
     is_ready as wake_is_ready,
-    install_and_download as wake_install,
 )
+from core.ui_port import UiPort
 
 # How long the assistant stays awake with no user speech before it auto-sleeps
 # again (wake-word mode only).
@@ -756,7 +756,7 @@ def _reset_chat_id_of(exc: BaseException) -> str | None:
 
 
 class JarvisLive:
-    def __init__(self, ui: JarvisUI):
+    def __init__(self, ui: UiPort):
         # Platform limits are announced once per run, not once per
         # reconnect: a dropped connection is not news about Wayland.
         self._platform_notes_shown = False
@@ -836,7 +836,7 @@ class JarvisLive:
             self._on_voice_change
         )  # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
-        self._active_chat_id = str(getattr(self.ui, "active_chat_id", "") or "")
+        self._active_chat_id = str(self.ui.active_chat_id or "")
         self._session_chat_id = self._active_chat_id
         self._pending_chat_commands: list[tuple[str, str]] = []
         self._pending_chat_commands_lock = threading.Lock()
@@ -860,9 +860,7 @@ class JarvisLive:
         self._desktop_tasks_attached = False
         self._shutdown_requested = False
         self._shutdown_requested_at: float | None = None
-        self._plan_mode_active = bool(
-            getattr(getattr(self.ui, "_win", None), "_chat_plan_mode", False)
-        )
+        self._plan_mode_active = bool(self.ui.plan_mode)
         self._briefing_sent = False  # morning briefing fires once per process
         self._clap_launch = os.environ.get("JARVIS_CLAP_LAUNCH", "0") == "1"
         self._clap_welcome = os.environ.get("JARVIS_WELCOME", "0") == "1"
@@ -963,7 +961,6 @@ class JarvisLive:
             except Exception as e:
                 print(f"[JARVIS] ⚠ Push-to-talk unavailable: {e}")
         # UI control surface for the Wake Word settings section.
-        self.ui.wake_is_ready = wake_is_ready  # () -> bool
         self.ui.wake_get_state = self._wake_state  # () -> dict
         self.ui.on_wake_toggle = self._ui_wake_toggle  # (enable: bool) -> str
         self.ui.on_wake_threshold_changed = self._set_wake_threshold
@@ -975,7 +972,6 @@ class JarvisLive:
                 name="typed-language-warm",
             ).start()
         self.ui.on_wake_manual = self._ui_wake_manual  # () -> toggle awake/asleep
-        self.ui.on_wake_install = self._ui_wake_install  # () -> (ok, msg)
 
     #  Wake word: state machine ─
 
@@ -1114,15 +1110,6 @@ class JarvisLive:
             self.sleep(reason="you tapped sleep")
         else:
             self.wake(reason="you tapped wake")
-
-    def _ui_wake_install(self) -> tuple[bool, str]:
-        """Download openwakeword + the model (runs in a UI worker thread)."""
-        # Triggered by the user pressing the button, so its progress is exactly
-        # what they are waiting to see.
-        return wake_install(
-            logger=lambda m: print(f"[Wake] {m}"),
-            notify=lambda m: self.ui.write_log(f"SYS: {m}"),
-        )
 
     def plugin_say(self, instruction: str) -> None:
         """
@@ -2107,8 +2094,7 @@ class JarvisLive:
         def blocked() -> str:
             if self.ui.auth_locked:
                 return "JARVIS is locked."
-            window = getattr(self.ui, "_win", None)
-            if self._plan_mode_active or getattr(window, "_chat_plan_mode", False):
+            if self._plan_mode_active or self.ui.plan_mode:
                 return "Plan mode is active."
             return ""
 
@@ -4717,7 +4703,7 @@ class JarvisLive:
                     )
                     self.ui.set_state("SLEEPING")
                     self.ui.prompt_reconfig()
-                    while not self.ui._win._ready:
+                    while not self.ui.configured:
                         await asyncio.sleep(1)
                     print("[JARVIS] New API key saved — reconnecting...")
                     _conn_backoff = 3
@@ -4868,7 +4854,7 @@ def main():
     try:
         ui = JarvisUI("face.png")
         ui.start_config_reload_monitor()
-        instance.show_requested.connect(ui._win._restore_from_tray)
+        instance.show_requested.connect(ui.restore_window)
 
         def runner():
             ui.wait_for_api_key()

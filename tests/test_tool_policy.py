@@ -276,7 +276,7 @@ def jarvis(settings, gate):
         write_log=lambda *_: None,
         set_state=lambda *_: None,
         show_content=lambda *_: None,
-        _win=SimpleNamespace(_chat_plan_mode=False),
+        plan_mode=False,
     )
     live = object.__new__(main.JarvisLive)
     live.ui = ui
