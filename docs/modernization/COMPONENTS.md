@@ -30,7 +30,7 @@ GPUI Kit licence as stated on crates.io; GitHub did not recognise the licence fi
 | Notifications | `notify-rust` | MIT or Apache-2.0 | Use; check action buttons on each system |
 | Start with the system | `auto-launch` | MIT | Use |
 | Translations | `fluent` | Apache-2.0 or MIT | Use |
-| Credentials in Python | Existing `core/secretstore.py` | Own code | Keep |
+| Credentials in Python | `keyring` 25.7 under the existing `core/secretstore.py` | MIT | Evaluate first (ADR-014); DPAPI stays on Windows |
 | Audio | Existing `sounddevice` | MIT | Keep |
 | System monitoring | Existing `psutil` | BSD | Keep; a second reader in Rust is not needed |
 | Installer and updates | Existing Velopack | MIT | Keep; has macOS and Linux support to test in Phase 7 |

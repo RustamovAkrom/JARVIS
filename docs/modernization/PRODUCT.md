@@ -91,7 +91,7 @@ Counted in `gui/settings/registry.py`: 48 settings in 15 categories. Proposal: 2
 | | Routines, morning brief | Merge: the brief is a ready-made routine |
 | | Presence, away threshold, greeting | Merge: on or off |
 
-**Automatic, with an override in Advanced:** country, typed-language detection, quiet hours (follow the system's Do Not Disturb), turn tuning, camera image quality, thinking, proactive audio, workspace folder, how projects open, developer mode, blocked applications.
+**Automatic, with an override in Advanced:** country, typed-language detection, quiet hours (follow the system's Do Not Disturb), turn tuning, camera image quality, thinking, proactive audio, workspace folder, how projects open, developer mode. An existing list of blocked applications stays in force.
 
 **Automatic, without a control:** updates (a button stays in About), fullscreen (the window remembers it), HTTPS for the dashboard (someone who turned it off keeps that choice in Advanced).
 
@@ -116,9 +116,9 @@ Counted in `gui/settings/registry.py`: 48 settings in 15 categories. Proposal: 2
 
 A smaller base also shortens startup and the tool list, now about 26,000 tokens in every session.
 
-## Permission model *(proposed)*
+## Permission model
 
-Phase 1 made approvals safe. This changes how often JARVIS asks, not who may approve.
+Approved on 2026-12-23 for Phase 2. Phase 1 made approvals safe. This changes how often JARVIS asks, not who may approve.
 
 | Level | Examples | What happens |
 | --- | --- | --- |
@@ -132,8 +132,8 @@ Phase 1 made approvals safe. This changes how often JARVIS asks, not who may app
 This replaces the rule that every call of a sensitive tool asks again. It is a separate permission that the person chooses, not a reused approval; an approval still covers one run.
 
 - Narrow: one chat, one connected-app tool, one plugin, or computer control in one application.
-- Given only in the JARVIS window. Never by Telegram, a gesture or the model.
-- Ends on lock, on quit, after one hour, or with Stop everything.
+- Given only in the JARVIS window. Never by Telegram, a gesture, the model or outside content.
+- Ends on system lock, sleep, quit, after one hour, or with Stop everything. Not offered where a system lock cannot be detected.
 - Not offered for running code, for a new mail recipient, for payments, or for anything Protected.
 - Does not apply when the request follows content from the web, mail or a file that JARVIS has just read. Such content can carry instructions from someone else.
 - Every use is logged.
@@ -146,7 +146,7 @@ This replaces the rule that every call of a sensitive tool asks again. It is a s
 | Ask (default) | Asks once for each task, naming the application |
 | On | Works without asking; Sensitive and Protected still ask. Ends as Full Access does today |
 
-Migration never widens access: Chat mode becomes Off, and a permission that is off now stays off in Advanced until the person changes it.
+Migration never widens access: Chat mode, or a needed permission that is off, becomes Off until the person chooses Ask or On. The old values are kept for going back. There is no second page of switches; checks for each kind of action stay in code.
 
 ### What does not change
 

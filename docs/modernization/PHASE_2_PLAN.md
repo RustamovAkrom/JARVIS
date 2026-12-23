@@ -1,6 +1,6 @@
 # Phase 2 plan: a backend that stands on its own
 
-Status: **waiting for the owner's approval. No code has been written.**
+Status: **approved by the owner on 2026-12-23, with the amendments included below. In progress.** Results of each step are at the end.
 
 ## Goal
 
@@ -15,11 +15,11 @@ The Python core starts, holds a conversation and runs tools without Qt, on Windo
 | System checks | 119 lines in 56 files |
 | `main.py` | about 5,000 lines |
 | Tool descriptions sent per session | 69 tools, about 26,000 tokens |
-| Tests | 882 passed, 7 skipped on Windows |
+| Tests | 902 passed, 0 failed, 7 skipped on Windows (837809b) |
 
 ## Steps
 
-Each step is one or more commits that work on their own, with the full suite passing before the push. Order matters: every step uses the one before.
+Each step is one or more commits that work on their own. The full suite passes locally before a push, and **a step is complete only when the branch CI is green on Windows, macOS and Linux**. The first commit that switches CI on is the one exception. Order matters: every step uses the one before.
 
 | # | Step | Result | Check |
 | --- | --- | --- | --- |
@@ -28,10 +28,45 @@ Each step is one or more commits that work on their own, with the full suite pas
 | 3 | **Start without Qt** | `python -m jarvis_core` runs with a console interface. Single instance and the clap listener no longer need Qt | A CI job without PyQt6 installed starts the core and holds a conversation with a fake AI, on the three systems |
 | 4 | **Platform adapters** | `core/platform/` and the `Capabilities` object. Existing code is moved, not rewritten. Unavailable tools are not offered to the model | Contract tests on the three systems; the list of old system checks only shrinks |
 | 5 | **Divide `main.py`** | Separate parts for tool calls, the AI session, and monitors. A failing monitor no longer ends the conversation | Tests of today's behaviour written first; a test that breaks a monitor on purpose |
-| 6 | **Settings and credentials** | A typed settings file with a version, and all credentials protected as the Gemini key is. One plugin switch instead of two | Migration tests on copies: old file, damaged file, interrupted write, and the way back |
-| 7 | **Fewer questions** | The levels, session trust and single computer control from `PRODUCT.md`; one Stop everything | All present approval tests stay. New tests: trust ends on lock, quit, time and stop; never from Telegram; never after outside content; migration never widens access |
+| 6 | **Settings and credentials** | A typed settings file with a version. All credentials follow "Credentials" below. One plugin switch instead of two | Migration, backup and rollback tests on copies: old file, damaged file, interrupted write, way back. No credential is ever written in readable form |
+| 7 | **Fewer questions** | The levels, session trust and single computer control from `PRODUCT.md`; one Stop everything; see "Session trust" below | All present approval tests stay. New tests: trust ends on lock, quit, time and stop; is never given by Telegram, the model or outside content; never covers destructive or privileged actions; is not offered where a lock cannot be detected; migration never widens access |
 | 8 | **Smaller tool list** | A base set, and others found by search. Plugin information cached, so plugins load when first used | Tokens per session and start time before and after; a fixed set of requests still picks the right tool |
 | 9 | **Connection for the Rust interface** | Named pipe or Unix socket with versioned messages from one schema. Off by default. A closed list of commands and none that runs a tool directly | Tests for another user, wrong secret, wrong version, oversized and broken messages, and reconnecting |
+
+## Credentials (step 6)
+
+**Today's defect.** Windows uses DPAPI. Elsewhere `core/oskey.py` writes its key to a file readable by the user whenever the Secret Service is missing. That is always the case on macOS, and on Linux because `secretstorage` is not in `requirements.txt`. If no key can be had, `core/config_secrets.py` stores the credential unprotected and only prints a warning. Both must go.
+
+| System | Store |
+| --- | --- |
+| Windows | DPAPI, as now |
+| macOS | Keychain |
+| Linux | Secret Service (GNOME Keyring, KWallet, KeePassXC) |
+| None available or locked | Never a file in readable form. The person chooses: a passphrase that protects the values (key derived with scrypt, passphrase never stored), or entering the credential at each start, kept in memory only |
+
+- First candidate: the `keyring` library (25.7, MIT, stable, all three systems). Only its named system backends are allowed; its automatic choice is not used, because it can pick an insecure third-party backend.
+- To check before adoption: Keychain questions after an update of an unsigned application, and size limits for tokens. Only our one key is kept there, so size should not matter.
+- An existing key file is moved into the system store, read back, and only then deleted. If there is no store, the person is told and chooses.
+
+## Session trust (step 7)
+
+- "Allow until I lock or quit" covers one tool, integration or application, for one hour at most. Kept in memory only, so quitting always ends it.
+- Ends on system lock, sleep, switching the user, JARVIS lock, quit, one hour, or Stop everything.
+- Never for destructive or privileged actions. Given only by the window's own approval token, so Telegram, the model, gestures and outside content cannot give it.
+
+**Detecting the lock.** Today's `core/presence.py` asks on Windows and on some Linux sessions, and has no answer on macOS.
+
+| System | Event | Question asked again before each use of trust |
+| --- | --- | --- |
+| Windows | `WTSRegisterSessionNotification` | Session lock flag from `WTSQuerySessionInformation` |
+| macOS | `com.apple.screenIsLocked` | `CGSessionCopyCurrentDictionary` |
+| Linux | `Lock` and `PrepareForSleep` from logind; screen saver signal of the desktop | `LockedHint`, screen saver state |
+
+Two independent ways are used, so one missed event is not enough. **If the state is unknown, trust is not offered and present trust ends**; the person is asked each time as today.
+
+## The Qt application in this phase
+
+It keeps its layout and all its functions. Only three things change on screen, all in step 7: the present computer mode, access level and permission switches become one control (Off, Ask, On); the confirmation gets "Allow until I lock or quit"; Stop everything is added. No new settings page or switch. The inner checks for each kind of action stay in code. The layout and feature merges in `PRODUCT.md` remain proposals for later phases.
 
 ## Not in this phase
 
@@ -63,17 +98,21 @@ Each step is a separate commit that can be reverted. Steps 3, 8 and 9 are behind
 ## Finished when
 
 - [ ] The core runs without Qt on the three systems in CI
-- [ ] Full suite passes on the three systems
+- [ ] Full suite passes on the three systems. This is not a claim of support: the desktop validation in `CROSS_PLATFORM.md` stays part of the final acceptance
 - [ ] No new system check outside the adapters
 - [ ] Credentials are protected, and migration and return were tested
 - [ ] Approval tests from Phase 1 still pass unchanged, except where ADR-011 replaces a rule, each listed
+- [ ] No function was removed without a documented replacement or approval
+- [ ] Every user data format that changed has a tested migration, backup and way back
 - [ ] Start time, idle load and tokens measured again and recorded
 - [ ] Documents updated, committed and pushed
 
-## Decisions needed
+## Decisions
 
-1. This plan.
-2. ADR-011: session trust replaces "every sensitive call asks again".
-3. ADR-007, the licence, before the next public release. It does not stop Phase 2.
+Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, the licence, before the next public release. ADR-008 and ADR-010 are tested before they bind, in Phases 3 and 5.
 
-ADR-008 and ADR-010 are tested before they bind, in Phases 3 and 5.
+## Results
+
+| Step | Commit | Local suite (Windows) | Branch CI |
+| --- | --- | --- | --- |
+| Before the start | 837809b | 902 passed, 0 failed, 7 skipped | Not set up |

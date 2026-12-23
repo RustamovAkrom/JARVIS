@@ -17,7 +17,8 @@ Targets: Windows 10 and 11, macOS, Linux. **Full support is not claimed for any 
 | --- | --- | --- | --- | --- | --- |
 | Start, chat, settings | W | C | C | C | Same application everywhere |
 | Audio in and out | C | C | C | C | Python `sounddevice`; without a microphone, text still works |
-| Protected credentials | W, DPAPI | C | C | C | macOS and Linux: system key store, otherwise a key file only the user can read |
+| Protected credentials | W, DPAPI | – | P | P | Today the key lies in a readable file on macOS and usually on Linux. Target: Keychain and Secret Service; otherwise a passphrase, or entry at each start (ADR-014) |
+| Detecting a system lock | C | – | P | P | Two ways on each system; where unknown, no session trust |
 | Tray icon | C, Qt | C, Qt | C, Qt | P | Some Linux desktops have no tray: keep a window or the background service |
 | Notifications | P | P | P | P | Today a Qt balloon, and separate scripts for reminders. Target: system notifications with actions; otherwise in the window |
 | Global shortcut | C, polled | C | C | P | Wayland: the GlobalShortcuts portal where the desktop has it, otherwise a system shortcut that starts a command |

@@ -95,7 +95,7 @@ The overlay for screen control may be a small separate native window in either c
 
 **Rejected.** Tauri: mature, but it shows a web view that differs on each system, and the owner asked for a native interface. Iced: accessibility not ready. egui: fits tools better than a designed product.
 
-## ADR-009: Platform adapters with detected capabilities. Proposed
+## ADR-009: Platform adapters with detected capabilities. Accepted
 
 **Decision.** System differences live only in adapters behind typed interfaces, in Python and in Rust, with one `Capabilities` object. See `CROSS_PLATFORM.md`.
 **Why.** 119 checks in 56 files today. Each one can break the start on another system.
@@ -108,7 +108,7 @@ The overlay for screen control may be a small separate native window in either c
 **Limits.** Version 1.0 is from October 2026. On Wayland it types through GNOME only, and windows report no position. It is used in its library or read-only form behind our policy; its own MCP server is never given to the model, because that would go around the policy.
 **Test.** The Phase 5 benchmark against today's code on Windows. If it is not better or equal, only macOS and Linux use it.
 
-## ADR-011: Fewer questions through risk levels and session trust. Proposed
+## ADR-011: Fewer questions through risk levels and session trust. Accepted
 
 **Decision.** The model in `PRODUCT.md`: routine and reversible actions run, sensitive ones ask with optional trust for the session, protected ones always ask at this computer.
 **Changes.** Phase 1 asks for every sensitive call. Its rules for who may approve, and that one approval covers one run, stay.
@@ -119,7 +119,13 @@ The overlay for screen control may be a small separate native window in either c
 **Decision.** The Rust interface follows `PRODUCT.md`. There is no list of Qt screens to reproduce. The measure is whether each task a person can do today is still possible, or was removed on purpose in the feature audit.
 **Consequence.** The temporary Qt panel host from the first plan is dropped. Complex panels stay available in the Qt application until they are rebuilt or become optional extensions.
 
-## ADR-013: Leave the memory store as it is for now. Proposed
+## ADR-013: Leave the memory store as it is for now. Accepted
 
 **Decision.** The move to SQLite with embeddings leaves Phase 2. It returns in Phase 5 only if a test shows that the present search misses relevant memories or is slow at a realistic size.
 **Why.** No measurement shows a problem, and it would put user data at risk.
+
+## ADR-014: Credentials only in a system store or behind a passphrase. Accepted
+
+**Decision.** DPAPI on Windows, Keychain on macOS, Secret Service on Linux. Where none is available, the person chooses a passphrase or enters the credential at each start. A credential, or the key that protects it, is never written in readable form, and never without telling the person.
+**Why.** The present code does write the key to a file outside Windows, and in the last case stores the credential itself. This was silent apart from a line in the log.
+**Library.** `keyring` first, with its backends named explicitly.

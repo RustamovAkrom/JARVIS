@@ -77,6 +77,7 @@ Or enter the key again in setup. A protected key opens only for the same Windows
 | Phase 0 baseline, `pytest tests` | 770 passed, 1 failed (B6), 7 skipped |
 | After Phase 1, `pytest tests`, isolated profile, offscreen, Windows | 846 passed, 0 failed, 7 skipped, 67 subtests passed |
 | After the approval policy, same setup | 882 passed, 0 failed, 7 skipped, 67 subtests passed |
+| After the reminder fix (837809b), same setup | 902 passed, 0 failed, 7 skipped |
 | Approval tests against code with one protection removed (remote limit, argument check, session check) | 14, 1 and 1 failures: each removal is noticed |
 | Real window, offscreen: Confirm and Cancel pressed | Confirm ran the action once, Cancel ran nothing |
 | Real app started offscreen with a dummy key | Runs; no listening port; key converted; key absent from the log |
@@ -89,8 +90,9 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 - `core/cloud.py deploy` stops because its file list names three files that are not in the repository, and omits two that `config_manager` imports. The original branch has the same fault.
 - `fix_network_access` has no caller, so JARVIS reports a Windows Firewall block but does not repair it.
 - Credentials in plugin and provider settings are still plaintext.
+- Outside Windows, the key that protects credentials is kept in a readable file, and without a key the credential is stored unprotected (Phase 2, step 6).
 - Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
-- On a Windows that is not in English, expired reminders are never cleaned up, because `actions/reminder.py` looks for English text in the answer of `schtasks`. It retries at every start.
+- Expired reminders on a Windows that is not in English: fixed in 837809b.
 - YouTube, WhatsApp and game-launcher plugins press keys without the Computer Permissions switches.
 
 ## Migration risks

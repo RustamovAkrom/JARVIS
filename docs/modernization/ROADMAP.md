@@ -26,11 +26,21 @@ Moved to Phase 2: CI on this branch, protection of the other credentials.
 ## Before Phase 2: Direction
 
 - [x] Roadmap, framework reassessment, capability matrix, interface direction, settings and feature audit, permission model, component research
-- [ ] Owner's approval of `PHASE_2_PLAN.md` and ADR-008 to ADR-011, ADR-013
+- [x] Owner's approval of `PHASE_2_PLAN.md`, ADR-009, ADR-011, ADR-013 and ADR-014 (2026-12-23)
 
-## Phase 2: Decouple and modernize the Python backend
+## Phase 2: Decouple and modernize the Python backend. In progress
 
-Details, order and checks in `PHASE_2_PLAN.md`.
+Details, checks and results in `PHASE_2_PLAN.md`.
+
+- [ ] 1 CI for this branch
+- [ ] 2 `UiPort`
+- [ ] 3 Start without Qt
+- [ ] 4 Platform adapters
+- [ ] 5 Divide `main.py`
+- [ ] 6 Settings and credentials
+- [ ] 7 Fewer questions, session trust, Stop everything
+- [ ] 8 Smaller tool list
+- [ ] 9 Connection for the Rust interface
 
 Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.
 
