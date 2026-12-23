@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtGui import QPalette
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from gui.themes.manager import ThemeManager
 from gui.components.widgets import BusySpinner
@@ -18,10 +18,11 @@ from gui.themes.tokens import (
     apply_ui_theme,
     current_palette,
 )
+from tests.qt_app import qt_app
 
 
 def _app():
-    return QApplication.instance() or QApplication([])
+    return qt_app()
 
 
 def test_theme_manager_renders_styles_from_each_current_palette_without_drift():

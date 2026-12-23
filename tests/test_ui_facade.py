@@ -5,7 +5,6 @@ import gui.app.main_window as implementation
 import ui
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QLineEdit,
     QScrollArea,
@@ -16,6 +15,7 @@ from gui.components.inputs import ChatInput
 from gui.panels.debug.log_widget import LogWidget
 from gui.panels.system_monitor.metrics import _SysMetrics
 from gui.panels.system_monitor.widgets import MetricGauge, MetricTrendChart
+from tests.qt_app import qt_app
 
 
 class UiFacadeTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class UiFacadeTests(unittest.TestCase):
         self.assertIs(ui._SysMetrics, _SysMetrics)
 
     def test_left_monitor_scroll_surfaces_do_not_cover_panel_theme(self):
-        app = QApplication.instance() or QApplication([])
+        app = qt_app()
         # Keep this UI test independent from developer preferences and native
         # multimedia backends. Video playback is not under test; constructing
         # QMediaPlayer starts platform-specific FFmpeg/audio workers that are

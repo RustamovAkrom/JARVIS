@@ -3,16 +3,15 @@ import unittest
 from datetime import datetime, timedelta
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
 from gui.panels.reminders import RemindersPanel
+from tests.qt_app import qt_app
 
 
 class RemindersPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     @staticmethod
     def _reminder(reminder_id, minutes, message):

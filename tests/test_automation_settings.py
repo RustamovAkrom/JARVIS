@@ -2,10 +2,11 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QWidget
 import memory.config_manager as config
 from core.routines import runtime
 from gui.settings.categories.automation import AutomationSettingsPage
+from tests.qt_app import qt_app
 
 
 class FakeEngine:
@@ -47,7 +48,7 @@ class FakeEngine:
 
 
 def test_presence_settings_apply_and_persist(monkeypatch, tmp_path):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "api_keys.json")
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     applied = []
@@ -64,7 +65,7 @@ def test_presence_settings_apply_and_persist(monkeypatch, tmp_path):
 
 
 def test_routine_settings_list_toggle_remove_and_quiet(monkeypatch):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     engine = FakeEngine()
     monkeypatch.setattr(runtime, "_engine", engine)
     page = AutomationSettingsPage()
@@ -81,7 +82,7 @@ def test_routine_settings_list_toggle_remove_and_quiet(monkeypatch):
 
 
 def test_integrated_listener_needs_no_companion_executable(monkeypatch):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     import gui.settings.categories.automation as automation
 
     monkeypatch.setattr(automation, "listener_status", lambda: None)
@@ -94,7 +95,7 @@ def test_integrated_listener_needs_no_companion_executable(monkeypatch):
 
 
 def test_listener_toggle_uses_shared_cli_lifecycle(monkeypatch):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     import gui.settings.categories.automation as automation
 
     calls = []
@@ -120,7 +121,7 @@ def test_listener_toggle_uses_shared_cli_lifecycle(monkeypatch):
 
 
 def test_autostart_is_independent_of_current_listener_state(monkeypatch):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     import gui.settings.categories.automation as automation
 
     configured = []

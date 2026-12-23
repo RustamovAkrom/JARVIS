@@ -3,15 +3,16 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QPushButton
+from PyQt6.QtWidgets import QPushButton
 from PyQt6.QtCore import Qt
 from gui.panels.tasks import TaskPanel
+from tests.qt_app import qt_app
 
 
 class TaskPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_task_panel_uses_one_outer_scroll_area_for_narrow_windows(self):
         from PyQt6.QtWidgets import QScrollArea

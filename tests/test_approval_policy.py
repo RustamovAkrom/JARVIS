@@ -14,6 +14,7 @@ import pytest
 from core import approval_log, confirm, os_privileges, undo
 from core.confirm import RemoteApprover, Risk
 from plugins import telegram_remote as telegram
+from tests.qt_app import qt_app
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAT, OTHER = 1001, 2002
@@ -467,11 +468,11 @@ def test_dashboard_has_no_way_to_approve():
 
 
 def test_banner_answers_only_the_question_it_shows(gate):
-    from PyQt6.QtWidgets import QApplication, QLabel, QPushButton
+    from PyQt6.QtWidgets import QLabel, QPushButton
 
     from gui.app.main_window import ConfirmBanner, MainWindow
 
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     first = gate.ask()
     confirm.cancel()
     second = gate.ask()

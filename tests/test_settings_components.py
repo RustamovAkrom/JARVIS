@@ -6,7 +6,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import QProcess, Qt
 from PyQt6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QComboBox,
     QLineEdit,
@@ -49,12 +48,13 @@ from gui.themes.tokens import (
     current_theme_mode,
 )
 from gui.themes.typography import FONT_MONO, FONT_UI, TypeScale, mono_font, ui_font
+from tests.qt_app import qt_app
 
 
 class SettingsComponentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_settings_titles_use_theme_text_token(self):
         from gui.components.settings import _row_style

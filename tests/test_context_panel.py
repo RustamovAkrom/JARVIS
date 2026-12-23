@@ -3,14 +3,15 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QLabel
+from PyQt6.QtWidgets import QLabel
 from gui.panels.context import ContextPanel
+from tests.qt_app import qt_app
 
 
 class ContextPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_renders_compact_context_dashboard(self):
         panel = ContextPanel(

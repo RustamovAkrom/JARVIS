@@ -4,6 +4,7 @@ import copy
 import os
 
 import pytest
+from tests.qt_app import qt_app
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -131,9 +132,8 @@ class InlinePool:
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     yield app
 
 

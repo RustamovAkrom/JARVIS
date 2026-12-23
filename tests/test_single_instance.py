@@ -11,9 +11,8 @@ import pytest
 
 pytest.importorskip("PyQt6.QtNetwork")
 
-from PyQt6.QtCore import QCoreApplication
-
 from core.single_instance import SingleInstance
+from tests.qt_app import qt_app
 
 ROOT = Path(__file__).resolve().parent.parent
 _CHILD = """
@@ -30,7 +29,7 @@ instance.close()
 
 @pytest.fixture
 def app():
-    yield QCoreApplication.instance() or QCoreApplication([])
+    return qt_app()
 
 
 def _launch(app, app_id, profile, cwd):

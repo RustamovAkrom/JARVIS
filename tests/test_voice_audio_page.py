@@ -5,15 +5,16 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QWidget
 
 from gui.settings.categories.audio import VoiceAudioPage
+from tests.qt_app import qt_app
 
 
 class VoiceAudioPageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_wake_word_sensitivity_is_visible_and_applies_changes(self):
         devices = QWidget()

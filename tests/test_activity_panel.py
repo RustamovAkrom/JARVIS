@@ -3,15 +3,14 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication
-
 from gui.panels.activity import ActivityPanel
+from tests.qt_app import qt_app
 
 
 class ActivityPanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_classifies_existing_log_messages(self):
         self.assertEqual(ActivityPanel.classify("ERR: tool failed"), "errors")
