@@ -12,6 +12,8 @@ Decided by the owner on 2026-12-23: JARVIS becomes a redesigned, light, cross-pl
 
 ## Interface *(proposed)*
 
+A clickable prototype, its design decisions and the open questions are in `PROTOTYPE.md`. It proposes a line in place of the orb described below.
+
 ### Structure
 
 One window with a narrow sidebar and one main area. No permanent side panels.

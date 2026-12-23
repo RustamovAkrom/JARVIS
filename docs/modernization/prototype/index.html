@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS design prototype</title>
+<meta name="claude:search" content="Clickable design prototype of the JARVIS desktop assistant. Try the conversation, activity, library, extensions, settings, quick bar and computer control screens in light and dark, in English, Russian and Uzbek, with Windows, macOS and Linux window styles. All data is made up.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bench" aria-label="Prototype controls"></header>
+<main id="stage">
+  <div id="sysbar"></div>
+  <section id="sheet" aria-label="Sample spreadsheet"></section>
+  <section id="win" aria-label="JARVIS">
+    <div id="chrome"></div>
+    <div id="app">
+      <nav id="nav"></nav>
+      <div id="main" tabindex="-1"></div>
+    </div>
+  </section>
+  <div id="marks" aria-hidden="true"></div>
+  <div id="control"></div>
+  <div id="quick"></div>
+  <div id="dock"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</main>
+<input type="file" id="picker" multiple hidden>
+<div id="live" class="sr" aria-live="assertive"></div>
+<script src="strings.js"></script>
+<script src="data.js"></script>
+<script src="line.js"></script>
+<script src="views.js"></script>
+<script src="views2.js"></script>
+<script src="app.js"></script>
+<script src="events.js"></script>
+</body>
+</html>

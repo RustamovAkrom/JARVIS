@@ -44,6 +44,8 @@ Details, checks and results in `PHASE_2_PLAN.md`.
 
 Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.
 
+Beside Phase 2, without holding it up: a clickable design prototype (`PROTOTYPE.md`), waiting for the owner's review.
+
 ## Phase 3: Rust foundation
 
 - [ ] Prototype in GPUI Kit and Slint on the three systems. **Decision on ADR-008**
@@ -66,6 +68,8 @@ Exit: every task kept in the feature audit can be done in the new interface; acc
 - [ ] Benchmark first: success, time and wrong actions of today's agent
 - [ ] `agent-desktop` evaluation (ADR-010); elements first, vision second
 - [ ] Control indicator, pause when the person moves the mouse, history
+- [ ] Hints over the screen: outline a control, point at it, explain it
+- [ ] Interrupt JARVIS by voice, on speakers as well as headphones
 - [ ] Memory search measured, then ADR-013 reviewed
 
 ## Phase 6: Security, reliability, performance
