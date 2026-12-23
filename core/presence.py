@@ -9,6 +9,7 @@ application lifecycle and notification delivery.
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 import platform
 import subprocess
 import threading
@@ -54,8 +55,6 @@ def os_idle_seconds() -> Optional[float]:
 
             if not os.environ.get("DISPLAY"):
                 return None
-            import ctypes.util
-
             x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
             xss = ctypes.CDLL(ctypes.util.find_library("Xss") or "libXss.so.1")
 

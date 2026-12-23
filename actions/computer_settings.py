@@ -1273,6 +1273,10 @@ def computer_settings(
             title=title,
             detail=detail,
             run=lambda f=func, a=action: (f(), f"{a} done.")[1],
+            risk=confirm.Risk.PRIVILEGED,
+            action=f"computer_settings.{action}",
+            args=params,
+            privilege="shutdown" if action in ("restart", "shutdown") else "admin",
         )
 
     if action == "volume_set":

@@ -45,6 +45,53 @@ def application_rule_decision(
     return True, ""
 
 
+QUESTION_WAITING = "A confirmation is waiting on screen for the user's answer."
+
+
+def computer_use_refusal(*capabilities: str) -> str:
+    """Why the computer may not be driven right now; "" when it may.
+
+    Asked immediately before each action of a task that runs by itself, so
+    turning a permission off, leaving Agent mode or the end of Full Access
+    stops the task at its next step. Unreadable settings refuse.
+    """
+    try:
+        from core.confirm import pending_title
+        from memory.config_manager import (
+            get_computer_access_settings,
+            get_computer_permissions,
+        )
+
+        if pending_title():
+            # Otherwise JARVIS could press the button a person has to press.
+            return QUESTION_WAITING
+        if get_computer_access_settings()["mode"] != "agent":
+            return "Computer actions are paused in Chat mode."
+        grants = get_computer_permissions()
+    except Exception:
+        return "The permission settings could not be read."
+    missing = [item for item in capabilities if not grants.get(item, False)]
+    if missing:
+        return f"Turned off in Computer Permissions: {', '.join(missing)}."
+    return ""
+
+
+def application_refusal(application=None) -> str:
+    """Why the application rules forbid acting on this program; "" if they do
+    not. A callable is only asked for the name when rules are switched on."""
+    try:
+        from memory.config_manager import get_computer_safety_settings
+
+        settings = get_computer_safety_settings()
+        if not settings.get("application_rules_enabled", False):
+            return ""
+        name = application() if callable(application) else application
+        allowed, reason = application_rule_decision(name, settings)
+        return "" if allowed else reason
+    except Exception:
+        return "The application rules could not be read."
+
+
 COMPUTER_CONTROL_ALIASES = {
     "quit_app": "close_app",
     "center_screen": "center",

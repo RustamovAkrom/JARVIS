@@ -212,6 +212,9 @@ class ConnectedAppsAgent:
                 title=f"CONNECTED APP — {app_name}",
                 detail=f"Allow this task in {app_name}?\n\n{task_text}",
                 run=launch,
+                risk=confirm.Risk.HIGH,
+                action="connected_apps.task",
+                args={"app": app_name, "task": task_text},
             )
         except Exception as exc:
             return outcome.failed(

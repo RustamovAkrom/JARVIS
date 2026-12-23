@@ -273,6 +273,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         title=f"Place a WhatsApp call to {contact}?",
         detail="",
         run=lambda: _run_unconfirmed(parameters, player, session_memory),
+        risk=confirm.Risk.HIGH,
+        action="whatsapp_call.call",
+        args=parameters,
     )
 
 

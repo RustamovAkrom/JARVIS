@@ -164,7 +164,10 @@ _UI_CHAT_FILE = CONFIG_DIR / "ui_chat.json"
 
 
 def _read_full_config() -> dict:
-    """Read api_keys.json config dict. Returns {} on any error."""
+    """The config as stored: secrets stay protected. {} on any error.
+
+    Callers write this dict back, so it must never hold an opened secret.
+    """
     try:
         return json.loads(API_FILE.read_text(encoding="utf-8"))
     except Exception:
@@ -2662,6 +2665,7 @@ class ConfirmBanner(_HudOverlay):
 
     answered = pyqtSignal(bool)
     _OW = 430
+    ARM_MS = 600
 
     def __init__(self, title: str, detail: str, parent=None):
         super().__init__(parent)
@@ -2684,18 +2688,34 @@ class ConfirmBanner(_HudOverlay):
         hdr.setStyleSheet(f"color: {C.ACC}; background: transparent;")
         lay.addWidget(hdr)
 
-        ttl = QLabel(title)
+        # Plain text: the words come from the model, and markup in them could
+        # hide or restyle what the person is asked to approve.
+        ttl = QLabel()
+        ttl.setTextFormat(Qt.TextFormat.PlainText)
+        ttl.setText(title)
         ttl.setWordWrap(True)
         ttl.setFont(QFont(FONT_MONO, 10, QFont.Weight.Bold))
         ttl.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         lay.addWidget(ttl)
 
         if detail:
-            dtl = QLabel(detail)
+            dtl = QLabel()
+            dtl.setTextFormat(Qt.TextFormat.PlainText)
+            dtl.setText(detail)
             dtl.setWordWrap(True)
             dtl.setFont(QFont(FONT_MONO, 8))
             dtl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            lay.addWidget(dtl)
+            if len(detail) > 400 or detail.count("\n") > 8:
+                # All of it stays readable, without a banner taller than the HUD.
+                area = QScrollArea()
+                area.setWidgetResizable(True)
+                area.setFrameShape(QFrame.Shape.NoFrame)
+                area.setStyleSheet("background: transparent;")
+                area.setFixedHeight(150)
+                area.setWidget(dtl)
+                lay.addWidget(area)
+            else:
+                lay.addWidget(dtl)
 
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -2710,6 +2730,12 @@ class ConfirmBanner(_HudOverlay):
             QPushButton:hover {{ background: {C.PRI_GHO}; }}
         """)
         yes.clicked.connect(lambda: self.answered.emit(True))
+        # A click already on its way to what was here before must not answer.
+        yes.setEnabled(False)
+        arm = QTimer(self)  # a child, so it cannot outlive the button
+        arm.setSingleShot(True)
+        arm.timeout.connect(lambda: yes.setEnabled(True))
+        arm.start(self.ARM_MS)
         row.addWidget(yes)
 
         no = QPushButton("CANCEL")
@@ -8318,7 +8344,8 @@ class MainWindow(QMainWindow):
     _video_mute_sig = pyqtSignal(bool)
     _clipboard_sig = pyqtSignal(str)  # clipboard text changed (thread-safe)
     _region_analysis_sig = pyqtSignal(str, bool)
-    _confirm_sig = pyqtSignal(str, str)  # (title, detail) — irreversible-action gate
+    # (title, detail, request id) — irreversible-action gate
+    _confirm_sig = pyqtSignal(str, str, str)
     _confirm_hide_sig = pyqtSignal()
     _wake_dl_sig = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
     _quiz_sig = pyqtSignal(str, object, object)  # (topic, questions, grader)
@@ -8514,6 +8541,7 @@ class MainWindow(QMainWindow):
             None  # callable: () -> None — reopen audio streams
         )
         self._confirm_overlay = None  # live ConfirmBanner, if one is on screen
+        self._confirm_approver = None  # proof of being the window (core/confirm)
         self.get_plugins = None  # callable: () -> list[dict], set by JarvisLive
         self.get_plugin_settings = (
             None  # callable: () -> list[dict] settings schemas, set by JarvisLive
@@ -10578,7 +10606,9 @@ class MainWindow(QMainWindow):
         )
 
     def _restore_from_tray(self) -> None:
-        self.showNormal()
+        # Clear only the minimized flag: showNormal() would also shrink a
+        # window the user had maximized.
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -13988,7 +14018,7 @@ class MainWindow(QMainWindow):
         dashboard_https = QCheckBox(self._tr("Use HTTPS for phone remote control"))
         dashboard_https.setObjectName("dashboard_https")
         dashboard_https.setChecked(
-            bool(_read_full_config().get("dashboard_https", False))
+            _read_full_config().get("dashboard_https") is not False
         )
         dashboard_https.toggled.connect(self._save_dashboard_https_setting)
         remote_security.add_row(
@@ -18240,10 +18270,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _open_memory_panel(self):
         self._show_settings_category("memory")
 
-    def _show_confirm_banner(self, title: str, detail: str):
+    def _show_confirm_banner(self, title: str, detail: str, request_id: str = ""):
         self._hide_confirm_banner()
         ov = ConfirmBanner(title, detail, parent=self.centralWidget())
-        ov.answered.connect(self._on_confirm_answered)
+        # Tied to the question this banner shows, not to whatever is waiting
+        # when the button is pressed.
+        ov.answered.connect(
+            lambda accepted: self._on_confirm_answered(accepted, request_id)
+        )
         self._centre_overlay(ov)
         self._confirm_overlay = ov
 
@@ -18254,7 +18288,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             ov.deleteLater()
             self._confirm_overlay = None
 
-    def _on_confirm_answered(self, accepted: bool):
+    def _on_confirm_answered(self, accepted: bool, request_id: str = ""):
         # Tear the banner down first: core.confirm.resolve() may be about to
         # shut the machine down, and a live widget mid-callback is not where you
         # want to be when that happens.
@@ -18262,7 +18296,13 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         try:
             from core.confirm import resolve
 
-            resolve(bool(accepted))
+            answer = resolve(
+                bool(accepted),
+                request_id=request_id,
+                approver=self._confirm_approver,
+            )
+            if accepted and not answer.ok:
+                self._log.append_log(f"SYS: Not performed — {answer.message}")
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
 
@@ -19465,7 +19505,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             d = json.loads(API_FILE.read_text(encoding="utf-8"))
             if not isinstance(d, dict) or not d.get("os_system"):
                 return False
-            if d.get("gemini_api_key"):
+            from core import config_secrets
+
+            # A key copied from another computer does not open here; treat it as
+            # missing so setup asks for it instead of failing to connect.
+            if config_secrets.revealed(d).get("gemini_api_key"):
                 return True
 
             # Gemini is not mandatory when the user has already configured
@@ -19598,6 +19642,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
 
         try:
+            from memory.config_manager import sealed_gemini_key
+
+            updates["gemini_api_key"] = sealed_gemini_key(key)
             update_json(API_FILE, lambda current: current.update(updates))
         except Exception as exc:
             QMessageBox.critical(
@@ -20261,10 +20308,15 @@ class JarvisUI:
         target = str(chat_id or self._win._active_chat_id or "")
         self._win._chat_log_sig.emit(str(text or ""), target)
 
-    def show_confirm(self, title: str, detail: str) -> None:
+    def set_confirm_approver(self, approver) -> None:
+        self._win._confirm_approver = approver
+
+    def show_confirm(self, title: str, detail: str, request_id: str = "") -> None:
         """Thread-safe: raise the irreversible-action gate. Called from action
         handlers running in executor threads, so it goes through a signal."""
-        self._win._confirm_sig.emit(str(title)[:120], str(detail)[:300])
+        from core.confirm import clip
+
+        self._win._confirm_sig.emit(clip(title, 160), clip(detail), str(request_id))
 
     def hide_confirm(self) -> None:
         """Thread-safe: take the gate down."""

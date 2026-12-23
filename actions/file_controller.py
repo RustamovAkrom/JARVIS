@@ -267,6 +267,7 @@ def create_file(path: str, name: str = "", content: str = "") -> str:
         push_undo(
             f"created {target.name}",
             _undo_write(target, previous) if existed else _undo_create(target),
+            destructive=True,
         )
         return f"File created: {target.name}"
     except Exception as e:
@@ -395,7 +396,9 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
                 _copy.unlink()
             return f"Removed the copy in {_copy.parent.name}/."
 
-        push_undo(f"copied {src.name} to {dst.parent.name}/", _undo_copy)
+        push_undo(
+            f"copied {src.name} to {dst.parent.name}/", _undo_copy, destructive=True
+        )
 
         return f"Copied: {src.name} → {dst.parent.name}/"
 
@@ -476,17 +479,39 @@ def write_file(
                 undoable = False  # binary, locked, unreadable
 
         mode = "a" if append else "w"
-        with open(target, mode, encoding="utf-8") as f:
-            f.write(content)
 
-        action = "Appended to" if append else "Written to"
-        if undoable:
-            push_undo(f"wrote to {target.name}", _undo_write(target, previous))
-            return f"{action}: {target.name}"
-        return (
-            f"{action}: {target.name}. "
-            f"(Too large to keep a copy of the old contents, so this one "
-            f"cannot be undone.)"
+        def write() -> str:
+            with open(target, mode, encoding="utf-8") as f:
+                f.write(content)
+
+            action = "Appended to" if append else "Written to"
+            if undoable:
+                push_undo(
+                    f"wrote to {target.name}",
+                    _undo_write(target, previous),
+                    destructive=True,
+                )
+                return f"{action}: {target.name}"
+            return (
+                f"{action}: {target.name}. "
+                f"(Too large to keep a copy of the old contents, so this one "
+                f"cannot be undone.)"
+            )
+
+        if undoable or append:
+            return write()
+        # The old contents would be gone for good, so a person decides.
+        from core import confirm
+
+        return confirm.request(
+            key=f"file_controller.overwrite:{target}",
+            title=f"Replace {target.name}?",
+            detail=f"{target}\nThe current contents are too large to keep a copy "
+            "of, so replacing them cannot be undone.",
+            run=write,
+            risk=confirm.Risk.DESTRUCTIVE,
+            action="file_controller.write",
+            args={"path": str(target), "content": content},
         )
     except Exception as e:
         return f"Could not write file: {e}"

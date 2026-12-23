@@ -797,6 +797,18 @@ class ConnectedAppsService:
                 title=f"Connected App — {tool_name}",
                 detail=f"Execute {tool_name} with arguments:\n\n{args!r}",
                 run=lambda: adapter.execute(cid, tool_name, args),
+                # These descriptions ship with JARVIS, so "read only" is a fact.
+                risk=(
+                    confirm.Risk.DESTRUCTIVE
+                    if tool.destructive
+                    else (
+                        confirm.Risk.MEDIUM
+                        if tool.read_only is True
+                        else confirm.Risk.HIGH
+                    )
+                ),
+                action=f"connected_apps.{tool_name}",
+                args=args,
             )
         return adapter.execute(cid, tool_name, args)
 
@@ -1141,6 +1153,15 @@ class ConnectedAppsService:
                 title=f"Connected App — {tool}",
                 detail=f"Execute tool {tool} with arguments:\\n\\n{args!r}",
                 run=run_confirmed,
+                # The server describes its own tools. That may raise the risk,
+                # never lower it: an MCP tool is at least HIGH.
+                risk=(
+                    confirm.Risk.DESTRUCTIVE
+                    if destructive_hint is True
+                    else confirm.Risk.HIGH
+                ),
+                action=f"connected_apps.{tool}",
+                args=args,
             )
 
         try:

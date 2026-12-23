@@ -255,7 +255,7 @@ try:
     from core import confirm
 
     shown = []
-    confirm.bind(lambda title, detail: shown.append((title, detail)), lambda: None)
+    confirm.bind(lambda title, detail, _id: shown.append((title, detail)), lambda: None)
     r = W.window_control({"action": "close_others", "keep": ["Spotify"]})
     check(
         "a confirmation is put on screen instead of closing anything",

@@ -157,8 +157,12 @@ _LIVE_SYSTEM = (
 
 
 def _config() -> dict:
+    from core import config_secrets
+
     try:
-        return json.loads(PATHS.api_config_file.read_text(encoding="utf-8"))
+        return config_secrets.revealed(
+            json.loads(PATHS.api_config_file.read_text(encoding="utf-8"))
+        )
     except Exception:
         return {}
 
@@ -461,6 +465,16 @@ def _active_window_id():
         return None
 
 
+def _refusal() -> str:
+    """Why a reply may not be sent now, from the user's own settings."""
+    from core.appidentity import foreground_application
+    from core.computer_permissions import application_refusal, computer_use_refusal
+
+    return computer_use_refusal(
+        "observe_screen", "type", "clipboard"
+    ) or application_refusal(foreground_application)
+
+
 def _send_reply(reply: str, os_name: str) -> None:
     """Paste into the ALREADY-FOCUSED input box — never clicks anything.
     The user put the caret in the message box; every chat app keeps focus
@@ -494,6 +508,8 @@ def _takeover_loop(
     user_instruction: str, duration_s: float, player, stop_evt: threading.Event
 ) -> None:
     import pyautogui  # noqa: F401  (failsafe stays enabled — corner = abort)
+
+    from core.computer_permissions import QUESTION_WAITING
 
     def _log(msg: str) -> None:
         if player:
@@ -616,6 +632,17 @@ def _takeover_loop(
                     seen_chat = True
                     misses = 0
                     sent = []
+                    # Read again before every reply: turning a permission off
+                    # has to end a takeover that is already running.
+                    refused = _refusal()
+                    if refused == QUESTION_WAITING:
+                        prev_raw = None  # look again once it is answered
+                        stop_evt.wait(_POLL_SECONDS)
+                        continue
+                    if refused:
+                        ended = f"not allowed any more ({refused})"
+                        _log(f"JARVIS: Chat takeover ended — {refused}")
+                        break
                     for i, part in enumerate(_split_messages(verdict)):
                         if i and stop_evt.wait(_BURST_GAP):
                             break  # stopped mid-burst

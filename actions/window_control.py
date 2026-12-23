@@ -500,6 +500,9 @@ def _close_others(keep: list[str]) -> str:
         title=f"Close {len(apps)} apps",
         detail=f"{listed} (kept: {', '.join(keep) or 'nothing'})",
         run=run,
+        risk=confirm.Risk.DESTRUCTIVE,
+        action="window_control.close_others",
+        args={"apps": apps, "keep": keep},
     )
 
 

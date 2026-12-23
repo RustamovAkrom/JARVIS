@@ -839,6 +839,7 @@ class _BrowserSession:
         return self._page
 
     async def go_to(self, url: str) -> str:
+        from core.security_logging import redact_sensitive_text
 
         url = _normalize_url(url)
         page = await self._get_page()
@@ -852,8 +853,6 @@ class _BrowserSession:
             except PlaywrightTimeout:
                 pass  # page may have partially loaded — check URL below
             except Exception as e:
-                from core.security_logging import redact_sensitive_text
-
                 print(
                     f"[Browser] goto exception (non-fatal): {redact_sensitive_text(e)}"
                 )

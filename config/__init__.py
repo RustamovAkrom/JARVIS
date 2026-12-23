@@ -14,9 +14,11 @@ def _platform_os() -> str:
 
 
 def get_config() -> dict:
+    from core import config_secrets
+
     try:
         with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+            return config_secrets.revealed(json.load(f))
     except Exception:
         return {}
 

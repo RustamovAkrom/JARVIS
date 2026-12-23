@@ -2215,7 +2215,10 @@ def _act(
         return screenact.set_value(aimed, step.value)
     if action == "focus":
         focused = screenact.focus_app(step.app)
-        if focused.ok or screenact.FAILSAFE in (focused.error or ""):
+        if focused.ok or any(
+            final in (focused.error or "")
+            for final in (screenact.FAILSAFE, screenact.PERMISSION)
+        ):
             return focused
         # The window list reads "program - title" and models copy it whole
         # ("SystemSettings.exe - Settings"): each part is a name to try.
@@ -3171,6 +3174,8 @@ def run(
                     "someone may be using it, so I stopped",
                     number,
                 )
+            if not outcome.ok and screenact.PERMISSION in (outcome.error or ""):
+                return result(STOPPED, outcome.error, number)
             if not outcome.ok and screenact.FAILSAFE in (outcome.error or ""):
                 # The mouse is in a screen corner: the stop that works when
                 # nothing else does. Every further action would be refused

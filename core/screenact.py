@@ -223,6 +223,34 @@ def available() -> tuple[bool, str]:
     return _permitted()
 
 
+# Every action refused by the user's settings starts its error with this. A run
+# must end on it, not retry: the next action would be refused the same way.
+PERMISSION = "not allowed by the user's computer permissions"
+
+
+def _may(*capabilities: str) -> tuple[bool, str]:
+    """available(), and the user's own settings, read again for every action."""
+    ok, why = available()
+    if not ok:
+        return ok, why
+    from core.computer_permissions import QUESTION_WAITING, computer_use_refusal
+
+    refused = computer_use_refusal(*capabilities)
+    if refused == QUESTION_WAITING:
+        return False, refused  # passes by itself: not a reason to end the run
+    return (False, f"{PERMISSION}: {refused}") if refused else (True, "")
+
+
+def _program_refusal(point: Optional["Point"] = None) -> str:
+    """The application rules, for the window at a point or the one in front."""
+    from core.appidentity import foreground_application
+    from core.computer_permissions import application_refusal
+
+    return application_refusal(
+        lambda: (_occluding_process(point) if point else "") or foreground_application()
+    )
+
+
 # ---------------------------------------------------------------------------
 # Aiming
 # ---------------------------------------------------------------------------
@@ -513,7 +541,7 @@ def click(
     if button == "right":
         action = "right_click"
 
-    ok, why = available()
+    ok, why = _may("move_mouse", "click")
     if not ok:
         return _fail(action, why)
 
@@ -521,6 +549,9 @@ def click(
     if refusal is not None:
         return refusal
     assert point is not None
+    refused = _program_refusal(point)
+    if refused:
+        return _fail(action, refused)
 
     warnings: list[str] = _aim_warnings(target)
     try:
@@ -727,13 +758,16 @@ def set_value(target: Target, value: float) -> Act:
         slider controls changed with it). Windows (UI Automation RangeValue)
         today; elsewhere the answer says to use the keyboard.
     """
-    ok, why = available()
+    ok, why = _may("click")
     if not ok:
         return _fail("set_value", why)
     point, refusal = _resolve(target, "set_value")
     if refusal is not None:
         return refusal
     assert point is not None
+    refused = _program_refusal(point)
+    if refused:
+        return _fail("set_value", refused)
     if _OS != "windows":
         return _fail(
             "set_value",
@@ -822,7 +856,7 @@ def hover(target: Target) -> Act:
     them need this, and none of them needs a click that might commit to
     something.
     """
-    ok, why = available()
+    ok, why = _may("move_mouse")
     if not ok:
         return _fail("hover", why)
     point, refusal = _resolve(target, "hover")
@@ -848,7 +882,7 @@ def hover(target: Target) -> Act:
 
 
 def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
-    ok, why = available()
+    ok, why = _may("move_mouse", "click")
     if not ok:
         return _fail("drag", why)
 
@@ -859,6 +893,12 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
     if refusal is not None:
         return refusal
     assert a is not None and b is not None
+    refused = _program_refusal(b)
+    if refused:
+        return _fail("drag", refused)
+    refused = _program_refusal(a)
+    if refused:
+        return _fail("drag", refused)
 
     try:
         # The destination is checked before anything is pressed: a drag that
@@ -949,7 +989,7 @@ def scroll(
     whichever of the two the pointer is over, and an agent that scrolls the
     wrong panel then reports that the item it wanted is still not visible.
     """
-    ok, why = available()
+    ok, why = _may("move_mouse")
     if not ok:
         return _fail("scroll", why)
 
@@ -1211,9 +1251,12 @@ def _chord_windows(parts: list) -> bool:
 
 def press(keys: str, *, presses: int = 1) -> Act:
     """A key or a chord: "enter", "esc", "ctrl+s", "alt+tab", "ctrl+shift+n"."""
-    ok, why = available()
+    ok, why = _may("type")
     if not ok:
         return _fail("press", why)
+    refused = _program_refusal()
+    if refused:
+        return _fail("press", refused)
 
     parts = [
         normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()
@@ -1290,9 +1333,12 @@ def type_text(
     A field the platform marks as secret is refused before any of this, and
     that refusal has no override.
     """
-    ok, why = available()
+    ok, why = _may("type")
     if not ok:
         return _fail("type", why)
+    refused = _program_refusal()
+    if refused:
+        return _fail("type", refused)
 
     text = str(text if text is not None else "")
     label, origin = "", ""
@@ -1919,9 +1965,14 @@ def focus_app(name: str) -> Act:
         not this application, that is a failure with the one piece of advice
         that works: start it instead, which wakes a suspended application.
     """
-    ok, why = available()
+    ok, why = _may("find_elements")
     if not ok:
         return _fail("focus_app", why)
+    from core.computer_permissions import application_refusal
+
+    refused = application_refusal(name)
+    if refused:
+        return _fail("focus_app", refused)
     try:
         from core import appidentity, screenview
 
@@ -1994,7 +2045,7 @@ def focus_window(pid: int, name: str = "", title: str = "") -> Act:
     reported — "the window that was in front before the assistant" — so there
     is no name to match and nothing to guess. Refuses the assistant's own.
     """
-    ok, why = available()
+    ok, why = _may("find_elements")
     if not ok:
         return _fail("focus_window", why)
     try:

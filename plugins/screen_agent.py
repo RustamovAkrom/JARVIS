@@ -541,6 +541,11 @@ def _await_approval(
             run=yes,
             report=lambda _r: None,
             on_cancel=event.set,
+            # The model judges how risky a step is, so an ordinary one is still
+            # HIGH: its judgement may raise the level but not lower it.
+            risk=confirm.Risk.DESTRUCTIVE if irreversible else confirm.Risk.HIGH,
+            action="screen_agent.step",
+            args={"step": description},
         )
     try:
         if not event.is_set():
@@ -587,7 +592,15 @@ except ImportError:  # an older core: nothing to show
 
 def confirm_mode(cfg: dict, from_phone: bool) -> str:
     """ "every step" or "irreversible" for this task. Started from the phone
-    it is the phone's own setting, every step unless the user narrowed it."""
+    it is the phone's own setting, every step unless the user narrowed it.
+    The "ask" access level in Computer Permissions always means every step."""
+    try:
+        from memory.config_manager import get_computer_access_settings
+
+        if get_computer_access_settings()["access_level"] == "ask":
+            return "every step"
+    except Exception:
+        return "every step"
     if from_phone:
         return str(
             cfg.get("phone_confirm_mode") or _DEFAULTS["phone_confirm_mode"]

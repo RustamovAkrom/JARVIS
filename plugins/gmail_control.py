@@ -191,9 +191,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return confirm.request(
             key="gmail_send",
             title=t("confirm.send_email", to=to),
-            detail=(f"{subject}\n\n{body}" if subject else body)[:600],
+            detail=confirm.clip(f"{subject}\n\n{body}" if subject else body),
             run=lambda: _run_unconfirmed(parameters, player, session_memory),
-            on_behalf=True,
+            risk=confirm.Risk.HIGH,
+            action="gmail_control.send",
+            args=parameters,
         )
     result = _run_unconfirmed(parameters, player, session_memory)
     if str(p.get("action") or "check").strip().lower() in ("check", "search", "read"):

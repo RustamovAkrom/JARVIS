@@ -118,6 +118,11 @@ class PluginRegistry:
     def has(self, name: str) -> bool:
         return name in self._plugins
 
+    def is_external(self, name: str) -> bool:
+        """Did this plugin come from the user's folder, not from the app?"""
+        rec = self._plugins.get(name)
+        return bool(rec and rec.plugin_root)
+
     def scheduling(self, name: str) -> Optional[str]:
         """How this plugin's result should re-enter the conversation, if it said."""
         rec = self._plugins.get(name)

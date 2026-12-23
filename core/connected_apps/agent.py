@@ -300,6 +300,9 @@ class ConnectedAppsAgent:
                 title=f"CONNECTED APP — {app}",
                 detail=f"Allow this task in {app}?\n\n{task}",
                 run=launch,
+                risk=confirm.Risk.HIGH,
+                action=f"connected_apps.{key}",
+                args={"app": app, "task": task},
             )
         return launch()
 

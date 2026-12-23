@@ -134,6 +134,10 @@ WHAT IT DELIBERATELY DOES NOT DO
     is physically there. That is the correct answer, not a limitation: a remote
     channel must not be able to confirm an irreversible action on its own.
 
+    /approve covers only low and medium risk actions that the same chat asked
+    for, once, with the code of that exact question. core/confirm decides that,
+    for every caller; nothing in this file can widen it.
+
     And it makes no promise it cannot keep: once text reaches the Live session it
     is indistinguishable from text typed at the desk, so this file cannot give
     remote commands a smaller tool set than local ones. What it CAN gate, it
@@ -288,6 +292,28 @@ _CORE_OPS = (
         "button": False,
         "desc": "stop the bridge AND erase every approved phone in one step",
         "where": "both",
+        "gate": None,
+        "arg": None,
+    },
+    # `action` is None so that the model is never offered these: an approval
+    # comes from a person's own message, not from a tool call.
+    {
+        "action": None,
+        "cmd": "approve",
+        "icon": "✅",
+        "button": False,
+        "desc": "approve the low or medium risk action this chat asked for",
+        "where": "remote",
+        "gate": None,
+        "arg": "the code shown with the question",
+    },
+    {
+        "action": None,
+        "cmd": "deny",
+        "icon": "✖",
+        "button": False,
+        "desc": "cancel the action that is waiting for a confirmation",
+        "where": "remote",
         "gate": None,
         "arg": None,
     },
@@ -1121,6 +1147,54 @@ def _turn_active() -> bool:
     return True
 
 
+def _session(chat_id) -> str:
+    return f"telegram:{chat_id}"
+
+
+def _current_session() -> str:
+    """For core/confirm: the chat whose request is being served, or ''."""
+    chat = _state.get("turn_chat")
+    return _session(chat) if chat and _turn_active() else ""
+
+
+def _question_text(chat_id: int) -> str:
+    """The waiting question as this chat may see it, or ''.
+
+    Whether it may be approved from here is decided by core/confirm, never in
+    this file: what is destructive, privileged or high risk is not.
+    """
+    from core import confirm
+
+    asked = confirm.pending_for(confirm.RemoteApprover(_session(chat_id)))
+    if asked is None:
+        return ""
+    if asked["reason"]:
+        return f"⚠ {asked['title']}\n\n{asked['reason']}\n\n/deny cancels it."
+    return (
+        f"⚠ {asked['title']}\nRisk: {asked['risk']}\n\n{asked['detail']}\n\n"
+        f"/approve {asked['id']}  — do exactly this, once\n/deny  — cancel it"
+    )
+
+
+def _approve_from_chat(chat_id: int, code: str) -> str:
+    from core import confirm
+
+    answer = confirm.approve(
+        code.strip().upper(), confirm.RemoteApprover(_session(chat_id))
+    )
+    if not answer.ok:
+        return f"Not approved. {answer.message}"
+    return "Approved. It is running now."
+
+
+def _deny_from_chat(chat_id: int) -> str:
+    from core import confirm
+
+    if confirm.cancel(by=_session(chat_id)):
+        return "Cancelled. Nothing was done."
+    return "Nothing is waiting for a confirmation."
+
+
 def _maybe_relay(line: str) -> None:
     """Forward one activity-log line, if it belongs to the turn a phone started.
 
@@ -1627,12 +1701,16 @@ def _watcher(player, stop: threading.Event) -> None:
             if title and title != was:
                 # It went up. The assistant has already been told to say so in
                 # the user's own language, and that sentence relays with the
-                # turn — so nothing extra is sent here. The lease is opened so
+                # turn. What is added is the question itself, with its details
+                # and, if it may be approved here, its code. The lease is opened so
                 # anything that goes wrong while the banner waits still gets
                 # through after the turn has gone quiet.
                 chat = _state.get("turn_chat")
                 if chat and (_turn_active() or _lease_active()):
                     _open_lease(chat)
+                    question = _question_text(chat)
+                    if question:
+                        _enqueue(chat, question)
             elif was and not title:
                 # It came down — pressed, cancelled, or timed out; the gate does
                 # not say which and this file will not guess. That it is over is
@@ -1850,6 +1928,12 @@ def _handle(player, msg: dict, token: str) -> None:
             return
         if op["cmd"] == "id":
             _enqueue(chat_id, f"This chat's ID is {chat_id}.")
+            return
+        if op["cmd"] == "approve":
+            _enqueue(chat_id, _approve_from_chat(chat_id, arg))
+            return
+        if op["cmd"] == "deny":
+            _enqueue(chat_id, _deny_from_chat(chat_id))
             return
         if op["cmd"] == "status":
             _enqueue(chat_id, _status_text())
@@ -2281,6 +2365,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return f"Sir, I couldn't reach Telegram: {_scrub(e, token)}"
 
     stop = threading.Event()
+    from core import confirm
+
+    # A question asked while this chat's request is served belongs to this chat.
+    confirm.bind_session_probe(_current_session)
     _state.update(
         {
             "running": True,

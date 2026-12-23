@@ -205,8 +205,14 @@ class _Controller:
                 # Only a thumb raised for the question answers it: one held
                 # since before it appeared was meant for something else.
                 if shown is not None and began is not None and began >= shown:
-                    confirm.resolve(event == "thumbs_up")
-                    self._flash("yes" if event == "thumbs_up" else "no")
+                    if event == "thumbs_down":
+                        confirm.cancel(by="gesture")
+                        self._flash("no")
+                        return
+                    thumb = confirm.GestureApprover()
+                    asked = confirm.pending_for(thumb) or {}
+                    answer = confirm.approve(asked.get("id", ""), thumb)
+                    self._flash("yes" if answer.ok else "use the window")
             except Exception as e:
                 print(f"[Gestures] confirmation: {e}")
             return

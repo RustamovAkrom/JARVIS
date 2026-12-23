@@ -1346,8 +1346,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     return confirm.request(
         key="whatsapp_guard",
         title=title,
-        detail=str(message)[:400],
+        detail=confirm.clip(message),
         run=lambda: _run_unconfirmed(parameters, player, session_memory),
+        risk=confirm.Risk.HIGH,
+        action=f"whatsapp_guard.{action}",
+        args=parameters,
     )
 
 

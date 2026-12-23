@@ -762,8 +762,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return confirm.request(
             key=f"code_helper.{action}",
             title=titles[action],
-            detail=detail[:600],
+            detail=confirm.clip(detail),
             run=lambda: code_helper(p, player=player, speak=_speaker(player)),
+            risk=(
+                confirm.Risk.DESTRUCTIVE
+                if action in ("edit", "optimize")
+                else confirm.Risk.HIGH
+            ),
+            action=f"code_helper.{action}",
+            args=p,
         )
     return code_helper(p, player=player, speak=_speaker(player))
 

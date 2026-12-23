@@ -1,0 +1,113 @@
+# Migration status
+
+Updated 2026-12-23. **Phase 1 implemented on `modernization/v2`, uncommitted, awaiting review.**
+
+## Confirmed bugs
+
+| ID | Bug | Evidence | How confirmed |
+| --- | --- | --- | --- |
+| B1 | Two copies of JARVIS can run at once on Windows. Both processes become "primary", so shared files, microphone and ports are contested. | `core/single_instance.py:29` | Two processes, same endpoint name, both primary |
+| B2 | Even when a second launch does reach the first, the window is not restored: it sends a literal `SHOW\n` (escaped) that never equals `SHOW`. | `core/single_instance.py:61` | Received bytes inspected; signal did not fire |
+| B3 | Presence cannot detect idle time on Windows. A later `import ctypes.util` makes `ctypes` local, the error is swallowed and the result is always `None`. | `core/presence.py:35`, `:57` | Executed |
+| B4 | Firewall setup on Linux uses an undefined `port`. | `dashboard/server.py:599-651` | Static analysis and reading |
+| B5 | Browser new-tab retry raises `NameError` while reporting a failure, hiding the original error. | `actions/browser_control.py:875` | Static analysis and reading |
+| B6 | A test has a fixed date (2026-12-20) and has failed since that day passed. It will block CI and therefore releases. | `tests/test_flight_finder_validation.py:49` | Executed |
+
+Also to review: dashboard and session tasks created without a stored reference (12 reported by Ruff `RUF006`), and the shadowed `core/connected_apps.py`.
+
+B1 to B6 are fixed, each with a regression test. Run against the original code, 7 of those tests fail.
+
+## Phase 1 changes
+
+| Area | Now | Code |
+| --- | --- | --- |
+| Single instance | A Windows named mutex picks the one running copy per user profile; a second launch restores it, and a maximized window stays maximized | `core/single_instance.py` |
+| Gemini key | Stored through DPAPI (OS key store elsewhere). An existing plaintext key is converted at first start | `core/config_secrets.py`, `memory/config_manager.py` |
+| Dashboard | Listens only after Remote Control is opened; HTTPS by default; never falls back to HTTP; both pairing routes rate limited; revoked or expired sessions lose their open connections; no elevated temp script | `dashboard/server.py` |
+| Tool gate | Every model tool call is classified before it runs; unknown plugins ask first | `core/tool_policy.py`, `main.py` `_authorize_tool` |
+| Computer Use | Permissions, Agent mode and application rules are read again before each screen-agent action and each automatic chat reply | `core/screenact.py`, `plugins/chat_takeover.py` |
+| Approvals | Risk levels, desktop-only approval above medium, one-time binding, decision log | `core/confirm.py`, `core/approval_log.py`, `core/os_privileges.py`, `core/undo.py`, `plugins/telegram_remote.py` |
+| Logs | Tool argument values are no longer printed or written to `jarvis.log` | `main.py` |
+
+## Approval policy
+
+`core/confirm.py` decides who may approve. The code that asks sets the risk; what is not stated counts as destructive.
+
+| Risk | Examples | Telegram, same chat, with code | JARVIS window |
+| --- | --- | --- | --- |
+| Low | Volume, brightness, opening a workspace file (only when set to ask) | Yes | Yes |
+| Medium | Open an app, add a calendar event, update games | Yes, with full details | Yes |
+| High | Send mail or messages, run code, MCP tools, installed plugins, screen-agent steps | No | Yes |
+| Destructive | Delete or overwrite files, close other windows, clear history, undo that removes a file | No | Yes |
+| Privileged | Shutdown, restart, Wi-Fi, traffic capture, pairing a device | No | Yes, and the system right is checked |
+
+- Full Access does not skip or answer any of these questions.
+- An approval covers one run. It is tied to a random id, a digest of the action and its arguments, and the session that asked. A used id, changed arguments, another chat or a late answer is refused.
+- A question expires after 90 seconds on either of two clocks, so changing the system time does not extend it.
+- Anyone may cancel at once: the button, `/deny` in Telegram, or by asking JARVIS. Locking JARVIS cancels too.
+- `approvals.jsonl` in the log folder records each decision with argument names only, never their values.
+
+Bugs found and fixed on the way: screen-agent approvals and sending Gmail crashed, because both passed arguments the gate did not accept; their tests had replaced the gate. Correction: an earlier version of this file said a paired Telegram chat could approve questions. It could not; there was no approval route at all. `/approve` is new, and covers low and medium risk only.
+
+## Changes users will notice
+
+- The screen agent and chat takeover need Agent mode and their permissions. With default settings they now refuse and say what to turn on.
+- New questions: chat takeover (each start), desktop organize or clean, running a file, git pull, pairing a Telegram device, disconnecting or changing connected apps, deleting conversation history or changing its retention, shutting down after game updates, calendar additions, game installs and updates, traffic capture, printer heaters, and each call of a plugin you installed yourself. Every call asks again; nothing is remembered for an hour any more.
+- Undo asks first when it would delete a file or replace its contents.
+- Wi-Fi on Windows needs JARVIS to run as administrator. It now says so; before, it reported success although nothing had changed.
+- A thumbs-up gesture answers only low and medium risk questions.
+- The mouse and keyboard tools wait while a confirmation is on screen, so JARVIS cannot press its own button.
+- Phones show a certificate warning once per certificate. It is remade when the computer's address changes.
+- An explicit `"dashboard_https": false` is still honoured. A missing setting now means HTTPS.
+
+## Rollback
+
+There is no database schema change. Before returning to an older version, restore the plaintext key, because older code cannot read the protected one. Close JARVIS, then in the project folder run:
+
+```powershell
+.venv\Scripts\python -c "from memory.config_manager import unprotect_stored_secrets as u; print(u())"
+```
+
+Or enter the key again in setup. A protected key opens only for the same Windows user on the same computer. No plaintext backup is made, because it would keep the exposure.
+
+## Tests executed
+
+| Check | Result |
+| --- | --- |
+| Phase 0 baseline, `pytest tests` | 770 passed, 1 failed (B6), 7 skipped |
+| After Phase 1, `pytest tests`, isolated profile, offscreen, Windows | 846 passed, 0 failed, 7 skipped, 67 subtests passed |
+| After the approval policy, same setup | 882 passed, 0 failed, 7 skipped, 67 subtests passed |
+| Approval tests against code with one protection removed (remote limit, argument check, session check) | 14, 1 and 1 failures: each removal is noticed |
+| Real window, offscreen: Confirm and Cancel pressed | Confirm ran the action once, Cancel ran nothing |
+| Real app started offscreen with a dummy key | Runs; no listening port; key converted; key absent from the log |
+| Ruff error rules (`F,E9,PLE`) | 166 findings, 177 before; none fixed by suppression |
+
+Not run: live voice session, a real phone, real UAC prompt, a real screen-agent task, installer, macOS and Linux, dependency CVE scan. CI has not run on this branch because nothing is pushed.
+
+## Known issues left open
+
+- `core/cloud.py deploy` stops because its file list names three files that are not in the repository, and omits two that `config_manager` imports. The original branch has the same fault.
+- `fix_network_access` has no caller, so JARVIS reports a Windows Firewall block but does not repair it.
+- Credentials in plugin and provider settings are still plaintext.
+- Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
+- On a Windows that is not in English, expired reminders are never cleaned up, because `actions/reminder.py` looks for English text in the answer of `schtasks`. It retries at every start.
+- YouTube, WhatsApp and game-launcher plugins press keys without the Computer Permissions switches.
+
+## Migration risks
+
+| Risk | Level | Mitigation |
+| --- | --- | --- |
+| Qt windows inside plugins | High | Declarative panels, temporary Qt host |
+| Tightened permissions surprise users | High | Clear first-use prompts, release notes |
+| Secret migration loses a key | High | Backup, verify by reading back before replacing |
+| Rich chat text in Slint | High | Spike before commitment |
+| Two interfaces to maintain | Medium | Freeze new Qt features |
+| Packaging two runtimes with Velopack | Medium | Test in Phase 3, not Phase 7 |
+
+## Compatibility
+
+Memory, tasks, chats, the plugin interface and the update channel are unchanged. In settings, only the stored form of `gemini_api_key` changes; see Rollback.
+
+## Blockers
+
+Owner's decisions listed in `DECISIONS.md`.

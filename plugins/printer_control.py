@@ -674,6 +674,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             title="3D PRINTER — CONFIRM",
             detail=_CRITICAL_PROMPTS[action],
             run=lambda: _critical_action(action, player),
+            risk=confirm.Risk.DESTRUCTIVE,
+            action=f"printer_control.{action}",
+            args=parameters,
         )
 
     # Everything else needs the printer. Turn connection problems into calm,

@@ -431,9 +431,10 @@ def _pending(_arg: str = "", _cfg: dict | None = None) -> dict:
         "kind": "text",
         "text": (
             f"⚠ Waiting for someone at the computer to press "
-            f"CONFIRM:\n\n{title}\n\nI cannot press it from here, and "
-            f"that is deliberate — an irreversible action needs a "
-            f"hand in the room."
+            f"CONFIRM:\n\n{title}\n\nIf this chat may approve it, the "
+            f"question was sent here with its code. Anything high risk, "
+            f"destructive or privileged needs a hand in the room.\n\n"
+            f"/deny cancels it."
         ),
     }
 
@@ -442,9 +443,10 @@ def _pending(_arg: str = "", _cfg: dict | None = None) -> dict:
 
 
 def _undo(_arg: str = "", _cfg: dict | None = None) -> dict:
-    from core.undo import undo_last
+    # Asks at the computer when undoing would remove or replace a file.
+    from core.undo import request_undo
 
-    return {"kind": "text", "text": undo_last()}
+    return {"kind": "text", "text": request_undo()}
 
 
 def _undo_preview() -> str:

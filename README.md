@@ -293,7 +293,8 @@ JARVIS can interact with local files, applications, devices and external service
 - **Chat mode** blocks mutating computer actions in the controlled computer-action scope.
 - **Agent mode** allows eligible operations only when the relevant permission switches are enabled.
 - Screen observation, element discovery, pointer movement, clicking, typing and clipboard access are controlled separately.
-- Selected high-impact operations require confirmation.
+- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. Full Access does not change that, and remote clients cannot approve them.
+- An approval covers one run with exactly the arguments shown.
 - Permissions are checked again when a pending action is approved.
 - Plan mode is intended for analysis without normal state-changing tools.
 
@@ -327,11 +328,13 @@ Never commit API keys, OAuth tokens, bot tokens, pairing codes, private chat his
 
 **Remote Dashboard**
 
-The Remote Dashboard is intended for trusted paired devices. It uses a pairing flow and expiring session credentials. HTTP does not encrypt traffic; optional HTTPS uses a self-signed certificate in the current implementation. Do not expose the dashboard directly to the public internet or use router port forwarding as a shortcut. Use trusted networks and revoke devices that are no longer trusted.
+The Remote Dashboard is intended for trusted paired devices. It starts only when you open Remote Control, and uses a pairing flow and expiring session credentials. Traffic is encrypted with HTTPS using a certificate generated on your computer, so your phone warns about it once; compare the SHA-256 shown in the JARVIS log before accepting. Turning HTTPS off in Settings sends commands and access tokens unencrypted. Do not expose the dashboard directly to the public internet or use router port forwarding as a shortcut. Use trusted networks and revoke devices that are no longer trusted.
 
 **Telegram Remote**
 
 Telegram Remote uses outbound HTTPS polling and an explicit allowlist of authorized chat IDs. Protect the bot token and keep the allowlist narrow.
+
+A chat can approve only low and medium risk actions that it asked for itself, with `/approve CODE`. Everything above that waits for someone at the computer. `/deny` cancels the waiting action, whatever its risk.
 
 ## Platform compatibility
 

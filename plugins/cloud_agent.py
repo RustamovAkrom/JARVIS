@@ -2552,6 +2552,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "Everything your assistant keeps on the server — memory, phone conversations, "
                 "reminders, reports, files — is deleted for good. It cannot be undone.",
                 lambda: _delete_cloud(client),
+                risk=confirm.Risk.DESTRUCTIVE,
+                action="cloud_agent.delete_cloud",
+                args=parameters,
             )
         if action == "sync":
             _sync(client, _cfg())

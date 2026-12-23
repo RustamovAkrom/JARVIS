@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
 
+from core import config_secrets
 from core.runtime_paths import PATHS
 from core.user_data import update_json
 
@@ -74,10 +75,76 @@ def config_exists() -> bool:
 
 
 def save_api_keys(gemini_api_key: str) -> None:
-    _patch_config(gemini_api_key=gemini_api_key.strip())
+    _patch_config(gemini_api_key=sealed_gemini_key(gemini_api_key))
+
+
+def sealed_gemini_key(value: str) -> str:
+    """The text to store for a Gemini key, protected by the operating system."""
+    return config_secrets.seal(config_secrets.GEMINI_KEY, str(value or "").strip())
+
+
+def protect_stored_secrets() -> bool:
+    """Protect a key an older version stored in plain text. True if changed.
+
+    Runs once at start-up. The new form is read back before it replaces the old
+    one, under the config lock and through an atomic write, so a failure leaves
+    the file exactly as it was. No plain-text backup is made: it would keep the
+    exposure this removes. ``unprotect_stored_secrets`` is the way back.
+    """
+    stored = _read_raw_config()
+    if not any(
+        isinstance(stored.get(key), str)
+        and stored[key]
+        and not config_secrets.is_sealed(stored[key])
+        for key in config_secrets.PROTECTED_KEYS
+    ):
+        return False
+    changed = []
+
+    def convert(data: dict) -> None:
+        for key in config_secrets.PROTECTED_KEYS:
+            value = data.get(key)
+            if isinstance(value, str) and value:
+                sealed = config_secrets.seal(key, value)
+                if sealed != value:
+                    data[key] = sealed
+                    changed.append(key)
+
+    _update_config(convert)
+    return bool(changed)
+
+
+def unprotect_stored_secrets() -> bool:
+    """Undo ``protect_stored_secrets`` before returning to an older version.
+
+    A key that does not open on this computer is left alone, not erased.
+    """
+    changed = []
+
+    def convert(data: dict) -> None:
+        for key in config_secrets.PROTECTED_KEYS:
+            if config_secrets.is_sealed(data.get(key)):
+                value = config_secrets.open_value(key, data[key])
+                if value:
+                    data[key] = value
+                    changed.append(key)
+
+    _update_config(convert)
+    return bool(changed)
+
+
+def _read_raw_config() -> dict:
+    """The file as stored, secrets still protected. {} when unreadable."""
+    try:
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def load_api_keys() -> dict:
+    """Every setting, with secrets opened. For reading: save through a setter,
+    never by writing this dict back."""
     if not CONFIG_FILE.exists():
         return {}
     try:
@@ -90,12 +157,12 @@ def load_api_keys() -> dict:
         return {}
     if _config_version(data) < CONFIG_SCHEMA_VERSION:
         try:
-            return update_json(CONFIG_FILE, _migrate_config)
+            return config_secrets.revealed(update_json(CONFIG_FILE, _migrate_config))
         except (OSError, RuntimeError, ValueError):
             # A read-only profile remains usable with accessor defaults. The
             # next successful config write will persist the migration.
-            return data
-    return data
+            return config_secrets.revealed(data)
+    return config_secrets.revealed(data)
 
 
 def _config_version(data: dict) -> int:
@@ -278,7 +345,7 @@ def save_gemini_key(api_key: str) -> None:
     value = str(api_key or "").strip()
     if not value:
         raise ValueError("Gemini API key cannot be empty.")
-    _patch_config(gemini_api_key=value)
+    _patch_config(gemini_api_key=sealed_gemini_key(value))
 
 
 def clear_gemini_key() -> None:
