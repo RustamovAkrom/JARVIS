@@ -186,7 +186,7 @@ def _fail(action: str, error: str, **kw) -> Act:
 # ---------------------------------------------------------------------------
 # Can this machine be driven at all?
 #
-# Asked once and cached. platform_support.detect() reads the environment and
+# Asked once and cached. session.detect() reads the environment and
 # the OS, neither of which changes inside a session, and asking it before every
 # keystroke would put a filesystem probe in the input path.
 # ---------------------------------------------------------------------------
@@ -200,9 +200,9 @@ def _permitted() -> tuple[bool, str]:
     with _support_lock:
         if _support is None:
             try:
-                from core import platform_support
+                from core.system import session
 
-                _support = platform_support.detect()
+                _support = session.detect()
             except Exception:
                 _support = False  # sentinel: could not tell, assume yes
     if _support is False or _support is None:

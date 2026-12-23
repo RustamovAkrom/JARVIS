@@ -1,5 +1,5 @@
 """
-core/platform_support.py — what this particular machine can actually let the
+core/system/session.py: what this particular machine can actually let the
 assistant do, and what it cannot.
 
 WHY THIS EXISTS

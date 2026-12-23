@@ -190,6 +190,7 @@ from core import undo as undo_stack
 from core import confirm as confirm_gate
 from core import tool_policy
 from core import audio_devices
+from core import system
 from core import i18n
 from core import mic_check
 from core.action_loader import discover_actions
@@ -199,6 +200,7 @@ from core.wake_word import (
     WakeWordDetector,
     is_ready as wake_is_ready,
 )
+from core.system import session as system_session
 from core.ui_port import UiPort
 
 # How long the assistant stays awake with no user speech before it auto-sleeps
@@ -434,9 +436,7 @@ def _describe_limits(has_vision: bool, has_mic: bool) -> str:
     # happened, which is how "it does not work properly on Linux" was described
     # for a long time without anybody being able to name the failing part.
     try:
-        from core import platform_support
-
-        out.extend(platform_support.describe_for_model(platform_support.detect()))
+        out.extend(system_session.describe_for_model(system_session.detect()))
     except Exception as _e:
         print(f"[Limits] platform capabilities unavailable: {_e}")
 
@@ -1748,7 +1748,7 @@ class JarvisLive:
         # the host, the capability list from the registries that were just
         # discovered. Rename the assistant, add a plugin or move to another OS
         # and this follows without anyone editing a prompt.
-        _all_decls = (
+        _all_decls = system.current().offered(
             TOOL_DECLARATIONS
             + self._action_registry.get_tool_declarations()
             + self._plugin_registry.get_tool_declarations()
@@ -4488,10 +4488,8 @@ class JarvisLive:
                     if not self._platform_notes_shown:
                         self._platform_notes_shown = True
                         try:
-                            from core import platform_support
-
-                            for _line in platform_support.describe_for_user(
-                                platform_support.detect()
+                            for _line in system_session.describe_for_user(
+                                system_session.detect()
                             ):
                                 self.ui.write_log(_line)
                         except Exception as _e:

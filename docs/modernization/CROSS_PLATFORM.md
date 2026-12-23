@@ -7,7 +7,7 @@ Targets: Windows 10 and 11, macOS, Linux. **Full support is not claimed for any 
 - During this work the application was started only on Windows 11, mostly without a visible display.
 - Unit tests pass on Windows, macOS and Ubuntu runners for `main` at 539fd36, with Python 3.12 to 3.14 (macOS and Ubuntu too). They show that the code imports and its logic works there. They do not show that voice, screen control or the window works.
 - The release workflow builds for Windows only.
-- System checks are spread out: 119 lines in 56 files. `core/platform_support.py` already detects what a session allows and tells the user and the model; it is the base for the adapters.
+- System checks are spread out. `tests/test_system_checks.py` counts 139 in 63 files, more than the first count of 119 because it also finds renamed imports. `core/system/session.py` (before: `core/platform_support.py`) detects what a session allows and tells the user and the model; it is the base for the adapters.
 
 ## Capability matrix
 
@@ -52,7 +52,7 @@ Each capability is `available`, `needs_permission` with the way to grant it, or 
 
 ## Adapters
 
-Python keeps its adapters in `core/platform/`, chosen once at start. Rust has the matching modules for what the window owns.
+Python keeps its adapters in `core/system/`, chosen once at start. (Planned as `core/platform/`. Some files in `core/` also run as scripts, and would then import it in place of Python's own `platform`.) Rust has the matching modules for what the window owns.
 
 | Interface | Owner | Reason |
 | --- | --- | --- |

@@ -26,7 +26,7 @@ Each step is one or more commits that work on their own. The full suite passes l
 | 1 | **CI for this branch** | Tests run on the three systems for every push here | The run is green, or its failures are listed and fixed first |
 | 2 | **`UiPort`** | The 44 members become one typed interface with five parts: conversation, status and audio, confirmations, panels, settings events. The Qt window is its first implementation | Tests with a recording fake; no direct window access left in `main.py` |
 | 3 | **Start without Qt** | `python -m jarvis_core` runs with a console interface. One running copy per profile no longer depends on Qt | A CI job without PyQt6 installed starts the core and holds a conversation with a fake AI, on the three systems |
-| 4 | **Platform adapters** | `core/platform/` and the `Capabilities` object. Existing code is moved, not rewritten. Unavailable tools are not offered to the model | Contract tests on the three systems; the list of old system checks only shrinks |
+| 4 | **Platform adapters** | `core/system/` and the `Capabilities` object. Existing code is moved, not rewritten. Unavailable tools are not offered to the model | Contract tests on the three systems; the list of old system checks only shrinks |
 | 5 | **Divide `main.py`** | Separate parts for tool calls, the AI session, and monitors. A failing monitor no longer ends the conversation | Tests of today's behaviour written first; a test that breaks a monitor on purpose |
 | 6 | **Settings and credentials** | A typed settings file with a version. All credentials follow "Credentials" below. One plugin switch instead of two | Migration, backup and rollback tests on copies: old file, damaged file, interrupted write, way back. No credential is ever written in readable form |
 | 7 | **Fewer questions** | The levels, session trust and single computer control from `PRODUCT.md`; one Stop everything; see "Session trust" below | All present approval tests stay. New tests: trust ends on lock, quit, time and stop; is never given by Telegram, the model or outside content; never covers destructive or privileged actions; is not offered where a lock cannot be detected; migration never widens access |
@@ -119,7 +119,7 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 1 CI | b16706f | not changed | Failed: see below |
 | 2 `UiPort` | 435408f, d8013de | 929 passed, 0 failed, 7 skipped | Covered by the run for step 3 |
 | 3 Without Qt | 30d74da | 944 passed, 0 failed, 7 skipped | [Run 51411276040](https://github.com/RustamovAkrom/JARVIS/actions/runs/51411276040): 10 of 13 jobs passed, 3 never ran |
-| Muted microphone message | this commit | 954 passed, 0 failed, 7 skipped | Pending |
+| Muted microphone message | 3a0af39 | 954 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. The macOS failure of run 1636 is therefore neither explained nor shown to be fixed.
 
@@ -135,3 +135,10 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - **It cannot approve anything.** An action that needs an approval is refused, because a terminal may belong to someone connected from elsewhere. A requested identity lock stays locked.
 - Panels, videos, quizzes and images need the window. Three plugins that only draw a panel (battery dashboard, holo desk, weather dashboard) are reported as unavailable there.
 - Without a microphone or speaker the conversation goes on in writing. Before, JARVIS kept reconnecting and never answered. This also applies to the Qt application.
+
+### Step 4, first part: capabilities
+
+- One `Capabilities` object says what this machine allows, with a reason in plain words.
+- Four tools are no longer offered where they can do nothing. Outside Windows: reading notifications and pausing media when the person leaves. On Wayland or without a graphical session also: the screen agent and the chat takeover. On Windows nothing changes. On macOS, tools that only lack a permission stay.
+- A new system check outside `core/system/` fails a test; 139 older ones are listed and may only become fewer.
+- Still to do in step 4: move the file, process, power, network, volume and audio code behind the adapters.

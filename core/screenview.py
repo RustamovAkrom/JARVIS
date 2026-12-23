@@ -1570,7 +1570,7 @@ def _element_from_ax(
 # pretending: GTK applications expose well, Qt needs its accessibility bridge,
 # and a great many applications expose nothing at all. A caller that gets a
 # thin view escalates. On Wayland it is moot for acting anyway, which
-# core/platform_support.py already reports.
+# core/system/session.py already reports.
 # ---------------------------------------------------------------------------
 def _scan_linux(window: Any, deadline: float) -> list[Element]:
     import pyatspi
@@ -1915,7 +1915,7 @@ def capabilities() -> dict:
     """What perception this machine can actually do, for the model and the log.
 
     Reported rather than assumed, in the same spirit as
-    core/platform_support.py: an agent that says "I cannot read this window's
+    core/system/session.py: an agent that says "I cannot read this window's
     controls, so I am going to look at it instead" is telling the truth, and
     one that silently returns nothing is not.
     """
