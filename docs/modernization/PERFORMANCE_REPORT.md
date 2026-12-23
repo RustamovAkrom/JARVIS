@@ -31,7 +31,7 @@ Reply latency is mostly the model, the network and end-of-speech detection. Rust
 
 ## Targets *(proposed)*
 
-Idle interface CPU under 3% of one core; window visible within 500 ms; no interface stall over 50 ms; tool schemas under 8,000 tokens per session.
+Idle interface CPU under 3% of one core; window visible within 500 ms; no interface stall over 50 ms; tool schemas under 8,000 tokens per session. The limits for the new interface are in ADR-008.
 
 ## Optimisation log
 

@@ -1,6 +1,6 @@
 # JARVIS modernization: architecture assessment and target
 
-Phase 0 assessment, 2026-12-23, branch `modernization/v2` (based on `origin/main` 539fd36).
+Phase 0 assessment, revised 2026-12-23 for the new product direction (`PRODUCT.md`, `CROSS_PLATFORM.md`, `COMPONENTS.md`), branch `modernization/v2` (based on `origin/main` 539fd36).
 Findings come from reading and running the code. Items marked *(proposed)* do not exist yet.
 
 ## 1. Current architecture
@@ -85,9 +85,10 @@ A modular monolith in Python plus one native Rust process. No microservices.
 ```mermaid
 flowchart LR
   subgraph R["jarvis-shell (Rust)"]
-    UI["Main window<br/>Slint"]
+    UI["Main window, quick bar, tray"]
     OV["Overlay window<br/>highlights, agent cursor"]
     SUP["Supervisor<br/>start, health, restart, kill"]
+    NAT["Native adapters<br/>tray, notifications, shortcuts, theme, displays"]
     STOP["Global stop hotkey"]
   end
   subgraph B["jarvis-core (Python, headless)"]
@@ -98,15 +99,15 @@ flowchart LR
     CU["Computer-use service"]
     AI["Engines: Gemini Live, local pipeline"]
     AUD["Audit log"]
+    PLAT["Platform adapters<br/>files, audio, power, credentials, capabilities"]
   end
-  QH["Legacy Qt panel host<br/>(temporary)"]
   UI & OV <-->|"named pipe / Unix socket"| GW
   STOP -->|priority channel| GW
   SUP --> B
   GW <--> APP --> AI
   AI -->|proposed call| POL -->|authorised| TOOLS & CU
   POL --> AUD
-  QH <--> GW
+  TOOLS & CU & AI --> PLAT
 ```
 
 ### Boundaries
@@ -115,6 +116,8 @@ flowchart LR
 2. **`ToolGateway`**: the only path to execute a tool. Replaces inline checks in `_execute_tool`.
 3. **`SessionSupervisor`**: owns the engine session. Monitors, routines and the dashboard run outside its `TaskGroup`.
 4. **Declarative panels**: plugins return panel data (table, chart, map, form) and each frontend renders it. Plugins stop creating windows.
+5. **Platform adapters**: the only place that tests which system is running (`CROSS_PLATFORM.md`).
+6. **No AI logic in Rust**: the interface shows state and sends commands. It never decides whether an action is allowed.
 
 ### IPC contract
 
@@ -136,15 +139,15 @@ Audio capture and playback stay in Python: that code is tuned for echo and barge
 
 ## 5. Migration strategy
 
-Strangler pattern. The Qt interface remains the default until parity is proven.
+Step by step. The Qt interface remains the default until the new one can do every task kept in the feature audit (ADR-012).
 
 | Step | Compatibility | Rollback |
 | --- | --- | --- |
 | Extract `UiPort` and `ToolGateway` | Same process, same behaviour | Revert the commit |
 | Add a headless mode and IPC gateway | Off by default behind a flag | Turn the flag off |
 | Rust shell as an opt-in preview | Same user data and config files | Launch the Qt interface |
-| Port panels one at a time | Unported panels open in the Qt panel host | Per-panel switch |
+| Build the redesigned screens | Each works on its own against the same core | Launch the Qt interface |
 | Make Rust the default | Qt remains selectable for one release | Setting |
-| Remove Qt | Only after the parity checklist passes | Previous release |
+| Remove Qt | Only after the task checklist passes | Previous release |
 
 User data stays in its present location. Every format change needs a version number, a backup and a tested downgrade path.

@@ -1,72 +1,71 @@
 # Modernization roadmap
 
-Branch `modernization/v2`. A task is ticked only after its check has been run. The earlier `docs/architecture/modernization-roadmap.md` remains as history.
+Branch `modernization/v2`. Revised 2026-12-23 for the owner's new product direction. A task is ticked only after its check has been run. The earlier `docs/architecture/modernization-roadmap.md` remains as history.
+
+Direction: `PRODUCT.md` · Systems: `CROSS_PLATFORM.md` · Reuse: `COMPONENTS.md` · Decisions: `DECISIONS.md` · Next: `PHASE_2_PLAN.md`
+
+## Every phase
+
+1. Tests for the change, and the full suite on Windows, macOS and Linux.
+2. Documents updated, including what users will notice and how to go back.
+3. Staged files read and scanned for credentials and personal data.
+4. Conventional commits and a normal push to `origin/modernization/v2`. Never a forced push. Nothing failing is pushed.
 
 ## Phase 0: Discovery. Complete
 
 - [x] Repository audit, baselines, security and dependency review
-- [x] Skydive and Rust framework research
-- [ ] Owner's decisions on ADR-001 to ADR-007
 
-## Phase 1: Stabilization. Implemented, awaiting review and CI
+## Phase 1: Stabilization. Complete, pushed as 24684b8
 
-- [x] Fix confirmed bugs B1 to B6 (`MIGRATION_STATUS.md`), each with a regression test
-- [x] One policy gate (`core/tool_policy.py`) for all tools, and enforcement in Computer Use (S1, S2, S3)
-- [x] Encrypt the Gemini key with migration and rollback (S4)
-- [x] Approval policy: desktop-only for high risk, destructive and privileged actions, with tests
-- [ ] Encrypt plugin and provider credentials (rest of S4)
-- [x] Dashboard on demand with HTTPS (S5); fix logging and elevation (S6, S7)
+- [x] Confirmed bugs fixed with regression tests; one policy for all tools; approval policy
+- [x] Gemini key protected; dashboard on request over HTTPS; no tool arguments in the log
 - [ ] Check by hand: phone pairing, a screen-agent task, live voice, `/approve` and `/deny` from a real Telegram chat
-- [ ] CI: Ruff error rules as a gate, run on this branch
 
-Exit: suite green on all CI platforms; every tool classified; no plaintext key after migration.
+Moved to Phase 2: CI on this branch, protection of the other credentials.
 
-## Phase 2: Backend modernization
+## Before Phase 2: Direction
 
-- [ ] `UiPort` protocol; Qt adapter; headless start
-- [ ] `SessionSupervisor`; isolate monitors from the voice session
-- [ ] Split `main.py` behind characterization tests
-- [ ] Typed settings schema separate from secrets
-- [ ] Tool search and smaller schemas; cached plugin manifests
-- [ ] Memory: SQLite with full-text and optional local embeddings, provenance and expiry
-- [ ] Audit log and structured logging
+- [x] Roadmap, framework reassessment, capability matrix, interface direction, settings and feature audit, permission model, component research
+- [ ] Owner's approval of `PHASE_2_PLAN.md` and ADR-008 to ADR-011, ADR-013
 
-Exit: backend runs and passes tests with no Qt import.
+## Phase 2: Decouple and modernize the Python backend
+
+Details, order and checks in `PHASE_2_PLAN.md`.
+
+Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.
 
 ## Phase 3: Rust foundation
 
-- [ ] Slint spike against ADR-003 criteria. **Stop or go decision**
-- [ ] IPC gateway, generated types, contract tests on both sides
-- [ ] Shell, supervisor, design tokens, themes, translations (en, ru, uz)
+- [ ] Prototype in GPUI Kit and Slint on the three systems. **Decision on ADR-008**
+- [ ] Connection to the core with generated types; start, health check and restart of the core
+- [ ] Native adapters: tray, notifications, shortcuts, theme, displays, autostart
+- [ ] Design tokens and base components; en, ru, uz; keyboard and screen reader from the first screen
 
-## Phase 4: Frontend migration
+Exit: the prototype holds a text conversation with the real core on real Windows, macOS and Linux desktops, and meets the limits in ADR-008.
 
-Order: status and voice, chat, confirmations, tasks and activity, settings, memory, plugins, monitoring, then visual plugins.
+## Phase 4: Redesigned interface
 
-- [ ] Declarative panel format and Qt panel host
-- [ ] Parity checklist; opt-in preview; new default with fallback
+- [ ] Conversation and voice; confirmations and Stop everything; Activity; Library; Settings; Extensions; quick bar
+- [ ] Feature merges from `PRODUCT.md`; optional extensions
+- [ ] Opt-in preview, then default, with the Qt interface selectable for one release
 
-## Phase 5: Computer use
+Exit: every task kept in the feature audit can be done in the new interface; accessibility criteria met.
 
-- [ ] Instant stop key; pause when the user moves the mouse or types
-- [ ] Windows UI Automation first, vision second
-- [ ] Changed-region capture for faster perception
-- [ ] Overlay: target highlight, agent cursor, guide mode
-- [ ] Per-app rules; deterministic risk rules; replayable history
-- [ ] Task benchmark on test apps: success rate, time, false actions
+## Phase 5: Computer Use and advanced AI
 
-## Phase 6: Security and performance
+- [ ] Benchmark first: success, time and wrong actions of today's agent
+- [ ] `agent-desktop` evaluation (ADR-010); elements first, vision second
+- [ ] Control indicator, pause when the person moves the mouse, history
+- [ ] Memory search measured, then ADR-013 reviewed
 
-- [ ] Plugin capabilities and restricted workers; dependency CVE scan; injection test set; optimisation against targets
+## Phase 6: Security, reliability, performance
 
-## Phase 7: CI and release
+- [ ] Restricted plugins; dependency scan; tests with hostile content; eight-hour run; optimisation against the targets
 
-- [ ] Rust format, lint, test and audit; type checking on new modules; coverage floor; signing; locked dependencies
+## Phase 7: Packaging and release
+
+- [ ] Signed installers and updates for the three systems; Rust and Python checks in CI; licence decision ADR-007 carried out
 
 ## Phase 8: Production readiness
 
-- [ ] Full regression, clean install, upgrade and rollback tests; documentation; final report
-
-## Dependencies
-
-Phase 3 needs `UiPort` from Phase 2. Phase 5 safety work needs the tool gate from Phase 1, and its overlay needs Phase 3. Stop, pause and per-app rules can ship earlier in Qt.
+- [ ] The full validation list of `CROSS_PLATFORM.md` on each system; upgrade and rollback; final report. A system that does not pass is released as a preview, or not at all

@@ -2,18 +2,20 @@
 
 Status values: **Proposed** (needs the owner's approval), Accepted, Superseded.
 
-## ADR-001: Keep a modular monolith backend. Proposed
+Revised 2026-12-23 after the owner's new product direction. ADR-008 to ADR-013 are new.
+
+## ADR-001: Keep a modular monolith backend. Accepted
 
 **Decision.** One headless Python process with enforced module boundaries, plus one Rust UI process.
 **Why.** Single user, single machine, shared state. Microservices would add latency and failure modes with no scaling benefit.
 
-## ADR-002: Decouple the backend from Qt before writing Rust. Proposed
+## ADR-002: Decouple the backend from Qt before writing Rust. Accepted
 
 **Decision.** Extract `UiPort`, make the backend run headless, and only then build the Rust shell.
 **Why.** The backend currently cannot start without Qt, and 17 plugin files (~27.7k lines) reference it. A Rust interface built first would have nothing stable to connect to. This work is valuable even if the Rust migration is later stopped.
 **Differs from the brief**, which places the frontend directly after general backend modernization.
 
-## ADR-003: Slint for the native interface. Proposed, conditional on a spike
+## ADR-003: Slint for the native interface. Superseded by ADR-008
 
 | Criterion | Slint 1.19 | Iced 0.14 | egui 0.38 | GPUI 0.3 |
 | --- | --- | --- | --- | --- |
@@ -39,17 +41,17 @@ Status values: **Proposed** (needs the owner's approval), Accepted, Superseded.
 
 **Fallback.** If 1 or 4 fails, evaluate GPUI. If only 3 fails, keep Slint and write the overlay directly on Win32.
 
-## ADR-004: Named pipe and Unix socket IPC. Proposed
+## ADR-004: Named pipe and Unix socket IPC. Accepted
 
 **Decision.** Local OS IPC with length-prefixed JSON and generated types. See `ARCHITECTURE.md`.
 **Rejected.** Localhost HTTP or WebSocket (reachable by web pages and other local users), gRPC (heavier tooling for one local client), embedding Python through PyO3 (a crash or the GIL would stall the interface).
 
-## ADR-005: One policy engine for every tool. Proposed
+## ADR-005: One policy engine for every tool. Accepted, implemented in Phase 1
 
 **Decision.** Each tool declares its effects; unclassified tools are denied or require confirmation. The model never supplies its own authorisation.
 **Impact.** Some plugins that now run silently will ask for confirmation. This is a deliberate behaviour change.
 
-## ADR-006: Evolve the existing screen agent. Proposed
+## ADR-006: Evolve the existing screen agent. Proposed, extended by ADR-010
 
 **Decision.** Keep the current verification loop and rebuild capture, targeting, safety and feedback around it.
 **Why.** About 11k lines already implement a careful loop. Skydive's public pages mention no API or SDK, so it can only be a behavioural reference.
@@ -60,3 +62,64 @@ Status values: **Proposed** (needs the owner's approval), Accepted, Superseded.
 **Context.** The repository is MIT, but installed package metadata reports PyQt6 and PyQt6-WebEngine as GPL-3.0-only, `piper-tts` as GPL-3.0-or-later and `holehe` as GPLv3. No import of `holehe` was found.
 **Consequence.** Distributing a bundled installer that includes GPL components generally carries GPL obligations for the combined work. This is an engineering reading, not legal advice.
 **Options.** Release the packaged application under GPLv3 for now; or replace the GPL components over time (the Rust interface removes PyQt6; Piper could become a separately installed program).
+
+**Update.** GPUI Kit is Apache-2.0, which removes the attribution and GPL questions of Slint. PyQt6 stays GPL until the Qt interface is gone, so the decision is still needed for every release before that.
+
+## ADR-008: GPUI Kit first, Slint as the tested alternative. Proposed
+
+**Context.** ADR-003 was made for Windows and before GPUI Kit reached 1.0 on 2026-12-14. The new requirement is a redesigned interface on three systems.
+
+**Decision.** Phase 3 starts with the same small prototype in both. GPUI Kit is adopted if it passes; otherwise Slint.
+
+**Why GPUI Kit first.** The hardest part of JARVIS is a long conversation with streaming Markdown and rows of different heights. GPUI Kit has those parts ready, along with accessibility tests, an unstyled layer for our own design, and a licence without conditions on the interface.
+
+**Why not decide now.** Its 1.0 is nine days old, it releases almost weekly, and it is tied to one exact GPUI version. A tray and a click-through overlay were not found in its documentation. Slint is calmer: 1.x since 2023, a tray, and software drawing for computers without a usable graphics card.
+
+**Prototype.** A chat with 5,000 messages, streaming Markdown and text selection in English, Russian and Uzbek; the status indicator; a confirmation; tray and shortcut; light, dark and 200% scale.
+
+**Must pass on Windows 11, macOS and Ubuntu (Wayland and X11):**
+
+| Test | Limit |
+| --- | --- |
+| Window visible | 500 ms |
+| Idle, window visible | Under 1% of one core |
+| Memory with the chat open | Under 150 MB |
+| Scrolling the chat | No frame over 33 ms |
+| Screen reader | Reads and operates chat and confirmation with Narrator, VoiceOver and Orca |
+| Text input | Russian, and an input method such as Pinyin |
+| No graphics card | Starts, or shows a clear message |
+
+The overlay for screen control may be a small separate native window in either case.
+
+**Protection from change.** Screens use our own component layer, so the framework is named in one crate only.
+
+**Rejected.** Tauri: mature, but it shows a web view that differs on each system, and the owner asked for a native interface. Iced: accessibility not ready. egui: fits tools better than a designed product.
+
+## ADR-009: Platform adapters with detected capabilities. Proposed
+
+**Decision.** System differences live only in adapters behind typed interfaces, in Python and in Rust, with one `Capabilities` object. See `CROSS_PLATFORM.md`.
+**Why.** 119 checks in 56 files today. Each one can break the start on another system.
+**How.** Existing code is moved behind the interfaces, not rewritten.
+
+## ADR-010: Reuse a component for reading and controlling applications. Proposed
+
+**Decision.** Evaluate `agent-desktop` as the engine under `core/screenact.py` and `core/screenview.py`. The look, act, verify loop and the policy stay ours.
+**Why.** Our element reading exists for Windows only. `agent-desktop` covers UI Automation, AX and AT-SPI under Apache-2.0, works by element instead of coordinates, and refuses when it cannot prove the target.
+**Limits.** Version 1.0 is from October 2026. On Wayland it types through GNOME only, and windows report no position. It is used in its library or read-only form behind our policy; its own MCP server is never given to the model, because that would go around the policy.
+**Test.** The Phase 5 benchmark against today's code on Windows. If it is not better or equal, only macOS and Linux use it.
+
+## ADR-011: Fewer questions through risk levels and session trust. Proposed
+
+**Decision.** The model in `PRODUCT.md`: routine and reversible actions run, sensitive ones ask with optional trust for the session, protected ones always ask at this computer.
+**Changes.** Phase 1 asks for every sensitive call. Its rules for who may approve, and that one approval covers one run, stay.
+**Risk.** Trust can be misused by instructions hidden in web pages or mail. It is therefore narrow, ends by itself, and does not apply after reading outside content.
+
+## ADR-012: Redesign, not port. Accepted
+
+**Decision.** The Rust interface follows `PRODUCT.md`. There is no list of Qt screens to reproduce. The measure is whether each task a person can do today is still possible, or was removed on purpose in the feature audit.
+**Consequence.** The temporary Qt panel host from the first plan is dropped. Complex panels stay available in the Qt application until they are rebuilt or become optional extensions.
+
+## ADR-013: Leave the memory store as it is for now. Proposed
+
+**Decision.** The move to SQLite with embeddings leaves Phase 2. It returns in Phase 5 only if a test shows that the present search misses relevant memories or is slow at a realistic size.
+**Why.** No measurement shows a problem, and it would put user data at risk.
