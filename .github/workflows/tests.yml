@@ -9,6 +9,7 @@ on:
       - v2
       - integration/mark-lix-features
       - glm-ui-ux-modernization
+      - modernization/v2
   pull_request:
     branches:
       - main
