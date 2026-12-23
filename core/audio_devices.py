@@ -647,7 +647,7 @@ def play_tone(name: str, seconds: float = 0.6) -> dict:
 # moving a slider there — reported as exactly that annoyance. The volume
 # belongs beside the device it applies to.
 #
-# These delegate to actions/computer_settings, which already owns the
+# These delegate to core/system/volume.py, which already owns the
 # per-platform volume plumbing and had a real bug in it (see
 # _win_endpoint_volume there). One implementation, not two.
 
@@ -797,7 +797,7 @@ def get_output_volume(name: str = "") -> Optional[int]:
                 "[Audio] could not read selected output volume; falling back to system level."
             )
     try:
-        from actions.computer_settings import volume_get
+        from core.system.volume import volume_get
 
         return volume_get()
     except Exception:
@@ -827,7 +827,7 @@ def set_output_volume(percent: int, name: str = "") -> bool:
             "[Audio] selected output has no separate volume control here — setting the system level instead."
         )
     try:
-        from actions.computer_settings import volume_set, volume_get
+        from core.system.volume import volume_get, volume_set
 
         volume_set(percent)
         now = volume_get()

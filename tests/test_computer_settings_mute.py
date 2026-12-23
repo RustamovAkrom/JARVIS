@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from actions import computer_settings as settings
+from core.system import volume
 
 
 class FakeEndpointVolume:
@@ -19,9 +20,9 @@ class ComputerSettingsMuteTests(unittest.TestCase):
     def setUp(self):
         self.endpoint = FakeEndpointVolume()
         self.patches = [
-            patch.object(settings, "_OS", "Windows"),
+            patch.object(volume, "_OS", "Windows"),
             patch.object(settings, "_PYAUTOGUI", True),
-            patch.object(settings, "_win_endpoint_volume", return_value=self.endpoint),
+            patch.object(volume, "_win_endpoint_volume", return_value=self.endpoint),
             patch.object(settings, "push_undo"),
         ]
         for active in self.patches:
