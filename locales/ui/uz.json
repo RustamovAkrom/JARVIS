@@ -654,6 +654,8 @@
     "Settings restored": "Sozlamalar tiklandi",
     "Switch to Online Gemini Live and clear both provider selections. Saved credentials are kept.": "Online Gemini Live ga o?ting va Online hamda Offline provayder tanlovlarini tozalang. Saqlangan hisob ma?lumotlari qoladi.",
     "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?": "JARVIS sozlamalari va saqlangan API kalitlari tozalanadi. Avval maxfiy zaxira yaratiladi. Suhbatlar va xotira o?zgarmaydi. Davom etilsinmi?",
-    "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available.": "Online Gemini Live dan foydalanib, ikkala profildagi provayder tanlovlarini tozalaysizmi? Hisob ma?lumotlari saqlanadi."
+    "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available.": "Online Gemini Live dan foydalanib, ikkala profildagi provayder tanlovlarini tozalaysizmi? Hisob ma?lumotlari saqlanadi.",
+    "The microphone is muted in the system. Turn it on in the sound settings, or type your messages.": "Mikrofon tizimda oʻchirilgan. Uni ovoz sozlamalarida yoqing yoki xabarlarni yozing.",
+    "The microphone sends no sound at all. Check that it is switched on, or type your messages.": "Mikrofondan umuman ovoz kelmayapti. U yoqilganini tekshiring yoki xabarlarni yozing."
   }
 }

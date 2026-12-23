@@ -654,6 +654,8 @@
     "Settings restored": "Settings restored",
     "Switch to Online Gemini Live and clear both provider selections. Saved credentials are kept.": "Switch to Online Gemini Live and clear both provider selections. Saved credentials are kept.",
     "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?": "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?",
-    "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available.": "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available."
+    "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available.": "Use Online Gemini Live and clear the Online and Offline provider selections? Saved credentials will remain available.",
+    "The microphone is muted in the system. Turn it on in the sound settings, or type your messages.": "The microphone is muted in the system. Turn it on in the sound settings, or type your messages.",
+    "The microphone sends no sound at all. Check that it is switched on, or type your messages.": "The microphone sends no sound at all. Check that it is switched on, or type your messages."
   }
 }

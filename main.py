@@ -190,6 +190,8 @@ from core import undo as undo_stack
 from core import confirm as confirm_gate
 from core import tool_policy
 from core import audio_devices
+from core import i18n
+from core import mic_check
 from core.action_loader import discover_actions
 from core.echo import EchoGuard
 from core.viseme import VisemeStream
@@ -256,6 +258,14 @@ def _pcm_level(samples) -> float:
     if rms <= _LEVEL_FLOOR:
         return 0.0
     return min(1.0, (rms - _LEVEL_FLOOR) / (_LEVEL_FULL - _LEVEL_FLOOR))
+
+
+def _pcm_peak(samples) -> int:
+    """The largest int16 sample. An unreadable block is not taken for silence."""
+    try:
+        return int(np.abs(np.asarray(samples, dtype=np.int32)).max())
+    except Exception:
+        return 32767
 
 
 #  Viseme extraction ─
@@ -2581,9 +2591,14 @@ class JarvisLive:
                         f"{self.out_queue.maxsize}. Sender is slower than capture."
                     )
 
+        mic_watch = mic_check.MicWatch(time.monotonic())
+
         def callback(indata, frames, time_info, status):
             if self.ui.auth_locked or self._inputlock.is_held():
+                mic_watch.pause(time.monotonic())
                 return
+            # Loudness only, judged here; the sound itself goes nowhere.
+            mic_watch.heard(_pcm_peak(indata), time.monotonic())
             # Keep the HUD's microphone meter tied to the actual input even
             # when speech is being gated from Gemini (wake-word sleep, JARVIS
             # playback, echo tail, or push-to-talk). This is local metering only;
@@ -2724,11 +2739,25 @@ class JarvisLive:
 
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
-                while True:
-                    await asyncio.sleep(0.1)
+                await self._watch_microphone(mic_watch, _mic_name)
         except Exception as e:
             print(f"[JARVIS] ❌ Mic: {e}")
             raise
+
+    async def _watch_microphone(self, watch, name: str) -> None:
+        """Keep the stream open, and say so when the microphone is switched off."""
+        while True:
+            await asyncio.sleep(0.1)
+            if self.ui.muted:
+                watch.pause(time.monotonic())  # silenced here, on purpose
+                continue
+            if watch.should_ask_system(time.monotonic()):
+                watch.system_says(
+                    await asyncio.to_thread(mic_check.system_muted, name)
+                )
+            text = watch.message(time.monotonic())
+            if text:
+                self.ui.write_log(f"SYS: {i18n.t(text)}")
 
     async def _flush_pending_vision(self) -> bool:
         """Send a captured frame immediately after its tool response.

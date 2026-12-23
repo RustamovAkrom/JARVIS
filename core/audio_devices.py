@@ -732,6 +732,38 @@ def _endpoint_for(name: str):
     return None
 
 
+def input_muted(name: str = "") -> Optional[bool]:
+    """Whether Windows has muted an input, by default the system's own choice.
+
+    None on other systems and whenever Windows does not say.
+    """
+    if _platform_is() != "Windows":
+        return None
+    try:
+        import comtypes
+
+        comtypes.CoInitialize()
+        try:
+            endpoint = _endpoint_for(name)
+            if endpoint is None:
+                from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+
+                device = AudioUtilities.GetMicrophone()
+                if device is None:
+                    return None
+                raw = device.Activate(
+                    IAudioEndpointVolume._iid_, comtypes.CLSCTX_ALL, None
+                )
+                endpoint = raw.QueryInterface(IAudioEndpointVolume)
+            return bool(endpoint.GetMute())
+        finally:
+            endpoint = raw = device = None  # release before COM closes
+            comtypes.CoUninitialize()
+    except Exception as e:
+        print(f"[Audio] microphone mute state unavailable: {e}")
+        return None
+
+
 def _platform_is() -> str:
     import platform
 

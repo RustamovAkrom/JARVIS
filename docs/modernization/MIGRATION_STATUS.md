@@ -35,6 +35,7 @@ Defects found and fixed in Phase 2:
 | B9 | On Linux without the PortAudio library JARVIS never connected | Test without Qt on Ubuntu |
 | B10 | Without a microphone or speaker JARVIS reconnected endlessly | Test without Qt |
 | B11 | An answer identical to the previous one was not shown for typed messages | Test without Qt |
+| B12 | With the microphone muted in the system, JARVIS showed LISTENING and never said that it hears nothing | `test_mic_check.py` |
 
 No setting or data format changed. Way back: revert the commits; `.instance.lock` in the profile is an empty file and may be deleted.
 
@@ -114,6 +115,7 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 - Outside Windows, the key that protects credentials is kept in a readable file, and without a key the credential is stored unprotected (Phase 2, step 6).
 - Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
 - Expired reminders on a Windows that is not in English: fixed in 837809b.
+- 176 Russian phrases in `locales/ui/ru.json` are stored as question marks, so those labels are unreadable in the present window.
 - YouTube, WhatsApp and game-launcher plugins press keys without the Computer Permissions switches.
 
 ## Migration risks

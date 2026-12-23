@@ -116,6 +116,12 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | Step | Commit | Local suite (Windows) | Branch CI |
 | --- | --- | --- | --- |
 | Before the start | 837809b | 902 passed, 0 failed, 7 skipped | Not set up |
+| 1 CI | b16706f | not changed | Failed: see below |
+| 2 `UiPort` | 435408f, d8013de | 929 passed, 0 failed, 7 skipped | Covered by the run for step 3 |
+| 3 Without Qt | 30d74da | 944 passed, 0 failed, 7 skipped | [Run 51411276040](https://github.com/RustamovAkrom/JARVIS/actions/runs/51411276040): 10 of 13 jobs passed, 3 never ran |
+| Muted microphone message | this commit | 954 passed, 0 failed, 7 skipped | Pending |
+
+**Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. The macOS failure of run 1636 is therefore neither explained nor shown to be fixed.
 
 ### Step 1: what the first run found
 
