@@ -38,6 +38,8 @@ Defects found and fixed in Phase 2:
 | B12 | With the microphone muted in the system, JARVIS showed LISTENING and never said that it hears nothing | `test_mic_check.py` |
 | B13 | A refused restart, shutdown, lock or Wi-Fi change was reported as done | `test_system_power.py` |
 | B14 | A failure while reading the computer's state ended the conversation and forced a reconnect | `test_supervisor.py` |
+| B15 | The Telegram bridge could not open a connection (introduced in phase 1) | `test_tool_gateway.py` |
+| B16 | Telegram pictures, tools of connected apps and the flight search went past the central tool policy | `test_tool_gateway.py` |
 
 No setting or data format changed. Way back: revert the commits; `.instance.lock` in the profile is an empty file and may be deleted.
 

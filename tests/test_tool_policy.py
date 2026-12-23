@@ -8,9 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import approval_log, confirm, tool_policy
+from core import approval_log, confirm, tool_gateway, tool_policy
 from core.confirm import Risk
 from core.tool_policy import ALLOW, ASK, DENY, evaluate
+from tests.through_gateway import screen_lease
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL_ON = dict.fromkeys(
@@ -117,7 +118,7 @@ def test_only_the_gated_dispatcher_runs_registry_tools():
                     and "registry" in ast.unparse(node.func.value)
                 ):
                     callers.add(function.name)
-    assert callers == {"_execute_tool", "_authorize_tool", "run"}
+    assert callers == {"_find_tool"}
 
 
 @pytest.mark.parametrize(
@@ -265,7 +266,11 @@ def jarvis(settings, gate):
         def scheduling(self, _name):
             return None
 
+        def schema(self, _name):
+            return None
+
         def run(self, name, args, *_a, **_k):
+            tool_gateway.claim(name, args)
             ran.append((name, args))
             return "ran"
 
@@ -289,6 +294,7 @@ def jarvis(settings, gate):
         {"calendar_control", "my_tool", "pomodoro"}, {"my_tool"}
     )
     live.speak = spoken.append
+    live._tools = live._make_tool_gateway()
 
     def call(name, **args):
         request = SimpleNamespace(id="1", name=name, args=args)
@@ -349,7 +355,8 @@ def hands(monkeypatch, settings):
         "pyautogui",
         SimpleNamespace(click=lambda **_k: moved.append("click")),
     )
-    return SimpleNamespace(act=screenact, moved=moved)
+    with screen_lease().step("test"):  # allowed to act; the settings still decide
+        yield SimpleNamespace(act=screenact, moved=moved)
 
 
 @pytest.mark.parametrize("change", ["chat", "revoked"])

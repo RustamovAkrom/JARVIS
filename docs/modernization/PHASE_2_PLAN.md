@@ -124,8 +124,9 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 4 Adapters, part 2: opening files | 55e56d3 | 980 passed, 0 failed, 7 skipped | Covered by the run for part 3 |
 | 4 Adapters, part 3: volume | 8e72ce4 | 989 passed, 0 failed, 7 skipped | [Run 51424209937](https://github.com/RustamovAkrom/JARVIS/actions/runs/51424209937): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
 | 4 Adapters, part 4: power, Wi-Fi, processes | 4346bec | 1010 passed, 0 failed, 7 skipped | [Run 51427755278](https://github.com/RustamovAkrom/JARVIS/actions/runs/51427755278): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
-| 5 Divide `main.py`, part 1: monitors | 61b3c30 | 1037 passed, 0 failed, 7 skipped | Windows, Ubuntu and PySide6 green; the macOS jobs were still waiting for a machine |
-| 5, review of part 1: one recovery rule | the commit after it | 1062 passed, 0 failed, 7 skipped | Pending |
+| 5 Divide `main.py`, part 1: monitors | 61b3c30 | 1037 passed, 0 failed, 7 skipped | Run 1644: 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
+| 5, review of part 1: one recovery rule | 4dcc73a | 1062 passed, 0 failed, 7 skipped | Covered by the run for part 2 |
+| 5 Divide `main.py`, part 2: `ToolGateway` | the commit after it | 1124 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
 
@@ -172,4 +173,38 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - The greeting, the briefing, the voice preparation and the removal of old conversations are tried once.
 - Shown with the real main loop, a fake model and a monitor broken on purpose, 34 seconds: the old code opened 3 sessions, the new code 1. Both stop in 1.3 seconds.
 - The monitors still live as long as one session, as before, so a routine cannot start while there is no connection to run it.
-- Still to do in step 5: tool calls (`ToolGateway`) and the AI session.
+
+### Step 5, second part: `ToolGateway`
+
+`core/tool_gateway.py` takes every call through the same stages: resolve the name in a trusted registry, normalise the arguments into a private copy, identify the caller, decide, ask a person when needed, run once, record. The places that finally run something ask it for a permit for exactly this tool and these arguments. Code that calls them directly fails and the attempt is recorded.
+
+| Path | Before | Now |
+|---|---|---|
+| Built-in tools, actions, plugins | Checked in `_execute_tool` | Gateway; the registries refuse without a permit |
+| Tools of connected apps (MCP and native), from the model, the plugin or the settings page | Only the service's own check | Gateway inside the service; `runtime.call` refuses without a permit |
+| Tasks of connected apps | Own check | Gateway |
+| Background agents, also research | Own list, handler called directly | Gateway with the same list; a question counts as no |
+| Server body and its tasks | Own list, handler called directly | Gateway with the same list |
+| Screen agent, chat takeover | Settings read before every action | Also a right that only their approved start gives, checked and recorded at each action |
+| Telegram `/screen`, `/cam`, `/file`, `/undo` and the rest | Ran directly, past the computer permissions | Gateway |
+| Flight search using the browser, reminders set by the cloud tool | Called the other tool's code directly | Gateway; the other tool's rules apply |
+
+**Changed on purpose**
+
+- With "observe screen" off, Telegram no longer gets pictures of the screen or the camera.
+- While JARVIS is locked, Telegram gets only the status and what is waiting. A screen task or chat takeover stops when JARVIS is locked or plan mode begins.
+- The flight search is refused in Chat mode and asks at the "ask" level, because it drives the browser.
+- An argument of the wrong type is corrected when the meaning is clear ("5" for 5), otherwise refused with the reason.
+
+**Bug fixed on the way (B15):** since the approval policy of phase 1, two functions in `telegram_remote.py` had the same name. The second hid the first, so the bridge could not open a connection.
+
+**Record:** `logs/tool_calls.jsonl` holds tool, source, channel, action, argument names, a digest, duration and result status. No values. It is separate from `approvals.jsonl`, which would otherwise be pushed out by its size limit.
+
+**Limits**
+
+- One process: the gateway binds JARVIS's own code and what a model can ask for. It is no sandbox against hostile code in a plugin that the person installed and approved.
+- Not tool calls, so not in the gateway: the person's own clicks in the window, media keys by hand gesture, and what a plugin does when the program starts.
+- A tool that asks by itself (for example sending mail) is let through and then stopped by its own question in `core/confirm`, as before.
+- The real screen agent, a real Telegram chat and a real MCP service on the internet were not tried. A local MCP server as a separate program was.
+
+- Still to do in step 5: the AI session.

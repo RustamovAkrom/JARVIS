@@ -71,8 +71,7 @@ EXTRA_OPS = (
         "cmd": "screen",
         "icon": "\U0001f4f8",
         "desc": (
-            "capture this computer's screen right now and send the picture "
-            "to the phone"
+            "capture this computer's screen right now and send the picture to the phone"
         ),
         "where": "both",
         "button": True,
@@ -84,8 +83,7 @@ EXTRA_OPS = (
         "cmd": "sys",
         "icon": "\U0001f4ca",
         "desc": (
-            "send this computer's CPU, memory, GPU, temperature and uptime "
-            "to the phone"
+            "send this computer's CPU, memory, GPU, temperature and uptime to the phone"
         ),
         "where": "both",
         "button": True,
@@ -97,7 +95,7 @@ EXTRA_OPS = (
         "cmd": "cam",
         "icon": "\U0001f4f7",
         "desc": (
-            "take one picture with this computer's webcam and send it to " "the phone"
+            "take one picture with this computer's webcam and send it to the phone"
         ),
         "where": "both",
         "button": False,
@@ -133,9 +131,7 @@ EXTRA_OPS = (
         "action": "undo",
         "cmd": "undo",
         "icon": "↩",
-        "desc": (
-            "take back the last thing the assistant did to a file or a " "setting"
-        ),
+        "desc": ("take back the last thing the assistant did to a file or a setting"),
         "where": "remote",
         "button": False,
         "gate": None,
@@ -395,7 +391,7 @@ def _system_card(_arg: str = "", _cfg: dict | None = None) -> dict:
         rows.append(f"\U0001f321  TEMP  {float(temp):.0f}°C")
 
     rows.append(
-        f"⏱  UP    {s.get('uptime', '?')}  ·  " f"{s.get('process_count', '?')} proc"
+        f"⏱  UP    {s.get('uptime', '?')}  ·  {s.get('process_count', '?')} proc"
     )
     return {"kind": "text", "text": "\n".join(rows)}
 
@@ -748,8 +744,22 @@ _RUNNERS = {
 }
 
 
-def produce(action: str, arg: str = "", cfg: dict | None = None) -> dict:
+# What still answers while JARVIS is locked: that it is alive, and what waits.
+_WHILE_LOCKED = ("telegram.system_status", "telegram.pending")
+
+
+def produce(
+    action: str,
+    arg: str = "",
+    cfg: dict | None = None,
+    *,
+    session: str = "telegram:",
+    locked=lambda: False,
+) -> dict:
     """Run one op and hand back something the bridge's sender can post.
+
+    No model is involved, but it is a tool all the same: it goes through
+    core/tool_gateway, under the computer permissions, and is recorded.
 
     Returns a job dict - {"kind": "text", ...} or {"kind": "photo", ...}. Raises
     RuntimeError carrying a sentence a non-programmer can act on; the bridge
@@ -758,4 +768,26 @@ def produce(action: str, arg: str = "", cfg: dict | None = None) -> dict:
     fn = _RUNNERS.get((action or "").strip().lower())
     if fn is None:
         raise RuntimeError(f"'{action}' is not something this bridge can send.")
-    return fn(arg or "", cfg or {})
+    from core.tool_gateway import Caller, Refused, Tool, ToolGateway
+    from core.tool_policy import remote_decision
+
+    def blocked(name: str, _approved: bool) -> str:
+        if locked() and name not in _WHILE_LOCKED:
+            return "JARVIS is locked. Unlock it at the computer first."
+        return ""
+
+    gateway = ToolGateway(
+        lambda name: Tool(
+            name, lambda args: fn(args["target"], cfg or {}), source="remote"
+        ),
+        lambda tool, _args: remote_decision(tool.name),
+        blocked=blocked,
+    )
+    try:
+        return gateway.call(
+            f"telegram.{action.strip().lower()}",
+            {"target": str(arg or "")},
+            Caller("telegram", session),
+        )
+    except Refused as e:
+        raise RuntimeError(str(e)) from None

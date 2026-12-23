@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from core import tool_gateway
 from core.runtime_paths import PATHS
 
 BASE_DIR = PATHS.resource_root
@@ -78,7 +79,7 @@ PLUGIN = {
             },
             "duration_minutes": {
                 "type": "NUMBER",
-                "description": "Optional safety time limit in minutes " "(default 10).",
+                "description": "Optional safety time limit in minutes (default 10).",
             },
         },
         "required": ["action"],
@@ -479,6 +480,9 @@ def _send_reply(reply: str, os_name: str) -> None:
     """Paste into the ALREADY-FOCUSED input box — never clicks anything.
     The user put the caret in the message box; every chat app keeps focus
     there after sending, so no coordinates are ever needed."""
+    refused = tool_gateway.may_act()
+    if refused:
+        raise tool_gateway.NotAuthorised(refused)
     import pyautogui
     import pyperclip
 
@@ -505,7 +509,11 @@ def _send_reply(reply: str, os_name: str) -> None:
 
 
 def _takeover_loop(
-    user_instruction: str, duration_s: float, player, stop_evt: threading.Event
+    user_instruction: str,
+    duration_s: float,
+    player,
+    stop_evt: threading.Event,
+    task: tool_gateway.Lease,
 ) -> None:
     import pyautogui  # noqa: F401  (failsafe stays enabled — corner = abort)
 
@@ -588,10 +596,7 @@ def _takeover_loop(
 
                 if not verdict or upper.startswith("STANDBY"):
                     if not seen_chat and verdict:
-                        _log(
-                            "JARVIS: Chat in sight — monitoring the "
-                            "conversation now."
-                        )
+                        _log("JARVIS: Chat in sight — monitoring the conversation now.")
                     seen_chat = True
                     misses = 0
 
@@ -608,7 +613,7 @@ def _takeover_loop(
                     else:
                         misses += 1
                         if misses >= _MAX_MISSES:
-                            ended = "the chat window disappeared from the " "screen"
+                            ended = "the chat window disappeared from the screen"
                             _log(
                                 "JARVIS: Chat takeover ended — I can no "
                                 "longer see the conversation on screen."
@@ -653,10 +658,7 @@ def _takeover_loop(
                             # we will ever paste into
                             focus_id = cur_win
                             if focus_id is not None:
-                                _log(
-                                    "JARVIS: Focus guard locked onto the "
-                                    "chat window."
-                                )
+                                _log("JARVIS: Focus guard locked onto the chat window.")
                         elif cur_win not in (None, focus_id):
                             _log(
                                 "JARVIS: Reply held — focus is not on the "
@@ -665,7 +667,8 @@ def _takeover_loop(
                             )
                             break
                         part = _casualize(part)
-                        _send_reply(part, os_name)
+                        with task.step("reply"):
+                            _send_reply(part, os_name)
                         sent.append(part)
                         _state["exchanges"].append(("", part))
                     if sent:
@@ -735,7 +738,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if action == "stop":
             with _state_lock:
                 if not _running():
-                    return "There is no chat takeover running right now, " "sir."
+                    return "There is no chat takeover running right now, sir."
                 _state["stop"].set()
             _state["thread"].join(timeout=5)
             n = len(_state["exchanges"])
@@ -792,6 +795,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 minutes = _DEFAULT_MINUTES
             minutes = max(1.0, min(minutes, 120.0))
 
+            # The takeover goes on after this call has returned.
+            task = tool_gateway.lease()
             _state["exchanges"] = []
             _state["ended"] = ""
             _state["engine"] = ""
@@ -799,7 +804,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             _state["stop"] = threading.Event()
             _state["thread"] = threading.Thread(
                 target=_takeover_loop,
-                args=(query, minutes * 60, player, _state["stop"]),
+                args=(query, minutes * 60, player, _state["stop"], task),
                 daemon=True,
                 name="chat-takeover",
             )

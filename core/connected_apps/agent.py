@@ -6,7 +6,10 @@ import threading
 import re
 from typing import Any
 
+from core import confirm
 from core.connected_apps.service import service
+from core.tool_gateway import Caller, Tool, ToolGateway, claim
+from core.tool_policy import ALLOW, ASK, Decision
 
 
 def _annotation(tool: dict[str, Any], name: str) -> bool:
@@ -276,7 +279,8 @@ class ConnectedAppsAgent:
         except Exception:
             requires_confirmation = True
 
-        def launch():
+        def launch(given):
+            claim(f"connected_apps.{key}", given)
             with self._lock:
                 if key in self._tasks:
                     return "status=failed reason=task_already_running"
@@ -292,19 +296,25 @@ class ConnectedAppsAgent:
                 return f"status=failed reason=start_error error={type(exc).__name__}"
             return "status=done task=started"
 
-        if requires_confirmation:
-            from core import confirm
-
-            return confirm.request(
-                key=f"connected_apps.{key}",
+        def decide(_tool, _args):
+            if not requires_confirmation:
+                return Decision(ALLOW)
+            return Decision(
+                ASK,
                 title=f"CONNECTED APP — {app}",
                 detail=f"Allow this task in {app}?\n\n{task}",
-                run=launch,
                 risk=confirm.Risk.HIGH,
                 action=f"connected_apps.{key}",
-                args={"app": app, "task": task},
             )
-        return launch()
+
+        gateway = ToolGateway(
+            lambda name: Tool(name, launch, source="connected"), decide
+        )
+        return gateway.call(
+            f"connected_apps.{key}",
+            {"app": app, "task": task},
+            Caller("window", confirm.current_session()),
+        )
 
     def stop(self, app=""):
         key = self._service.normalize(app)

@@ -70,7 +70,7 @@ class ConnectedAppsCoreTests(unittest.TestCase):
             result = self.agent.start("test-app", "create a page")
         self.assertEqual(result, "pending")
         self.assertFalse(adapter.started.is_set())
-        self.assertEqual(captured["key"], "connected_apps.test-app")
+        self.assertEqual(captured["action"], "connected_apps.test-app")
         self.assertIn("create a page", captured["detail"])
         self.assertEqual(captured["run"]().split()[0], "status=done")
         self.assertTrue(adapter.started.wait(1))

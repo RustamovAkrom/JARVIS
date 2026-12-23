@@ -95,6 +95,8 @@ from core.routines.rules import (
     rule_from_args,
 )
 from core.routines.rules import hhmm as _hhmm
+from core.tool_gateway import UNKNOWN, Caller, Refused, Tool, ToolGateway
+from core.tool_policy import ALLOW, DENY, Decision
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -139,6 +141,11 @@ MANIFEST = (
     "core/tasks/store.py",
     "core/tasks/tools.py",
     "core/tasks/web.py",
+    "core/tasks/security.py",
+    # the one door every tool goes through, and its rules
+    "core/tool_gateway.py",
+    "core/tool_policy.py",
+    "core/computer_permissions.py",
     "core/routines/__init__.py",
     "core/routines/desktop.py",
     "core/routines/engine.py",
@@ -1413,8 +1420,7 @@ _DECLS = [
                 },
                 "instruction": {
                     "type": "STRING",
-                    "description": "for command: the request, in the "
-                    "user's own words",
+                    "description": "for command: the request, in the user's own words",
                 },
             },
             "required": ["action"],
@@ -1613,29 +1619,18 @@ class ToolBox:
 
         safe_args = redact_sensitive_mapping(args)
         self.rt.log(f"[Tool] {name} {json.dumps(safe_args, ensure_ascii=False)[:200]}")
-        if ctx.get("origin") != "telegram" and name not in _JOB_TOOLS:
-            return outcome.failed(name, "background work cannot use this tool")
         try:
-            fn = getattr(self, f"_t_{name}", None)
-            if fn is not None:
-                return str(fn(args, ctx))
-            if name in self._borrowed:
-                if name == "file_processor":
-                    if str(args.get("action") or "").lower() in ("run", "test"):
-                        return outcome.failed(
-                            name, "running code is not available on the server"
-                        )
-                    if not args.get("file_path"):
-                        return outcome.failed(
-                            name, "file_path is required on the server"
-                        )
-                    args["file_path"] = str(_inside(self.workspace, args["file_path"]))
-                from core.action_loader import _call_handler
-
-                return str(
-                    _call_handler(self._borrowed[name]["handler"], args, {}) or "Done."
-                )
-            return outcome.failed(name, "no such tool on the cloud body")
+            if name == "file_processor" and args.get("file_path"):
+                args["file_path"] = str(_inside(self.workspace, args["file_path"]))
+            gateway = ToolGateway(
+                lambda wanted: self._find(wanted, ctx),
+                lambda tool, given: self._decide(tool, given, ctx),
+            )
+            return str(gateway.call(name, args, Caller("cloud")))
+        except Refused as e:
+            if e.answer.status == UNKNOWN:
+                return outcome.failed(name, "no such tool on the cloud body")
+            return outcome.failed(name, str(e))
         except Exception as e:
             return outcome.failed(name, f"{type(e).__name__}: {e}")
         finally:
@@ -1643,6 +1638,35 @@ class ToolBox:
                 name == "workspace" and args.get("action") == "read"
             ):
                 ctx["tainted"] = True
+
+    def _find(self, name: str, ctx: dict) -> Tool | None:
+        from core.action_loader import _call_handler
+
+        native = getattr(self, f"_t_{name}", None)
+        if native is not None:
+            return Tool(name, lambda args: native(args, ctx), source="cloud")
+        borrowed = self._borrowed.get(name)
+        if borrowed is None:
+            return None
+        return Tool(
+            name,
+            lambda args: _call_handler(name, borrowed["handler"], args, {}) or "Done.",
+            source="cloud",
+            schema=borrowed["parameters"],
+        )
+
+    @staticmethod
+    def _decide(tool: Tool, args: dict, ctx: dict) -> Decision:
+        """The server has no person beside it, so there is no question to ask:
+        a tool is on its list or it is not."""
+        if ctx.get("origin") != "telegram" and tool.name not in _JOB_TOOLS:
+            return Decision(DENY, "background work cannot use this tool")
+        if tool.name == "file_processor":
+            if str(args.get("action") or "").lower() in ("run", "test"):
+                return Decision(DENY, "running code is not available on the server")
+            if not args.get("file_path"):
+                return Decision(DENY, "file_path is required on the server")
+        return Decision(ALLOW)
 
     def _t_save_memory(self, a, ctx):
         from core import outcome
@@ -2088,8 +2112,6 @@ def cloud_task_tools(
 ):
     global _task_tools_class
     if _task_tools_class is None:
-        from core import outcome
-        from core.action_loader import _call_handler
         from core.tasks.tools import TaskTools
         from core.tasks.tools import _inside as inside
 
@@ -2108,67 +2130,41 @@ def cloud_task_tools(
                     for n in self.extras
                 ]
 
-            def execute(self, name: str, args: dict) -> str:
-                args = dict(args or {})
-                if name in self.extras:
-                    if name == "workspace" and str(
-                        args.get("action") or "list"
-                    ).lower() not in ("list", "read", "write"):
-                        return outcome.failed(
-                            "workspace",
-                            "a background task can list, read and "
-                            "write here, nothing else",
-                        )
-                    try:
-                        return str(
-                            getattr(self.toolbox, f"_t_{name}")(
-                                args, {"origin": "task"}
-                            )
-                        )
-                    except Exception as e:
-                        return outcome.failed(name, f"{type(e).__name__}: {e}")
-                if name == "file_processor" and name in self.names:
-                    return self._read_file(args)
-                return super().execute(name, args)
+            def _find(self, name: str):
+                if name not in self.extras:
+                    return super()._find(name)
+                own = getattr(self.toolbox, f"_t_{name}")
+                return Tool(
+                    name,
+                    lambda args: str(own(args, {"origin": "task"})),
+                    source="cloud",
+                )
 
-            def _read_file(self, args: dict) -> str:
-                if str(args.get("action") or "").lower() in ("run", "test"):
-                    return outcome.failed(
-                        "file_processor",
-                        "running code is not available to background tasks",
+            def _decide(self, tool, args: dict):
+                if tool.name not in self.extras:
+                    return super()._decide(tool, args)
+                action = str(args.get("action") or "list").lower()
+                if tool.name == "workspace" and action not in ("list", "read", "write"):
+                    return Decision(
+                        DENY,
+                        "a background task can list, read and write here, nothing else",
                     )
-                if not args.get("file_path"):
-                    return outcome.failed("file_processor", "file_path is required")
-                target = None
+                return Decision(ALLOW)
+
+            def _prepare(self, name: str, args: dict) -> dict:
+                """A file may also be in the server's workspace."""
+                if name != "file_processor" or not args.get("file_path"):
+                    return args
                 for root in (self.workdir, self.toolbox.workspace):
                     try:
                         found = inside(root, args["file_path"])
                     except PermissionError:
                         continue
                     if found.exists():
-                        target = found
-                        break
-                if target is None:
-                    return outcome.failed(
-                        "file_processor",
-                        "that file is neither in this task's folder "
-                        "nor in the server's workspace",
-                    )
-                try:
-                    result = str(
-                        _call_handler(
-                            self._action("file_processor")["handler"],
-                            dict(args, file_path=str(target)),
-                            {},
-                        )
-                        or "Done."
-                    )
-                except Exception as e:
-                    return outcome.failed("file_processor", f"{type(e).__name__}: {e}")
-                return (
-                    result
-                    if "<<<UNTRUSTED" in result
-                    else outcome.untrusted("file", result)
+                        return {**args, "file_path": str(found)}
+                raise FileNotFoundError(
+                    "that file is neither in this task's folder "
+                    "nor in the server's workspace"
                 )
 
         _task_tools_class = CloudTaskTools
@@ -2362,7 +2358,7 @@ class TelegramFront:
             )  # relayed, and spoken for a voice note
             return
         self.rt.log(f"{name}: {text}")
-        for cid in ([chat] if chat else self.approved_chats()):
+        for cid in [chat] if chat else self.approved_chats():
             if self.running():
                 tr._enqueue(cid, text)
             else:
@@ -2376,7 +2372,7 @@ class TelegramFront:
             if kind == "photo"
             else ("document", "sendDocument", "application/octet-stream")
         )
-        for cid in ([chat] if chat else self.approved_chats()):
+        for cid in [chat] if chat else self.approved_chats():
             if self.running():
                 self.tr._put(
                     {
@@ -2399,7 +2395,7 @@ class TelegramFront:
         """A message with buttons — the bridge's own sender while it runs, a
         direct call while it is down or the desktop holds the bot (sending
         never competes with anyone's polling)."""
-        for cid in ([chat] if chat else self.approved_chats()):
+        for cid in [chat] if chat else self.approved_chats():
             if self.running():
                 self.tr._put(
                     {"kind": "text", "chat": cid, "text": text[:3800], "markup": markup}
@@ -2575,8 +2571,9 @@ def serve(runtime, host: str, port: int, cert: Path, key: Path):
             # The desktop says it is not listening — take the bot back now.
             state.desk_holds_telegram = False
             threading.Thread(target=runtime.telegram.start, daemon=True).start()
-        ev_seq, mem_seq = int(body.get("event_seq") or 0), int(
-            body.get("memory_seq") or 0
+        ev_seq, mem_seq = (
+            int(body.get("event_seq") or 0),
+            int(body.get("memory_seq") or 0),
         )
         deadline = time.monotonic() + max(
             1.0, min(float(body.get("wait") or POLL_SECONDS), POLL_SECONDS)
@@ -3603,9 +3600,10 @@ class Runtime:
             if isinstance(mine, dict) and str(mine.get("last_check") or "") > str(
                 entry.get("last_check") or ""
             ):
-                entry["last_check"], entry["last_hash"] = mine.get(
-                    "last_check", ""
-                ), mine.get("last_hash", "")
+                entry["last_check"], entry["last_hash"] = (
+                    mine.get("last_check", ""),
+                    mine.get("last_hash", ""),
+                )
             monitors[slug] = entry
         for d in self.state.memory_deltas_after(acked)[0]:
             if d["category"] == "monitors":

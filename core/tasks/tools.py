@@ -28,6 +28,8 @@ from pathlib import Path
 
 from core import outcome
 from core.tasks.agents import KNOWN_TOOLS
+from core.tool_gateway import UNKNOWN, Caller, Refused, Tool, ToolGateway
+from core.tool_policy import ALLOW, DENY, Decision
 
 _WEB = {"web_search", "search_web", "fetch_page"}
 KNOWN = KNOWN_TOOLS
@@ -143,6 +145,7 @@ class TaskTools:
             names.remove("recall_memory")
         self.names = names
         self._borrowed: dict = {}
+        self._gateway = ToolGateway(self._find, self._decide)
         # Called with (requested_url, document) for every page read in full —
         # the research runner keeps the text to check quotes against.
         self.on_page = None
@@ -190,51 +193,74 @@ class TaskTools:
         return out
 
     def execute(self, name: str, args: dict) -> str:
-        # Background agents re-check the live JARVIS policy for every tool call.
-        from core.tasks.security import authorize_task_tool
-
-        decision = authorize_task_tool(name, args)
-        if not decision.allowed:
-            return outcome.failed(name, decision.reason)
-        args = dict(args or {})
-        if name not in self.names:
-            return outcome.failed(name, "this tool is not available to this agent")
+        """Every call of a background agent. The live JARVIS policy is read again
+        for each one, and what needs a person's answer is refused."""
         try:
-            if name == "fetch_page":
-                return self._fetch(args)
-            if name == "search_web":
-                return self._search(args)
-            if name == "notes":
-                return self._notes(args)
-            if name == "write_file":
-                return self._write(args)
-            if name == "recall_memory":
-                from memory.memory_manager import search_memory
-
-                return search_memory(str(args.get("query") or ""), limit=8)
-            from core.action_loader import _call_handler
-
-            if name == "file_processor":
-                if str(args.get("action") or "").lower() in ("run", "test"):
-                    return outcome.failed(
-                        name, "running code is not available to background tasks"
-                    )
-                if not args.get("file_path"):
-                    return outcome.failed(name, "file_path is required")
-                args["file_path"] = str(_inside(self.workdir, args["file_path"]))
-            result = str(
-                _call_handler(self._action(name)["handler"], args, {}) or "Done."
-            )
-            if "<<<UNTRUSTED" not in result and name in (
-                "file_processor",
-                "web_search",
-            ):
-                result = outcome.untrusted(
-                    "file" if name == "file_processor" else "web", result
-                )
-            return result
+            args = self._prepare(name, dict(args or {}))
+            return self._gateway.call(name, args, Caller("task"))
+        except Refused as e:
+            if e.answer.status == UNKNOWN:
+                return outcome.failed(name, "this tool is not available to this agent")
+            return outcome.failed(name, str(e))
         except Exception as e:
             return outcome.failed(name, f"{type(e).__name__}: {e}")
+
+    def _prepare(self, name: str, args: dict) -> dict:
+        """Settle which file is meant before anything is decided about it."""
+        if name == "file_processor" and args.get("file_path"):
+            args["file_path"] = str(_inside(self.workdir, args["file_path"]))
+        return args
+
+    def _decide(self, tool: Tool, args: dict) -> Decision:
+        from core.tasks.security import authorize_task_tool
+
+        verdict = authorize_task_tool(tool.name, args)
+        if not verdict.allowed:
+            return Decision(DENY, verdict.reason)
+        if tool.name == "file_processor":
+            if str(args.get("action") or "").lower() in ("run", "test"):
+                return Decision(
+                    DENY, "running code is not available to background tasks"
+                )
+            if not args.get("file_path"):
+                return Decision(DENY, "file_path is required")
+        return Decision(ALLOW)
+
+    def _find(self, name: str) -> Tool | None:
+        if name not in self.names:
+            return None
+        native = {
+            "fetch_page": self._fetch,
+            "search_web": self._search,
+            "notes": self._notes,
+            "write_file": self._write,
+            "recall_memory": self._recall,
+        }.get(name)
+        if native is not None:
+            schema = _DECLS[name]["parameters"]
+            return Tool(name, native, source="task", schema=schema)
+        tool = self._action(name)
+        return Tool(
+            name,
+            lambda args: self._borrow(name, tool["handler"], args),
+            source="task",
+            schema=tool["parameters"],
+        )
+
+    def _borrow(self, name: str, handler, args: dict) -> str:
+        from core.action_loader import _call_handler
+
+        result = str(_call_handler(name, handler, args, {}) or "Done.")
+        if "<<<UNTRUSTED" not in result and name in ("file_processor", "web_search"):
+            result = outcome.untrusted(
+                "file" if name == "file_processor" else "web", result
+            )
+        return result
+
+    def _recall(self, args: dict) -> str:
+        from memory.memory_manager import search_memory
+
+        return search_memory(str(args.get("query") or ""), limit=8)
 
     # ── native tools ─────────────────────────────────────────────────────────
     def _fetch(self, args: dict) -> str:

@@ -213,17 +213,17 @@ def _search_flights_browser(
     cabin: str,
 ) -> tuple[str, str]:
     import time
-    from actions.browser_control import browser_control
+    from core.tool_gateway import nested
 
     url = _build_google_flights_url(
         origin, destination, date, return_date, passengers, cabin
     )
 
     print("[FlightFinder] 🌐 Opening the flight search")
-    browser_control({"action": "go_to", "url": url})
+    nested("browser_control", {"action": "go_to", "url": url})
     time.sleep(5)
 
-    raw = browser_control({"action": "get_text"})
+    raw = nested("browser_control", {"action": "get_text"})
     return (raw or ""), url
 
 
@@ -348,10 +348,10 @@ def _format_text_report(
             stop_str = "Non-stop" if stops == 0 else f"{stops} stop(s)"
             lines += [
                 f"Flight {i}:",
-                f"  Airline   : {f.get('airline',   'N/A')}",
+                f"  Airline   : {f.get('airline', 'N/A')}",
                 f"  Departure : {f.get('departure', 'N/A')}",
-                f"  Arrival   : {f.get('arrival',   'N/A')}",
-                f"  Duration  : {f.get('duration',  'N/A')}",
+                f"  Arrival   : {f.get('arrival', 'N/A')}",
+                f"  Duration  : {f.get('duration', 'N/A')}",
                 f"  Stops     : {stop_str}",
                 f"  Price     : {f.get('price', 'N/A')} {f.get('currency', '')}",
                 "",

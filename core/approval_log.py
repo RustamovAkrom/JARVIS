@@ -31,11 +31,17 @@ def session_label(session: str) -> str:
     return f"{kind}:{hashlib.sha256(identity.encode()).hexdigest()[:8]}"
 
 
-def record(event: str, **fields) -> None:
-    """Never raises: a full disk must not decide whether an action runs."""
+def record(event: str, *, log: str = "", **fields) -> None:
+    """Never raises: a full disk must not decide whether an action runs.
+
+    ``log`` names a second file beside it: tool calls are many, and would push
+    the decisions out of this one.
+    """
     entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": event, **fields}
     try:
         target = path()
+        if log:
+            target = target.with_name(f"{log}.jsonl")
         with _lock:
             target.parent.mkdir(parents=True, exist_ok=True)
             if target.exists() and target.stat().st_size > MAX_BYTES:

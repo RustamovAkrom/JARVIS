@@ -29,6 +29,7 @@ import threading
 import time
 from typing import Optional
 
+from core import tool_gateway
 from memory.config_manager import get_assistant_name, get_plugin_config
 
 _NS = "screen_agent"
@@ -347,9 +348,7 @@ def _panel(player, line: Optional[str] = None) -> None:
             del _state["lines"][:-40]
         head = f"🎯 {_state['goal']}"
         if _state["calls"]:
-            head += (
-                f"   {_state['calls']} request" f"{'s' if _state['calls'] != 1 else ''}"
-            )
+            head += f"   {_state['calls']} request{'s' if _state['calls'] != 1 else ''}"
         body = "\n".join(_state["lines"])
     if not player:
         return
@@ -385,7 +384,7 @@ def _make_open_app(player):
         if not callable(runner):
             return outcome.failed(
                 "open_app",
-                "the assistant's tools are not " "reachable from the screen agent",
+                "the assistant's tools are not reachable from the screen agent",
             )
         try:
             return str(runner("open_app", {_open_app_param(player): name}) or "")
@@ -623,7 +622,7 @@ def _stop_from_window() -> None:
     run({"action": "stop"})
 
 
-def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
+def _worker(player, goal: str, cfg: dict, show_me: bool, task) -> None:
     # The whole worker lifecycle is guarded. Imports, optional sensor hooks,
     # model setup and the actual loop can all fail; every failure must release
     # the running state and HUD busy indicator.
@@ -671,6 +670,7 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
             say=lambda text: _announce(player, text),
             open_app=_make_open_app(player),
             spent=spent,
+            step=task.step,
         )
 
         screenview.forget_slow_windows()
@@ -689,6 +689,8 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
     except Exception as e:
         print(f"[ScreenAgent] {type(e).__name__}: {e}")
         _finish(player, f"Tell the user the screen task could not run: {e}", f"❌ {e}")
+    finally:
+        task.end()
 
 
 def _log_timing(line: str, last: dict) -> None:
@@ -844,8 +846,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             confirm_event.set()  # release a pending approval so it can exit
         _log(player, f"{get_assistant_name()}: Screen agent stopping.")
         return (
-            "Stopping. Confirm to the user that you have stopped working "
-            "on the screen."
+            "Stopping. Confirm to the user that you have stopped working on the screen."
         )
 
     if action in ("decline", "deny", "reject", "no"):
@@ -887,9 +888,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             pending = _state["pending"]
             last = _state["lines"][-1] if _state["lines"] else ""
         if pending:
-            return (
-                f"Paused, waiting for the user to approve: {pending}. " f"Goal: {goal}"
-            )
+            return f"Paused, waiting for the user to approve: {pending}. Goal: {goal}"
         return (
             f'Working on the screen: "{goal}". {step} steps so far, {calls} '
             f"model requests. Last: {last.strip() or 'starting'}"
@@ -926,6 +925,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     # ONE CHECK-AND-CLAIM, UNDER ONE LOCK: the model sometimes issues the same
     # call twice at once, and two workers on one screen fight over one mouse.
     cfg = _cfg()
+    task = tool_gateway.lease()  # the work goes on after this call has returned
     stop_event, confirm_event = threading.Event(), threading.Event()
     with _lock:
         if _state["running"]:
@@ -966,7 +966,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     thread = threading.Thread(
         target=_worker,
         name="screen-agent",
-        args=(player, goal, cfg, show_me),
+        args=(player, goal, cfg, show_me, task),
         daemon=True,
     )
     with _lock:

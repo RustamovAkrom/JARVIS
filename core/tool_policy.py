@@ -1,10 +1,10 @@
 """The one place that decides whether a tool call may run.
 
     decision = evaluate(name, args)      ALLOW, DENY or ASK, with the wording
-    decision = recheck(name, args)       again, at the moment of approval
 
-Every call the model makes passes through here before a registry sees it. The
-class of an operation is written in this file; nothing the model sends can lower
+core/tool_gateway asks before every call, and again at the moment a question is
+approved: an approval does not outlive a mode or a permission that was changed
+while the question was on screen. The class of an operation is written in this file; nothing the model sends can lower
 it, and ``confirmed=true`` style arguments are ignored.
 
 RISK (core/confirm.Risk)
@@ -29,7 +29,7 @@ user is not asked twice; core/confirm applies the same rules to their questions.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from core.confirm import Risk, clip, pending_title
@@ -223,7 +223,7 @@ _READ_ONLY: dict[str, frozenset[str]] = {
 COMPUTER_TOOLS = frozenset(_READ_ONLY)
 
 # Tools that drive the keyboard and mouse by themselves once started.
-_AUTONOMOUS: dict[str, tuple[str, ...]] = {
+AUTONOMOUS: dict[str, tuple[str, ...]] = {
     "screen_agent": (
         "observe_screen",
         "find_elements",
@@ -232,6 +232,22 @@ _AUTONOMOUS: dict[str, tuple[str, ...]] = {
         "type",
     ),
     "chat_takeover": ("observe_screen", "type", "clipboard"),
+}
+# Tools that use another tool on the way (core/tool_gateway.nested), with the
+# most that they do with it. What the other tool needs, these need as well, and
+# a question about them covers it.
+USES: dict[str, dict[str, dict]] = {
+    "flight_finder": {"browser_control": {"action": "go_to"}},
+    "cloud_agent": {"reminder": {}},
+}
+# What an approved Telegram chat can ask for without a model in between.
+_REMOTE = {
+    "telegram.screenshot": True,  # True: it looks through the screen or camera
+    "telegram.camera": True,
+    "telegram.system_status": False,
+    "telegram.get_file": False,  # only from the one folder named at the desk
+    "telegram.pending": False,
+    "telegram.undo": False,  # core/undo asks when a file would be lost
 }
 # Tools that look through the camera or at the screen.
 _OBSERVERS = frozenset(
@@ -462,7 +478,7 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
 
 def _capability_denial(name: str, action: str, args: Mapping) -> str:
     """Why the computer settings forbid this tool; "" when they do not."""
-    if name not in _AUTONOMOUS and name not in _OBSERVERS:
+    if name not in AUTONOMOUS and name not in _OBSERVERS:
         return ""
     if action in _HARMLESS.get(name, ()):
         return ""
@@ -481,7 +497,7 @@ def _capability_denial(name: str, action: str, args: Mapping) -> str:
             f"'{name}' controls the computer and is paused in Chat mode. Ask the user "
             "to switch to Agent mode in Settings → Computer Permissions."
         )
-    missing = _missing(_AUTONOMOUS[name], grants)
+    missing = _missing(AUTONOMOUS[name], grants)
     if missing:
         return (
             f"Permission denied: '{name}' requires {', '.join(missing)} "
@@ -557,6 +573,18 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             privilege="shutdown",
         )
     if risk is None:
+        for other, most in USES.get(name, {}).items():
+            needed = evaluate(other, most)
+            if needed.outcome == DENY:
+                return needed
+            if needed.outcome == ASK:
+                return Decision(
+                    ASK,
+                    title=f"Allow {label.replace('.', ': ').replace('_', ' ')}?",
+                    detail=f"It uses {other.replace('_', ' ')}.\n{_arguments(args)}",
+                    risk=needed.risk,
+                    action=label,
+                )
         return Decision(ALLOW)
     target = next((_clip(args[key], 120) for key in rule.target if args.get(key)), "")
     return Decision(
@@ -569,33 +597,43 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
     )
 
 
-def recheck(name: str, args: Mapping | None, *, external: bool = False) -> str:
-    """Why an approved call may no longer run; "" when it may.
+def decide(tool, args: Mapping) -> Decision:
+    """The decision for a tool the conversation asked for (core/tool_gateway)."""
+    if tool.source == "connected":
+        # The service that holds the connection knows what the tool may do and
+        # takes it through the gateway again, with connected_decision.
+        return Decision(ALLOW)
+    return evaluate(tool.name, args, external=tool.external)
 
-    An approval answers the question that was asked. It does not outlive a mode
-    or permission the user changed while it was on screen.
-    """
-    decision = evaluate(name, args, external=external)
-    return decision.message if decision.outcome == DENY else ""
+
+def connected_decision(
+    tool: str, args: Mapping, *, automatic: bool, destructive: bool, risk: Risk
+) -> Decision:
+    """A tool of a connected app. It asks unless the person has allowed reading
+    tools of this connection to run by themselves and this is one."""
+    if automatic and not destructive:
+        return Decision(ALLOW, action=f"connected_apps.{tool}")
+    return Decision(
+        ASK,
+        title=f"Connected App — {_clip(tool, 80)}",
+        detail=f"Execute tool {_clip(tool, 80)} with arguments:\n\n"
+        + clip(repr(args), 2000),
+        risk=Risk.DESTRUCTIVE if destructive else risk,
+        action=f"connected_apps.{tool}",
+    )
 
 
-def guarded(
-    name: str,
-    args: Mapping | None,
-    run: Callable[[], str],
-    *,
-    external: bool = False,
-    blocked: Callable[[], str] = lambda: "",
-) -> Callable[[], str]:
-    """``run`` for the confirmation gate: checked again when it is approved."""
-
-    def approved() -> str:
-        reason = blocked() or recheck(name, args, external=external)
-        if reason:
-            return f"Action cancelled: {reason}"
-        return run() or "Done."
-
-    return approved
+def remote_decision(name: str) -> Decision:
+    """A command of the Telegram bridge that runs without a model."""
+    looks = _REMOTE.get(name)
+    if looks is None:
+        return Decision(DENY, "This is not something the bridge may do.")
+    if looks and not _settings()[1].get("observe_screen", False):
+        return Decision(
+            DENY,
+            "Screen and camera observation are disabled in Computer Permissions.",
+        )
+    return Decision(ALLOW)
 
 
 def describe_call(name: str, args: Mapping | None) -> str:

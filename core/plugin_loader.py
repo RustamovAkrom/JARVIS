@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from core.tool_gateway import claim
 from memory.config_manager import get_plugin_enabled, get_plugin_config
 
 _NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
@@ -128,13 +129,18 @@ class PluginRegistry:
         rec = self._plugins.get(name)
         return rec.scheduling if rec else None
 
-    # -- called by main.py from _execute_tool's else branch --
+    def schema(self, name: str) -> Optional[dict]:
+        rec = self._plugins.get(name)
+        return rec.parameters if rec else None
+
+    # -- called through core/tool_gateway only --
     def run(self, name: str, parameters: dict, player=None, session_memory=None) -> str:
         rec = self._plugins.get(name)
         if rec is None or not rec.valid:
             return f"Plugin '{name}' is not available."
         if not get_plugin_enabled(name):
             return f"The '{name}' plugin is currently disabled."
+        claim(name, parameters)
         try:
             if rec.isolated and rec.plugin_path:
                 from core.plugin_isolation import run_plugin_in_process
@@ -382,9 +388,7 @@ def _load_error(path: Path, plugins_dir: Path, exc: Exception) -> str:
                     f"comes with a newer version. Update the app; there is "
                     f"nothing to pip install."
                 )
-            return (
-                f"Needs a package that is not installed: " f"pip install {missing[0]}"
-            )
+            return f"Needs a package that is not installed: pip install {missing[0]}"
     return f"Failed to load: {exc}"
 
 

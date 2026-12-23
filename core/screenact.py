@@ -211,8 +211,7 @@ def _permitted() -> tuple[bool, str]:
         return True, ""
     notes = "; ".join(getattr(_support, "notes", []) or [])
     return False, (
-        notes
-        or "this session does not permit programs to drive " "the keyboard and mouse"
+        notes or "this session does not permit programs to drive the keyboard and mouse"
     )
 
 
@@ -234,6 +233,11 @@ def _may(*capabilities: str) -> tuple[bool, str]:
     if not ok:
         return ok, why
     from core.computer_permissions import QUESTION_WAITING, computer_use_refusal
+    from core.tool_gateway import may_act
+
+    refused = may_act()
+    if refused:
+        return False, f"{PERMISSION}: {refused}"
 
     refused = computer_use_refusal(*capabilities)
     if refused == QUESTION_WAITING:
@@ -377,7 +381,7 @@ def _resolve(
     if not _on_screen(cx, cy):
         return None, _fail(
             action,
-            "that control is outside the visible screen; scroll it into view " "first",
+            "that control is outside the visible screen; scroll it into view first",
             target=el.label,
             origin="element",
             point=(cx, cy),
@@ -771,8 +775,7 @@ def set_value(target: Target, value: float) -> Act:
     if _OS != "windows":
         return _fail(
             "set_value",
-            "not available on this system: click the control, then "
-            "use the arrow keys",
+            "not available on this system: click the control, then use the arrow keys",
             target=point.label,
         )
     try:
@@ -789,7 +792,7 @@ def set_value(target: Target, value: float) -> Act:
         if not raw:
             return _fail(
                 "set_value",
-                "that control has no number to set; use the keyboard " "or the mouse",
+                "that control has no number to set; use the keyboard or the mouse",
                 target=point.label,
                 point=(point.x, point.y),
             )
@@ -798,7 +801,7 @@ def set_value(target: Target, value: float) -> Act:
         if not low <= value <= high:
             return _fail(
                 "set_value",
-                f"{value:g} is outside this control's range " f"({low:g} to {high:g})",
+                f"{value:g} is outside this control's range ({low:g} to {high:g})",
                 target=point.label,
                 point=(point.x, point.y),
             )
@@ -2031,7 +2034,7 @@ def focus_app(name: str) -> Act:
             )
         return _fail(
             "focus_app",
-            "the window could not be raised; the system refused the " "request",
+            "the window could not be raised; the system refused the request",
             target=name,
         )
     except Exception as e:

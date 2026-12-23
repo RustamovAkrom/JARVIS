@@ -853,7 +853,7 @@ def _export(client) -> str:
 
     dest = data("exports", f"cloud-data-{time.strftime('%Y%m%d-%H%M%S')}.zip")
     size = client.download("export", dest)
-    return f"{dest} ({size / 2 ** 20:.1f} MB)"
+    return f"{dest} ({size / 2**20:.1f} MB)"
 
 
 def _delete_cloud(link) -> str:
@@ -2259,8 +2259,9 @@ def _run_command(player, client, cmd: dict) -> None:
         )
 
     try:
-        get_state, wake_now = getattr(player, "wake_get_state", None), getattr(
-            player, "on_wake_manual", None
+        get_state, wake_now = (
+            getattr(player, "wake_get_state", None),
+            getattr(player, "on_wake_manual", None),
         )
         if callable(get_state) and callable(wake_now):
             st = get_state() or {}
@@ -2597,9 +2598,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             run_tool = getattr(player, "run_tool", None)
             if callable(run_tool):
                 return run_tool("reminder", args)
-            from actions.reminder import reminder as _local_reminder
+            from core.tool_gateway import nested
 
-            return _local_reminder(args, player=player)
+            return nested("reminder", args)
         if action in ("remind", "reminders", "cancel_reminder"):
             body = {
                 "action": {

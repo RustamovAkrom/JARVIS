@@ -1147,14 +1147,14 @@ def _turn_active() -> bool:
     return True
 
 
-def _session(chat_id) -> str:
+def _chat_session(chat_id) -> str:
     return f"telegram:{chat_id}"
 
 
 def _current_session() -> str:
     """For core/confirm: the chat whose request is being served, or ''."""
     chat = _state.get("turn_chat")
-    return _session(chat) if chat and _turn_active() else ""
+    return _chat_session(chat) if chat and _turn_active() else ""
 
 
 def _question_text(chat_id: int) -> str:
@@ -1165,7 +1165,7 @@ def _question_text(chat_id: int) -> str:
     """
     from core import confirm
 
-    asked = confirm.pending_for(confirm.RemoteApprover(_session(chat_id)))
+    asked = confirm.pending_for(confirm.RemoteApprover(_chat_session(chat_id)))
     if asked is None:
         return ""
     if asked["reason"]:
@@ -1180,7 +1180,7 @@ def _approve_from_chat(chat_id: int, code: str) -> str:
     from core import confirm
 
     answer = confirm.approve(
-        code.strip().upper(), confirm.RemoteApprover(_session(chat_id))
+        code.strip().upper(), confirm.RemoteApprover(_chat_session(chat_id))
     )
     if not answer.ok:
         return f"Not approved. {answer.message}"
@@ -1190,7 +1190,7 @@ def _approve_from_chat(chat_id: int, code: str) -> str:
 def _deny_from_chat(chat_id: int) -> str:
     from core import confirm
 
-    if confirm.cancel(by=_session(chat_id)):
+    if confirm.cancel(by=_chat_session(chat_id)):
         return "Cancelled. Nothing was done."
     return "Nothing is waiting for a confirmation."
 
@@ -1467,7 +1467,13 @@ def _run_op(player, op: dict, chats: list[int], arg: str) -> None:
                 "It comes with the plugin — copy it into the plugins folder and "
                 "restart."
             )
-        job = _ops.produce(action, arg, _cfg())
+        job = _ops.produce(
+            action,
+            arg,
+            _cfg(),
+            session=_chat_session(chats[0]) if chats else "telegram:",
+            locked=lambda: bool(getattr(player, "auth_locked", False)),
+        )
     except Exception as e:
         for cid in chats:
             _enqueue(cid, str(e))
@@ -1534,9 +1540,7 @@ def _run_voice(player, chat_id: int, voice: dict, token: str, who: str) -> None:
         heard = _ops.transcribe(data, voice.get("mime_type") or "audio/ogg")
     except Exception as e:
         _state["turn_open"] = False
-        _enqueue(
-            chat_id, f"I could not make out that voice note: " f"{_scrub(e, token)}"
-        )
+        _enqueue(chat_id, f"I could not make out that voice note: {_scrub(e, token)}")
         _log(
             player,
             f"SYS: Telegram remote could not transcribe a voice note "
@@ -1859,7 +1863,7 @@ def _handle(player, msg: dict, token: str) -> None:
             )
             return
         if (item.get("file_size") or 0) > _FILE_BYTES:
-            _enqueue(chat_id, f"That file is over " f"{_FILE_BYTES // 1_000_000} MB.")
+            _enqueue(chat_id, f"That file is over {_FILE_BYTES // 1_000_000} MB.")
             return
         name = item.get("file_name") or f"photo-{int(time.time())}.jpg"
         cap = str(msg.get("caption") or "").strip()[:_MAX_TEXT]
@@ -1870,8 +1874,7 @@ def _handle(player, msg: dict, token: str) -> None:
         if (voice.get("duration") or 0) > _VOICE_SECS:
             _enqueue(
                 chat_id,
-                f"That is longer than {_VOICE_SECS} seconds. "
-                f"Say it in a shorter one.",
+                f"That is longer than {_VOICE_SECS} seconds. Say it in a shorter one.",
             )
             return
         if (voice.get("file_size") or 0) > _VOICE_BYTES:
@@ -2210,8 +2213,7 @@ def _push(player, action: str, target: str) -> str:
     chats = _targets(cfg)
     if not chats:
         return (
-            "No phone is approved yet, so there's nobody to send it to. "
-            "Pair one first."
+            "No phone is approved yet, so there's nobody to send it to. Pair one first."
         )
 
     _spawn(_run_op, player, op, chats, target or "")
@@ -2249,8 +2251,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         _state["pair_tries"] = 0
         _log(
             player,
-            f"SYS: Telegram remote — pairing open for "
-            f"{_PAIR_WINDOW // 60} minutes.",
+            f"SYS: Telegram remote — pairing open for {_PAIR_WINDOW // 60} minutes.",
         )
         tail = (
             ""
