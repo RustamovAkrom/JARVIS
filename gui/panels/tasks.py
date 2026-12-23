@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal, QDateTime
+from core.system.opening import open_target, show_in_folder
 from gui.themes.tokens import C, current_theme_mode
 
 from PyQt6.QtWidgets import (
@@ -764,15 +765,7 @@ class TaskPanel(QWidget):
             return
         try:
             path.mkdir(parents=True, exist_ok=True)
-            import sys
-            import subprocess
-
-            if sys.platform.startswith("win"):
-                subprocess.Popen(["explorer", str(path)])
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(path)])
-            else:
-                subprocess.Popen(["xdg-open", str(path)])
+            open_target(path)
         except Exception as exc:
             QMessageBox.warning(self, "Workspace unavailable", str(exc))
 
@@ -859,16 +852,7 @@ class TaskPanel(QWidget):
             self._read_selected_report()
             return
         try:
-            import os
-            import sys
-            import subprocess
-
-            if sys.platform.startswith("win"):
-                os.startfile(str(path))
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(path)])
-            else:
-                subprocess.Popen(["xdg-open", str(path)])
+            open_target(path)
         except Exception as exc:
             from PyQt6.QtWidgets import QMessageBox
 
@@ -881,16 +865,7 @@ class TaskPanel(QWidget):
             self._read_selected_report()
             return
         try:
-            import os
-            import sys
-            import subprocess
-
-            if sys.platform.startswith("win"):
-                subprocess.Popen(["explorer", "/select,", str(path)])
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", "-R", str(path)])
-            else:
-                subprocess.Popen(["xdg-open", str(path.parent)])
+            show_in_folder(path)
         except Exception as exc:
             from PyQt6.QtWidgets import QMessageBox
 

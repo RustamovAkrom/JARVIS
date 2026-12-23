@@ -275,12 +275,9 @@ def _desktop_entry_quote(value: str | Path) -> str:
 
 def open_file(path: Path) -> None:
     try:
-        if sys.platform == "win32":
-            os.startfile(str(path))  # type: ignore[attr-defined]
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(path)])
-        else:
-            subprocess.Popen(["xdg-open", str(path)])
+        from core.system.opening import open_target
+
+        open_target(path)
     except Exception as e:
         log(f"could not open {path.name}: {e!r}")
 

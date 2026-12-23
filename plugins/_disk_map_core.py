@@ -53,6 +53,8 @@ from PyQt6 import sip
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QFontMetricsF, QLinearGradient, QPainter, QPen, QPixmap
 
+from core.system.opening import show_in_folder
+
 try:
     from plugins import _live_panels_core as lb
 except ImportError:  # loaded outside the package
@@ -1310,21 +1312,11 @@ class DiskBoard(lb.Board):
     def reveal(self) -> None:
         node = self.sel if self.sel is not None and self.sel[KIND] in (0, 1) else None
         if node is not None and node is not self.view():
-            path, is_file = self.path_of(self.stack + [node]), node[KIND] == 1
+            path = self.path_of(self.stack + [node])
         else:
-            path, is_file = self.path_of(self.stack), False
+            path = self.path_of(self.stack)
         try:
-            if os.name == "nt":
-                if is_file:
-                    subprocess.Popen(f'explorer /select,"{path}"')
-                else:
-                    os.startfile(path)  # type: ignore[attr-defined]
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", "-R", path] if is_file else ["open", path])
-            else:
-                subprocess.Popen(
-                    ["xdg-open", os.path.dirname(path) if is_file else path]
-                )
+            show_in_folder(path)
             self.flash = (f"Opened {path}", time.time())
         except Exception as exc:
             self.flash = (f"Could not open {path}: {exc}", time.time())

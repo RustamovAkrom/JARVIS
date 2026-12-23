@@ -55,13 +55,12 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
-import sys
 import time
 import urllib.parse
 from datetime import datetime
 from difflib import get_close_matches
 from pathlib import Path
+from core.system.opening import open_target
 from memory.config_manager import get_assistant_name
 
 # A plugin is shared as ONE file and dropped into whatever Mark the person is
@@ -717,14 +716,7 @@ def _do_open(vault: Path, note: str, player) -> str:
         + urllib.parse.quote(_rel(vault, path)[:-3])
     )
     try:
-        if sys.platform.startswith("win"):
-            os.startfile(uri)  # noqa: S606
-        elif sys.platform == "darwin":
-            subprocess.run(["open", uri], check=True, timeout=10)
-        else:
-            subprocess.Popen(
-                ["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
+        open_target(uri)
     except Exception:
         return (
             "I couldn't open Obsidian. Check that the app is installed and available."

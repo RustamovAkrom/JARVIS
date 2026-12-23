@@ -14,6 +14,7 @@ from core.runtime_paths import PATHS
 from typing import TYPE_CHECKING, Optional
 
 from core import appidentity, outcome
+from core.system.opening import open_target
 
 # Importing playwright cost 198 ms at every launch, paid by action discovery
 # whether or not a browser was ever opened. It is the second-largest import in
@@ -561,16 +562,7 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
 
     # Default browser via the OS — exactly like the user clicking a link.
     try:
-        if _OS == "Windows":
-            os.startfile(url)  # ShellExecute → default browser
-        elif _OS == "Darwin":
-            subprocess.run(["open", url], check=True, timeout=10)
-        else:
-            subprocess.Popen(
-                ["xdg-open", url],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+        open_target(url)
         # HANDED TO THE OPERATING SYSTEM, NOT CONFIRMED.
         #
         # os.startfile / open / xdg-open all return as soon as the request is
