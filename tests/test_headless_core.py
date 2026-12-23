@@ -1,0 +1,210 @@
+"""The core starts, converses and runs a tool with no Qt installed.
+
+The model is a small HTTP server in this file, reached through the ordinary
+local-model provider, so nothing in the core is replaced.
+"""
+
+import json
+import os
+import platform
+import queue
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Qt may be installed on a developer's computer; this start must not find it.
+# The test must not listen to that computer's microphone either.
+_START = """
+import runpy, sys
+
+class NoQt:
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in ("PyQt6", "PySide6"):
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+
+sys.meta_path.insert(0, NoQt())
+
+# A new profile starts with a copy of the project's own config and memory. The
+# developer's key and conversations do not belong in a test.
+import core.runtime_paths
+core.runtime_paths.migrate_legacy_user_data = lambda *_args, **_kwargs: []
+
+def no_device(*_args, **_kwargs):
+    raise RuntimeError("no audio device")
+
+try:
+    import sounddevice
+    sounddevice.InputStream = sounddevice.RawOutputStream = no_device
+except OSError:
+    pass  # PortAudio itself is missing, which must be survived as well
+
+sys.argv = ["jarvis_core"]
+runpy.run_module("jarvis_core", run_name="__main__")
+"""
+
+
+class _Model(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        self._send(json.dumps({"data": [{"id": "fake"}]}), "application/json")
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        body = json.loads(self.rfile.read(length))
+        last = body["messages"][-1]
+        delta = {"content": f"Heard {last.get('content')!r}"}
+        if last["role"] == "tool":
+            self.server.tool_results.append(last["content"])
+            delta = {"content": "Tool finished."}
+        elif last["role"] == "user" and "CALL " in str(last["content"]):
+            name, _, args = str(last["content"]).split("CALL ", 1)[1].partition(" ")
+            function = {"name": name, "arguments": args}
+            delta = {"tool_calls": [{"index": 0, "id": "c1", "function": function}]}
+        if not body.get("stream"):
+            message = json.dumps({"choices": [{"message": delta}]})
+            return self._send(message, "application/json")
+        event = json.dumps({"choices": [{"delta": delta}]})
+        self._send(f"data: {event}\n\ndata: [DONE]\n\n", "text/event-stream")
+
+    def _send(self, text, kind):
+        data = text.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class _Core:
+    def __init__(self, profile, extra_env=()):
+        env = {
+            **os.environ,
+            "JARVIS_PROFILE_DIR": str(profile),
+            "PYTHONIOENCODING": "utf-8",
+            **dict(extra_env),
+        }
+        self.process = subprocess.Popen(
+            [sys.executable, "-u", "-c", _START],
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.seen = []
+        self._lines = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            self._lines.put(line.rstrip())
+        self._lines.put(None)
+
+    def say(self, text):
+        self.process.stdin.write(text + "\n")
+        self.process.stdin.flush()
+
+    def wait_for(self, text, timeout=60):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                line = self._lines.get(timeout=max(0.1, deadline - time.monotonic()))
+            except queue.Empty:
+                break
+            if line is None:
+                break
+            self.seen.append(line)
+            if text in line:
+                return line
+            if "[LiveDiag][SESSION_ERROR]" in line:
+                break  # it would only retry; say why now
+        raise AssertionError(f"{text!r} not seen in:\n" + "\n".join(self.seen[-80:]))
+
+
+@pytest.fixture
+def model():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Model)
+    server.tool_results = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def profile(tmp_path, model):
+    config = {
+        "os_system": platform.system().lower(),
+        "computer_mode": "agent",
+        "computer_permissions": {"click": True},
+        "morning_brief_enabled": False,
+        "providers": {
+            "selection": "offline",
+            "environment": "offline",
+            "offline_mode": "pipeline",
+            "pipeline_offline": {"llm": "openai_compat"},
+            "creds_offline": {
+                "openai_compat": {
+                    "base_url": f"http://127.0.0.1:{model.server_port}/v1",
+                    "model": "fake",
+                    "vision": False,
+                }
+            },
+        },
+    }
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "api_keys.json").write_text(json.dumps(config))
+    return tmp_path
+
+
+def test_conversation_and_tools_without_qt(profile, model):
+    core = _Core(profile)
+    try:
+        core.wait_for("JARVIS online")
+        second = _Core(profile)
+        assert second.process.wait(timeout=60) == 3, "one profile, one JARVIS"
+
+        core.say("good morning")
+        assert "good morning" in core.wait_for("JARVIS: Heard")
+
+        core.say('CALL pomodoro {"action": "status"}')
+        core.wait_for("JARVIS: Tool finished.")
+        assert "pomodoro" in model.tool_results[0].lower()
+
+        core.say('CALL computer_control {"action": "close_app", "app_name": "NoSuch"}')
+        core.wait_for("Refused, because approval needs the window")
+        core.wait_for("JARVIS: Tool finished.")
+        assert "Nothing was done" in model.tool_results[1]
+
+        core.say("/quit")
+        assert core.process.wait(timeout=60) == 0
+    finally:
+        core.process.kill()
+
+    assert "No microphone available" in "\n".join(core.seen)
+    assert "PyQt6" not in "\n".join(core.seen), "a missing Qt is not an error"
+    chats = json.loads((profile / "config" / "ui_chats.json").read_text("utf-8"))
+    turns = chats["chats"][-1]["turns"]
+    assert turns[0]["request"] == "good morning"
+    assert [turn["status"] for turn in turns] == ["complete"] * 3, turns
+
+
+def test_an_unconfigured_profile_is_explained(tmp_path):
+    core = _Core(tmp_path)
+    try:
+        core.wait_for("JARVIS is not set up yet")
+        assert core.process.wait(timeout=30) == 2
+    finally:
+        core.process.kill()

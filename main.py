@@ -136,7 +136,6 @@ from core.lazyimport import LazyModule
 sd = LazyModule("sounddevice")
 genai = LazyModule("google.genai")
 types = LazyModule("google.genai.types")
-from ui import JarvisUI
 from memory.memory_manager import (
     load_memory,
     update_memory,
@@ -222,6 +221,18 @@ PROMPT_PATH = BASE_DIR / "core" / "promt.txt"
 LIVE_MODEL = "models/gemini-3.1-flash-live-preview"
 CHANNELS = 1
 SEND_SAMPLE_RATE = 16000
+
+
+class _SilentOutput:
+    """Stands in for the speaker stream on a computer without one."""
+
+    latency = 0.0
+
+    def write(self, _data) -> None: ...
+    def stop(self) -> None: ...
+    def close(self) -> None: ...
+
+
 RECEIVE_SAMPLE_RATE = 24000
 CHUNK_SIZE = 1024
 
@@ -861,6 +872,8 @@ class JarvisLive:
         self._shutdown_requested = False
         self._shutdown_requested_at: float | None = None
         self._plan_mode_active = bool(self.ui.plan_mode)
+        self._no_mic_noted = False
+        self._no_speaker_noted = False
         self._briefing_sent = False  # morning briefing fires once per process
         self._clap_launch = os.environ.get("JARVIS_CLAP_LAUNCH", "0") == "1"
         self._clap_welcome = os.environ.get("JARVIS_WELCOME", "0") == "1"
@@ -1205,6 +1218,11 @@ class JarvisLive:
             self.request_reconnect(keep_context=True, reason="no response")
             return  # this session is going away; the new one gets its own watcher
 
+    def request_shutdown(self) -> None:
+        """Thread-safe: end the run loop and clean up, without a goodbye."""
+        self._shutdown_requested_at = float("-inf")
+        self._shutdown_requested = True
+
     def request_reconnect(
         self,
         keep_context: bool = True,
@@ -1383,6 +1401,8 @@ class JarvisLive:
                 "only when needed to make the plan accurate.",
             )
         user_text = str(text).replace(plan_marker, "").strip()
+        # A new question may have the same answer as the last one.
+        self._last_out_logged = ""
         # Typed requests get a confidence-gated language hint. Speech remains
         # handled by Gemini Live's native multilingual recognition.
         if get_typed_language_detection_enabled():
@@ -2681,13 +2701,26 @@ class JarvisLive:
                 # now — exclusive mode, a webcam already in use, a virtual mic
                 # whose source went away. Chosen hardware failing must never
                 # mean the assistant cannot hear at all.
-                if _mic_dev is None:
-                    raise
-                print(f"[JARVIS] ⚠️  Selected mic failed: {_e} — using default")
-                self.ui.write_log(
-                    "SYS: Selected microphone unavailable — using system default."
-                )
-                _mic_stream = _open_mic(None)
+                _mic_stream = None
+                if _mic_dev is not None:
+                    print(f"[JARVIS] ⚠️  Selected mic failed: {_e} — using default")
+                    self.ui.write_log(
+                        "SYS: Selected microphone unavailable — using system default."
+                    )
+                    try:
+                        _mic_stream = _open_mic(None)
+                    except Exception as _default_error:
+                        _e = _default_error
+                if _mic_stream is None:
+                    # No microphone at all. Typing still works, so the session
+                    # stays up; a new device is used from the next connection.
+                    print(f"[JARVIS] No microphone: {_e}")
+                    if not self._no_mic_noted:
+                        self._no_mic_noted = True
+                        self.ui.write_log(
+                            "SYS: No microphone available — type your messages."
+                        )
+                    return
 
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
@@ -3039,7 +3072,16 @@ class JarvisLive:
                     pass
             return _open_spk(None), False
 
-        stream, using_custom_output = _open_current_output()
+        try:
+            stream, using_custom_output = _open_current_output()
+        except Exception as exc:
+            # No speaker at all. The conversation goes on in writing; a device
+            # that appears later is used from the next connection.
+            print(f"[JARVIS] No audio output: {exc}")
+            if not self._no_speaker_noted:
+                self._no_speaker_noted = True
+                self.ui.write_log("SYS: No speaker available — answers are text only.")
+            stream, using_custom_output = _SilentOutput(), False
         if using_custom_output:
             print("[JARVIS] Output device: custom device selected")
         elif get_output_device():
@@ -4221,7 +4263,7 @@ class JarvisLive:
             print(f"[Dashboard] Disabled: {e}")
             self._dashboard = None
 
-        while True:
+        while not self._shutdown_requested:
             # Provider selection can fail before the resume state is loaded.
             # Keep the reconnect handler safe for those early startup errors.
             _resumed_with = False
@@ -4703,7 +4745,7 @@ class JarvisLive:
                     )
                     self.ui.set_state("SLEEPING")
                     self.ui.prompt_reconfig()
-                    while not self.ui.configured:
+                    while not self.ui.configured and not self._shutdown_requested:
                         await asyncio.sleep(1)
                     print("[JARVIS] New API key saved — reconnecting...")
                     _conn_backoff = 3
@@ -4742,7 +4784,9 @@ class JarvisLive:
 
             delay = getattr(self, "_conn_backoff", 3)
             print(f"[JARVIS] Reconnecting in {delay}s...")
-            await asyncio.sleep(delay)
+            resume_at = time.monotonic() + delay
+            while time.monotonic() < resume_at and not self._shutdown_requested:
+                await asyncio.sleep(min(1, delay))
 
         if self._shutdown_requested:
             self.set_speaking(False)
@@ -4838,8 +4882,8 @@ def main():
         if instance.notify_primary():
             return
         raise SystemExit(
-            "A JARVIS instance is already starting but did not respond. "
-            "Wait a moment and launch again."
+            "JARVIS is already starting, or running without a window, and did "
+            "not respond. Wait a moment, or close it, and launch again."
         )
 
     # Only the running instance may convert the settings file.
@@ -4852,6 +4896,8 @@ def main():
         print(f"[Config] Stored key protection failed: {type(exc).__name__}")
 
     try:
+        from ui import JarvisUI
+
         ui = JarvisUI("face.png")
         ui.start_config_reload_monitor()
         instance.show_requested.connect(ui.restore_window)

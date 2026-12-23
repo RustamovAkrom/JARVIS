@@ -25,13 +25,13 @@ Each step is one or more commits that work on their own. The full suite passes l
 | --- | --- | --- | --- |
 | 1 | **CI for this branch** | Tests run on the three systems for every push here | The run is green, or its failures are listed and fixed first |
 | 2 | **`UiPort`** | The 44 members become one typed interface with five parts: conversation, status and audio, confirmations, panels, settings events. The Qt window is its first implementation | Tests with a recording fake; no direct window access left in `main.py` |
-| 3 | **Start without Qt** | `python -m jarvis_core` runs with a console interface. Single instance and the clap listener no longer need Qt | A CI job without PyQt6 installed starts the core and holds a conversation with a fake AI, on the three systems |
+| 3 | **Start without Qt** | `python -m jarvis_core` runs with a console interface. One running copy per profile no longer depends on Qt | A CI job without PyQt6 installed starts the core and holds a conversation with a fake AI, on the three systems |
 | 4 | **Platform adapters** | `core/platform/` and the `Capabilities` object. Existing code is moved, not rewritten. Unavailable tools are not offered to the model | Contract tests on the three systems; the list of old system checks only shrinks |
 | 5 | **Divide `main.py`** | Separate parts for tool calls, the AI session, and monitors. A failing monitor no longer ends the conversation | Tests of today's behaviour written first; a test that breaks a monitor on purpose |
 | 6 | **Settings and credentials** | A typed settings file with a version. All credentials follow "Credentials" below. One plugin switch instead of two | Migration, backup and rollback tests on copies: old file, damaged file, interrupted write, way back. No credential is ever written in readable form |
 | 7 | **Fewer questions** | The levels, session trust and single computer control from `PRODUCT.md`; one Stop everything; see "Session trust" below | All present approval tests stay. New tests: trust ends on lock, quit, time and stop; is never given by Telegram, the model or outside content; never covers destructive or privileged actions; is not offered where a lock cannot be detected; migration never widens access |
 | 8 | **Smaller tool list** | A base set, and others found by search. Plugin information cached, so plugins load when first used | Tokens per session and start time before and after; a fixed set of requests still picks the right tool |
-| 9 | **Connection for the Rust interface** | Named pipe or Unix socket with versioned messages from one schema. Off by default. A closed list of commands and none that runs a tool directly | Tests for another user, wrong secret, wrong version, oversized and broken messages, and reconnecting |
+| 9 | **Connection for the Rust interface** | Named pipe or Unix socket with versioned messages from one schema. Off by default. A closed list of commands and none that runs a tool directly. The clap listener's own channel moves to the same connection (planned for step 3, moved here so that it is not written twice) | Tests for another user, wrong secret, wrong version, oversized and broken messages, and reconnecting |
 
 ## Credentials (step 6)
 
@@ -116,3 +116,16 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | Step | Commit | Local suite (Windows) | Branch CI |
 | --- | --- | --- | --- |
 | Before the start | 837809b | 902 passed, 0 failed, 7 skipped | Not set up |
+
+### Step 1: what the first run found
+
+Run 1636 on b16706f: Windows passed on Python 3.12 to 3.14 and the PySide6 job passed. Ubuntu failed on all three versions and macOS on 3.13. GitHub never supplied a machine for the other two macOS jobs.
+
+The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a defect of the application: a second JARVIS on the same profile could also consider itself the first. The fix is a lock held by the kernel, `core/instance_lock.py`.
+
+### Step 3: what works without a window
+
+- `python -m jarvis_core` converses in writing and runs tools. Voice uses the same code as before but has not been tried live. It needs a profile that is already set up, and refuses one that a running JARVIS uses.
+- **It cannot approve anything.** An action that needs an approval is refused, because a terminal may belong to someone connected from elsewhere. A requested identity lock stays locked.
+- Panels, videos, quizzes and images need the window. Three plugins that only draw a panel (battery dashboard, holo desk, weather dashboard) are reported as unavailable there.
+- Without a microphone or speaker the conversation goes on in writing. Before, JARVIS kept reconnecting and never answered. This also applies to the Qt application.

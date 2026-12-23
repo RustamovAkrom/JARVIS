@@ -22,8 +22,8 @@ import requests
 
 try:
     from plugins import _live_panels_core as _live_panels
-except ImportError:  # loaded outside package context
-    import _live_panels_core as _live_panels  # type: ignore
+except ImportError:  # no Qt: the answer is still given as text
+    _live_panels = None
 
 PLUGIN = {
     "name": "trading_agent",

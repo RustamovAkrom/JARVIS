@@ -8470,7 +8470,7 @@ class MainWindow(QMainWindow):
         _display = self._assistant_name.upper()
 
         # Chats live in user data, outside replaceable application files.
-        from gui.app.chat_store import ChatStore
+        from core.chat_store import ChatStore
 
         chat_store_path = CONFIG_DIR / "ui_chats.json"
         had_chat_store = chat_store_path.exists()
@@ -18904,78 +18904,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         return list(self._active_chat.get("turns") or [])
 
     def _record_history_line(self, text: str, chat_id: str | None = None):
-        line = str(text or "").strip()
-        low = line.lower()
         target_id = str(chat_id or self._active_chat_id or "")
-        chat = self._chat_store.get_chat(target_id)
+        chat = self._chat_store.record_line(
+            text,
+            target_id,
+            assistant_name=self._assistant_name,
+            from_conversation=chat_id is not None,
+        )
         if chat is None:
             return
-
-        turns = list(chat.get("turns") or [])
-        context = list(chat.get("context") or [])
-        now = time.strftime("%Y-%m-%d %H:%M")
-        if low.startswith("you:"):
-            request = line.split(":", 1)[1].strip()[:4000]
-            if (
-                turns
-                and turns[-1].get("request", "").casefold() == request.casefold()
-                and not turns[-1].get("result")
-            ):
-                return
-            turns.append(
-                {
-                    "id": uuid.uuid4().hex,
-                    "request": request,
-                    "result": "",
-                    "time": now,
-                    "status": "pending",
-                }
-            )
-            context.append({"role": "user", "text": request})
-            if str(chat.get("title") or "New chat") == "New chat":
-                chat["title"] = request[:52].rstrip() + (
-                    "…" if len(request) > 52 else ""
-                )
-        elif (
-            low.startswith(
-                (self._assistant_name.lower() + ":", "jarvis:", "j.a.r.v.i.s:")
-            )
-            and turns
-            and turns[-1].get("status") == "pending"
-        ):
-            result = line.split(":", 1)[1].strip()[:4000]
-            turns[-1]["result"] = result
-            turns[-1]["status"] = "complete"
-            turns[-1]["response_time"] = now
-            context.append({"role": "model", "text": result})
-        elif (
-            chat_id is not None
-            and turns
-            and turns[-1].get("status") == "pending"
-            and (
-                low.startswith(("err:", "[stderr]"))
-                or any(
-                    word in low
-                    for word in (
-                        "failed",
-                        "failure",
-                        "unavailable",
-                        "timed out",
-                        "could not",
-                        "exception",
-                    )
-                )
-            )
-        ):
-            turns[-1]["result"] = line[:4000]
-            turns[-1]["status"] = "error"
-            turns[-1]["response_time"] = now
-        else:
-            return
-
-        chat["turns"] = turns[-self._chat_store.MAX_TURNS :]
-        chat["context"] = context[-self._chat_store.MAX_CONTEXT_MESSAGES :]
-        self._chat_store.save_chat(chat, activate=False)
         if target_id == self._active_chat_id:
             self._active_chat = chat
             _write_json_list(_UI_CHAT_FILE, "turns", chat["turns"][-100:])
@@ -19504,34 +19441,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self.hud.set_activity_state(state)
 
     def _check_config(self) -> bool:
-        if not API_FILE.exists():
-            return False
-        try:
-            d = json.loads(API_FILE.read_text(encoding="utf-8"))
-            if not isinstance(d, dict) or not d.get("os_system"):
-                return False
-            from core import config_secrets
+        from memory.config_manager import ready_to_start
 
-            # A key copied from another computer does not open here; treat it as
-            # missing so setup asks for it instead of failing to connect.
-            if config_secrets.revealed(d).get("gemini_api_key"):
-                return True
-
-            # Gemini is not mandatory when the user has already configured
-            # another model pipeline. This lets users remove a Gemini key and
-            # continue with an Offline or alternative Online provider.
-            from memory.config_manager import (
-                get_pipeline,
-                get_provider_environment,
-                get_provider_mode,
-            )
-
-            environment = get_provider_environment()
-            return get_provider_mode() == "pipeline" and bool(
-                get_pipeline(environment).get("llm")
-            )
-        except Exception:
-            return False
+        return ready_to_start(API_FILE)
 
     def _show_setup(self, reconfigure: bool = False) -> None:
         """Show the first-run wizard, or only the API-key step when reconfiguring."""

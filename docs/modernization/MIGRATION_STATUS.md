@@ -1,6 +1,6 @@
 # Migration status
 
-Updated 2026-12-23. **Phase 1 implemented on `modernization/v2`, uncommitted, awaiting review.**
+Updated 2026-12-23. **Phase 1 is complete and committed. Phase 2 is in progress; results of each step are in `PHASE_2_PLAN.md`.**
 
 ## Confirmed bugs
 
@@ -16,6 +16,27 @@ Updated 2026-12-23. **Phase 1 implemented on `modernization/v2`, uncommitted, aw
 Also to review: dashboard and session tasks created without a stored reference (12 reported by Ruff `RUF006`), and the shadowed `core/connected_apps.py`.
 
 B1 to B6 are fixed, each with a regression test. Run against the original code, 7 of those tests fail.
+
+## Phase 2 changes
+
+| Area | Now | Code |
+| --- | --- | --- |
+| Interface | The core uses only what `UiPort` declares; the Qt window implements it | `core/ui_port.py`, `gui/app/main_window.py` `JarvisUI` |
+| Start without Qt | `python -m jarvis_core`. It cannot approve actions | `jarvis_core/` |
+| One copy per profile | A kernel lock on every system, shared by the window and the console | `core/instance_lock.py`, `core/single_instance.py` |
+| Chat history | Moved out of the window code; same file, same format | `core/chat_store.py` |
+
+Defects found and fixed in Phase 2:
+
+| ID | Defect | Found by |
+| --- | --- | --- |
+| B7 | A newly connected application was not offered to the running conversation: the callback never reached the window | Comparing uses with the interface |
+| B8 | On Linux two copies could both be the first on one profile | Branch CI, reproduced on Ubuntu |
+| B9 | On Linux without the PortAudio library JARVIS never connected | Test without Qt on Ubuntu |
+| B10 | Without a microphone or speaker JARVIS reconnected endlessly | Test without Qt |
+| B11 | An answer identical to the previous one was not shown for typed messages | Test without Qt |
+
+No setting or data format changed. Way back: revert the commits; `.instance.lock` in the profile is an empty file and may be deleted.
 
 ## Phase 1 changes
 

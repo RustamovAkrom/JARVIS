@@ -250,6 +250,26 @@ def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
 
 
+def ready_to_start(path: Path | None = None) -> bool:
+    """Is there enough configuration to hold a conversation?"""
+    try:
+        data = json.loads(
+            Path(path or PATHS.api_config_file).read_text(encoding="utf-8")
+        )
+        if not isinstance(data, dict) or not data.get("os_system"):
+            return False
+        # A key copied from another computer does not open here; treat it as
+        # missing so setup asks for it instead of failing to connect.
+        if config_secrets.revealed(data).get("gemini_api_key"):
+            return True
+        # Gemini is not mandatory when another model pipeline is configured.
+        return get_provider_mode() == "pipeline" and bool(
+            get_pipeline(get_provider_environment()).get("llm")
+        )
+    except Exception:
+        return False
+
+
 def is_configured() -> bool:
     key = get_gemini_key()
     return bool(key and len(key) > 15)

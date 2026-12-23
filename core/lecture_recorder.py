@@ -14,8 +14,11 @@ import wave
 from datetime import datetime
 from pathlib import Path
 
-import sounddevice as sd
 from core.runtime_paths import PATHS
+from core.lazyimport import LazyModule
+
+# Only a recording needs PortAudio, which a Linux system may not have.
+sd = LazyModule("sounddevice")
 
 
 def recordings_dir() -> Path:

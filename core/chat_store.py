@@ -12,6 +12,16 @@ from typing import Any
 from core.user_data import update_json
 
 
+_FAILURE_WORDS = (
+    "failed",
+    "failure",
+    "unavailable",
+    "timed out",
+    "could not",
+    "exception",
+)
+
+
 class ChatStore:
     """Stores chat history and replayable context outside replaceable app files."""
 
@@ -339,6 +349,72 @@ class ChatStore:
             data["chats"] = data["chats"][-self.MAX_CHATS :]
             self._write(data)
             return dict(normalised)
+
+    def record_line(
+        self,
+        text: str,
+        chat_id: str,
+        *,
+        assistant_name: str = "JARVIS",
+        from_conversation: bool = True,
+    ) -> dict[str, Any] | None:
+        """Add one log line to its chat when it is a request, answer or failure.
+
+        Returns the updated chat, or None when the line is not part of one.
+        """
+        line = str(text or "").strip()
+        low = line.lower()
+        with self._lock:
+            chat = self.get_chat(chat_id)
+            if chat is None:
+                return None
+            turns = list(chat.get("turns") or [])
+            context = list(chat.get("context") or [])
+            now = time.strftime("%Y-%m-%d %H:%M")
+            waiting = bool(turns) and turns[-1].get("status") == "pending"
+            if low.startswith("you:"):
+                request = line.split(":", 1)[1].strip()[:4000]
+                if (
+                    turns
+                    and turns[-1].get("request", "").casefold() == request.casefold()
+                    and not turns[-1].get("result")
+                ):
+                    return None
+                turns.append(
+                    {
+                        "id": uuid.uuid4().hex,
+                        "request": request,
+                        "result": "",
+                        "time": now,
+                        "status": "pending",
+                    }
+                )
+                context.append({"role": "user", "text": request})
+                if str(chat.get("title") or "New chat") == "New chat":
+                    chat["title"] = request[:52].rstrip() + (
+                        "…" if len(request) > 52 else ""
+                    )
+            elif waiting and low.startswith(
+                (assistant_name.lower() + ":", "jarvis:", "j.a.r.v.i.s:")
+            ):
+                result = line.split(":", 1)[1].strip()[:4000]
+                turns[-1].update(result=result, status="complete", response_time=now)
+                context.append({"role": "model", "text": result})
+            elif (
+                waiting
+                and from_conversation
+                and (
+                    low.startswith(("err:", "[stderr]"))
+                    or any(word in low for word in _FAILURE_WORDS)
+                )
+            ):
+                turns[-1].update(result=line[:4000], status="error", response_time=now)
+            else:
+                return None
+            chat["turns"] = turns[-self.MAX_TURNS :]
+            chat["context"] = context[-self.MAX_CONTEXT_MESSAGES :]
+            self.save_chat(chat, activate=False)
+            return chat
 
     def clear_all(self) -> dict[str, Any]:
         with self._lock:

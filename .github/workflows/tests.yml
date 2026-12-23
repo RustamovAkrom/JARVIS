@@ -114,3 +114,35 @@ jobs:
           QT_API: pyside6
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests/test_qt_pyside6_subprocess.py tests/test_qt_widgets_compat.py tests/test_qt_multimedia_import.py
+
+  core-without-qt:
+    name: Core without Qt / ${{ matrix.os }} / Python 3.14
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install project dependencies except Qt
+        shell: bash
+        run: |
+          grep -vi "^pyqt6" requirements.txt > requirements-core.txt
+          python -m pip install -r requirements-core.txt pytest
+          python -c "import importlib.util as u; assert not u.find_spec('PyQt6')"
+
+      - name: Hold a conversation with a fake model
+        run: python -m pytest -q tests/test_headless_core.py tests/test_console_interface.py
