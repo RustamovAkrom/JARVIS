@@ -969,6 +969,22 @@
     "Together": "Together",
     "llama.cpp": "llama.cpp",
     "vLLM": "vLLM",
-    "xAI (Grok)": "xAI (Grok)"
+    "xAI (Grok)": "xAI (Grok)",
+    "Appearance": "Koʻrinish",
+    "Theme": "Mavzu",
+    "As the system": "Tizimdagidek",
+    "Light": "Yorugʻ",
+    "Dark": "Qorongʻi",
+    "High contrast": "Yuqori kontrast",
+    "Accent colour": "Urgʻu rangi",
+    "Cyan": "Havorang",
+    "Blue": "Koʻk",
+    "Violet": "Binafsha",
+    "Green": "Yashil",
+    "Orange": "Toʻq sariq",
+    "Pink": "Pushti",
+    "Size of texts and windows": "Matn va oynalar oʻlchami",
+    "Fold into the orb when not in use": "Ishlatilmaganda sharga yigʻilish",
+    "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.": "30 soniyadan keyin, matn ochiq boʻlsa ikki daqiqadan keyin. Savol yoki javob uni yana ochadi."
   }
 }

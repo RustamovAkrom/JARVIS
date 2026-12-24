@@ -112,7 +112,13 @@
             "title": "Привет, o‘zbek",
             "updated": "Привет, o‘zbek"
           }
-        ]
+        ],
+        "look": {
+          "theme": "contrast",
+          "accent": "pink",
+          "scale": 1,
+          "folds": true
+        }
       }
     },
     {
@@ -254,6 +260,17 @@
       }
     },
     {
+      "type": "look",
+      "payload": {
+        "look": {
+          "theme": "contrast",
+          "accent": "pink",
+          "scale": 1,
+          "folds": true
+        }
+      }
+    },
+    {
       "type": "lesson.closed",
       "payload": {}
     },
@@ -274,7 +291,7 @@
                 "settings": [
                   {
                     "id": "Привет, o‘zbek",
-                    "kind": "squares",
+                    "kind": "swatches",
                     "label": "Привет, o‘zbek",
                     "help": "Привет, o‘zbek",
                     "value": "Привет, o‘zbek",

@@ -5,7 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Shape, ShapeKind, Tone};
 
-use crate::style::Colors;
+use crate::look::{self, Colors};
 
 pub const WIDTH: f32 = 1000.0;
 pub const HEIGHT: f32 = 600.0;
@@ -21,6 +21,7 @@ struct Ink {
 }
 
 pub fn view(shapes: &[Shape], focus: &[String], scale: f32, colors: &Colors) -> Div {
+    let fade = if look::now().sharp() { 0.8 } else { ASIDE };
     div()
         .relative()
         .flex_shrink_0()
@@ -31,7 +32,7 @@ pub fn view(shapes: &[Shape], focus: &[String], scale: f32, colors: &Colors) -> 
             let part = part(shape, meant, scale, colors);
             // Rings and arrows are faint already.
             let aside = !focus.is_empty() && !meant && shape.tone != Tone::Faint;
-            part.opacity(if aside { ASIDE } else { 1.0 })
+            part.opacity(if aside { fade } else { 1.0 })
         }))
 }
 

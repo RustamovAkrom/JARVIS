@@ -58,6 +58,32 @@ def own_files(tmp_path, monkeypatch):
     gemini._cached_key = None
 
 
+def test_the_look_is_kept_and_damage_does_no_harm():
+    assert config.get_look() == config.LOOK_DEFAULTS
+    settings = Settings(Assistant())
+    for id, value in (("theme", "dark"), ("accent", "pink"), ("scale", "130")):
+        settings.find(id).write(value)
+    settings.find("folds").write("on")
+    kept = {"theme": "dark", "accent": "pink", "scale": 130, "folds": True}
+    assert config.get_look() == kept
+    with pytest.raises(Refused):
+        settings.find("accent").write("ultraviolet")
+    assert config.get_look() == kept
+    damaged = {"look": {"theme": [], "accent": "", "scale": True, "folds": "yes"}}
+    config.CONFIG_FILE.write_text(json.dumps(damaged))
+    assert config.get_look() == config.LOOK_DEFAULTS
+    config.CONFIG_FILE.write_text(json.dumps({"look": ["dark"]}))
+    config.save_look(theme="light")
+    assert config.get_look() == {**config.LOOK_DEFAULTS, "theme": "light"}
+
+
+def test_the_look_offers_what_the_messages_allow():
+    from typing import get_args
+
+    assert config.LOOK_CHOICES["theme"] == get_args(m.Theme)
+    assert config.LOOK_CHOICES["accent"] == get_args(m.Accent)
+
+
 class Assistant(SimpleNamespace):
     """The callbacks of the running assistant."""
 
@@ -388,6 +414,19 @@ def peer(ui, endpoint, assistant):  # noqa: F811
     peer = Peer(endpoint)
     peer.event("snapshot")
     return peer
+
+
+def test_a_new_look_is_told_once_and_to_every_new_window(peer, endpoint):  # noqa: F811
+    peer.ask("settings.change", id="accent", value="green")
+    look = peer.event("look")["payload"]["look"]
+    assert (look["accent"], look["theme"], look["scale"]) == ("green", "system", 100)
+    # Another change says nothing about the look.
+    peer.ask("settings.change", id="country", value="UZ")
+    assert peer.event("settings.told")["payload"]["ok"]
+    peer.ask("settings.change", id="scale", value="130")
+    assert peer.event("look")["payload"]["look"]["scale"] == 130
+    snapshot = Peer(endpoint).event("snapshot")["payload"]
+    assert (snapshot["look"]["accent"], snapshot["look"]["scale"]) == ("green", 130)
 
 
 def test_a_window_reads_and_changes_them(peer):

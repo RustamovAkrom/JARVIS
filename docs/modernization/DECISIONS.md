@@ -196,3 +196,11 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Questions.** Writing at any time, or speaking between two steps, pauses the lesson. The microphone is closed while JARVIS speaks, as before, so there is a short gap after each step.
 **Without sound.** A model without a voice leaves time to read the words.
 **Limit.** Only the new window shows lessons. In the Qt window JARVIS explains in words.
+
+## ADR-024: The look is one small record, and every size goes through one scale. Accepted
+
+**Decision.** Theme (system, light, dark, high contrast), one of six accents, size (90 to 150%) and folding when not in use are one record, `look`, in the settings of the core. It comes with the first message and again after a change (protocol 1.6). The window keeps a copy beside its places, so it opens in the right look before the core answers.
+**Why.** A free choice of colours would break the contrast that every text needs. Each accent has two shades, and a test computes at least 4.5:1 for all texts in every theme. The Qt window keeps its own theme and opacity.
+**Sizes.** Every length in the Rust window is written as `dp(...)`, which applies the chosen size. The scaling of the system comes on top. Cards, panels and lessons are limited by the screen they are on; a lesson uses more of a large screen. The settings show only icons below 820 units of width and put a control under its words below 620.
+**Orb.** It is drawn 30 times a second while it moves, not as often as the screen can show.
+**Limit.** Panels that are open while the size is changed may overlap until they are moved or opened again.

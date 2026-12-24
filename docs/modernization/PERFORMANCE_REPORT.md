@@ -64,4 +64,19 @@ Idle interface CPU under 3% of one core; window visible within 500 ms; no interf
 
 ## Optimisation log
 
-None yet. Each entry records original behaviour, bottleneck, change, measured result and trade-offs.
+Each entry records original behaviour, bottleneck, change, measured result and trade-offs.
+
+### The orb of the Rust window, 2026-12-24
+
+- **Before:** the whole card was drawn again for every picture of the screen, 144 times a second here.
+- **Change:** 30 pictures a second (`FRAME` in `assistant.rs`).
+- **Measured**, one release build each, 5 seconds a state, share of one core:
+
+| State | Before | After |
+| --- | --- | --- |
+| Thinking | 22 to 44% | 4 to 8% |
+| Speaking | 22 to 24% | 9% |
+| Asleep | 2.5 to 6% | 0.3 to 2.5% |
+
+- **Not comparable:** listening. The orb follows the microphone, so noise in the room decides (0.3 to 23% before, up to 1% after).
+- **Trade-off:** the movement is less fine than the screen allows.

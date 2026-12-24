@@ -306,6 +306,41 @@ def get_ui_language() -> str:
     return value if isinstance(value, str) and value in LANGUAGES else "en"
 
 
+# ── How the windows of the desktop interface look ────────────────────────────
+
+LOOK_CHOICES = {
+    "theme": ("system", "light", "dark", "contrast"),
+    "accent": ("cyan", "blue", "violet", "green", "orange", "pink"),
+    "scale": (90, 100, 115, 130, 150),
+    "folds": (False, True),
+}
+LOOK_DEFAULTS = {"theme": "system", "accent": "cyan", "scale": 100, "folds": False}
+
+
+def get_look() -> dict:
+    """Return a complete look; anything unusable is as it was at first."""
+    stored = load_api_keys().get("look")
+    stored = stored if isinstance(stored, dict) else {}
+    look = {}
+    for name, first in LOOK_DEFAULTS.items():
+        value = stored.get(name, first)
+        usable = type(value) is type(first) and value in LOOK_CHOICES[name]
+        look[name] = value if usable else first
+    return look
+
+
+def save_look(**change) -> None:
+    for name, value in change.items():
+        if value not in LOOK_CHOICES[name]:
+            raise ValueError(f"Unsupported {name} of the look.")
+
+    def update(data: dict) -> None:
+        stored = data.get("look")
+        data["look"] = {**(stored if isinstance(stored, dict) else {}), **change}
+
+    _update_config(update)
+
+
 def get_country_code() -> str:
     """Return the configured ISO 3166-1 alpha-2 country code, if any."""
     value = load_api_keys().get("country_code", "")

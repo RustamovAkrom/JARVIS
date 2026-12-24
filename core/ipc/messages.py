@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 5
+MINOR = 6
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -26,10 +26,20 @@ Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
 PanelLevel = Literal["normal", "warning", "critical"]
 SettingKind = Literal[
-    "toggle", "choice", "text", "long", "secret", "action", "folder", "squares"
+    "toggle",
+    "choice",
+    "text",
+    "long",
+    "secret",
+    "action",
+    "folder",
+    "squares",
+    "swatches",
 ]
 ShapeKind = Literal["box", "ellipse", "polygon", "line", "arrow", "text"]
 Tone = Literal["plain", "accent", "warm", "cool", "faint"]
+Theme = Literal["system", "light", "dark", "contrast"]
+Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
@@ -174,6 +184,16 @@ class Line(BaseModel):
     text: Text
 
 
+class Look(BaseModel):
+    """How the person wants the windows to look."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    theme: Theme
+    accent: Accent
+    scale: int  # percent of the size the system asks for
+    folds: bool  # into the orb when it has not been used for a while
+
+
 class Snapshot(Message):
     """The whole state, first after connecting. Later events change it."""
 
@@ -186,6 +206,12 @@ class Snapshot(Message):
     chat_id: Short
     lines: list[Line]
     chats: list[ChatInfo]
+    look: Look
+
+
+class LookChanged(Message):
+    type = "look"
+    look: Look
 
 
 class StateChanged(Message):
@@ -337,7 +363,8 @@ class Setting(BaseModel):
     kind: SettingKind
     label: Text
     help: Text
-    value: Text  # "on" or "off" for a toggle, rows of 0 and 1 for squares
+    value: Text  # "on" or "off" for a toggle, rows of 0 and 1 for squares,
+    # the name of a colour for swatches
     options: list[Choice]
     filled: bool
     confirm: Text  # ask this before the change to `confirm_value`
@@ -462,6 +489,7 @@ EVENTS: tuple[type[Message], ...] = (
     PanelShown,
     PanelHidden,
     LessonShown,
+    LookChanged,
     LessonHidden,
     SettingsShown,
     SettingTold,

@@ -74,7 +74,7 @@ impl Places {
 
 /// A chosen profile keeps its own places, so that a test never moves a
 /// person's windows. Otherwise the folder of core/runtime_paths.py.
-fn folder() -> Option<PathBuf> {
+pub fn folder() -> Option<PathBuf> {
     let set = |name| {
         env::var_os(name)
             .filter(|value| !value.is_empty())

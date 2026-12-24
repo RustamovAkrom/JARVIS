@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 5;
+pub const MINOR: i64 = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -95,6 +95,8 @@ pub enum SettingKind {
     Folder,
     #[serde(rename = "squares")]
     Squares,
+    #[serde(rename = "swatches")]
+    Swatches,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,6 +127,34 @@ pub enum Tone {
     Cool,
     #[serde(rename = "faint")]
     Faint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+    #[serde(rename = "contrast")]
+    Contrast,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Accent {
+    #[serde(rename = "cyan")]
+    Cyan,
+    #[serde(rename = "blue")]
+    Blue,
+    #[serde(rename = "violet")]
+    Violet,
+    #[serde(rename = "green")]
+    Green,
+    #[serde(rename = "orange")]
+    Orange,
+    #[serde(rename = "pink")]
+    Pink,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +244,15 @@ pub struct Picture {
     pub author: String,
     pub license: String,
     pub link: String,
+}
+
+/// How the person wants the windows to look.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    pub theme: Theme,
+    pub accent: Accent,
+    pub scale: i64,
+    pub folds: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -358,6 +397,7 @@ pub enum Event {
         chat_id: String,
         lines: Vec<Line>,
         chats: Vec<ChatInfo>,
+        look: Look,
     },
     #[serde(rename = "state")]
     StateChanged {
@@ -425,6 +465,10 @@ pub enum Event {
         shapes: Vec<Shape>,
         focus: Vec<String>,
         picture: Vec<Picture>,
+    },
+    #[serde(rename = "look")]
+    LookChanged {
+        look: Look,
     },
     /// The lesson is over, also after the person closed it.
     #[serde(rename = "lesson.closed")]

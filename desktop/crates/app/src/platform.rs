@@ -73,6 +73,16 @@ pub fn drag(window: &Window, cx: &App) {
     }
 }
 
+/// The title bar of an ordinary window, which the system draws.
+pub fn dark_frame(window: &Window, dark: bool) {
+    #[cfg(windows)]
+    if let Some(handle) = windows::handle(window) {
+        windows::dark_frame(handle, dark);
+    }
+    #[cfg(not(windows))]
+    let _ = (window, dark);
+}
+
 /// The person asked the system for less movement.
 pub fn wants_stillness() -> bool {
     #[cfg(windows)]
@@ -89,7 +99,9 @@ mod windows {
     use crate::places::Spot;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
+    };
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     };
@@ -194,6 +206,20 @@ mod windows {
                 edges.right - edges.left,
                 edges.bottom - edges.top,
                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
+        }
+    }
+
+    pub fn dark_frame(handle: isize, dark: bool) {
+        let dark = i32::from(dark);
+        // SAFETY: `dark` is one BOOL that outlives the call. Systems that do
+        // not know it answer with an error.
+        unsafe {
+            DwmSetWindowAttribute(
+                handle as HWND,
+                DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+                (&raw const dark).cast(),
+                size_of::<i32>() as u32,
             );
         }
     }

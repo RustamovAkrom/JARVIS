@@ -969,6 +969,22 @@
     "Together": "Together",
     "llama.cpp": "llama.cpp",
     "vLLM": "vLLM",
-    "xAI (Grok)": "xAI (Grok)"
+    "xAI (Grok)": "xAI (Grok)",
+    "Appearance": "Внешний вид",
+    "Theme": "Тема",
+    "As the system": "Как в системе",
+    "Light": "Светлая",
+    "Dark": "Тёмная",
+    "High contrast": "Высокий контраст",
+    "Accent colour": "Цвет акцента",
+    "Cyan": "Голубой",
+    "Blue": "Синий",
+    "Violet": "Фиолетовый",
+    "Green": "Зелёный",
+    "Orange": "Оранжевый",
+    "Pink": "Розовый",
+    "Size of texts and windows": "Размер текста и окон",
+    "Fold into the orb when not in use": "Сворачиваться в шар, когда не используется",
+    "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.": "Через 30 секунд, а с открытым текстом через две минуты. Вопрос или ответ снова развернёт его."
   }
 }

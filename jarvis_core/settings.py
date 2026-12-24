@@ -100,6 +100,7 @@ class Settings:
         from memory.translations import LANGUAGES
 
         presence = c.get_presence_settings()
+        look = c.get_look()
 
         def country(value: str) -> None:
             code = value.upper()
@@ -137,6 +138,46 @@ class Settings:
                         c.get_typed_language_detection_enabled(),
                         c.save_typed_language_detection_enabled,
                         "Detect typed requests offline and reply in the detected language.",
+                    ),
+                ),
+            ),
+            Group(
+                _t("Appearance"),
+                (
+                    _choice(
+                        "theme",
+                        "Theme",
+                        look["theme"],
+                        (
+                            ("system", "As the system"),
+                            ("light", "Light"),
+                            ("dark", "Dark"),
+                            ("contrast", "High contrast"),
+                        ),
+                        lambda theme: c.save_look(theme=theme),
+                    ),
+                    _choice(
+                        "accent",
+                        "Accent colour",
+                        look["accent"],
+                        ((one, one.title()) for one in c.LOOK_CHOICES["accent"]),
+                        lambda accent: c.save_look(accent=accent),
+                        kind="swatches",
+                    ),
+                    _choice(
+                        "scale",
+                        "Size of texts and windows",
+                        look["scale"],
+                        ((one, f"{one} %") for one in c.LOOK_CHOICES["scale"]),
+                        lambda scale: c.save_look(scale=int(scale)),
+                        translated=False,
+                    ),
+                    _toggle(
+                        "folds",
+                        "Fold into the orb when not in use",
+                        look["folds"],
+                        lambda on: c.save_look(folds=on),
+                        "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.",
                     ),
                 ),
             ),

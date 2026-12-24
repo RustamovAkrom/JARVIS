@@ -30,6 +30,8 @@ _ENUMS = {
     m.SettingKind: "SettingKind",
     m.ShapeKind: "ShapeKind",
     m.Tone: "Tone",
+    m.Theme: "Theme",
+    m.Accent: "Accent",
     m.Playing: "Playing",
     m.LessonAct: "LessonAct",
 }
@@ -108,6 +110,7 @@ def source() -> str:
         m.Row,
         m.Shape,
         m.Picture,
+        m.Look,
         m.Choice,
         m.Setting,
         m.SettingGroup,

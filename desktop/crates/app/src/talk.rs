@@ -153,6 +153,7 @@ impl Talk {
             Event::Content { .. } => self.give_up(),
             Event::PanelShown { .. }
             | Event::PanelHidden { .. }
+            | Event::LookChanged { .. }
             | Event::LessonShown { .. }
             | Event::LessonHidden {} => {}
             Event::SettingsShown { language, .. } => {
@@ -318,6 +319,7 @@ mod tests {
             chat_id: "a".into(),
             lines: vec![],
             chats: vec![],
+            look: crate::look::tests::plain(),
         }));
         talk
     }

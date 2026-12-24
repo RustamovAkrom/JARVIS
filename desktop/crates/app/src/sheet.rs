@@ -7,17 +7,22 @@ use jarvis_protocol::{Curve, Meter, PanelLevel, Row};
 
 use crate::assistant::Escape;
 use crate::desk::{Content, Desk, Name};
+use crate::look::{Colors, dp};
 use crate::platform::Hold;
-use crate::style::{Colors, MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, tool};
+use crate::style::{
+    MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, screen, tool, width_on,
+};
 use crate::words::{Language, Word};
 
 const WIDTH: f32 = 380.0;
 const LONGEST: f32 = 680.0;
+/// The header and the margins around what is scrolled.
+const AROUND: f32 = 96.0;
 const CURVE_HEIGHT: f32 = 44.0;
 
 /// Before the first layout has been measured.
 pub fn first_size() -> Size<Pixels> {
-    size(px(WIDTH + MARGIN * 2.0), px(240.0))
+    size(dp(WIDTH + MARGIN * 2.0), dp(240.0))
 }
 
 pub struct Sheet {
@@ -150,15 +155,15 @@ impl Sheet {
             .flex()
             .items_start()
             .gap_1()
-            .pl(px(20.0))
-            .pr(px(10.0))
-            .pt(px(10.0))
+            .pl(dp(20.0))
+            .pr(dp(10.0))
+            .pt(dp(10.0))
             .moves_window()
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pt(px(4.0))
+                    .pt(dp(4.0))
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
@@ -203,7 +208,7 @@ impl Sheet {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(5.0))
+                            .gap(dp(5.0))
                             .children(rows)
                             .into_any_element(),
                     );
@@ -211,7 +216,7 @@ impl Sheet {
                 if !source.is_empty() {
                     parts.push(
                         small(colors, source.clone())
-                            .text_size(px(11.0))
+                            .text_size(dp(12.0))
                             .into_any_element(),
                     );
                 }
@@ -227,7 +232,7 @@ fn copy_button(language: Language) -> Button {
 
 fn small(colors: &Colors, text: String) -> Div {
     div()
-        .text_size(px(13.0))
+        .text_size(dp(13.0))
         .text_color(colors.soft)
         .child(text)
 }
@@ -247,7 +252,7 @@ fn named(label: String, note: Option<Div>, value: String) -> Div {
     let label = div().min_w_0().truncate().child(label);
     let middle = match note {
         Some(note) => vec![
-            label.max_w(px(190.0)).flex_shrink_0(),
+            label.max_w(dp(190.0)).flex_shrink_0(),
             div().flex_1().min_w_0().truncate().child(note),
         ],
         None => vec![label.flex_1()],
@@ -271,11 +276,11 @@ fn meter_view(meter: &Meter, colors: &Colors, language: Language) -> impl IntoEl
     div()
         .flex()
         .flex_col()
-        .gap(px(4.0))
+        .gap(dp(4.0))
         .child(named(meter.label.clone(), note, meter.text.clone()))
         .child(
             div()
-                .h(px(6.0))
+                .h(dp(6.0))
                 .w_full()
                 .rounded_full()
                 .bg(colors.rule)
@@ -289,14 +294,14 @@ fn curve_view(curve: &Curve, colors: &Colors) -> impl IntoElement + use<> {
     div()
         .flex()
         .flex_col()
-        .gap(px(4.0))
+        .gap(dp(4.0))
         .child(named(curve.label.clone(), None, curve.text.clone()))
         .child(
             canvas(
                 |_, _, _| {},
                 move |bounds, (), window, _| paint_curve(&heights, bounds, line, floor, window),
             )
-            .h(px(CURVE_HEIGHT))
+            .h(dp(CURVE_HEIGHT))
             .w_full(),
         )
 }
@@ -322,26 +327,26 @@ fn paint_curve(
     window: &mut Window,
 ) {
     let base = Bounds::new(
-        point(bounds.left(), bounds.bottom() - px(1.0)),
-        size(bounds.size.width, px(1.0)),
+        point(bounds.left(), bounds.bottom() - dp(1.0)),
+        size(bounds.size.width, dp(1.0)),
     );
     window.paint_quad(fill(base, floor));
     if heights.len() < 2 {
         return;
     }
     // The line is two pixels wide and must not be cut off at the edges.
-    let room = bounds.size.height - px(3.0);
+    let room = bounds.size.height - dp(3.0);
     let step = bounds.size.width / (heights.len() - 1) as f32;
     let place = |(i, height): (usize, &f32)| {
         point(
             bounds.left() + step * i as f32,
-            bounds.bottom() - px(1.5) - room * *height,
+            bounds.bottom() - dp(1.5) - room * *height,
         )
     };
     let mut points = heights.iter().enumerate().map(place);
     let first = points.next().expect("there are two");
     let mut area = PathBuilder::fill();
-    let mut path = PathBuilder::stroke(px(2.0));
+    let mut path = PathBuilder::stroke(dp(2.0));
     area.move_to(point(bounds.left(), bounds.bottom()));
     area.line_to(first);
     path.move_to(first);
@@ -361,16 +366,19 @@ fn paint_curve(
 
 fn row_view(row: &Row, colors: &Colors) -> impl IntoElement + use<> {
     let note = (!row.note.is_empty()).then(|| small(colors, row.note.clone()));
-    named(row.label.clone(), note, row.text.clone()).text_size(px(14.0))
+    named(row.label.clone(), note, row.text.clone()).text_size(dp(14.0))
 }
 
 impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
         let this = cx.weak_entity();
+        let screen = screen(window, cx);
+        let width = width_on(screen, WIDTH);
+        let longest = dp(LONGEST).min(screen.height - dp(AROUND)).max(dp(80.0));
         let card = div()
-            .w(px(WIDTH))
-            .rounded(px(18.0))
+            .w(width)
+            .rounded(dp(18.0))
             .bg(colors.surface)
             .border_1()
             .border_color(colors.rule)
@@ -381,13 +389,13 @@ impl Render for Sheet {
                     .id("content")
                     .role(Role::Group)
                     .aria_label(self.spoken())
-                    .px(px(20.0))
-                    .pt(px(10.0))
-                    .pb(px(16.0))
+                    .px(dp(20.0))
+                    .pt(dp(10.0))
+                    .pb(dp(16.0))
                     .flex()
                     .flex_col()
-                    .gap(px(12.0))
-                    .max_h(px(LONGEST))
+                    .gap(dp(12.0))
+                    .max_h(longest)
                     .overflow_y_scroll()
                     .children(self.body(&colors)),
             );
@@ -399,13 +407,13 @@ impl Render for Sheet {
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(MARGIN))
-            .text_size(px(15.0))
+            .pt(dp(MARGIN))
+            .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
-                    let room = px(MARGIN * 2.0);
-                    let wanted = size(px(WIDTH) + room, (card.size.height + room).ceil());
+                    let room = dp(MARGIN * 2.0);
+                    let wanted = size(width + room, (card.size.height + room).ceil());
                     let _ = this.update(cx, |this, cx| this.placement.fit(wanted, window, cx));
                 }
             })

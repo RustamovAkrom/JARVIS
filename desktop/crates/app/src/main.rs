@@ -8,6 +8,7 @@ mod desk;
 mod drawing;
 mod lesson;
 mod link;
+mod look;
 mod orb;
 mod places;
 mod platform;
@@ -28,19 +29,27 @@ gpui_kit::assets::icon_assets!(
     MoreIcons,
     [
         ArrowLeft,
+        Bot,
+        Brain,
+        CalendarClock,
         Copy,
+        Cpu,
         ExternalLink,
+        Link,
         MicOff,
         Minus,
         OctagonX,
         Pause,
         Play,
         Plus,
+        Puzzle,
         RotateCcw,
         Settings,
+        Shield,
         ShieldCheck,
         SkipBack,
-        SkipForward
+        SkipForward,
+        SlidersHorizontal
     ]
 );
 
@@ -73,6 +82,15 @@ fn every_icon_exists() {
         "close",
         "copy",
         "arrow-left",
+        "bot",
+        "brain",
+        "calendar-clock",
+        "check",
+        "cpu",
+        "link",
+        "puzzle",
+        "shield",
+        "sliders-horizontal",
         "external-link",
         "minus",
         "pause",
@@ -90,6 +108,7 @@ fn every_icon_exists() {
 fn main() {
     gpui_kit::application().with_assets(Icons).run(|cx| {
         gpui_kit::init(cx);
+        look::load();
         // Closing the window comes first, the core's farewell after it.
         cx.set_quit_mode(QuitMode::Explicit);
         cx.bind_keys([

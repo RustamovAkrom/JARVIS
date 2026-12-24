@@ -969,6 +969,22 @@
     "Together": "Together",
     "llama.cpp": "llama.cpp",
     "vLLM": "vLLM",
-    "xAI (Grok)": "xAI (Grok)"
+    "xAI (Grok)": "xAI (Grok)",
+    "Appearance": "Appearance",
+    "Theme": "Theme",
+    "As the system": "As the system",
+    "Light": "Light",
+    "Dark": "Dark",
+    "High contrast": "High contrast",
+    "Accent colour": "Accent colour",
+    "Cyan": "Cyan",
+    "Blue": "Blue",
+    "Violet": "Violet",
+    "Green": "Green",
+    "Orange": "Orange",
+    "Pink": "Pink",
+    "Size of texts and windows": "Size of texts and windows",
+    "Fold into the orb when not in use": "Fold into the orb when not in use",
+    "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again.": "After 30 seconds, or two minutes while a text is open. A question or an answer opens it again."
   }
 }

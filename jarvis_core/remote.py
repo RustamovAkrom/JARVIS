@@ -108,6 +108,7 @@ class RemoteUi(ConsoleUi):
         # In the order they were made, and never in the way of Stop.
         self._changes = ThreadPoolExecutor(1, "settings")
         self._slow_changes: set[str] = set()
+        self._look: m.Look | None = None
         # What the core draws itself. Plugins look for the window under `_win`.
         self._win = Door(self._video_sound, self._quiz_done)
         self._muted_for_video = False
@@ -239,6 +240,12 @@ class RemoteUi(ConsoleUi):
             pass  # JARVIS was closed meanwhile
 
     def _told(self, id: str, ok: bool, text: str) -> None:
+        from memory.config_manager import get_look
+
+        look = m.Look(**get_look())
+        if look != self._look:
+            self._look = look
+            self._gateway.emit(m.LookChanged(look=look))
         self._show_settings()
         self._gateway.emit(m.SettingTold(id=id[:200], ok=ok, text=text[:10_000]))
 
@@ -286,8 +293,9 @@ class RemoteUi(ConsoleUi):
     # ── state ────────────────────────────────────────────────────────────────
 
     def snapshot(self) -> m.Snapshot:
-        from memory.config_manager import get_ui_language
+        from memory.config_manager import get_look, get_ui_language
 
+        self._look = m.Look(**get_look())
         return m.Snapshot(
             name=self._name,
             language=get_ui_language(),
@@ -297,6 +305,7 @@ class RemoteUi(ConsoleUi):
             chat_id=self.active_chat_id,
             lines=self._lines(self.active_chat_id),
             chats=self._list(),
+            look=self._look,
         )
 
     def _lines(self, chat_id: str) -> list[m.Line]:

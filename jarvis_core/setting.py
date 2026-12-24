@@ -8,7 +8,15 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 Kind = Literal[
-    "toggle", "choice", "text", "long", "secret", "action", "folder", "squares"
+    "toggle",
+    "choice",
+    "text",
+    "long",
+    "secret",
+    "action",
+    "folder",
+    "squares",
+    "swatches",
 ]
 Option = tuple[str, str]  # value, label
 ON, OFF = "on", "off"
@@ -67,7 +75,17 @@ def _toggle(id: str, label: str, on: Any, write, help: str = "", **more) -> Sett
     return Setting(id, "toggle", _t(label), _t(help), state, write=change, **more)
 
 
-def _choice(id, label, value, options, write, help="", translated=True, **more):
+def _choice(
+    id,
+    label,
+    value,
+    options,
+    write,
+    help="",
+    translated=True,
+    kind: Kind = "choice",
+    **more,
+):
     shown = tuple((str(v), _t(text) if translated else text) for v, text in options)
     known = {v for v, _ in shown}
 
@@ -77,7 +95,7 @@ def _choice(id, label, value, options, write, help="", translated=True, **more):
         return write(chosen)
 
     return Setting(
-        id, "choice", _t(label), _t(help), str(value), shown, write=change, **more
+        id, kind, _t(label), _t(help), str(value), shown, write=change, **more
     )
 
 

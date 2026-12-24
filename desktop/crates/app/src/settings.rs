@@ -9,6 +9,7 @@ use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::searchable_list::SearchableListItem;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable, Icon, IndexPath};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -17,24 +18,37 @@ use jarvis_protocol::{Choice, Command, Setting, SettingGroup, SettingKind, Setti
 use crate::assistant::Escape;
 use crate::desk::Desk;
 use crate::link::Link;
-use crate::style::{Colors, follow_theme};
+use crate::look::{self, Colors, dp};
+use crate::platform;
+use crate::style::follow_theme;
 use crate::words::{Language, Word};
 
-const SIDE: f32 = 250.0;
+const SIDE: f32 = 236.0;
 const CONTROL: f32 = 270.0;
+/// Narrower than this the list of pages is only pictures.
+const NARROW: f32 = 820.0;
+/// Narrower than this a control stands under its words.
+const SINGLE: f32 = 620.0;
+/// So many letters fit when the choices of a setting stand side by side.
+const SIDE_BY_SIDE: usize = 34;
 const ON: &str = "on";
 const OFF: &str = "off";
 
 /// An ordinary window: it is worked in, so it takes the focus and has a frame.
 pub fn options(cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(900.0), px(680.0)), cx);
+    let screen = cx.primary_display().map(|one| one.visible_bounds().size);
+    let part = |all: Pixels, wanted: f32| dp(wanted).min(all * 0.92);
+    let wanted = screen.map_or(size(dp(960.0), dp(700.0)), |screen| {
+        size(part(screen.width, 960.0), part(screen.height, 700.0))
+    });
+    let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
             title: Some("JARVIS".into()),
             ..Default::default()
         }),
-        window_min_size: Some(size(px(700.0), px(420.0))),
+        window_min_size: Some(size(px(460.0), px(360.0))),
         app_id: Some("jarvis-desktop".to_owned()),
         ..Default::default()
     }
@@ -104,6 +118,8 @@ pub struct Settings {
     language: Language,
     /// What the title and the search field are in.
     translated: Option<Language>,
+    /// Whether the title bar was made dark.
+    framed: Option<bool>,
     desk: WeakEntity<Desk>,
     pages: Vec<SettingPage>,
     page: usize,
@@ -155,6 +171,7 @@ impl Settings {
             link,
             language,
             translated: None,
+            framed: None,
             desk,
             pages: vec![],
             page: 0,
@@ -453,33 +470,49 @@ impl Settings {
         found
     }
 
-    fn side(&self, colors: &Colors, searching: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let search = Word::Search.say(self.language);
+    fn search(&self) -> impl IntoElement + use<> {
+        Input::new(&self.query)
+            .aria_label(Word::Search.say(self.language))
+            .cleanable(true)
+    }
+
+    fn side(
+        &self,
+        colors: &Colors,
+        searching: bool,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         div()
-            .w(px(SIDE))
+            .id("pages")
+            .when(!narrow, |side| side.w(dp(SIDE)))
             .flex_shrink_0()
+            .overflow_y_scroll()
             .h_full()
-            .p(px(12.0))
+            .p(dp(12.0))
             .flex()
             .flex_col()
             .gap_1()
             .border_r_1()
             .border_color(colors.rule)
-            .child(
-                div()
-                    .pb_2()
-                    .child(Input::new(&self.query).aria_label(search).cleanable(true)),
-            )
+            .when(!narrow, |side| {
+                side.child(div().pb_2().child(self.search()))
+            })
             .children(self.pages.iter().enumerate().map(|(i, page)| {
                 let chosen = i == self.page && !searching;
-                line(
-                    format!("page {}", page.id),
-                    page.title.clone(),
-                    None,
-                    colors,
-                )
-                .when(chosen, |line| line.bg(colors.rule))
-                .on_click(cx.listener(move |this, _, window, cx| this.turn_to(i, window, cx)))
+                let (id, title) = (format!("page {}", page.id), page.title.clone());
+                let icon = Some(page_icon(&page.id));
+                let entry = if narrow {
+                    let told = SharedString::from(title.clone());
+                    pressed(id, title, icon, colors)
+                        .tooltip(move |window, cx| Tooltip::new(told.clone()).build(window, cx))
+                } else {
+                    line(id, title, icon, colors)
+                };
+                entry
+                    .text_color(if chosen { colors.live } else { colors.ink })
+                    .when(chosen, |line| line.bg(colors.live.opacity(0.12)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.turn_to(i, window, cx)))
             }))
     }
 
@@ -487,6 +520,7 @@ impl Settings {
         &mut self,
         page: &str,
         group: &SettingGroup,
+        single: bool,
         colors: &Colors,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -538,7 +572,13 @@ impl Settings {
         let note = (open && !group.note.is_empty()).then(|| small(colors, &group.note));
         let settings: Vec<_> = if open {
             let each = rest.iter();
-            each.map(|one| self.setting(one, colors, window, cx))
+            each.enumerate()
+                .map(|(i, one)| {
+                    let row = self.setting(one, single, colors, window, cx);
+                    row.when(i > 0, |row| {
+                        row.border_t_1().border_color(colors.rule).pt(dp(14.0))
+                    })
+                })
                 .collect()
         } else {
             vec![]
@@ -546,7 +586,7 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(14.0))
+            .gap(dp(14.0))
             .children(head)
             .children(answer)
             .children(note)
@@ -556,10 +596,14 @@ impl Settings {
     fn setting(
         &mut self,
         setting: &Setting,
+        single: bool,
         colors: &Colors,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        // These are small enough to stand beside their words anywhere.
+        let small_one = matches!(setting.kind, SettingKind::Toggle | SettingKind::Action);
+        let under = setting.kind == SettingKind::Long || (single && !small_one);
         let control = self.control(setting, window, cx);
         // The label of a button is on the button.
         let named = setting.kind != SettingKind::Action;
@@ -570,10 +614,13 @@ impl Settings {
             .when(!setting.help.is_empty(), |words| {
                 words.child(small(colors, &setting.help))
             });
-        let row = if setting.kind == SettingKind::Long {
+        let row = if under {
             div().flex().flex_col().gap_2().child(words).child(control)
         } else {
-            let control = div().w(px(CONTROL)).flex_shrink_0().child(control);
+            let control = div()
+                .when(!(single && small_one), |control| control.w(dp(CONTROL)))
+                .flex_shrink_0()
+                .child(control);
             div()
                 .flex()
                 .items_start()
@@ -584,7 +631,7 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(dp(6.0))
             .child(row)
             .when(self.speaks(&setting.id), |all| {
                 all.child(self.answer(setting, colors, cx))
@@ -603,14 +650,14 @@ impl Settings {
                 .id(SharedString::from(format!("told {}", setting.id)))
                 .role(Role::Status)
                 .aria_label(text.clone())
-                .text_size(px(13.0))
+                .text_size(dp(13.0))
                 .text_color(color)
                 .child(text.clone())
         });
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(dp(6.0))
             .children(told)
             .children(self.question(setting, colors, cx))
     }
@@ -648,7 +695,7 @@ impl Settings {
                 .role(Role::Alert)
                 .aria_label(text.clone())
                 .p_3()
-                .rounded(px(10.0))
+                .rounded(dp(10.0))
                 .border_1()
                 .border_color(colors.bad)
                 .flex()
@@ -762,6 +809,16 @@ impl Settings {
                     .into_any_element()
             }
             SettingKind::Squares => squares(name, label, &setting.value).into_any_element(),
+            SettingKind::Swatches => {
+                let chosen = waiting.unwrap_or_else(|| setting.value.clone());
+                self.swatches(setting, &chosen, window, cx)
+                    .into_any_element()
+            }
+            SettingKind::Choice if side_by_side(&setting.options) => {
+                let chosen = waiting.unwrap_or_else(|| setting.value.clone());
+                self.segments(setting, &chosen, window, cx)
+                    .into_any_element()
+            }
             SettingKind::Choice | SettingKind::Text | SettingKind::Long => {
                 match &self.field(setting, window, cx).editor {
                     Editor::Line(state) => Input::new(state).aria_label(label).into_any_element(),
@@ -775,6 +832,120 @@ impl Settings {
                 }
             }
         }
+    }
+}
+
+impl Settings {
+    /// One of several, with all of them in sight.
+    fn choice(
+        &self,
+        setting: &Setting,
+        option: &Choice,
+        chosen: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let live = Colors::of(window).live;
+        let (id, value) = (setting.id.clone(), option.value.clone());
+        div()
+            .id(SharedString::from(format!("{id} {value}")))
+            .role(Role::RadioButton)
+            .aria_label(format!("{}: {}", setting.label, option.label))
+            .aria_toggled(chosen.into())
+            .tab_index(0)
+            .cursor_pointer()
+            .border_1()
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.border_color(live))
+            .when(!chosen, |one| {
+                one.on_click(cx.listener(move |this, _, _, cx| {
+                    this.change(&id, value.clone(), cx);
+                }))
+            })
+    }
+
+    fn segments(
+        &self,
+        setting: &Setting,
+        chosen: &str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = Colors::of(window);
+        div()
+            .p(dp(3.0))
+            .rounded(dp(9.0))
+            .bg(colors.ink.opacity(0.07))
+            .flex()
+            .children(setting.options.iter().map(|option| {
+                let on = option.value == chosen;
+                self.choice(setting, option, on, window, cx)
+                    .flex_1()
+                    .py(dp(4.0))
+                    .rounded(dp(7.0))
+                    .flex()
+                    .justify_center()
+                    .whitespace_nowrap()
+                    .text_size(dp(13.0))
+                    .when(on, |one| one.bg(colors.live).text_color(colors.surface))
+                    .when(!on, |one| one.hover(move |style| style.bg(colors.rule)))
+                    .child(option.label.clone())
+            }))
+    }
+
+    fn swatches(
+        &self,
+        setting: &Setting,
+        chosen: &str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = Colors::of(window);
+        div()
+            .flex()
+            .justify_between()
+            .children(setting.options.iter().map(|option| {
+                let on = option.value == chosen;
+                let color = look::swatch(&option.value, window).unwrap_or(colors.soft);
+                let name = SharedString::from(option.label.clone());
+                self.choice(setting, option, on, window, cx)
+                    .tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+                    .p(dp(3.0))
+                    .rounded_full()
+                    .when(on, |one| one.border_color(color))
+                    .child(
+                        div()
+                            .size(dp(26.0))
+                            .rounded_full()
+                            .bg(color)
+                            .text_color(colors.surface)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            // A colour alone would not tell everyone.
+                            .when(on, |dot| dot.child(Icon::empty().path("icons/check.svg"))),
+                    )
+            }))
+    }
+}
+
+fn side_by_side(options: &[Choice]) -> bool {
+    let letters: usize = options.iter().map(|one| one.label.chars().count()).sum();
+    (2..=5).contains(&options.len()) && letters + options.len() * 2 <= SIDE_BY_SIDE
+}
+
+fn page_icon(id: &str) -> &'static str {
+    match id {
+        "general" => "icons/sliders-horizontal.svg",
+        "assistant" => "icons/bot.svg",
+        "models" => "icons/cpu.svg",
+        "voice" => "icons/mic.svg",
+        "control" => "icons/shield.svg",
+        "schedules" => "icons/calendar-clock.svg",
+        "memory" => "icons/brain.svg",
+        "apps" => "icons/link.svg",
+        "plugins" => "icons/puzzle.svg",
+        _ => "icons/settings.svg",
     }
 }
 
@@ -792,7 +963,7 @@ fn squares(id: SharedString, label: String, value: &str) -> impl IntoElement + u
             // Edges on whole pixels leave no light lines between the squares.
             let scale = window.scale_factor();
             let side = f32::from(bounds.size.width) / rows.len().max(1) as f32;
-            let edge = |i: usize| px((i as f32 * side * scale).round() / scale);
+            let edge = |i: usize| dp((i as f32 * side * scale).round() / scale);
             for (y, row) in rows.iter().enumerate() {
                 for x in (0..row.len()).filter(|x| row[*x]) {
                     let from = bounds.origin + point(edge(x), edge(y));
@@ -806,12 +977,22 @@ fn squares(id: SharedString, label: String, value: &str) -> impl IntoElement + u
         .id(id)
         .role(Role::Image)
         .aria_label(label)
-        .size(px(CONTROL))
+        .size(dp(CONTROL))
         .child(picture.size_full())
 }
 
 /// A row that is pressed, with its words on the left.
 fn line(id: String, label: String, icon: Option<&'static str>, colors: &Colors) -> Stateful<Div> {
+    pressed(id, label.clone(), icon, colors).child(div().min_w_0().child(label))
+}
+
+/// The same with its words only read out.
+fn pressed(
+    id: String,
+    label: String,
+    icon: Option<&'static str>,
+    colors: &Colors,
+) -> Stateful<Div> {
     let (live, rule) = (colors.live, colors.rule);
     div()
         .id(SharedString::from(id))
@@ -819,9 +1000,9 @@ fn line(id: String, label: String, icon: Option<&'static str>, colors: &Colors) 
         .aria_label(label.clone())
         .tab_index(0)
         .min_w_0()
-        .px(px(10.0))
-        .py(px(7.0))
-        .rounded(px(8.0))
+        .px(dp(10.0))
+        .py(dp(7.0))
+        .rounded(dp(8.0))
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(live))
@@ -831,12 +1012,11 @@ fn line(id: String, label: String, icon: Option<&'static str>, colors: &Colors) 
         .items_center()
         .gap_2()
         .children(icon.map(|icon| Icon::empty().path(icon)))
-        .child(div().min_w_0().child(label))
 }
 
 fn small(colors: &Colors, text: &str) -> Div {
     div()
-        .text_size(px(13.0))
+        .text_size(dp(13.0))
         .text_color(colors.soft)
         .child(text.to_owned())
 }
@@ -852,6 +1032,12 @@ impl Render for Settings {
                 query.set_placeholder(Word::Search.say(language), window, cx);
             });
         }
+        let dark = look::is_dark(window);
+        if self.framed.replace(dark) != Some(dark) {
+            platform::dark_frame(window, dark);
+        }
+        let width = window.viewport_size().width;
+        let (narrow, single) = (width < dp(NARROW), width < dp(SINGLE));
         let title = match self.pages.get(self.page) {
             None => Word::Wait.say(language).to_owned(),
             Some(_) if !query.is_empty() => Word::Found.say(language).to_owned(),
@@ -866,8 +1052,9 @@ impl Render for Settings {
             .map(|(i, (page, group))| {
                 // Folded ones stand together like the lines of a list.
                 let near = i > 0 && group.folded && shown[i - 1].1.folded;
-                let gap = if near { 2.0 } else { 26.0 };
-                self.group(page, group, &colors, window, cx).mt(px(gap))
+                let gap = if near { 2.0 } else { 30.0 };
+                self.group(page, group, single, &colors, window, cx)
+                    .mt(dp(gap))
             })
             .collect();
         div()
@@ -878,8 +1065,8 @@ impl Render for Settings {
             .flex()
             .bg(colors.surface)
             .text_color(colors.ink)
-            .text_size(px(15.0))
-            .child(self.side(&colors, !query.is_empty(), cx))
+            .text_size(dp(15.0))
+            .child(self.side(&colors, !query.is_empty(), narrow, cx))
             .child(
                 div()
                     .id("settings")
@@ -888,15 +1075,16 @@ impl Render for Settings {
                     .h_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .p(px(24.0))
+                    .p(dp(if single { 16.0 } else { 24.0 }))
                     .child(
                         div()
-                            .max_w(px(720.0))
+                            .max_w(dp(720.0))
                             .flex()
                             .flex_col()
+                            .when(narrow, |all| all.child(div().pb_4().child(self.search())))
                             .child(
                                 div()
-                                    .text_size(px(22.0))
+                                    .text_size(dp(22.0))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
                             )

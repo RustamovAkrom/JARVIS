@@ -10,6 +10,7 @@ use gpui_kit::component::{Icon, Theme, ThemeMode};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::look::{self, Colors, dp};
 use crate::places::{Places, Spot};
 use crate::platform::{self, Hold};
 
@@ -18,55 +19,51 @@ pub const MARGIN: f32 = 14.0;
 /// A window that is being pulled has many places; only the last one counts.
 const AT_REST: Duration = Duration::from_millis(400);
 
-/// Neutral surfaces and one colour, which means JARVIS. From the prototype.
-pub struct Colors {
-    pub surface: Hsla,
-    pub ink: Hsla,
-    pub soft: Hsla,
-    pub rule: Hsla,
-    pub live: Hsla,
-    pub warn: Hsla,
-    pub bad: Hsla,
-}
-
-impl Colors {
-    pub fn of(window: &Window) -> Colors {
-        let [surface, ink, soft, rule, live, warn, bad] = if is_dark(window) {
-            [
-                0x1b1b1a, 0xefefec, 0xa5a5a0, 0x333331, 0x3fd0ec, 0xf0b429, 0xff8a80,
-            ]
-        } else {
-            [
-                0xffffff, 0x1a1a19, 0x5d5d59, 0xe2e2df, 0x006d85, 0xa86200, 0xb3261e,
-            ]
-        }
-        .map(|hex| rgb(hex).into());
-        Colors {
-            surface,
-            ink,
-            soft,
-            rule,
-            live,
-            warn,
-            bad,
-        }
-    }
-}
-
-pub fn is_dark(window: &Window) -> bool {
-    matches!(
-        window.appearance(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark
-    )
-}
-
+/// Gives the components the colours and the size of the chosen look.
 pub fn follow_theme(window: &mut Window, cx: &mut App) {
-    let mode = if is_dark(window) {
+    let mode = if look::is_dark(window) {
         ThemeMode::Dark
     } else {
         ThemeMode::Light
     };
+    let colors = Colors::of(window);
+    platform::dark_frame(window, mode.is_dark());
     Theme::change(mode, Some(window), cx);
+    Theme::update(cx, |theme| {
+        theme.font_size = dp(16.0);
+        theme.background = colors.surface;
+        theme.foreground = colors.ink;
+        theme.border = colors.rule;
+        theme.muted_foreground = colors.soft;
+        theme.popover = colors.surface;
+        theme.popover_foreground = colors.ink;
+        theme.primary = colors.live;
+        theme.primary_hover = colors.live.opacity(0.88);
+        theme.primary_active = colors.live.opacity(0.76);
+        theme.primary_foreground = colors.surface;
+        theme.button_primary = theme.primary;
+        theme.button_primary_hover = theme.primary_hover;
+        theme.button_primary_active = theme.primary_active;
+        theme.button_primary_foreground = theme.primary_foreground;
+        // Buttons that are only a picture stay quiet until they are pointed at.
+        theme.secondary_foreground = colors.soft;
+        theme.accent = colors.rule;
+        theme.accent_foreground = colors.ink;
+        theme.ring = colors.live;
+        theme.caret = colors.live;
+        theme.selection = colors.live.opacity(0.3);
+    });
+}
+
+/// The visible part of the screen that the window is on.
+pub fn screen(window: &Window, cx: &App) -> Size<Pixels> {
+    let display = window.display(cx).or_else(|| cx.primary_display());
+    display.map_or(size(px(1280.0), px(720.0)), |one| one.visible_bounds().size)
+}
+
+/// Not wider than the screen, with the room for the shadow.
+pub fn width_on(screen: Size<Pixels>, wanted: f32) -> Pixels {
+    dp(wanted).min(screen.width - dp(MARGIN * 2.0))
 }
 
 /// A hand is never quite still: a shorter way is a press, not a pull.

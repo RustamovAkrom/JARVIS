@@ -15,18 +15,65 @@ use crate::assistant::{Escape, LONGEST_MESSAGE};
 use crate::desk::Desk;
 use crate::drawing;
 use crate::link::Link;
+use crate::look::{Colors, dp};
 use crate::platform::Hold;
-use crate::style::{Colors, MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, tool};
+use crate::style::{
+    MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, screen, tool, width_on,
+};
 use crate::words::{Language, Word};
 
 actions!(lesson, [Back, On]);
 
 const WIDTH: f32 = 1040.0;
 const EDGE: f32 = 20.0;
-const STAGE: f32 = 408.0;
-const SIDE: f32 = 290.0;
+/// On a large screen a lesson uses more of it.
+const WIDEST: f32 = 1400.0;
+/// Of the width.
+const STAGE: f32 = 0.392;
+const SIDE: f32 = 0.279;
+/// Everything over and under the stage.
+const AROUND: f32 = 330.0;
+/// Under a picture beside the drawing.
+const CREDIT: f32 = 64.0;
 const ZOOMS: [f32; 5] = [1.0, 1.35, 1.8, 2.4, 3.2];
 const COMMONS: &str = "https://commons.wikimedia.org/";
+
+/// How large the parts are on the screen that the window is on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Room {
+    width: Pixels,
+    stage: Pixels,
+    side: Pixels,
+}
+
+impl Room {
+    fn on(screen: Size<Pixels>) -> Room {
+        let wanted = (screen.width * 0.62).max(dp(WIDTH)).min(dp(WIDEST));
+        let width = wanted.min(width_on(screen, WIDEST));
+        let stage = (width * STAGE)
+            .min(screen.height - dp(AROUND))
+            .max(dp(160.0));
+        Room {
+            width,
+            stage,
+            side: width * SIDE,
+        }
+    }
+
+    fn inner(&self) -> Pixels {
+        self.width - dp(EDGE * 2.0)
+    }
+
+    /// How large the drawing is, with or without a picture beside it.
+    fn drawing(&self, beside: bool) -> f32 {
+        let taken = if beside {
+            self.side + dp(EDGE)
+        } else {
+            px(0.0)
+        };
+        (self.stage / px(drawing::HEIGHT)).min((self.inner() - taken) / px(drawing::WIDTH))
+    }
+}
 
 /// The step that is on, as the core told it.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +99,7 @@ pub struct Lesson {
     focus: FocusHandle,
     scroll: ScrollHandle,
     zoom: usize,
+    room: Room,
     /// Only the picture, on the whole stage.
     large: bool,
     pub window: AnyWindowHandle,
@@ -59,7 +107,7 @@ pub struct Lesson {
 }
 
 pub fn first_size() -> Size<Pixels> {
-    size(px(WIDTH + MARGIN * 2.0), px(640.0))
+    size(dp(WIDTH + MARGIN * 2.0), dp(640.0))
 }
 
 impl Lesson {
@@ -107,6 +155,7 @@ impl Lesson {
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             zoom: 0,
+            room: Room::on(screen(window, cx)),
             large: false,
             window: window.window_handle(),
             _subscriptions: subscriptions,
@@ -179,15 +228,15 @@ impl Lesson {
             .id("header")
             .flex()
             .items_start()
-            .pl(px(EDGE))
-            .pr(px(10.0))
-            .pt(px(10.0))
+            .pl(dp(EDGE))
+            .pr(dp(10.0))
+            .pt(dp(10.0))
             .moves_window()
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pt(px(4.0))
+                    .pt(dp(4.0))
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
@@ -198,7 +247,7 @@ impl Lesson {
                         div()
                             .id("status")
                             .role(Role::Status)
-                            .text_size(px(13.0))
+                            .text_size(dp(13.0))
                             .text_color(colors.soft)
                             .child(under.join("  ·  ")),
                     ),
@@ -214,10 +263,11 @@ impl Lesson {
         let zoom = ZOOMS[self.zoom];
         let content = match &self.shown.picture {
             Some(picture) if self.large || self.shown.shapes.is_empty() => {
-                painting(picture, (WIDTH - EDGE * 2.0) * zoom, STAGE * zoom).into_any_element()
+                painting(picture, self.room.inner() * zoom, self.room.stage * zoom)
+                    .into_any_element()
             }
             _ => {
-                let scale = STAGE / drawing::HEIGHT * zoom;
+                let scale = self.room.drawing(self.shown.picture.is_some()) * zoom;
                 drawing::view(&self.shown.shapes, &self.shown.focus, scale, colors)
                     .into_any_element()
             }
@@ -226,7 +276,7 @@ impl Lesson {
             .id("stage")
             .flex_1()
             .min_w_0()
-            .h(px(STAGE))
+            .h(self.room.stage)
             .overflow_scroll()
             .track_scroll(&self.scroll)
             .child(
@@ -246,16 +296,16 @@ impl Lesson {
         }
         Some(
             div()
-                .w(px(SIDE))
+                .w(self.room.side)
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
                 .justify_center()
-                .gap(px(8.0))
+                .gap(dp(8.0))
                 .child(
                     div()
                         .id("picture")
-                        .h(px(STAGE - 120.0))
+                        .h(self.room.stage - dp(CREDIT))
                         .flex_shrink_0()
                         .role(Role::Button)
                         .aria_label(Word::PictureLarger.say(self.language))
@@ -265,7 +315,11 @@ impl Lesson {
                             this.whole();
                             cx.notify();
                         }))
-                        .child(painting(picture, SIDE, STAGE - 120.0)),
+                        .child(painting(
+                            picture,
+                            self.room.side,
+                            self.room.stage - dp(CREDIT),
+                        )),
                 )
                 .child(self.credit(picture, colors)),
         )
@@ -285,7 +339,7 @@ impl Lesson {
             .flex()
             .items_center()
             .gap_1()
-            .text_size(px(12.0))
+            .text_size(dp(12.0))
             .text_color(colors.soft)
             .child(
                 div()
@@ -304,7 +358,7 @@ impl Lesson {
         let whose = match &self.shown.picture {
             Some(picture) if !own => self.credit(picture, colors).into_any_element(),
             _ if own => div()
-                .text_size(px(12.0))
+                .text_size(dp(12.0))
                 .text_color(colors.soft)
                 .child(Word::OwnDrawing.say(self.language))
                 .into_any_element(),
@@ -315,7 +369,7 @@ impl Lesson {
             .flex()
             .items_center()
             .gap_1()
-            .h(px(34.0))
+            .h(dp(34.0))
             .child(div().flex_1().min_w_0().child(whose))
             .when(self.large && !self.shown.shapes.is_empty(), |row| {
                 row.child(
@@ -356,20 +410,20 @@ impl Lesson {
 
 fn content_width(lesson: &Lesson, zoom: f32) -> Pixels {
     let picture = lesson.large || lesson.shown.shapes.is_empty();
-    px(zoom
-        * if picture {
-            WIDTH - EDGE * 2.0
-        } else {
-            STAGE / drawing::HEIGHT * drawing::WIDTH
-        })
+    if picture {
+        lesson.room.inner() * zoom
+    } else {
+        let beside = lesson.shown.picture.is_some();
+        px(lesson.room.drawing(beside) * drawing::WIDTH * zoom)
+    }
 }
 
-fn painting(picture: &Picture, width: f32, height: f32) -> impl IntoElement + use<> {
+fn painting(picture: &Picture, width: Pixels, height: Pixels) -> impl IntoElement + use<> {
     img(PathBuf::from(&picture.path))
-        .w(px(width))
-        .h(px(height))
+        .w(width)
+        .h(height)
         // Or its own proportions would make it taller than this.
-        .max_h(px(height))
+        .max_h(height)
         .flex_shrink_0()
         .object_fit(ObjectFit::Contain)
 }
@@ -422,10 +476,10 @@ impl Lesson {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .ml(px(10.0))
-                    .px(px(12.0))
-                    .py(px(3.0))
-                    .rounded(px(12.0))
+                    .ml(dp(10.0))
+                    .px(dp(12.0))
+                    .py(dp(3.0))
+                    .rounded(dp(12.0))
                     .bg(colors.ink.opacity(0.05))
                     .child(
                         Input::new(&self.input)
@@ -441,23 +495,25 @@ impl Render for Lesson {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
         let this = cx.weak_entity();
+        self.room = Room::on(screen(window, cx));
+        let width = self.room.width;
         let shown = &self.shown;
         let words = div()
             .id("words")
             .role(Role::Group)
             .aria_label(format!("{}\n{}", shown.heading, shown.text))
-            .h(px(112.0))
+            .h(dp(112.0))
             .overflow_y_scroll()
             .child(
                 div()
-                    .text_size(px(18.0))
+                    .text_size(dp(18.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(shown.heading.clone()),
             )
-            .child(div().mt(px(4.0)).child(shown.text.clone()));
+            .child(div().mt(dp(4.0)).child(shown.text.clone()));
         let card = div()
-            .w(px(WIDTH))
-            .rounded(px(18.0))
+            .w(width)
+            .rounded(dp(18.0))
             .bg(colors.surface)
             .border_1()
             .border_color(colors.rule)
@@ -466,16 +522,16 @@ impl Render for Lesson {
             .when(self.ready(), |card| {
                 card.child(
                     div()
-                        .px(px(EDGE))
-                        .pt(px(10.0))
-                        .pb(px(16.0))
+                        .px(dp(EDGE))
+                        .pt(dp(10.0))
+                        .pb(dp(16.0))
                         .flex()
                         .flex_col()
-                        .gap(px(8.0))
+                        .gap(dp(8.0))
                         .child(
                             div()
                                 .flex()
-                                .gap(px(EDGE))
+                                .gap(dp(EDGE))
                                 .child(self.stage(&colors))
                                 .children(self.side(&colors, cx)),
                         )
@@ -484,7 +540,7 @@ impl Render for Lesson {
                         .child(self.buttons(&colors, cx)),
                 )
             })
-            .when(!self.ready(), |card| card.pb(px(16.0)));
+            .when(!self.ready(), |card| card.pb(dp(16.0)));
         div()
             .key_context("Lesson")
             .track_focus(&self.focus)
@@ -495,16 +551,50 @@ impl Render for Lesson {
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(MARGIN))
-            .text_size(px(15.0))
+            .pt(dp(MARGIN))
+            .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
-                    let room = px(MARGIN * 2.0);
-                    let wanted = size(px(WIDTH) + room, (card.size.height + room).ceil());
+                    let room = dp(MARGIN * 2.0);
+                    let wanted = size(width + room, (card.size.height + room).ceil());
                     let _ = this.update(cx, |this, cx| this.placement.fit(wanted, window, cx));
                 }
             })
             .child(card.flex_shrink_0())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn a_lesson_fits_every_screen() {
+        // Small and large ones, also when the system enlarges everything.
+        for (width, height) in [
+            (960.0, 500.0),
+            (1024.0, 728.0),
+            (1280.0, 680.0),
+            (1536.0, 816.0),
+            (1920.0, 1040.0),
+            (3840.0, 2100.0),
+        ] {
+            let room = Room::on(size(px(width), px(height)));
+            assert!(room.width + dp(MARGIN * 2.0) <= px(width), "{width}");
+            assert!(room.stage + dp(AROUND) <= px(height), "{height}");
+            for beside in [true, false] {
+                let taken = if beside {
+                    room.side + dp(EDGE)
+                } else {
+                    px(0.0)
+                };
+                let drawn = px(room.drawing(beside) * drawing::WIDTH);
+                assert!(drawn + taken <= room.inner() + px(0.1), "{width}");
+            }
+        }
+        let on = |width| Room::on(size(px(width), px(2000.0))).width;
+        assert!(on(2560.0) > on(1536.0));
     }
 }
