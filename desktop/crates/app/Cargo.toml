@@ -1,0 +1,22 @@
+[package]
+name = "jarvis-desktop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-channel = "2"
+# The only crate that names the toolkit (ADR-008).
+gpui-kit = { version = "1.1", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+jarvis-protocol = { path = "../protocol" }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+gpui-kit = { version = "1.1", default-features = false, features = ["test-support"] }

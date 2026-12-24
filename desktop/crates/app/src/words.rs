@@ -1,0 +1,127 @@
+//! Every text of the window in English, Russian and Uzbek.
+
+use jarvis_protocol::State;
+
+use crate::link::Reason;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    English,
+    Russian,
+    Uzbek,
+}
+
+impl Language {
+    pub fn from_code(code: &str) -> Language {
+        match code.get(..2) {
+            Some("ru") => Language::Russian,
+            Some("uz") => Language::Uzbek,
+            _ => Language::English,
+        }
+    }
+}
+
+macro_rules! words {
+    ($($name:ident: $en:literal, $ru:literal, $uz:literal;)*) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Word { $($name),* }
+
+        impl Word {
+            #[cfg(test)]
+            const ALL: &[Word] = &[$(Word::$name),*];
+
+            pub fn say(self, language: Language) -> &'static str {
+                match (self, language) {
+                    $((Word::$name, Language::English) => $en,
+                      (Word::$name, Language::Russian) => $ru,
+                      (Word::$name, Language::Uzbek) => $uz,)*
+                }
+            }
+        }
+    };
+}
+
+words! {
+    Starting: "Starting", "Запускаюсь", "Ishga tushyapman";
+    Sleeping: "Asleep", "Сплю", "Uxlayapman";
+    Listening: "Listening", "Слушаю", "Tinglayapman";
+    Thinking: "Thinking", "Думаю", "Oʻylayapman";
+    Speaking: "Speaking", "Говорю", "Gapiryapman";
+    Locked: "Locked", "Заблокирован", "Qulflangan";
+    Muted: "Microphone off", "Микрофон выключен", "Mikrofon oʻchiq";
+    Stopped: "Not running", "Не работает", "Ishlamayapti";
+    Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
+    WakeUp: "Wake JARVIS", "Разбудить JARVIS", "JARVISni uygʻotish";
+    Interrupt: "Stop speaking", "Прервать ответ", "Javobni toʻxtatish";
+    Mute: "Turn the microphone off", "Выключить микрофон", "Mikrofonni oʻchirish";
+    Unmute: "Turn the microphone on", "Включить микрофон", "Mikrofonni yoqish";
+    Fold: "Fold to the orb", "Свернуть в шар", "Sharga yigʻish";
+    Open: "Open JARVIS", "Развернуть JARVIS", "JARVISni ochish";
+    Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
+    Hide: "Hide", "Скрыть", "Yashirish";
+    TryAgain: "Try again", "Попробовать снова", "Qayta urinish";
+    NeedsApproval: "Not done. This needs your approval, and for now only the previous JARVIS window can ask for it:",
+        "Не сделано. Нужно ваше подтверждение, а его пока умеет спрашивать только прежнее окно JARVIS:",
+        "Bajarilmadi. Buning uchun ruxsatingiz kerak, uni hozircha faqat JARVISning oldingi oynasi soʻray oladi:";
+    NotFound: "The JARVIS core was not found next to this program.",
+        "Рядом с программой не найдено ядро JARVIS.",
+        "Dastur yonida JARVIS yadrosi topilmadi.";
+    NotSetUp: "JARVIS is not set up yet. Open the previous JARVIS window once and choose a model or enter a key.",
+        "JARVIS ещё не настроен. Один раз откройте прежнее окно JARVIS и выберите модель или введите ключ.",
+        "JARVIS hali sozlanmagan. JARVISning oldingi oynasini bir marta ochib, model tanlang yoki kalit kiriting.";
+    AlreadyRunning: "JARVIS is already open in another window. Close it there first.",
+        "JARVIS уже открыт в другом окне. Сначала закройте его там.",
+        "JARVIS boshqa oynada ochiq. Avval uni oʻsha yerda yoping.";
+    Failed: "The JARVIS core stopped and could not be started again.",
+        "Ядро JARVIS остановилось, и запустить его снова не удалось.",
+        "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi.";
+    KeyNeeded: "The model does not accept the key. Enter a new one in the previous JARVIS window.",
+        "Модель не принимает ключ. Введите новый в прежнем окне JARVIS.",
+        "Model kalitni qabul qilmayapti. JARVISning oldingi oynasida yangisini kiriting.";
+}
+
+pub fn of_state(state: State) -> Word {
+    match state {
+        State::Sleeping => Word::Sleeping,
+        State::Listening => Word::Listening,
+        State::Thinking => Word::Thinking,
+        State::Speaking => Word::Speaking,
+        State::Locked => Word::Locked,
+    }
+}
+
+pub fn of_reason(reason: Reason) -> Word {
+    match reason {
+        Reason::NotFound => Word::NotFound,
+        Reason::NotSetUp => Word::NotSetUp,
+        Reason::AlreadyRunning => Word::AlreadyRunning,
+        Reason::Failed => Word::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_text_is_translated() {
+        let cyrillic = |text: &str| text.chars().any(|c| ('а'..='я').contains(&c));
+        for word in Word::ALL {
+            assert!(cyrillic(word.say(Language::Russian)), "{word:?}");
+            for language in [Language::English, Language::Uzbek] {
+                let text = word.say(language);
+                assert!(!text.is_empty() && !cyrillic(text), "{word:?}");
+            }
+            assert_ne!(word.say(Language::English), word.say(Language::Uzbek));
+        }
+    }
+
+    #[test]
+    fn an_unknown_language_is_english() {
+        assert_eq!(Language::from_code("ru-RU"), Language::Russian);
+        assert_eq!(Language::from_code("uz"), Language::Uzbek);
+        for code in ["", "d", "de", "ё"] {
+            assert_eq!(Language::from_code(code), Language::English);
+        }
+    }
+}

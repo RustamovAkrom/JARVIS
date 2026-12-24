@@ -126,6 +126,7 @@ pub enum Event {
     #[serde(rename = "snapshot")]
     Snapshot {
         name: String,
+        language: String,
         state: State,
         muted: bool,
         configured: bool,

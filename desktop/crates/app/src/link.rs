@@ -1,0 +1,267 @@
+//! Keeps the core running and connected, away from the window's thread.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use jarvis_protocol::{
+    Client, Command, CoreProcess, ErrorCode, Event, Events, Launch, Problem, Received,
+};
+
+/// What the window learns.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Update {
+    Event(Event),
+    /// The core did not do this.
+    Refused(Command, Problem),
+    Starting,
+    Stopped(Reason),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// There is no JARVIS beside this program.
+    NotFound,
+    /// No model or key has been chosen yet.
+    NotSetUp,
+    /// Another JARVIS uses this profile.
+    AlreadyRunning,
+    /// It keeps failing, or was closed.
+    Failed,
+}
+
+enum Input {
+    Command(Command),
+    Received(Received),
+    Lost,
+    Quit,
+}
+
+#[derive(Clone)]
+pub struct Link(Sender<Input>);
+
+impl Link {
+    pub fn send(&self, command: Command) {
+        // The other end is only gone while the program closes.
+        let _ = self.0.send(Input::Command(command));
+    }
+
+    /// Without a core: what is sent comes out of the returned function.
+    #[cfg(test)]
+    pub fn unconnected() -> (Link, impl Fn() -> Vec<Command>) {
+        let (sender, inputs) = channel();
+        let sent = move || {
+            let commands = inputs.try_iter().filter_map(|input| match input {
+                Input::Command(command) => Some(command),
+                _ => None,
+            });
+            commands.collect()
+        };
+        (Link(sender), sent)
+    }
+
+    pub fn quit(&self) {
+        let _ = self.0.send(Input::Quit);
+    }
+}
+
+/// How often a core that fails at once is started again.
+const ATTEMPTS: u32 = 3;
+const START_PATIENCE: Duration = Duration::from_secs(60);
+const STOP_PATIENCE: Duration = Duration::from_secs(10);
+const RETRY_AFTER: Duration = Duration::from_millis(200);
+
+/// Starts working at once. The thread ends after `quit`, when the core has.
+pub fn start() -> (Link, async_channel::Receiver<Update>, JoinHandle<()>) {
+    let (updates, for_window) = async_channel::unbounded();
+    let (sender, inputs) = channel();
+    let link = Link(sender.clone());
+    let worker = thread::spawn(move || {
+        let mut failures = 0;
+        loop {
+            let _ = updates.send_blocking(Update::Starting);
+            let began = Instant::now();
+            match serve(&updates, &sender, &inputs) {
+                End::Quit => return,
+                End::Stopped(Reason::Failed) => {
+                    failures = if began.elapsed() > START_PATIENCE {
+                        1
+                    } else {
+                        failures + 1
+                    };
+                    if failures < ATTEMPTS {
+                        thread::sleep(Duration::from_secs(1));
+                        continue;
+                    }
+                }
+                End::Stopped(reason) => {
+                    let _ = updates.send_blocking(Update::Stopped(reason));
+                    if !wait_for_restart(&inputs) {
+                        return;
+                    }
+                    failures = 0;
+                    continue;
+                }
+            }
+            let _ = updates.send_blocking(Update::Stopped(Reason::Failed));
+            if !wait_for_restart(&inputs) {
+                return;
+            }
+            failures = 0;
+        }
+    });
+    (link, for_window, worker)
+}
+
+/// Any request of the person is a reason to try again. False means quit.
+fn wait_for_restart(inputs: &Receiver<Input>) -> bool {
+    loop {
+        match inputs.recv() {
+            Ok(Input::Command(_)) => return true,
+            Ok(Input::Quit) | Err(_) => return false,
+            Ok(_) => {}
+        }
+    }
+}
+
+enum End {
+    Quit,
+    Stopped(Reason),
+}
+
+fn serve(
+    updates: &async_channel::Sender<Update>,
+    sender: &Sender<Input>,
+    inputs: &Receiver<Input>,
+) -> End {
+    let Some(launch) = find_core() else {
+        return End::Stopped(Reason::NotFound);
+    };
+    let Ok(mut core) = CoreProcess::start(launch) else {
+        return End::Stopped(Reason::NotFound);
+    };
+    let (endpoint, secret) = (core.endpoint.clone(), core.secret.clone());
+    let connected = Client::connect(&endpoint, &secret, START_PATIENCE, || {
+        core.ended().is_none()
+    });
+    let Ok((mut client, events)) = connected else {
+        return End::Stopped(why(&mut core));
+    };
+    let reader = forward(events, sender.clone());
+
+    let mut sent = HashMap::new();
+    let mut end = End::Stopped(Reason::Failed);
+    while let Ok(input) = inputs.recv() {
+        match input {
+            Input::Command(command) => match client.send(&command) {
+                Ok(id) => {
+                    sent.insert(id, command);
+                }
+                Err(_) => {
+                    // `Lost` follows; the request must not vanish with it.
+                    let _ = sender.send(Input::Command(command));
+                    thread::sleep(Duration::from_millis(20));
+                }
+            },
+            Input::Received(Received::Event(event)) => {
+                let _ = updates.send_blocking(Update::Event(event));
+            }
+            Input::Received(Received::Done(id)) => {
+                sent.remove(&id);
+            }
+            Input::Received(Received::Failed(id, problem)) => {
+                let Some(command) = sent.remove(&id) else {
+                    continue;
+                };
+                if problem.code == ErrorCode::NotReady {
+                    let again = sender.clone();
+                    thread::spawn(move || {
+                        thread::sleep(RETRY_AFTER);
+                        let _ = again.send(Input::Command(command));
+                    });
+                } else {
+                    let _ = updates.send_blocking(Update::Refused(command, problem));
+                }
+            }
+            Input::Received(Received::Unknown(_)) => {}
+            Input::Lost => break,
+            Input::Quit => {
+                end = End::Quit;
+                break;
+            }
+        }
+    }
+    let known = why_ended(&end, &mut core);
+    core.stop(STOP_PATIENCE);
+    let _ = reader.join();
+    // The reader's last word belongs to this connection, not to the next one.
+    let kept: Vec<_> = inputs.try_iter().collect();
+    for input in kept {
+        match input {
+            Input::Command(command) => {
+                let _ = sender.send(Input::Command(command));
+            }
+            Input::Quit => return End::Quit,
+            Input::Received(_) | Input::Lost => {}
+        }
+    }
+    known.map_or(end, End::Stopped)
+}
+
+fn why_ended(end: &End, core: &mut CoreProcess) -> Option<Reason> {
+    match end {
+        End::Quit => None,
+        End::Stopped(_) => Some(why(core)),
+    }
+}
+
+/// The exit codes are those of jarvis_core/__main__.py.
+fn why(core: &mut CoreProcess) -> Reason {
+    match core.ended() {
+        Some(2) => Reason::NotSetUp,
+        Some(3) => Reason::AlreadyRunning,
+        _ => Reason::Failed,
+    }
+}
+
+fn forward(mut events: Events, sender: Sender<Input>) -> JoinHandle<()> {
+    thread::spawn(move || {
+        while let Ok(received) = events.next() {
+            if sender.send(Input::Received(received)).is_err() {
+                return;
+            }
+        }
+        let _ = sender.send(Input::Lost);
+    })
+}
+
+/// The project folder: around this program, or around the current folder.
+fn find_core() -> Option<Launch> {
+    let program = std::env::current_exe().ok();
+    let here = std::env::current_dir().ok();
+    let folder = [program, here].into_iter().flatten().find_map(|start| {
+        start
+            .ancestors()
+            .find(|folder| folder.join("jarvis_core/__main__.py").is_file())
+            .map(Path::to_path_buf)
+    })?;
+    let python = std::env::var_os("JARVIS_PYTHON").map_or_else(
+        || {
+            folder.join(if cfg!(windows) {
+                ".venv/Scripts/python.exe"
+            } else {
+                ".venv/bin/python"
+            })
+        },
+        PathBuf::from,
+    );
+    Some(Launch {
+        program: python,
+        arguments: ["-m", "jarvis_core", "--connect"].map(str::to_owned).into(),
+        folder,
+        log: std::env::var_os("JARVIS_CORE_LOG").and_then(|path| File::create(path).ok()),
+    })
+}

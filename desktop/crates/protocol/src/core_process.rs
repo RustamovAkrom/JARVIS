@@ -11,8 +11,8 @@ pub struct Launch {
     pub program: PathBuf,
     pub arguments: Vec<String>,
     pub folder: PathBuf,
-    /// Receives what the core prints.
-    pub log: File,
+    /// Receives what the core prints. The core keeps its own log besides.
+    pub log: Option<File>,
 }
 
 pub struct CoreProcess {
@@ -27,6 +27,10 @@ impl CoreProcess {
     pub fn start(launch: Launch) -> io::Result<CoreProcess> {
         let endpoint = format!("jarvis-{}", random_hex::<8>()?);
         let secret = random_hex::<32>()?;
+        let (out, err) = match launch.log {
+            Some(file) => (file.try_clone()?.into(), file.into()),
+            None => (Stdio::null(), Stdio::null()),
+        };
         let mut command = Command::new(&launch.program);
         command
             .args(&launch.arguments)
@@ -34,8 +38,8 @@ impl CoreProcess {
             .env("PYTHONUNBUFFERED", "1")
             .env("PYTHONIOENCODING", "utf-8")
             .stdin(Stdio::piped())
-            .stdout(launch.log.try_clone()?)
-            .stderr(launch.log);
+            .stdout(out)
+            .stderr(err);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

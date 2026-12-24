@@ -118,8 +118,11 @@ class RemoteUi(ConsoleUi):
     # ── state ────────────────────────────────────────────────────────────────
 
     def snapshot(self) -> m.Snapshot:
+        from memory.config_manager import get_ui_language
+
         return m.Snapshot(
             name=self._name,
+            language=get_ui_language(),
             state="locked" if self.auth_locked else self._state,
             muted=self.muted,
             configured=self.configured,

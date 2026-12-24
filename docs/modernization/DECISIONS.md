@@ -91,6 +91,8 @@ Revised 2026-12-23 after the owner's new product direction. ADR-008 to ADR-013 a
 
 Since ADR-015 the prototype must also show the compact assistant: a transparent window above others that does not take the focus, an outline that lets clicks through, and the orb at 60 frames per second under 5% of one core while moving and 0 frames while idle. The outline may be a small separate native window in either case.
 
+**First result, 2026-12-24, Windows 11 only.** `desktop/crates/app` is the compact assistant in GPUI Kit 1.1, connected to the real core. Optimised build: window visible after about 0.7 to 0.8 s including the start of the program (limit 0.5 s, **not met**); 0.9% of one core folded and at rest; 4.4% while thinking; 46 to 78 MB; transparent, above others, opened without taking the focus; Russian typing works. The person at the computer was using the mouse and keyboard during the measurement, so the load is an upper estimate. Not checked: a long conversation, screen readers, an input method, a computer without a graphics card, light theme on the screen, macOS and Linux desktops. Slint has not been built. The decision stays open.
+
 **Protection from change.** Screens use our own component layer, so the framework is named in one crate only.
 
 **Rejected.** Tauri: mature, but it shows a web view that differs on each system, and the owner asked for a native interface. Iced: accessibility not ready. egui: fits tools better than a designed product.

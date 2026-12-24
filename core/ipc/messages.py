@@ -115,6 +115,7 @@ class Snapshot(Message):
 
     type = "snapshot"
     name: Short
+    language: Short
     state: State
     muted: bool
     configured: bool

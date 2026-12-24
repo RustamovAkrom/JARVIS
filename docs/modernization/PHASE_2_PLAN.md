@@ -130,7 +130,7 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 5, review of part 1: one recovery rule | 4dcc73a | 1062 passed, 0 failed, 7 skipped | Covered by the run for part 2 |
 | 5 Divide `main.py`, part 2: `ToolGateway` | e4e00ee | 1124 passed, 0 failed, 7 skipped | Run 1645: 10 of 13 jobs passed, among them the full suite on macOS with Python 3.13; 3 macOS jobs never got a machine |
 | Separate profiles receive no real data | 5c94e47 | 1190 passed, 0 failed, 7 skipped | Run 1646: 11 of 13 jobs finished without an error, all of Windows and Ubuntu and the full suite on macOS with Python 3.12 and 3.14; 2 macOS jobs never got a machine |
-| 5 Divide `main.py`, part 3: the session | the commit after it | 1212 passed, 0 failed, 7 skipped | Run 1647 |
+| 5 Divide `main.py`, part 3: the session | the commit after it | 1212 passed, 0 failed, 7 skipped | Run 1647 **failed** on all systems, see below; repaired after step 9 |
 | 9 Connection for the Rust interface | the commit after it | 1254 passed, 0 failed, 8 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
@@ -221,6 +221,8 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - Changed besides: a message that waited for its chat to connect is now also watched for an answer.
 - Still in `main.py`: sound, the reading of the model's answers, and the prompt. They are not needed apart for step 9.
 - Not tried: a real voice conversation. That is the owner's check.
+
+- Run 1647 failed in `test_situation.py`. The product was not at fault: the new session tests left a list filled for the tests after them. It was not seen here because the tests ran in four separate parts. They now clean up, and the whole suite is also run in one process before a push, as CI does.
 
 ### Step 9: connection for the Rust interface
 

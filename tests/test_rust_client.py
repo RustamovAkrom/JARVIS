@@ -15,7 +15,8 @@ from tests.test_headless_core import _START, ROOT, model, profile  # noqa: F401
 def test_the_rust_client_talks_to_the_core(profile, tmp_path):  # noqa: F811
     log = tmp_path / "core.log"
     done = subprocess.run(
-        ["cargo", "test", "--test", "live_core", "--", "--ignored", "--nocapture"],
+        ["cargo", "test", "-p", "jarvis-protocol", "--test", "live_core"]
+        + ["--", "--ignored", "--nocapture"],
         cwd=ROOT / "desktop",
         env={
             **os.environ,

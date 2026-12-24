@@ -1,0 +1,691 @@
+//! The compact assistant: the orb with one line to type in, above other windows.
+
+use std::time::Instant;
+
+use gpui_kit::base::input::InputEvent;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{Icon, Theme, ThemeMode};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use jarvis_protocol::{Command, Event};
+
+use crate::link::{Link, Update};
+use crate::orb::Orb;
+use crate::platform;
+use crate::talk::{Body, Talk};
+use crate::words::{Language, Word};
+
+actions!(assistant, [Escape]);
+
+const WIDTH: f32 = 560.0;
+const FOLDED_WIDTH: f32 = 190.0;
+/// Room for the shadow around the card.
+const MARGIN: f32 = 14.0;
+/// Before the first layout has been measured.
+const FIRST_HEIGHT: f32 = 76.0;
+const LONGEST_BODY: f32 = 360.0;
+/// Text sent with a message may not be longer than the core accepts.
+const LONGEST_MESSAGE: usize = 100_000;
+
+pub fn first_size() -> Size<Pixels> {
+    size(px(WIDTH + MARGIN * 2.0), px(FIRST_HEIGHT + MARGIN * 2.0))
+}
+
+/// Neutral surfaces and one colour, which means JARVIS. From the prototype.
+struct Colors {
+    surface: Hsla,
+    ink: Hsla,
+    soft: Hsla,
+    rule: Hsla,
+    live: Hsla,
+    bad: Hsla,
+}
+
+impl Colors {
+    fn of(window: &Window) -> Colors {
+        let [surface, ink, soft, rule, live, bad] = if is_dark(window) {
+            [0x1b1b1a, 0xefefec, 0xa5a5a0, 0x333331, 0x3fd0ec, 0xff8a80]
+        } else {
+            [0xffffff, 0x1a1a19, 0x5d5d59, 0xe2e2df, 0x006d85, 0xb3261e]
+        }
+        .map(|hex| rgb(hex).into());
+        Colors {
+            surface,
+            ink,
+            soft,
+            rule,
+            live,
+            bad,
+        }
+    }
+}
+
+fn is_dark(window: &Window) -> bool {
+    matches!(
+        window.appearance(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    )
+}
+
+type Quit = Box<dyn FnOnce(&mut App)>;
+
+pub struct Assistant {
+    link: Link,
+    pub talk: Talk,
+    orb: Orb,
+    input: Entity<InputState>,
+    pub folded: bool,
+    drawn: Option<Instant>,
+    still: bool,
+    scroll: ScrollHandle,
+    placed: Size<Pixels>,
+    quit: Option<Quit>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Assistant {
+    pub fn new(
+        link: Link,
+        updates: async_channel::Receiver<Update>,
+        quit: impl FnOnce(&mut App) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx));
+        let subscriptions = vec![
+            cx.subscribe_in(&input, window, |this, _, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.submit(window, cx);
+                }
+            }),
+            cx.observe_window_appearance(window, |_, window, cx| {
+                follow_theme(window, cx);
+                cx.notify();
+            }),
+        ];
+        follow_theme(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(update) = updates.recv().await {
+                let known = this.update_in(cx, |this, window, cx| this.learn(update, window, cx));
+                if known.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        let mut this = Assistant {
+            link,
+            talk: Talk::new(Language::English),
+            orb: Orb::new(),
+            input,
+            folded: false,
+            drawn: None,
+            still: platform::wants_stillness(),
+            scroll: ScrollHandle::new(),
+            placed: first_size(),
+            quit: Some(Box::new(quit)),
+            _subscriptions: subscriptions,
+        };
+        this.translate(window, cx);
+        this
+    }
+
+    fn translate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = Word::Placeholder.say(self.talk.language);
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx);
+        });
+    }
+
+    fn learn(&mut self, update: Update, window: &mut Window, cx: &mut Context<Self>) {
+        if let Update::Event(Event::Level { value }) = update {
+            let rested = !self.orb.moves();
+            self.orb.hear(value as f32);
+            // While it moves, the next picture is already on its way.
+            if rested && self.orb.moves() {
+                cx.notify();
+            }
+            return;
+        }
+        let language = self.talk.language;
+        if let Update::Refused(Command::Send { text, .. }, _) = &update {
+            let text = text.clone();
+            self.input.update(cx, |input, cx| {
+                if input.value().is_empty() {
+                    input.set_value(text, window, cx);
+                }
+            });
+        }
+        let body = self.talk.body.clone();
+        self.talk.learn(update);
+        if self.talk.body != body {
+            self.scroll.set_offset(point(px(0.0), px(0.0)));
+            // An answer or a failure must be seen.
+            if self.talk.body.is_some() {
+                self.folded = false;
+            }
+        }
+        if self.talk.language != language {
+            self.translate(window, cx);
+        }
+        self.orb.show(self.talk.look());
+        cx.notify();
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).value().trim().to_owned();
+        if text.is_empty() || text.chars().count() > LONGEST_MESSAGE {
+            return;
+        }
+        self.link.send(Command::Send {
+            text,
+            chat_id: None,
+        });
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    fn command(&mut self, command: Command) {
+        if command == (Command::Interrupt {}) {
+            self.talk.give_up();
+            self.orb.show(self.talk.look());
+        }
+        self.link.send(command);
+    }
+
+    fn press_orb(&mut self, cx: &mut Context<Self>) {
+        if self.folded {
+            self.folded = false;
+        } else if let Some((_, command)) = self.talk.press() {
+            self.command(command);
+        }
+        cx.notify();
+    }
+
+    fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.talk.busy() {
+            self.command(Command::Interrupt {});
+        } else if self.talk.has_body() && !self.talk.stopped() {
+            self.talk.clear();
+        } else {
+            self.fold(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(quit) = self.quit.take() {
+            window.remove_window();
+            cx.defer(quit);
+        }
+    }
+
+    /// Fits the window to what is in it.
+    fn fit(&mut self, card: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let room = px(MARGIN * 2.0);
+        let wanted = size(self.width() + room, (card.size.height + room).ceil());
+        if wanted != self.placed {
+            self.placed = wanted;
+            let place = platform::resize_upwards(window, wanted);
+            cx.spawn(async move |_, _| place()).detach();
+        }
+    }
+
+    fn fold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.folded = true;
+        // Otherwise the text cursor would go on blinking out of sight.
+        window.blur(cx);
+        cx.notify();
+    }
+
+    fn width(&self) -> Pixels {
+        px(if self.folded { FOLDED_WIDTH } else { WIDTH })
+    }
+
+    fn orb_view(&mut self, side: f32, color: Hsla, window: &mut Window) -> impl IntoElement {
+        let now = Instant::now();
+        // After a rest the time in between did not pass for the orb.
+        let passed = self
+            .drawn
+            .map_or(0.0, |before| (now - before).as_secs_f32().min(0.05));
+        self.orb.advance(passed, self.still);
+        self.drawn = self.orb.moves().then_some(now);
+        if self.orb.moves() {
+            window.request_animation_frame();
+        }
+        let orb = self.orb.clone();
+        canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| orb.paint(bounds, color, window),
+        )
+        .size(px(side))
+    }
+
+    fn orb_button(
+        &mut self,
+        side: f32,
+        colors: &Colors,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let language = self.talk.language;
+        let does = if self.folded {
+            Some(Word::Open)
+        } else {
+            self.talk.press().map(|(word, _)| word)
+        };
+        let status = self.talk.status().say(language);
+        let label = match does {
+            Some(word) => format!("JARVIS, {status}. {}", word.say(language)),
+            None => format!("JARVIS, {status}"),
+        };
+        let live = colors.live;
+        div()
+            .id("orb")
+            .role(Role::Button)
+            .aria_label(label)
+            .tab_index(0)
+            .rounded_full()
+            .cursor_pointer()
+            .border_2()
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.border_color(live))
+            .on_click(cx.listener(|this, _, _, cx| this.press_orb(cx)))
+            // Pulling it moves the window; pressing it does not.
+            .on_drag_start_move()
+            .child(self.orb_view(side, colors.live, window))
+    }
+
+    fn tool(id: &'static str, icon: &'static str, label: &'static str) -> Button {
+        Button::new(id)
+            .ghost()
+            .icon(Icon::empty().path(icon))
+            .accessibility_label(label)
+            .tooltip(label)
+    }
+
+    fn bar(
+        &mut self,
+        colors: &Colors,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let language = self.talk.language;
+        let (word, command) = self.talk.microphone();
+        let microphone = if self.talk.muted {
+            "icons/mic-off.svg"
+        } else {
+            "icons/mic.svg"
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .pl(px(6.0))
+            .pr(px(10.0))
+            .py(px(6.0))
+            .child(self.orb_button(60.0, colors, window, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(6.0))
+                    .child(
+                        div()
+                            .id("status")
+                            .role(Role::Status)
+                            .aria_label(self.talk.status().say(language))
+                            .text_size(px(13.0))
+                            .text_color(colors.soft)
+                            .on_mouse_down(MouseButton::Left, |_, window, _| {
+                                window.start_window_move();
+                            })
+                            .child(self.talk.status().say(language)),
+                    )
+                    .child(
+                        Input::new(&self.input)
+                            .appearance(false)
+                            .px_0()
+                            .aria_label(Word::Placeholder.say(language)),
+                    ),
+            )
+            .child(
+                Self::tool("microphone", microphone, word.say(language))
+                    .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
+            )
+            .child(
+                Self::tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
+                    .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
+            )
+            .child(
+                Self::tool("quit", "icons/close.svg", Word::Quit.say(language))
+                    .on_click(cx.listener(|this, _, window, cx| this.quit(window, cx))),
+            )
+    }
+
+    fn body(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
+        let language = self.talk.language;
+        let text = |text: String| div().w_full().child(text);
+        let small = |words: &str| {
+            text(words.to_owned())
+                .text_size(px(13.0))
+                .text_color(colors.soft)
+        };
+        let mut read = Vec::new();
+        let content = match &self.talk.body {
+            None => vec![],
+            Some(Body::Answer(answer)) => {
+                read.push(answer.clone());
+                vec![text(answer.clone())]
+            }
+            Some(Body::Content { title, text: long }) => {
+                read.extend([title.clone(), long.clone()]);
+                vec![
+                    text(title.clone()).font_weight(FontWeight::SEMIBOLD),
+                    text(long.clone()),
+                ]
+            }
+            Some(Body::Problem(problem)) => {
+                read.push(problem.clone());
+                vec![text(problem.clone()).text_color(colors.bad)]
+            }
+            Some(Body::Told(word, about)) => {
+                let told = word.say(language).to_owned();
+                read.extend([told.clone(), about.clone()]);
+                let mut all = vec![text(told).font_weight(FontWeight::MEDIUM)];
+                if !about.is_empty() {
+                    all.push(text(about.clone()));
+                }
+                all
+            }
+        };
+        let again = self.talk.stopped().then(|| {
+            Button::new("again")
+                .label(Word::TryAgain.say(language))
+                .on_click(cx.listener(|this, _, _, _| this.link.send(Command::Wake {})))
+        });
+        let hide = (self.talk.body.is_some() && !self.talk.stopped()).then(|| {
+            Button::new("hide")
+                .ghost()
+                .label(Word::Hide.say(language))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.talk.clear();
+                    cx.notify();
+                }))
+        });
+        div()
+            .px(px(20.0))
+            .pb(px(16.0))
+            .flex()
+            .flex_col()
+            .gap(px(10.0))
+            .when(!self.talk.heard.is_empty(), |body| {
+                body.child(small(&self.talk.heard).line_clamp(2))
+            })
+            .when(!content.is_empty(), |body| {
+                body.child(
+                    div()
+                        .id("answer")
+                        .role(Role::Status)
+                        .aria_label(read.join("\n"))
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .max_h(px(LONGEST_BODY))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .children(content),
+                )
+            })
+            .when(!self.talk.note.is_empty(), |body| {
+                body.child(small(&self.talk.note))
+            })
+            .when(again.is_some() || hide.is_some(), |body| {
+                body.child(div().flex().gap_2().children(again).children(hide))
+            })
+    }
+}
+
+fn follow_theme(window: &mut Window, cx: &mut App) {
+    let mode = if is_dark(window) {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    Theme::change(mode, Some(window), cx);
+}
+
+/// Lets an element move the window when it is pulled and still be pressed.
+trait MoveWindow: InteractiveElement + Sized {
+    fn on_drag_start_move(self) -> Self {
+        self.on_mouse_move(|event, window, _| {
+            if event.pressed_button == Some(MouseButton::Left) {
+                window.start_window_move();
+            }
+        })
+    }
+}
+
+impl<E: InteractiveElement> MoveWindow for E {}
+
+impl Render for Assistant {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        let this = cx.weak_entity();
+        let card = if self.folded {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .rounded_full()
+                        .bg(colors.surface)
+                        .border_1()
+                        .border_color(colors.rule)
+                        .shadow_lg()
+                        .child(self.orb_button(76.0, &colors, window, cx)),
+                )
+                .child(
+                    div()
+                        .px(px(10.0))
+                        .rounded(px(9.0))
+                        .bg(colors.surface)
+                        .border_1()
+                        .border_color(colors.rule)
+                        .text_size(px(13.0))
+                        .child(self.talk.status().say(self.talk.language)),
+                )
+        } else {
+            let bar = self.bar(&colors, window, cx).into_any_element();
+            let body = self
+                .talk
+                .has_body()
+                .then(|| self.body(&colors, cx).into_any_element());
+            div()
+                .w(px(WIDTH))
+                .rounded(px(22.0))
+                .bg(colors.surface)
+                .border_1()
+                .border_color(colors.rule)
+                .shadow_lg()
+                .child(bar)
+                .children(body)
+        };
+        div()
+            .key_context("Assistant")
+            .on_action(cx.listener(Self::escape))
+            .size_full()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .items_center()
+            .pb(px(MARGIN))
+            .text_size(px(15.0))
+            .text_color(colors.ink)
+            .on_children_prepainted(move |cards, window, cx| {
+                if let Some(&card) = cards.first() {
+                    let _ = this.update(cx, |this, cx| this.fit(card, window, cx));
+                }
+            })
+            .child(card.flex_shrink_0())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // `gpui_kit::*` has a `test` of its own, which expands to this one.
+    use core::prelude::v1::test;
+    use jarvis_protocol::{ErrorCode, Line, Problem, Role as Speaker, State};
+
+    struct Bench<'a, S> {
+        view: Entity<Assistant>,
+        tell: async_channel::Sender<Update>,
+        sent: S,
+        cx: &'a mut VisualTestContext,
+    }
+
+    fn open(cx: &mut TestAppContext) -> Bench<'_, impl Fn() -> Vec<Command>> {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            cx.bind_keys([KeyBinding::new("escape", Escape, Some("Assistant"))]);
+        });
+        let (link, sent) = Link::unconnected();
+        let (tell, updates) = async_channel::unbounded();
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let assistant = cx.new(|cx| Assistant::new(link, updates, |_| {}, window, cx));
+            view = Some(assistant.clone());
+            gpui_kit::base::Root::new(assistant, window, cx)
+        });
+        let mut bench = Bench {
+            view: view.unwrap(),
+            tell,
+            sent,
+            cx,
+        };
+        bench.tell(Event::Snapshot {
+            name: "JARVIS".into(),
+            language: "en".into(),
+            state: State::Listening,
+            muted: false,
+            configured: true,
+            chat_id: "a".into(),
+            lines: vec![],
+            chats: vec![],
+        });
+        bench
+    }
+
+    impl<S: Fn() -> Vec<Command>> Bench<'_, S> {
+        fn tell(&mut self, event: Event) {
+            self.learn(Update::Event(event));
+        }
+
+        fn learn(&mut self, update: Update) {
+            self.tell.try_send(update).unwrap();
+            self.cx.run_until_parked();
+        }
+
+        fn write(&mut self, text: &str) {
+            let input = self.view.read_with(self.cx, |view, _| view.input.clone());
+            self.cx
+                .update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+            self.cx.simulate_input(text);
+        }
+
+        fn written(&mut self) -> String {
+            self.view
+                .read_with(self.cx, |view, cx| view.input.read(cx).value().to_string())
+        }
+    }
+
+    fn send(text: &str) -> Command {
+        Command::Send {
+            text: text.into(),
+            chat_id: None,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn enter_sends_what_was_typed(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.write("  привет  ");
+        bench.cx.simulate_keystrokes("enter");
+        assert_eq!((bench.sent)(), [send("привет")]);
+        assert_eq!(bench.written(), "");
+        bench.cx.simulate_keystrokes("enter");
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn a_message_that_was_refused_comes_back(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let problem = Problem {
+            code: ErrorCode::Locked,
+            message: "JARVIS is locked.".into(),
+        };
+        bench.learn(Update::Refused(send("hello"), problem));
+        assert_eq!(bench.written(), "hello");
+    }
+
+    #[gpui_kit::test]
+    fn escape_stops_then_clears_then_folds(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let line = Line {
+            role: Speaker::Assistant,
+            text: "Noon.".into(),
+        };
+        bench.tell(Event::Said {
+            chat_id: "a".into(),
+            line,
+        });
+        bench.tell(Event::StateChanged {
+            state: State::Speaking,
+        });
+        bench.write("");
+        bench.cx.simulate_keystrokes("escape");
+        assert_eq!((bench.sent)(), [Command::Interrupt {}]);
+        bench.tell(Event::StateChanged {
+            state: State::Listening,
+        });
+        let shown = |bench: &mut Bench<_>| {
+            let look = |view: &Assistant, _: &App| (view.talk.has_body(), view.folded);
+            bench.view.read_with(bench.cx, look)
+        };
+        assert_eq!(shown(&mut bench), (true, false));
+        bench.cx.simulate_keystrokes("escape");
+        assert_eq!(shown(&mut bench), (false, false));
+        bench.cx.simulate_keystrokes("escape");
+        assert_eq!(shown(&mut bench), (false, true));
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn a_failure_unfolds_the_window(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench
+            .view
+            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
+        bench.tell(Event::Refused {
+            title: "Delete the file".into(),
+        });
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
+    }
+
+    #[gpui_kit::test]
+    fn at_rest_nothing_is_drawn(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.view.update(bench.cx, |view, cx| {
+            view.still = true;
+            cx.notify();
+        });
+        bench.cx.run_until_parked();
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+        bench.tell(Event::Level { value: 0.001 });
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+    }
+}

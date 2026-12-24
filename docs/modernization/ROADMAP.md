@@ -48,10 +48,10 @@ Beside Phase 2, without holding it up: a clickable design prototype (`PROTOTYPE.
 
 ## Phase 3: Rust foundation
 
-- [ ] Prototype in GPUI Kit and Slint on the three systems. **Decision on ADR-008**
-- [ ] Connection to the core with generated types; start, health check and restart of the core
+- [ ] Prototype in GPUI Kit and Slint on the three systems. **Decision on ADR-008.** The GPUI Kit one runs on Windows
+- [x] Connection to the core with generated types; start and restart of the core (checked on Windows)
 - [ ] Media channel (ADR-016) with real capture: picture, voice levels and Stop at the same time
-- [ ] Compact assistant window: transparent, above others, without taking the focus; outline over other applications
+- [ ] Compact assistant window: transparent, above others, without taking the focus (first version runs on Windows, `desktop/crates/app`); outline over other applications
 - [ ] Pause on the person's input and emergency stop, tested on each system including Wayland
 - [ ] Native adapters: tray, notifications, shortcuts, theme, displays, autostart
 - [ ] Design tokens and base components; en, ru, uz; keyboard and screen reader from the first screen

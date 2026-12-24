@@ -71,6 +71,7 @@ class Handler:
     def snapshot(self):
         return m.Snapshot(
             name="J",
+            language="en",
             state="listening",
             muted=False,
             configured=True,

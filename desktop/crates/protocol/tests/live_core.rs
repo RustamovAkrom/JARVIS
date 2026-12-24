@@ -13,7 +13,7 @@ fn a_conversation_with_the_real_core() {
         program: setting("JARVIS_TEST_PYTHON").into(),
         arguments: serde_json::from_str(&setting("JARVIS_TEST_ARGUMENTS")).unwrap(),
         folder: setting("JARVIS_TEST_FOLDER").into(),
-        log: std::fs::File::create(setting("JARVIS_TEST_LOG")).unwrap(),
+        log: Some(std::fs::File::create(setting("JARVIS_TEST_LOG")).unwrap()),
     })
     .unwrap();
     let (endpoint, secret) = (core.endpoint.clone(), core.secret.clone());

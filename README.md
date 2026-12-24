@@ -413,6 +413,16 @@ python -m playwright install chromium firefox
 
 On Windows, use the Python executable from the project's virtual environment. Browser-dependent actions require the corresponding browser runtime.
 
+### New window (preview, Windows)
+
+A native window in Rust is being built beside the present one. It needs [Rust](https://rustup.rs) and an already configured JARVIS. Close JARVIS first: one profile, one JARVIS.
+
+```powershell
+cargo run --release --manifest-path desktop/Cargo.toml -p jarvis-desktop
+```
+
+It cannot ask for approvals yet, so actions that need one are refused and shown. Settings, panels and everything else are still in the present window. `Esc` stops an answer, then clears it, then folds the window to the orb.
+
 ## Runtime data and profiles
 
 JARVIS separates application resources from mutable user data. This keeps configuration and user state outside replaceable packaged application files.
