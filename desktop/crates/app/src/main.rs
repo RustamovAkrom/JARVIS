@@ -14,7 +14,7 @@ use assistant::{Assistant, Escape};
 use gpui_kit::*;
 
 // The icons the components need do not include these.
-gpui_kit::assets::icon_assets!(MoreIcons, [MicOff, ShieldCheck]);
+gpui_kit::assets::icon_assets!(MoreIcons, [MicOff, OctagonX, ShieldCheck]);
 
 struct Icons;
 
@@ -34,7 +34,14 @@ impl AssetSource for Icons {
 #[cfg(test)]
 #[core::prelude::v1::test]
 fn every_icon_exists() {
-    for name in ["mic", "mic-off", "shield-check", "chevron-down", "close"] {
+    for name in [
+        "mic",
+        "mic-off",
+        "octagon-x",
+        "shield-check",
+        "chevron-down",
+        "close",
+    ] {
         let found = Icons.load(&format!("icons/{name}.svg")).unwrap();
         assert!(found.is_some(), "{name}");
     }

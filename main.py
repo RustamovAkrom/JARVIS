@@ -184,7 +184,7 @@ from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
 from memory.config_manager import get_plugins_subsystem_enabled
 from core import undo as undo_stack
 from core import confirm as confirm_gate
-from core import tool_gateway, tool_policy, trust
+from core import stop, tool_gateway, tool_policy, trust
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
 from core import system
@@ -748,6 +748,7 @@ class JarvisLive:
         self.ui.on_text_command = self._on_text_command
         self.ui.on_remote_clicked = self._make_remote_key
         self.ui.on_interrupt = self.interrupt
+        self.ui.on_stop_everything = self.stop_everything
         self.ui.on_auth_lock = self._on_auth_lock
         self.ui.on_voice_change = (
             self._on_voice_change
@@ -1193,7 +1194,13 @@ class JarvisLive:
                 "only when needed to make the plan accurate.",
             )
         user_text = str(text).replace(plan_marker, "").strip()
-        trust.begin_request()
+        if stop.asked_for(user_text):
+            told = self.stop_everything()
+            self.ui.write_chat_log(f"{self._asst_name}: {told}", target_chat_id)
+            return
+        self._stopped = False
+        if confirm_gate.current_session() == confirm_gate.DESKTOP:
+            trust.begin_request()
         # A new question may have the same answer as the last one.
         self._last_out_logged = ""
         # Typed requests get a confidence-gated language hint. Speech remains
@@ -1341,6 +1348,54 @@ class JarvisLive:
             self.ui.set_state(state)
         except Exception:
             pass
+
+    # An answer is being given; and it was cut off by Stop everything, so the
+    # model may not go on calling tools in it.
+    _answering = False
+    _stopped = False
+
+    def stop_everything(self, *, answering: bool = False) -> str:
+        """The one stop that covers all of it (core/stop). Any thread."""
+        answering = (
+            answering or self._answering or self._live.awaiting_answer or self.speaking
+        )
+        self._stopped = answering
+        failed = stop.everything()
+        # Idle, it would swallow the next answer instead of this one.
+        if answering or self._live.pipeline is not None:
+            self.interrupt()
+        if failed:
+            told = f"Not everything could be stopped: {', '.join(failed)}."
+            self.ui.write_log(f"ERR: {told}")
+        else:
+            told = "Stopped everything."
+            self.ui.write_log(f"SYS: {told}")
+        return told
+
+    def _register_stoppers(self) -> None:
+        def tasks() -> None:
+            engine = self._task_runtime.engine if self._task_runtime else None
+            for task in engine.store.all() if engine else ():
+                # What the person planned for later stays planned.
+                if task.get("status") in ("queued", "running", "waiting_quota"):
+                    engine.cancel(task["id"])
+
+        def connected_apps() -> None:
+            from core.connected_apps.agent import agent
+
+            agent.stop()
+
+        stop.register("question", lambda: confirm_gate.cancel(reason="stopped"))
+        stop.register("trust", lambda: trust.end("you stopped everything"))
+        stop.register("background tasks", tasks)
+        stop.register("connected apps", connected_apps)
+
+    def listen_for_stop_shortcut(self) -> None:
+        """For the entry points: only one JARVIS may own the keys."""
+        from core.system import shortcut
+
+        if shortcut.listen(stop.SHORTCUT, self.stop_everything):
+            self.ui.write_log(f"SYS: {stop.SHORTCUT} stops everything.")
 
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
@@ -1915,6 +1970,8 @@ class JarvisLive:
 
     def _tool_blocked(self, name: str, approved: bool) -> str:
         """Why nothing may run now, whatever the permissions say."""
+        if self._stopped:
+            return "The user stopped everything. Do nothing until they ask again."
         if self.ui.auth_locked:
             if approved:
                 return "JARVIS is locked."
@@ -2516,6 +2573,11 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._live.server_spoke()
+                    if response.tool_call or response.data:
+                        self._answering = True
+                    ended = getattr(response, "server_content", None)
+                    if ended is not None and ended.turn_complete:
+                        self._answering = self._stopped = False
                     if (
                         self.ui.auth_locked
                         or self._discard_response_until_turn_complete
@@ -2593,8 +2655,14 @@ class JarvisLive:
                             txt = _clean_transcript(sc.input_transcription.text)
                             if txt:
                                 if not in_buf:
+                                    self._stopped = False
                                     trust.begin_request()
                                 in_buf.append(txt)
+                                if not self._stopped and stop.asked_for(
+                                    " ".join(in_buf)
+                                ):
+                                    # The model has heard it too and will answer.
+                                    self.stop_everything(answering=True)
                                 self._last_user_speech = time.monotonic()
                                 self._presence.note_activity(source="speech")
                                 # Audio turns do not pass through
@@ -3445,6 +3513,7 @@ class JarvisLive:
                 log=self.ui.write_log,
             )
         )
+        self._register_stoppers()
         trust.listen(lambda _labels, message: self.ui.write_log(f"SYS: {message}"))
         set_trim_notifier(self.ui.write_log)
 
@@ -3567,6 +3636,7 @@ class JarvisLive:
         self._vision_busy = False
         self._vision_last_time = 0.0
         self._interrupted = False
+        self._answering = self._stopped = False
         self._discard_response_until_turn_complete = False
 
     async def session_opened(self, tasks: asyncio.TaskGroup, resumed: bool) -> None:
@@ -3740,6 +3810,7 @@ def main():
         def runner():
             ui.wait_for_api_key()
             jarvis = JarvisLive(ui)
+            jarvis.listen_for_stop_shortcut()
             try:
                 asyncio.run(jarvis.run())
             except KeyboardInterrupt:

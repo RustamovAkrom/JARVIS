@@ -195,6 +195,7 @@ def test_the_list_of_commands_is_closed():
         "conversation.new",
         "conversation.open",
         "assistant.interrupt",
+        "assistant.stop_everything",
         "assistant.wake",
         "assistant.mute",
         "assistant.shutdown",

@@ -196,7 +196,7 @@ impl Assistant {
     }
 
     fn command(&mut self, command: Command) {
-        if command == (Command::Interrupt {}) {
+        if matches!(command, Command::Interrupt {} | Command::StopEverything {}) {
             self.talk.give_up();
             self.orb.show(self.talk.look());
         }
@@ -385,6 +385,14 @@ impl Assistant {
             .child(
                 Self::tool("microphone", microphone, word.say(language))
                     .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
+            )
+            .child(
+                Self::tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language)).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.command(Command::StopEverything {});
+                        cx.notify();
+                    }),
+                ),
             )
             .child(
                 Self::tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))

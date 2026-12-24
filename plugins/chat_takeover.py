@@ -39,7 +39,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from core import tool_gateway
+from core import stop, tool_gateway
 from core.runtime_paths import PATHS
 
 BASE_DIR = PATHS.resource_root
@@ -725,6 +725,15 @@ def _takeover_loop(
             f"JARVIS: Chat takeover over ({ended}) — "
             f"{len(_state['exchanges'])} replies sent this run."
         )
+
+
+def _halt() -> None:
+    with _state_lock:
+        if _state["stop"] is not None:
+            _state["stop"].set()
+
+
+stop.register("chat takeover", _halt)
 
 
 # ── entry point ──────────────────────────────────────────────────────────────

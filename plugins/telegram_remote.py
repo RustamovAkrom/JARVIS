@@ -286,6 +286,16 @@ _CORE_OPS = (
         "arg": None,
     },
     {
+        "action": None,
+        "cmd": "stopall",
+        "icon": "⏹",
+        "button": False,
+        "desc": "stop everything JARVIS is doing, and keep listening here",
+        "where": "remote",
+        "gate": None,
+        "arg": None,
+    },
+    {
         "action": "panic",
         "cmd": "panic",
         "icon": "🚨",
@@ -1946,6 +1956,11 @@ def _handle(player, msg: dict, token: str) -> None:
                 chat_id, "Closing the remote bridge. Start it again from the computer."
             )
             _stop_now()
+            return
+        if op["cmd"] == "stopall":
+            stop_all = getattr(player, "on_stop_everything", None)
+            told = stop_all() if callable(stop_all) else "JARVIS is not running."
+            _enqueue(chat_id, told)
             return
         if op["cmd"] == "panic":
             _panic(player, chat_id)

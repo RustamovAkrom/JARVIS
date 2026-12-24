@@ -8550,6 +8550,7 @@ class MainWindow(QMainWindow):
         self.on_plan_mode_change = None
         self.on_remote_clicked = None  # callable: () -> (url, key) | None
         self.on_interrupt = None  # callable: () -> None — stop JARVIS mid-speech
+        self.on_stop_everything = None  # callable: () -> str — core/stop
         self.on_voice_change = (
             None  # callable: () -> None — rebuild session with new voice
         )
@@ -10548,7 +10549,10 @@ class MainWindow(QMainWindow):
             show_action.triggered.connect(self._restore_from_tray)
             exit_action = QAction(self._tr("Exit JARVIS"), self)
             exit_action.triggered.connect(self._close_for_assistant_shutdown)
+            stop_action = QAction(self._tr("Stop everything"), self)
+            stop_action.triggered.connect(self._do_stop_everything)
             self._tray_menu.addAction(show_action)
+            self._tray_menu.addAction(stop_action)
             self._tray_menu.addSeparator()
             self._tray_menu.addAction(exit_action)
             self._tray_icon.setContextMenu(self._tray_menu)
@@ -12334,6 +12338,18 @@ class MainWindow(QMainWindow):
         """)
         self._interrupt_btn.clicked.connect(self._do_interrupt)
         action_row.addWidget(self._interrupt_btn)
+        self._stop_all_btn = QPushButton()
+        self._stop_all_btn.setObjectName("StopEverything")
+        self._stop_all_btn.setFixedSize(28, 28)
+        self._stop_all_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "power.svg"))
+        )
+        self._stop_all_btn.setIconSize(QSize(14, 14))
+        self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
+        self._stop_all_btn.setAccessibleName(self._tr("Stop everything"))
+        self._stop_all_btn.clicked.connect(self._do_stop_everything)
+        action_row.addWidget(self._stop_all_btn)
 
         self._mute_btn = _HoverHintButton(self._tr("Mute"))
         self._mute_btn.setToolTip(self._tr("Mute · F4"))
@@ -18508,6 +18524,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if self.on_interrupt:
             self.on_interrupt()
 
+    def _do_stop_everything(self):
+        if self.on_stop_everything:
+            self.on_stop_everything()
+
     def _toggle_mute(self):
         # A deliberate press settles the question: whatever the video did, or is
         # about to do, the user has now said what they want.
@@ -20197,6 +20217,14 @@ class JarvisUI:
     @on_interrupt.setter
     def on_interrupt(self, cb):
         self._win.on_interrupt = cb
+
+    @property
+    def on_stop_everything(self):
+        return self._win.on_stop_everything
+
+    @on_stop_everything.setter
+    def on_stop_everything(self, cb):
+        self._win.on_stop_everything = cb
 
     @property
     def on_voice_change(self):

@@ -22,7 +22,9 @@ B1 to B6 are fixed, each with a regression test. Run against the original code, 
 | Area | Now | Code |
 | --- | --- | --- |
 | Interface | The core uses only what `UiPort` declares; the Qt window implements it | `core/ui_port.py`, `gui/app/main_window.py` `JarvisUI` |
-| Start without Qt | `python -m jarvis_core`. It cannot approve actions | `jarvis_core/` |
+| Start without Qt | `python -m jarvis_core`. In the terminal it cannot approve actions; the new window can | `jarvis_core/` |
+| Allow until I lock or quit | One chat, plugin or connected tool, one hour at most (Windows) | `core/trust.py`, `core/system/lock.py` |
+| Stop everything | One stop for all that JARVIS is doing; `Ctrl+Alt+F9` on Windows | `core/stop.py`, `core/system/shortcut.py` |
 | One copy per profile | A kernel lock on every system, shared by the window and the console | `core/instance_lock.py`, `core/single_instance.py` |
 | Chat history | Moved out of the window code; same file, same format | `core/chat_store.py` |
 
@@ -47,6 +49,7 @@ Defects found and fixed in Phase 2:
 | B21 | A message typed while JARVIS was muted and its session had expired was lost | `test_live_session.py` |
 | B22 | In the same situation JARVIS did not close | `test_live_session.py` |
 | B23 | A message typed in the first seconds of the start was lost | `test_headless_core.py` |
+| B24 | Started by the new window on Windows, the core hung when it ran a plugin that a person had added | `test_headless_core.py` |
 
 **Which profiles take over older data**
 

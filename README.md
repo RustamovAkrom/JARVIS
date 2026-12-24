@@ -421,7 +421,7 @@ A native window in Rust is being built beside the present one. It needs [Rust](h
 cargo run --release --manifest-path desktop/Cargo.toml -p jarvis-desktop
 ```
 
-It cannot ask for approvals yet, so actions that need one are refused and shown. Settings, panels and everything else are still in the present window. `Esc` stops an answer, then clears it, then folds the window to the orb.
+It asks before actions that need your approval. The octagon button, `Ctrl+Alt+F9` or the words "stop everything" end all that JARVIS is doing. Settings, panels and everything else are still in the present window. `Esc` stops an answer, then clears it, then folds the window to the orb.
 
 ## Runtime data and profiles
 

@@ -29,7 +29,7 @@ import threading
 import time
 from typing import Optional
 
-from core import tool_gateway
+from core import stop, tool_gateway
 from memory.config_manager import get_assistant_name, get_plugin_config
 
 _NS = "screen_agent"
@@ -620,6 +620,9 @@ def _phone_chat():
 def _stop_from_window() -> None:
     """ "Stop" on the window's status strip (core/sensors)."""
     run({"action": "stop"})
+
+
+stop.register("screen agent", _stop_from_window)
 
 
 def _worker(player, goal: str, cfg: dict, show_me: bool, task) -> None:

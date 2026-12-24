@@ -115,6 +115,10 @@ pub enum Command {
     #[serde(rename = "assistant.interrupt")]
     Interrupt {
     },
+    /// Stop speaking, every task and what may run without a question.
+    #[serde(rename = "assistant.stop_everything")]
+    StopEverything {
+    },
     /// Switch between awake and asleep, as the wake word does.
     #[serde(rename = "assistant.wake")]
     Wake {

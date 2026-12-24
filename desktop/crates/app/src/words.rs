@@ -53,6 +53,7 @@ words! {
     Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
     WakeUp: "Wake JARVIS", "Разбудить JARVIS", "JARVISni uygʻotish";
     Interrupt: "Stop speaking", "Прервать ответ", "Javobni toʻxtatish";
+    StopAll: "Stop everything (Ctrl+Alt+F9)", "Остановить всё (Ctrl+Alt+F9)", "Hammasini toʻxtatish (Ctrl+Alt+F9)";
     Mute: "Turn the microphone off", "Выключить микрофон", "Mikrofonni oʻchirish";
     Unmute: "Turn the microphone on", "Включить микрофон", "Mikrofonni yoqish";
     Fold: "Fold to the orb", "Свернуть в шар", "Sharga yigʻish";

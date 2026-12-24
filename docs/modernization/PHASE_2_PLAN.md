@@ -130,8 +130,11 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 5, review of part 1: one recovery rule | 4dcc73a | 1062 passed, 0 failed, 7 skipped | Covered by the run for part 2 |
 | 5 Divide `main.py`, part 2: `ToolGateway` | e4e00ee | 1124 passed, 0 failed, 7 skipped | Run 1645: 10 of 13 jobs passed, among them the full suite on macOS with Python 3.13; 3 macOS jobs never got a machine |
 | Separate profiles receive no real data | 5c94e47 | 1190 passed, 0 failed, 7 skipped | Run 1646: 11 of 13 jobs finished without an error, all of Windows and Ubuntu and the full suite on macOS with Python 3.12 and 3.14; 2 macOS jobs never got a machine |
-| 5 Divide `main.py`, part 3: the session | the commit after it | 1212 passed, 0 failed, 7 skipped | Run 1647 **failed** on all systems, see below; repaired after step 9 |
-| 9 Connection for the Rust interface | the commit after it | 1254 passed, 0 failed, 8 skipped | Pending |
+| 5 Divide `main.py`, part 3: the session | see `git log` | 1212 passed, 0 failed, 7 skipped | Run 1647 **failed** on all systems, see below; repaired after step 9 |
+| 9 Connection for the Rust interface; repair of run 1647 | up to 8472357 | 1254 passed, 0 failed, 8 skipped | Run 1649: all Windows and Ubuntu jobs and PySide6 passed. The run counts as failed because 5 macOS jobs never got a machine |
+| 7, part 1: approving in the new window | 287383c | 1264 passed, 0 failed, 8 skipped | Not pushed yet |
+| 7, part 2: session trust | 62abcb8 | 1298 passed, 0 failed, 9 skipped | Not pushed yet |
+| 7, part 3: Stop everything | the commit with this line | 1322 passed, 0 failed, 9 skipped | Not pushed yet |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
@@ -229,10 +232,42 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - `python -m jarvis_core --connect` starts the core for an interface in another process. Nothing else opens the connection, so it is off by default.
 - `core/system/endpoint.py` is the private pipe or socket, `core/ipc/messages.py` the closed list of messages, `core/ipc/gateway.py` the server, `jarvis_core/remote.py` the interface port behind it. `desktop/crates/protocol` is the Rust side; its types are written by `python -m core.ipc.rust` and a test fails when they are out of date.
 - The interface starts the core and passes the endpoint and a random secret on stdin. When stdin closes, also after a crash, the core ends.
-- **It cannot approve anything.** A question is refused at once, the model is told, and the interface shows what was refused. There is no command that approves or runs a tool. Step 7 changes the first, never the second.
+- **At this step it could not approve anything** (changed by step 7, below). A question is refused at once, the model is told, and the interface shows what was refused. There is no command that approves or runs a tool. Step 7 changes the first, never the second.
 - **Fixed (B23):** a message typed in the first seconds, before the core had connected, was lost in silence. It now waits. The Qt window had the same fault.
 - Failures that happen while no interface is connected are kept (the last 50) and shown to the next one.
 - A round trip takes 0.2 ms on Windows.
 - The media channel is designed (ADR-016) and not built.
 - **Postponed:** the clap listener keeps its own Qt channel. It works, and the new window does not need it. It moves when Qt is removed.
 - Not tested: a second Windows account trying to open the pipe. The test reads the access rules of the real pipe instead: one entry, this account.
+
+### Step 7: approvals, session trust, Stop everything
+
+**Not complete.** The single computer control (Off / Ask / On) with its migration, backup and rollback is not built, so the old modes and permission switches are still in force. Trust for "computer control in one application" comes with it.
+
+**Approving in the new window**
+
+- The core sends the question with an id and a one-time value. An answer must carry both; it says yes to that question only and never names a tool. The approval token stays in the core.
+- The question is withdrawn when the window leaves or is replaced. Allow does nothing in the first 0.7 seconds, so a click meant for something else approves nothing. `Esc` refuses.
+- JARVIS neither sees nor clicks its own new window.
+
+**Allow until I lock or quit** (`core/trust.py`, `core/system/lock.py`)
+
+- One chat, one plugin or one connected tool, one hour at most, in memory only. Never for destructive or privileged actions, and not from Telegram, the model or outside content.
+- After JARVIS has read outside content, trust pauses for the rest of that request and the next one.
+- Offered on Windows only. On macOS and Linux the lock state counts as unknown, so the person is asked each time.
+- Lock and sleep messages were simulated. A real lock of the computer was not tested.
+
+**Stop everything** (`core/stop.py`)
+
+- Ends the answer, the open question, trust, running and waiting background tasks, connected apps, the screen agent and the chat takeover. Tasks planned for later stay planned. After it the interrupted answer can call no more tools.
+- Reached from both windows, the tray, `Ctrl+Alt+F9` (Windows), a typed or spoken phrase in English, Russian or Uzbek, and `/stopall` in Telegram. It does not go through the model. What could not be stopped is named.
+- A step already handed to the system, such as a file being moved, ends by itself.
+- A spoken phrase acts as soon as it is recognised, so "stop everything except..." also stops everything.
+
+**Also fixed (B24):** started by the new window, the core could not run plugins that a person had added: on Windows the new process waited for the core's input pipe and never began. Found by driving the real window.
+
+**Checked in the real window** with a made-up model and a temporary profile: question, Allow, trust, a second call without a question, the typed stop, and a question again after it. The stop buttons were pressed in tests and in the Qt window without a screen; the shortcut was registered but not pressed. Live voice was not tested.
+
+**Linux** (local Ubuntu): all passed but one test, which needs a display that this environment could not start; it passed separately with a display.
+
+Texts of the questions come from the core in English.

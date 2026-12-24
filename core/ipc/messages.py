@@ -74,6 +74,12 @@ class Interrupt(Message):
     type = "assistant.interrupt"
 
 
+class StopEverything(Message):
+    """Stop speaking, every task and what may run without a question."""
+
+    type = "assistant.stop_everything"
+
+
 class Wake(Message):
     """Switch between awake and asleep, as the wake word does."""
 
@@ -238,6 +244,7 @@ COMMANDS: tuple[type[Message], ...] = (
     NewChat,
     OpenChat,
     Interrupt,
+    StopEverything,
     Wake,
     SetMuted,
     Shutdown,

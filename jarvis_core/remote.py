@@ -94,6 +94,8 @@ class RemoteUi(ConsoleUi):
                 self._open(chat_id)
             case m.Interrupt():
                 self._call(self.on_interrupt)
+            case m.StopEverything():
+                self._call(self.on_stop_everything)
             case m.Wake():
                 self._call(self.on_wake_manual)
             case m.SetMuted(muted=muted):

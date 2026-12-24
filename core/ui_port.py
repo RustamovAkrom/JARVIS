@@ -108,6 +108,7 @@ class UiEvents(Protocol):
 
     on_text_command: Callable[..., Any] | None
     on_interrupt: Callable[[], None] | None
+    on_stop_everything: Callable[[], str] | None
     on_chat_switch: Callable[..., None] | None
     on_plan_mode_change: Callable[[bool], None] | None
     on_auth_lock: Callable[[], None] | None

@@ -11,16 +11,19 @@ interface that started it.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import threading
 import traceback
+from typing import TextIO
 
 
 def main() -> int:
-    for stream in (sys.stdin, sys.stdout, sys.stderr):
+    for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
+    given = _take_stdin()
     connect = sys.argv[1:] == ["--connect"]
     if sys.argv[1:] and not connect:
         print("Usage: python -m jarvis_core [--connect]", file=sys.stderr)
@@ -30,7 +33,7 @@ def main() -> int:
         from jarvis_core.remote import read_invitation
 
         try:
-            invitation = read_invitation(sys.stdin.readline())
+            invitation = read_invitation(given.readline())
         except (ValueError, KeyError, TypeError):
             print("--connect needs an invitation on stdin.", file=sys.stderr)
             return 64
@@ -44,12 +47,22 @@ def main() -> int:
         print("JARVIS is already running with this profile.", file=sys.stderr)
         return 3
     try:
-        return _run(PATHS, invitation)
+        return _run(PATHS, invitation, given)
     finally:
         lock.release()
 
 
-def _run(paths, invitation) -> int:
+def _take_stdin() -> TextIO:
+    """Our input, kept from the programs we start. On Windows one of them that
+    inherits a pipe we are reading from waits for that read before it begins."""
+    mine = os.dup(0)
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.close(nothing)
+    return open(mine, encoding="utf-8", errors="replace")
+
+
+def _run(paths, invitation, given: TextIO) -> int:
     from memory.config_manager import protect_stored_secrets, ready_to_start
 
     if not ready_to_start():
@@ -68,11 +81,11 @@ def _run(paths, invitation) -> int:
 
     chat_file = paths.config_dir / "ui_chats.json"
     if invitation is None:
-        return _in_terminal(JarvisLive, chat_file, ready_to_start)
-    return _connected(JarvisLive, chat_file, ready_to_start, invitation)
+        return _in_terminal(JarvisLive, chat_file, ready_to_start, given)
+    return _connected(JarvisLive, chat_file, ready_to_start, invitation, given)
 
 
-def _connected(core, chat_file, ready, invitation) -> int:
+def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
     from core import appidentity
     from jarvis_core.remote import RemoteUi
 
@@ -84,9 +97,10 @@ def _connected(core, chat_file, ready, invitation) -> int:
     try:
         jarvis = core(ui)
         ui.core_started()
+        jarvis.listen_for_stop_shortcut()
 
         def watch_parent() -> None:
-            while sys.stdin.readline():
+            while given.readline():
                 pass
             ui.closed.set()
 
@@ -102,16 +116,17 @@ def _connected(core, chat_file, ready, invitation) -> int:
     return 0
 
 
-def _in_terminal(core, chat_file, ready) -> int:
+def _in_terminal(core, chat_file, ready, given: TextIO) -> int:
     from jarvis_core.console import HELP, ConsoleUi
 
     ui = ConsoleUi(sys.stdout, chat_file, ready)
     jarvis = core(ui)
     ui.write_log(HELP)
+    jarvis.listen_for_stop_shortcut()
 
     def read_input() -> None:
         try:
-            for line in sys.stdin:
+            for line in given:
                 try:
                     if not ui.handle_line(line):
                         break

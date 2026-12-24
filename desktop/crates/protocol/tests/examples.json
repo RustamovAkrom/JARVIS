@@ -31,6 +31,10 @@
       "payload": {}
     },
     {
+      "type": "assistant.stop_everything",
+      "payload": {}
+    },
+    {
       "type": "assistant.wake",
       "payload": {}
     },

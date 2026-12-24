@@ -216,6 +216,11 @@ def test_an_interface_in_another_process(profile, model):
     settings = profile / "config" / "api_keys.json"
     config = {**json.loads(settings.read_text()), "computer_access_level": "ask"}
     settings.write_text(json.dumps(config))
+    (profile / "plugins").mkdir()
+    (profile / "plugins" / "my_lamp.py").write_text(
+        "PLUGIN = {'name': 'my_lamp', 'description': 'A lamp'}\n"
+        "def run(parameters): return 'lamp is on'\n"
+    )
     endpoint = f"jarvis-{os.urandom(8).hex()}"
     core = _Core(profile, args=["--connect"])
     try:
@@ -249,6 +254,14 @@ def test_an_interface_in_another_process(profile, model):
             assert time.monotonic() < deadline
             time.sleep(0.02)
         assert "CONFIRMATION_PENDING" in model.tool_results[0]
+
+        # It runs in a process of its own, which must not wait for our input.
+        assert peer.ask("conversation.send", text="CALL my_lamp {}")["kind"] == "ok"
+        question = peer.event("question", 60)["payload"]
+        answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
+        assert peer.ask("question.approve", **answer)["kind"] == "ok"
+        while "lamp is on" not in peer.event("notice", 20)["payload"]["text"]:
+            pass
 
         # The interface went away without a word: the core must not stay behind.
         core.process.stdin.close()
