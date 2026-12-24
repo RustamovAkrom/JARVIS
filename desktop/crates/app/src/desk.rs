@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::*;
-use jarvis_protocol::{Command, Curve, Event, Meter, Row};
+use jarvis_protocol::{Command, Curve, Event, Meter, Row, State};
 
 use crate::link::{Link, Update};
+use crate::settings::{self, Settings};
 use crate::sheet::{self, Sheet};
 use crate::style::{SharedPlaces, floating};
 use crate::words::Language;
@@ -47,6 +48,12 @@ pub struct Desk {
     /// Closed by the person. Older pictures of it may still arrive until the
     /// core confirms, and must not open it again.
     closing: BTreeSet<String>,
+    settings: Option<Office>,
+}
+
+struct Office {
+    view: Option<Entity<Settings>>,
+    _opening: Task<()>,
 }
 
 impl Desk {
@@ -57,13 +64,21 @@ impl Desk {
             language: Language::English,
             shown: BTreeMap::new(),
             closing: BTreeSet::new(),
+            settings: None,
         }
     }
 
     pub fn learn(&mut self, update: &Update, cx: &mut Context<Self>) {
         match update {
             Update::Event(event) => self.happen(event.clone(), cx),
-            Update::Stopped(_) => self.end_panels(cx),
+            Update::Stopped(_) => {
+                self.end_panels(cx);
+                self.close_settings(cx);
+            }
+            Update::Refused(Command::ChangeSetting { id, .. }, problem) => {
+                let (id, text) = (id.clone(), problem.message.clone());
+                self.with_settings(cx, |view, cx| view.told(id, false, text, cx));
+            }
             Update::Starting | Update::Refused(..) => {}
         }
     }
@@ -74,6 +89,19 @@ impl Desk {
                 self.language = Language::from_code(&language);
                 // The core ended them together with the earlier connection.
                 self.end_panels(cx);
+                self.with_settings(cx, |view, _| view.connected_again());
+            }
+            Event::StateChanged {
+                state: State::Locked,
+            } => self.close_settings(cx),
+            Event::SettingsAsked {} => self.open_settings(cx),
+            Event::SettingsShown { language, pages } => {
+                self.language = Language::from_code(&language);
+                let language = self.language;
+                self.with_settings(cx, |view, cx| view.show(language, pages, cx));
+            }
+            Event::SettingTold { id, ok, text } => {
+                self.with_settings(cx, |view, cx| view.told(id, ok, text, cx));
             }
             Event::PanelShown {
                 key,
@@ -159,6 +187,63 @@ impl Desk {
         }
     }
 
+    fn with_settings(
+        &self,
+        cx: &mut Context<Self>,
+        what: impl FnOnce(&mut Settings, &mut Context<Settings>),
+    ) {
+        if let Some(view) = self.settings.as_ref().and_then(|one| one.view.as_ref()) {
+            view.update(cx, what);
+        }
+    }
+
+    pub fn open_settings(&mut self, cx: &mut Context<Self>) {
+        if let Some(office) = &self.settings {
+            let window = office.view.as_ref().and_then(|view| view.read(cx).window);
+            cx.defer(move |cx| {
+                if let Some(window) = window {
+                    let _ = window.update(cx, |_, window, _| window.activate_window());
+                }
+            });
+            return;
+        }
+        let (link, language) = (self.link.clone(), self.language);
+        let desk = cx.weak_entity();
+        let options = settings::options(cx);
+        let opened = cx.open_window(options, move |window, cx| {
+            let view = cx.new(|cx| Settings::new(link, language, desk.clone(), window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(office) = &mut desk.settings {
+                    office.view = Some(view.clone());
+                }
+            });
+            cx.new(|cx| base::Root::new(view, window, cx))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the settings could not be opened: {error}");
+                let _ = desk.update(cx, |desk, _| desk.settings_closed());
+            }
+        });
+        self.settings = Some(Office {
+            view: None,
+            _opening: opening,
+        });
+    }
+
+    pub fn settings_closed(&mut self) {
+        self.settings = None;
+    }
+
+    fn close_settings(&mut self, cx: &mut Context<Self>) {
+        let view = self.settings.take().and_then(|office| office.view);
+        if let Some(window) = view.and_then(|view| view.read(cx).window) {
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+    }
+
     /// Texts stay: they are finished, and the person may still be reading.
     fn end_panels(&mut self, cx: &mut Context<Self>) {
         self.closing.clear();
@@ -173,6 +258,12 @@ impl Desk {
         for name in self.shown.keys().cloned().collect::<Vec<_>>() {
             self.close(&name, cx);
         }
+        self.close_settings(cx);
+    }
+
+    #[cfg(test)]
+    pub fn settings(&self) -> Option<Entity<Settings>> {
+        self.settings.as_ref()?.view.clone()
     }
 
     #[cfg(test)]

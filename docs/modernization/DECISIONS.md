@@ -168,3 +168,11 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 ## ADR-020: Fast control like Skydive is set aside. Accepted by the owner, 2026-12-24
 
 **Decision.** ADR-017 is not worked on now. The present screen agent stays. Parity of the Rust window comes first.
+
+## ADR-021: The core lists the settings, the window draws the list. Accepted
+
+**Decision.** `jarvis_core/settings.py` builds pages, groups and settings of six kinds: switch, choice, line, long text, secret, button. The window draws any such list and answers with an id and a value. The core looks the id up in the list it builds at that moment and lets the setting check the value.
+**Why.** A plugin's settings appear without a change in Rust, texts are translated in one place, and the connection cannot reach a key of the settings file that is not in the list.
+**Secrets.** Only "stored" or "not set" leaves the core. A failed change is reported without what was typed.
+**Asked first.** Computer control "On", unencrypted phone access, deleting conversations or a fact, removing a secret. The window asks; the screen agent cannot press there, because it refuses windows of JARVIS itself (`core/screenact.py`). The model can only open the window (`show_jarvis_settings`).
+**Plugins switch.** Two keys existed. Off in either one shows as off, and switching on sets both.

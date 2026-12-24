@@ -60,6 +60,20 @@ words! {
     Open: "Open JARVIS", "Развернуть JARVIS", "JARVISni ochish";
     Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
     Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
+    Settings: "Settings", "Настройки", "Sozlamalar";
+    Search: "Search", "Поиск", "Qidirish";
+    Found: "Found", "Найдено", "Topildi";
+    NothingFound: "Nothing found.", "Ничего не найдено.", "Hech narsa topilmadi.";
+    Wait: "One moment…", "Минуту…", "Bir daqiqa…";
+    Save: "Save", "Сохранить", "Saqlash";
+    Remove: "Remove", "Удалить", "Olib tashlash";
+    Stored: "Stored", "Сохранено", "Saqlangan";
+    NotStored: "Not set", "Не задано", "Kiritilmagan";
+    RemoveStored: "Remove what is stored? It cannot be brought back.",
+        "Удалить сохранённое? Вернуть его будет нельзя.",
+        "Saqlangani olib tashlansinmi? Uni qaytarib boʻlmaydi.";
+    Cancel: "Cancel", "Отмена", "Bekor qilish";
+    Continue: "Continue", "Продолжить", "Davom etish";
     Copy: "Copy the text", "Скопировать текст", "Matnni nusxalash";
     Attention: "attention", "внимание", "diqqat";
     Critical: "critical", "критично", "jiddiy";
@@ -97,9 +111,9 @@ words! {
     Failed: "The JARVIS core stopped and could not be started again.",
         "Ядро JARVIS остановилось, и запустить его снова не удалось.",
         "JARVIS yadrosi toʻxtadi va uni qayta ishga tushirib boʻlmadi.";
-    KeyNeeded: "The model does not accept the key. Enter a new one in the previous JARVIS window.",
-        "Модель не принимает ключ. Введите новый в прежнем окне JARVIS.",
-        "Model kalitni qabul qilmayapti. JARVISning oldingi oynasida yangisini kiriting.";
+    KeyNeeded: "The model does not accept the key. Enter a new one in Settings, under Assistant.",
+        "Модель не принимает ключ. Введите новый в настройках, раздел «Ассистент».",
+        "Model kalitni qabul qilmayapti. Yangisini sozlamalarda, “Yordamchi” boʻlimida kiriting.";
 }
 
 pub fn of_state(state: State) -> Word {

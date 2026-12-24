@@ -203,6 +203,8 @@ def test_the_list_of_commands_is_closed():
         "question.approve",
         "trust.end",
         "panel.close",
+        "settings.open",
+        "settings.change",
     }
 
 

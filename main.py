@@ -587,6 +587,19 @@ TOOL_DECLARATIONS = [
         },
     },
     {
+        "name": "show_jarvis_settings",
+        "description": (
+            "Opens JARVIS's own settings window: language, voice, microphone, "
+            "computer control, memory, API key, plugins. Call it when the user "
+            "wants to see or change a setting of the assistant itself, in any "
+            "language. It changes nothing. Not for the system settings."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {},
+        },
+    },
+    {
         "name": "save_memory",
         "description": (
             "Save an important personal fact about the user to long-term memory. "
@@ -1928,6 +1941,7 @@ class JarvisLive:
             "system_status": lambda _a: str(get_system_status()),
             "manage_monitor": self._tool_manage_monitor,
             "shutdown_jarvis": self._tool_shutdown,
+            "show_jarvis_settings": self._tool_show_settings,
         }.get(name)
         if built_in is not None:
             schema = next(
@@ -2082,6 +2096,10 @@ class JarvisLive:
                 return "Monitoring: " + ", ".join(topics)
             return "No topics are being monitored."
         return "Specify action (add/remove/list) and a topic."
+
+    def _tool_show_settings(self, _args: dict) -> str:
+        self.ui.show_settings()
+        return "The settings window is opening. The user changes the settings there."
 
     def _tool_shutdown(self, _args: dict) -> str:
         self._live.request_shutdown(after_goodbye=True)

@@ -11,6 +11,8 @@ import io
 import json
 import math
 import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
@@ -18,6 +20,7 @@ from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
+from jarvis_core.settings import Page, Refused, Setting, Settings, _t
 
 _STATES: dict[str, m.State] = {
     "SLEEPING": "sleeping",
@@ -50,6 +53,37 @@ def read_invitation(line: str) -> Invitation:
     return Invitation(endpoint, secret, pid)
 
 
+def _page(page: Page) -> m.SettingPage:
+    def message(one: Setting) -> m.Setting:
+        # A plugin may have stored anything, and written any text.
+        return m.Setting(
+            id=one.id[:200],
+            kind=one.kind,
+            label=one.label[:1000],
+            help=one.help[:5000],
+            value="" if one.kind == "secret" else one.value[:100_000],
+            options=[m.Choice(value=v, label=label) for v, label in one.options],
+            filled=one.filled,
+            confirm=one.confirm,
+            confirm_value=one.confirm_value,
+        )
+
+    return m.SettingPage(
+        id=page.id,
+        title=page.title,
+        groups=[
+            m.SettingGroup(
+                title=group.title[:1000],
+                note=group.note[:5000],
+                folded=group.folded,
+                headed=group.headed,
+                settings=[message(one) for one in group.settings],
+            )
+            for group in page.groups
+        ],
+    )
+
+
 class RemoteUi(ConsoleUi):
     def __init__(
         self,
@@ -67,6 +101,11 @@ class RemoteUi(ConsoleUi):
         self._started = False
         self._approver: Any = None  # proof of being the window (core/confirm)
         self._asked: m.Question | None = None  # the question on the screen
+        self._names = {assistant_name.casefold(), "jarvis", "j.a.r.v.i.s"}
+        self._settings = Settings(self)
+        # In the order they were made, and never in the way of Stop.
+        self._changes = ThreadPoolExecutor(1, "settings")
+        self._slow_changes: set[str] = set()
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
 
@@ -78,6 +117,7 @@ class RemoteUi(ConsoleUi):
 
     def close(self) -> None:
         self._gateway.emit(m.Closing())
+        self._changes.shutdown(wait=False, cancel_futures=True)
         self._gateway.close()
 
     # ── commands ─────────────────────────────────────────────────────────────
@@ -122,6 +162,72 @@ class RemoteUi(ConsoleUi):
                 panels.closed(key)
                 # Tells the window that no older picture is still on its way.
                 self.hide_panel(key)
+
+            case m.OpenSettings():
+                self._not_locked()
+                self._changes.submit(self._show_settings)
+            case m.ChangeSetting(id=setting, value=value):
+                self._not_locked()
+                self._changes.submit(self._change_setting, setting, value)
+
+    def _not_locked(self) -> None:
+        if self.auth_locked:
+            raise CommandError("locked", "JARVIS is locked.")
+
+    # ── settings ─────────────────────────────────────────────────────────────
+
+    def _show_settings(self) -> None:
+        from memory.config_manager import get_assistant_name, get_ui_language
+
+        # Locking takes effect at once, also for what was asked before it.
+        if self.auth_locked:
+            return
+        try:
+            pages = [_page(page) for page in self._settings.pages()]
+        except Exception as exc:
+            print(f"[Settings] could not be read: {type(exc).__name__}: {exc}")
+            self.write_log("ERR: The settings could not be read. See the log.")
+            return
+        # The running conversation takes a new name when it next connects.
+        self._names.add(get_assistant_name().casefold())
+        self._gateway.emit(m.SettingsShown(language=get_ui_language(), pages=pages))
+
+    def _change_setting(self, id: str, value: str) -> None:
+        if self.auth_locked:
+            return
+        setting = self._settings.find(id)
+        if setting is None or setting.write is None:
+            self._told(id, False, _t("This setting no longer exists."))
+        elif not setting.slow:
+            self._write_setting(setting, value)
+        elif id not in self._slow_changes:
+            self._slow_changes.add(id)
+            threading.Thread(
+                target=self._write_setting,
+                args=(setting, value),
+                daemon=True,
+                name="settings-slow",
+            ).start()
+
+    def _write_setting(self, setting: Setting, value: str) -> None:
+        ok, text = True, ""
+        try:
+            text = setting.write(value) or ""
+        except Refused as exc:
+            ok, text = False, str(exc)
+        except Exception as exc:
+            # Without its text, which may repeat what was typed.
+            print(f"[Settings] {setting.id} failed: {type(exc).__name__}")
+            ok, text = False, _t("This could not be done. See the log.")
+        self._slow_changes.discard(setting.id)
+        try:
+            self._changes.submit(self._told, setting.id, ok, text)
+        except RuntimeError:
+            pass  # JARVIS was closed meanwhile
+
+    def _told(self, id: str, ok: bool, text: str) -> None:
+        self._show_settings()
+        self._gateway.emit(m.SettingTold(id=id[:200], ok=ok, text=text[:10_000]))
 
     def _approve(self, answer: m.ApproveQuestion) -> None:
         from core import confirm
@@ -232,7 +338,7 @@ class RemoteUi(ConsoleUi):
         role: m.Role | None = None
         if colon and who == "you":
             role = "you"
-        elif colon and who in (self._name.casefold(), "jarvis", "j.a.r.v.i.s"):
+        elif colon and who in self._names:
             role = "assistant"
         if role is None:
             super().write_chat_log(line, chat_id)
@@ -355,3 +461,6 @@ class RemoteUi(ConsoleUi):
 
     def prompt_reconfig(self) -> None:
         self._gateway.emit(m.SetupNeeded())
+
+    def show_settings(self) -> None:
+        self._gateway.emit(m.SettingsAsked())

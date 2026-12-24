@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 2;
+pub const MINOR: i64 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -77,6 +77,22 @@ pub enum PanelLevel {
     Critical,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SettingKind {
+    #[serde(rename = "toggle")]
+    Toggle,
+    #[serde(rename = "choice")]
+    Choice,
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "long")]
+    Long,
+    #[serde(rename = "secret")]
+    Secret,
+    #[serde(rename = "action")]
+    Action,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -114,6 +130,42 @@ pub struct Row {
     pub label: String,
     pub text: String,
     pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub value: String,
+    pub label: String,
+}
+
+/// One setting. A secret has no value here, only whether it is stored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Setting {
+    pub id: String,
+    pub kind: SettingKind,
+    pub label: String,
+    pub help: String,
+    pub value: String,
+    pub options: Vec<Choice>,
+    pub filled: bool,
+    pub confirm: String,
+    pub confirm_value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingGroup {
+    pub title: String,
+    pub note: String,
+    pub folded: bool,
+    pub headed: bool,
+    pub settings: Vec<Setting>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingPage {
+    pub id: String,
+    pub title: String,
+    pub groups: Vec<SettingGroup>,
 }
 
 /// The payload of an "error".
@@ -188,6 +240,19 @@ pub enum Command {
     ClosePanel {
         key: String,
     },
+    /// Ask for the list of settings.
+    #[serde(rename = "settings.open")]
+    OpenSettings {
+    },
+    /// Give one setting of that list a value, or press its button.
+    ///
+    /// It can name nothing that is not in the list, see jarvis_core/settings.py.
+    /// An empty value removes a secret.
+    #[serde(rename = "settings.change")]
+    ChangeSetting {
+        id: String,
+        value: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -258,6 +323,23 @@ pub enum Event {
     #[serde(rename = "panel.closed")]
     PanelHidden {
         key: String,
+    },
+    /// All settings as they are now, after asking and after every change.
+    #[serde(rename = "settings")]
+    SettingsShown {
+        language: String,
+        pages: Vec<SettingPage>,
+    },
+    /// How a change went. The new list came before this.
+    #[serde(rename = "settings.told")]
+    SettingTold {
+        id: String,
+        ok: bool,
+        text: String,
+    },
+    /// The person asked, in words, to see the settings.
+    #[serde(rename = "settings.asked")]
+    SettingsAsked {
     },
     /// An action that waits for the person. Show all of it.
     #[serde(rename = "question")]

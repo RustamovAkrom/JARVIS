@@ -606,6 +606,21 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
     )
 
 
+ASSISTANT_STYLE = {
+    "assistant_personality": ("professional", "friendly", "technical", "minimal"),
+    "assistant_response_style": ("concise", "balanced", "detailed"),
+    "assistant_custom_instructions": None,
+}
+
+
+def save_assistant_style(key: str, value: str) -> None:
+    """Persist one of the preferences about how the assistant answers."""
+    allowed = ASSISTANT_STYLE[key]
+    if allowed is not None and value not in allowed:
+        raise ValueError(f"Unsupported {key}: {value}")
+    _patch_config(**{key: str(value).strip()[:1500]})
+
+
 # ── Assistant voice ──────────────────────────────────────────────────────────
 # Gemini Live prebuilt voices. Names are proper nouns — identical in every
 # language, so this list is safe to show verbatim in any locale.
@@ -651,6 +666,11 @@ def save_wake_word_threshold(threshold: float) -> float:
     value = round(value, 2)
     _patch_config(wake_word_threshold=value)
     return value
+
+
+def save_dashboard_https(enabled: bool) -> None:
+    """Whether the phone dashboard is encrypted. Read when it starts."""
+    _save_flag("dashboard_https", bool(enabled))
 
 
 def get_plugins_system_enabled() -> bool:
@@ -1458,6 +1478,15 @@ def save_provider_environment(environment: str) -> None:
     if value not in PROVIDER_ENVIRONMENTS:
         raise ValueError(f"Unsupported AI environment: {environment}")
     _patch_providers(environment=value, selection=value)
+
+
+def save_provider_selection(selection: str) -> None:
+    """Persist Online, Offline or Auto. Auto resolves itself when it connects."""
+    value = str(selection or "").strip().lower()
+    if value == "auto":
+        _patch_providers(selection=value)
+    else:
+        save_provider_environment(value)
 
 
 def save_provider_runtime_environment(environment: str) -> None:

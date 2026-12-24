@@ -1,0 +1,859 @@
+"""Every setting as data, so that a window can show and change it.
+
+A window names a setting by its id. Only an id that is in the list built here
+can be changed, and only to a value that its own `write` accepts, so the
+connection cannot reach any other key of the settings file.
+
+A secret is never read out: the window learns whether one is stored.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal
+
+Kind = Literal["toggle", "choice", "text", "long", "secret", "action"]
+Option = tuple[str, str]  # value, label
+ON, OFF = "on", "off"
+_SECRET = re.compile(r"password|passcode|passphrase|secret|token|api_?key", re.I)
+
+
+class Refused(Exception):
+    """The value cannot be used. The text is for the person."""
+
+
+@dataclass(frozen=True)
+class Setting:
+    id: str
+    kind: Kind
+    label: str
+    help: str = ""
+    value: str = ""
+    options: tuple[Option, ...] = ()
+    filled: bool = False  # a secret is stored
+    confirm: str = ""  # asked before the change
+    confirm_value: str = ""  # only for this value; "" means for every one
+    # Returns a remark for the person, or "".
+    write: Callable[[str], str | None] | None = field(default=None, repr=False)
+    slow: bool = False  # waits for a network, a download or the person
+
+
+@dataclass(frozen=True)
+class Group:
+    title: str
+    settings: tuple[Setting, ...]
+    note: str = ""
+    folded: bool = False
+    headed: bool = False  # the first setting stands beside the title
+
+
+@dataclass(frozen=True)
+class Page:
+    id: str
+    title: str
+    groups: tuple[Group, ...]
+
+
+def _t(text: str, **values: Any) -> str:
+    from memory.config_manager import get_ui_language
+    from memory.translations import translate
+
+    return translate(text, get_ui_language(), **values)
+
+
+def _toggle(id: str, label: str, on: Any, write, help: str = "", **more) -> Setting:
+    def change(value: str) -> str | None:
+        if value not in (ON, OFF):
+            raise Refused(_t("This value cannot be used."))
+        return write(value == ON)
+
+    state = ON if on else OFF
+    return Setting(id, "toggle", _t(label), _t(help), state, write=change, **more)
+
+
+def _choice(id, label, value, options, write, help="", translated=True, **more):
+    shown = tuple((str(v), _t(text) if translated else text) for v, text in options)
+    known = {v for v, _ in shown}
+
+    def change(chosen: str) -> str | None:
+        if chosen not in known:
+            raise Refused(_t("This value cannot be used."))
+        return write(chosen)
+
+    return Setting(
+        id, "choice", _t(label), _t(help), str(value), shown, write=change, **more
+    )
+
+
+def _text(id, label, value, write, help="", limit=80, kind: Kind = "text") -> Setting:
+    def change(text: str) -> str | None:
+        if len(text) > limit:
+            raise Refused(_t("At most {limit} characters.", limit=limit))
+        return write(text.strip())
+
+    return Setting(id, kind, _t(label), _t(help), str(value or ""), write=change)
+
+
+def _number(id, label, value, low, high, write, help="") -> Setting:
+    def change(text: str) -> str | None:
+        try:
+            number = int(text)
+        except ValueError:
+            number = low - 1
+        if not low <= number <= high:
+            raise Refused(_t("A number from {low} to {high}.", low=low, high=high))
+        return write(number)
+
+    return _text(id, label, value, change, help)
+
+
+def _first_sentence(text: str) -> str:
+    """What follows in a plugin's description is written for the model."""
+    text = " ".join(str(text).split())
+    first = re.split(r"(?<=[.!?]) (?=[A-ZА-Я])", text, maxsplit=1)[0]
+    return first if len(first) <= 200 else first[:199].rstrip() + "…"
+
+
+def check_gemini_key(key: str) -> str:
+    """Why Google does not accept the key, or ""."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+        headers={"x-goog-api-key": key, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            answer = json.loads(response.read().decode("utf-8"))
+        known = isinstance(answer, dict) and "models" in answer
+        return "" if known else _t("The API returned an unexpected response.")
+    except urllib.error.HTTPError as exc:
+        return _t("Google did not accept the key (HTTP {code}).", code=exc.code)
+    except (OSError, ValueError):
+        return _t("Google could not be reached, so the key was not checked.")
+
+
+class Settings:
+    """Built from the settings file at every reading; keeps nothing but what a
+    plugin's button needs once."""
+
+    def __init__(self, ui: Any) -> None:
+        self._ui = ui  # its callbacks tell the running assistant
+        self._once: dict[tuple[str, str], str] = {}
+
+    def pages(self) -> list[Page]:
+        return [
+            Page("general", _t("General"), self._general()),
+            Page("assistant", _t("Assistant"), self._assistant()),
+            Page("voice", _t("Voice & Audio"), self._voice()),
+            Page("control", _t("Security & Permissions"), self._control()),
+            Page("memory", _t("Memory"), self._memory()),
+            Page("plugins", _t("Plugins"), self._plugins()),
+        ]
+
+    def find(self, id: str) -> Setting | None:
+        for page in self.pages():
+            for group in page.groups:
+                for setting in group.settings:
+                    if setting.id == id:
+                        return setting
+        return None
+
+    def _tell(self, callback: str, *values: Any) -> Any:
+        call = getattr(self._ui, callback, None)
+        return call(*values) if call is not None else None
+
+    # ── pages ────────────────────────────────────────────────────────────────
+
+    def _general(self) -> tuple[Group, ...]:
+        from memory import config_manager as c
+        from memory.translations import LANGUAGES
+
+        presence = c.get_presence_settings()
+
+        def country(value: str) -> None:
+            code = value.upper()
+            if code and not re.fullmatch(r"[A-Z]{2}", code):
+                raise Refused(_t("Two letters, for example UZ."))
+            c.save_country_code(code)
+
+        def present(**change: Any) -> None:
+            self._tell(
+                "on_presence_settings_changed", c.save_presence_settings(**change)
+            )
+
+        return (
+            Group(
+                _t("Language & region"),
+                (
+                    _choice(
+                        "language",
+                        "Interface language",
+                        c.get_ui_language(),
+                        LANGUAGES.items(),
+                        c.save_ui_language,
+                        translated=False,
+                    ),
+                    _text(
+                        "country",
+                        "Country or region",
+                        c.get_country_code(),
+                        country,
+                        "Two letters, for example UZ.",
+                    ),
+                    _toggle(
+                        "typed_language",
+                        "Typed language detection",
+                        c.get_typed_language_detection_enabled(),
+                        c.save_typed_language_detection_enabled,
+                        "Detect typed requests offline and reply in the detected language.",
+                    ),
+                ),
+            ),
+            Group(
+                _t("Everyday"),
+                (
+                    _toggle(
+                        "brief",
+                        "Morning brief",
+                        c.get_brief_enabled(),
+                        c.save_brief_enabled,
+                        "Enable the scheduled daily brief.",
+                    ),
+                    _toggle(
+                        "presence",
+                        "Notice when you are away",
+                        presence["enabled"],
+                        lambda on: present(enabled=on),
+                    ),
+                    _number(
+                        "away_minutes",
+                        "Minutes until you count as away",
+                        presence["away_minutes"],
+                        1,
+                        240,
+                        lambda n: present(away_minutes=n),
+                    ),
+                    _toggle(
+                        "greet",
+                        "Greet you when you return",
+                        presence["greet"],
+                        lambda on: present(greet=on),
+                    ),
+                    _choice(
+                        "parallel_tasks",
+                        "Background tasks at the same time",
+                        c.get_tasks_max_parallel(),
+                        [
+                            (n, str(n))
+                            for n in range(
+                                c.TASK_MAX_PARALLEL_MIN, c.TASK_MAX_PARALLEL_MAX + 1
+                            )
+                        ],
+                        lambda n: c.save_tasks_max_parallel(int(n)) and None,
+                        "Applies after a restart.",
+                        translated=False,
+                    ),
+                ),
+            ),
+        )
+
+    def _assistant(self) -> tuple[Group, ...]:
+        from memory import config_manager as c
+
+        stored = c.load_api_keys()
+        style = {
+            "assistant_personality": (
+                "Personality",
+                "professional",
+                ("Professional", "Friendly", "Technical", "Minimal"),
+            ),
+            "assistant_response_style": (
+                "Response detail",
+                "balanced",
+                ("Concise", "Balanced", "Detailed"),
+            ),
+        }
+
+        def voice(name: str) -> None:
+            c.save_voice(name)
+            self._tell("on_voice_change")
+
+        def engine(choice: str) -> None:
+            if choice != "online" and not c.get_pipeline("offline").get("llm"):
+                raise Refused(
+                    _t("First choose a local model in the previous JARVIS window.")
+                )
+            c.save_provider_selection(choice)
+            self._engine_changed()
+
+        return (
+            Group(
+                _t("Assistant profile"),
+                (
+                    _text(
+                        "assistant_name",
+                        "Assistant name",
+                        c.get_assistant_name(),
+                        lambda name: c.save_assistant_config(name, c.get_user_name()),
+                    ),
+                    _text(
+                        "user_name",
+                        "Your name",
+                        c.get_user_name(),
+                        lambda name: c.save_assistant_config(
+                            c.get_assistant_name(), name
+                        ),
+                    ),
+                    _choice(
+                        "voice",
+                        "Assistant voice",
+                        c.get_voice(),
+                        [(name, name) for name in c.AVAILABLE_VOICES],
+                        voice,
+                        "A new voice starts the conversation with the model anew.",
+                        translated=False,
+                    ),
+                    *(
+                        _choice(
+                            key,
+                            label,
+                            stored.get(key) or default,
+                            [(name.lower(), name) for name in names],
+                            lambda value, key=key: c.save_assistant_style(key, value),
+                            "Applies from the next conversation.",
+                        )
+                        for key, (label, default, names) in style.items()
+                    ),
+                    _text(
+                        "assistant_custom_instructions",
+                        "Custom instructions",
+                        stored.get("assistant_custom_instructions"),
+                        lambda text: c.save_assistant_style(
+                            "assistant_custom_instructions", text
+                        ),
+                        "Applies from the next conversation.",
+                        limit=1500,
+                        kind="long",
+                    ),
+                ),
+            ),
+            Group(
+                _t("AI Providers"),
+                (
+                    _choice(
+                        "engine",
+                        "Where the model runs",
+                        c.get_provider_selection(),
+                        [
+                            ("online", "Online"),
+                            ("offline", "On this computer"),
+                            ("auto", "Choose automatically"),
+                        ],
+                        engine,
+                        "The local model itself is still chosen in the previous window.",
+                    ),
+                    Setting(
+                        "gemini_key",
+                        "secret",
+                        _t("Gemini API key"),
+                        _t("Google checks a new key before it is saved."),
+                        filled=bool(c.get_gemini_key()),
+                        write=self._gemini_key,
+                        slow=True,
+                    ),
+                ),
+            ),
+        )
+
+    def _gemini_key(self, key: str) -> str:
+        from core import gemini
+        from memory import config_manager as c
+
+        if key.strip():
+            if problem := check_gemini_key(key.strip()):
+                raise Refused(problem)
+            c.save_gemini_key(key)
+        else:
+            c.clear_gemini_key()
+        gemini.api_key(refresh=True)
+        self._engine_changed()
+        return _t("Saved.") if key.strip() else _t("Removed.")
+
+    def _engine_changed(self) -> None:
+        from providers import registry
+
+        registry.reset()
+        # It rebuilds the session and keeps the conversation.
+        self._tell("on_audio_device_change")
+
+    def _voice(self) -> tuple[Group, ...]:
+        from core import audio_devices
+        from memory import config_manager as c
+
+        def device(kind: str, stored: str, save) -> tuple[list[Option], Any]:
+            names = audio_devices.list_devices(kind)
+            if stored and stored not in names:
+                names.append(stored)  # unplugged for now
+            options = [("", _t(audio_devices.DEFAULT_LABEL))]
+
+            def write(name: str) -> None:
+                save(name)
+                self._tell("on_audio_device_change")
+
+            return options + [(name, name) for name in names], write
+
+        microphones, listen = device("input", c.get_input_device(), c.save_input_device)
+        speakers, play = device("output", c.get_output_device(), c.save_output_device)
+        turn = c.get_turn_tuning()
+
+        def saved(save, reason: str = "on_audio_device_change"):
+            def write(value: Any) -> None:
+                save(value)
+                self._tell(reason)
+
+            return write
+
+        def turns(**change: Any) -> None:
+            c.save_turn_tuning({**c.get_turn_tuning(), **change})
+            self._tell("on_audio_device_change")
+
+        return (
+            Group(
+                _t("Devices"),
+                (
+                    _choice(
+                        "microphone",
+                        "Microphone",
+                        c.get_input_device(),
+                        microphones,
+                        listen,
+                        translated=False,
+                    ),
+                    _choice(
+                        "speaker",
+                        "Speaker",
+                        c.get_output_device(),
+                        speakers,
+                        play,
+                        translated=False,
+                    ),
+                ),
+            ),
+            Group(
+                _t("How to start talking"),
+                (
+                    _toggle(
+                        "wake_word",
+                        "Wake word",
+                        c.get_wake_word_enabled(),
+                        self._wake_word,
+                        "JARVIS sleeps until it hears “Hey Jarvis”. The first time, the listening model is downloaded.",
+                        slow=True,
+                    ),
+                    _choice(
+                        "wake_threshold",
+                        "Wake word sensitivity",
+                        c.get_wake_word_threshold(),
+                        [
+                            (value, f"{value:.2f}")
+                            for value in sorted(
+                                {0.3, 0.4, 0.5, 0.6, 0.7, 0.8}
+                                | {c.get_wake_word_threshold()}
+                            )
+                        ],
+                        self._wake_threshold,
+                        "Higher values reduce false activations.",
+                        translated=False,
+                    ),
+                    _toggle(
+                        "push_to_talk",
+                        "Push to talk",
+                        c.get_push_to_talk_enabled(),
+                        self._push_to_talk,
+                        "The microphone listens only while the keys are held.",
+                    ),
+                ),
+            ),
+            Group(
+                _t("Advanced"),
+                (
+                    _toggle(
+                        "thinking",
+                        "Model thinking",
+                        c.get_thinking_enabled(),
+                        saved(c.save_thinking_enabled),
+                        "Better answers, but they start later.",
+                    ),
+                    _toggle(
+                        "proactive_audio",
+                        "Ignore speech not meant for JARVIS",
+                        c.get_proactive_audio_enabled(),
+                        saved(c.save_proactive_audio_enabled),
+                    ),
+                    _choice(
+                        "media_resolution",
+                        "Screen and camera detail",
+                        c.get_media_resolution(),
+                        [(v, v.capitalize()) for v in c.MEDIA_RESOLUTIONS],
+                        saved(c.save_media_resolution),
+                    ),
+                    _toggle(
+                        "turn_tuning",
+                        "Answer after a set pause",
+                        turn["enabled"],
+                        lambda on: turns(enabled=on),
+                    ),
+                    _number(
+                        "turn_silence",
+                        "Length of the pause in milliseconds",
+                        turn["silence_ms"],
+                        200,
+                        3000,
+                        lambda n: turns(silence_ms=n),
+                    ),
+                ),
+                folded=True,
+            ),
+        )
+
+    def _wake_threshold(self, value: str) -> None:
+        from memory import config_manager as c
+
+        if self._ui.on_wake_threshold_changed is not None:
+            self._ui.on_wake_threshold_changed(float(value))
+        else:
+            c.save_wake_word_threshold(float(value))
+
+    def _wake_word(self, on: bool) -> str:
+        toggle = self._ui.on_wake_toggle
+        if toggle is None:
+            raise Refused(_t("JARVIS is still starting."))
+        if toggle(on) == "need_download":
+            from core import wake_word
+
+            ok, message = wake_word.install_and_download()
+            if not ok:
+                raise Refused(message)
+            toggle(on)
+        return ""
+
+    def _push_to_talk(self, on: bool) -> str:
+        from memory import config_manager as c
+
+        turn = self._ui.on_push_to_talk
+        if turn is None:
+            raise Refused(_t("JARVIS is still starting."))
+        scope = turn(on)
+        if on and scope != "global":
+            # The keys would reach nobody, and the microphone would stay shut.
+            turn(False)
+            raise Refused(_t("These keys cannot be read on this system."))
+        c.save_push_to_talk_enabled(on)
+        return ""
+
+    def _control(self) -> tuple[Group, ...]:
+        from memory import config_manager as c
+
+        control = c.get_computer_control()
+        help = "JARVIS asks before it uses the mouse and keyboard. Whatever you choose, it asks before it deletes, sends or closes something."
+        if control["choice"] == "on":
+            left = max(1, round(control["remaining_seconds"] / 60))
+            shown = _t(
+                "On for about {minutes} more minutes. Ctrl+Alt+F9 stops everything.",
+                minutes=left,
+            )
+        else:
+            shown = _t(help)
+        computer = _choice(
+            "computer_control",
+            "Computer control",
+            control["choice"],
+            [("off", "Off"), ("ask", "Ask first"), ("on", "On")],
+            lambda choice: c.save_computer_control(choice),
+            confirm=_t(
+                "JARVIS will use the mouse, the keyboard and the clipboard without "
+                "asking until the time is over. It still asks before it deletes, "
+                "sends or closes something. Continue?"
+            ),
+            confirm_value="on",
+        )
+        computer = replace(computer, help=shown)
+        if control["choice"] == "on":
+            left = min((5, 15, 30, 60), key=lambda m: abs(m - left))
+            minutes = _choice(
+                "computer_minutes",
+                "From now for",
+                left,
+                [(n, _t("{minutes} minutes", minutes=n)) for n in (5, 15, 30, 60)],
+                self._computer_minutes,
+                translated=False,
+            )
+            shown_now: tuple[Setting, ...] = (computer, minutes)
+        else:
+            shown_now = (computer,)
+        return (
+            Group("", shown_now),
+            Group(
+                _t("Phone"),
+                (
+                    _toggle(
+                        "dashboard_https",
+                        "Phone dashboard HTTPS",
+                        c.load_api_keys().get("dashboard_https", True) is not False,
+                        c.save_dashboard_https,
+                        "Applies after a restart.",
+                        confirm=_t(
+                            "Without HTTPS others in the same network can read what "
+                            "you send from the phone. Continue?"
+                        ),
+                        confirm_value=OFF,
+                    ),
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _computer_minutes(minutes: str) -> None:
+        from memory import config_manager as c
+
+        # It may have ended while the list was on the screen.
+        if c.get_computer_control()["choice"] != "on":
+            raise Refused(_t("The time is over. JARVIS asks again."))
+        c.save_computer_control("on", int(minutes))
+
+    def _memory(self) -> tuple[Group, ...]:
+        from memory import config_manager as c
+        from memory import conversations, memory_manager
+
+        recall = c.get_conversation_memory()
+        stats = conversations.stats()
+
+        def keep(on: bool) -> None:
+            c.save_conversation_memory(enabled=on)
+            conversations.refresh_settings()
+
+        def days(number: int) -> None:
+            c.save_conversation_memory(days=number)
+            conversations.refresh_settings()
+            conversations.flush()
+            conversations.prune(number)
+
+        def delete(_: str) -> str:
+            if not conversations.flush(timeout=10.0):
+                raise Refused(
+                    _t("Conversation writes are still pending. Please try again.")
+                )
+            conversations.forget(everything=True)
+            # A file that is in use stays, and nothing else would say so.
+            if conversations.stats()["days_with_conversations"]:
+                raise Refused(_t("Not everything could be deleted. Please try again."))
+            return _t("Deleted.")
+
+        def forget(category: str, key: str):
+            def write(_: str) -> str:
+                if not memory_manager.forget(key, category).startswith("Forgotten"):
+                    raise Refused(_t("This is no longer saved."))
+                return ""
+
+            return write
+
+        facts = [
+            Setting(
+                "fact:"
+                + hashlib.sha256(
+                    f"{fact['category']}\0{fact['key']}".encode()
+                ).hexdigest()[:24],
+                "action",
+                _t("Forget"),
+                f"{fact['key'].replace('_', ' ')}: {fact['value']}",
+                confirm=_t("Forget this for good?"),
+                write=forget(fact["category"], fact["key"]),
+            )
+            for fact in memory_manager.all_entries_for_ui()
+        ]
+        return (
+            Group(
+                _t("Conversation memory"),
+                (
+                    _toggle(
+                        "keep_conversations",
+                        "Store new conversations locally",
+                        recall["enabled"],
+                        keep,
+                    ),
+                    _number(
+                        "keep_days",
+                        "Days to keep conversations",
+                        recall["days"],
+                        1,
+                        3650,
+                        days,
+                        "Older conversation files are automatically deleted.",
+                    ),
+                    Setting(
+                        "delete_conversations",
+                        "action",
+                        _t("Delete stored conversations"),
+                        _t(
+                            "Days with stored conversations: {days}",
+                            days=stats["days_with_conversations"],
+                        ),
+                        confirm=_t(
+                            "Delete all locally stored conversation-recall transcript files? Chat archive and saved memories will remain."
+                        ),
+                        write=delete,
+                    ),
+                ),
+            ),
+            Group(
+                _t("Saved facts"),
+                tuple(facts),
+                "" if facts else _t("Nothing is saved yet."),
+            ),
+        )
+
+    # ── plugins ──────────────────────────────────────────────────────────────
+
+    def _plugins(self) -> tuple[Group, ...]:
+        from memory import config_manager as c
+
+        def system(on: bool) -> None:
+            c.save_plugins_system_enabled(on)
+            if on:  # the other switch of older versions, which no window shows
+                c.save_plugins_subsystem_enabled(True)
+
+        groups = [
+            Group(
+                "",
+                (
+                    _toggle(
+                        "plugin_system",
+                        "Use plugins",
+                        c.get_plugins_system_enabled()
+                        and c.get_plugins_subsystem_enabled(),
+                        system,
+                        "Applies after a restart.",
+                    ),
+                ),
+            )
+        ]
+        sections = {
+            one["namespace"]: one for one in self._tell("get_plugin_settings") or []
+        }
+        for plugin in self._tell("get_plugins") or []:
+            name = plugin["name"]
+            if not plugin["valid"]:
+                note = f"{_t('It could not be loaded.')} {plugin['error']}"
+                groups.append(Group(name, (), note, folded=True))
+                continue
+            switch = _toggle(
+                f"plugin:{name}",
+                "Switched on",
+                plugin["enabled"],
+                lambda on, name=name: c.save_plugin_enabled(name, on),
+            )
+            # Several plugins may share one form; it stands with the first.
+            form = sections.pop(plugin["settings_namespace"], None)
+            groups.append(
+                Group(
+                    name.replace("_", " ").capitalize(),
+                    (switch, *(self._form(form) if form else ())),
+                    _first_sentence(plugin["description"]),
+                    folded=True,
+                    headed=True,
+                )
+            )
+        return tuple(groups)
+
+    def _form(self, form: dict) -> list[Setting]:
+        from memory import config_manager as c
+
+        space, stored = form["namespace"], form["values"]
+        declared = [one for one in form["fields"] if one.get("key")]
+        settings = []
+        for one in declared:
+            key, kind = str(one["key"]), str(one.get("type") or "text").lower()
+            id, label = f"plugin:{space}:{key}", str(one.get("label") or key)
+            value = stored.get(key, one.get("default"))
+            help = str(one.get("placeholder") or "")
+
+            def save(value: Any, key: str = key) -> None:
+                c.save_plugin_config(space, {key: value})
+
+            if kind == "toggle":
+                settings.append(_toggle(id, label, value, save, help))
+            elif kind == "choice":
+                options = [(str(o), str(o)) for o in one.get("options", [])]
+                settings.append(
+                    _choice(id, label, value, options, save, help, translated=False)
+                )
+            elif kind in ("password", "passcode") or _SECRET.search(key):
+                once = (space, key) if one.get("transient") else None
+                settings.append(
+                    Setting(
+                        id,
+                        "secret",
+                        _t(label),
+                        _t(help),
+                        filled=bool(self._once.get(once) if once else value),
+                        write=self._secret(once, kind, save),
+                    )
+                )
+            else:
+                settings.append(_text(id, label, value, save, help, limit=10_000))
+        action = form.get("action")
+        if isinstance(action, dict) and callable(action.get("run")):
+            settings.append(
+                Setting(
+                    f"plugin:{space}!",
+                    "action",
+                    _t(str(action.get("label") or "Test")),
+                    write=lambda _: self._run(space, declared, action["run"]),
+                    slow=True,
+                )
+            )
+        return settings
+
+    def _secret(self, once: tuple[str, str] | None, kind: str, save):
+        def write(value: str) -> str:
+            value = value.strip()
+            if len(value) > 10_000:
+                raise Refused(_t("At most {limit} characters.", limit=10_000))
+            if once is not None:
+                # Needed by the plugin's button only, never written down.
+                self._once[once] = value
+            elif kind == "passcode" and value:
+                salt = secrets.token_bytes(16)
+                digest = hashlib.pbkdf2_hmac("sha256", value.encode(), salt, 310_000)
+                save(f"pbkdf2_sha256${salt.hex()}${digest.hex()}")
+            else:
+                save(value)
+            return _t("Saved.") if value else _t("Removed.")
+
+        return write
+
+    def _run(self, space: str, declared: list[dict], run) -> str:
+        from memory import config_manager as c
+
+        stored = c.get_plugin_config(space)
+        values = {
+            one["key"]: stored.get(one["key"], one.get("default")) for one in declared
+        }
+        for place in [place for place in self._once if place[0] == space]:
+            values[place[1]] = self._once.pop(place)
+        for one in declared:
+            if values[one["key"]] is None:
+                kind = one.get("type")
+                values[one["key"]] = False if kind == "toggle" else ""
+        result = run(values)
+        ok, message = result if isinstance(result, tuple) else (bool(result), result)
+        if not ok:
+            raise Refused(str(message))
+        return str(message)

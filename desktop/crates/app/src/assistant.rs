@@ -354,6 +354,16 @@ impl Assistant {
                 ),
             )
             .child(
+                tool(
+                    "settings",
+                    "icons/settings.svg",
+                    Word::Settings.say(language),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.desk.update(cx, |desk, cx| desk.open_settings(cx));
+                })),
+            )
+            .child(
                 tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
             )
@@ -937,5 +947,204 @@ mod tests {
         bench.tell(Event::PanelHidden { key });
         bench.tell(panel("system", "Computer"));
         assert_eq!(bench.names(), [system]);
+    }
+
+    use crate::settings::Settings;
+    use jarvis_protocol::{Choice, Setting, SettingGroup, SettingKind, SettingPage};
+
+    fn setting(id: &str, kind: SettingKind, value: &str) -> Setting {
+        Setting {
+            id: id.into(),
+            kind,
+            label: format!("The {id}"),
+            help: String::new(),
+            value: value.into(),
+            options: vec![],
+            filled: false,
+            confirm: String::new(),
+            confirm_value: String::new(),
+        }
+    }
+
+    fn shown(settings: Vec<Setting>) -> Event {
+        let group = |title: &str, folded, settings| SettingGroup {
+            title: title.into(),
+            note: String::new(),
+            folded,
+            headed: folded,
+            settings,
+        };
+        let lamp = vec![setting("lamp", SettingKind::Toggle, "on")];
+        let page = |id: &str, group| SettingPage {
+            id: id.into(),
+            title: id.into(),
+            groups: vec![group],
+        };
+        Event::SettingsShown {
+            language: "ru".into(),
+            pages: vec![
+                page("general", group("Basics", false, settings)),
+                page("plugins", group("Lamp", true, lamp)),
+            ],
+        }
+    }
+
+    impl<S: Fn() -> Vec<Command>> Bench<'_, S> {
+        fn settings(&mut self) -> Option<Entity<Settings>> {
+            self.cx.run_until_parked();
+            let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
+            desk.read_with(self.cx, |desk, _| desk.settings())
+        }
+
+        fn open_settings(&mut self, settings: Vec<Setting>) -> Entity<Settings> {
+            self.tell(Event::SettingsAsked {});
+            assert_eq!((self.sent)(), [Command::OpenSettings {}]);
+            self.tell(shown(settings));
+            self.settings().unwrap()
+        }
+
+        fn in_settings<R>(
+            &mut self,
+            act: impl FnOnce(&mut Settings, &mut Window, &mut Context<Settings>) -> R,
+        ) -> R {
+            let view = self.settings().unwrap();
+            let window = view.read_with(self.cx, |view, _| view.window).unwrap();
+            let done = self.cx.update(|_, cx| {
+                window
+                    .update(cx, |_, window, cx| {
+                        view.update(cx, |view, cx| act(view, window, cx))
+                    })
+                    .unwrap()
+            });
+            self.cx.run_until_parked();
+            done
+        }
+
+        fn told(&mut self, id: &str, ok: bool) {
+            let (id, text) = (id.to_owned(), String::new());
+            self.tell(Event::SettingTold { id, ok, text });
+        }
+    }
+
+    fn changed(id: &str, value: &str) -> Vec<Command> {
+        let (id, value) = (id.to_owned(), value.to_owned());
+        vec![Command::ChangeSetting { id, value }]
+    }
+
+    #[gpui_kit::test]
+    fn settings_open_once_and_close_when_locked(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.open_settings(vec![]);
+        bench.tell(Event::SettingsAsked {});
+        bench.cx.run_until_parked();
+        assert_eq!(bench.cx.windows().len(), 2);
+        assert_eq!((bench.sent)(), []);
+        let language = |view: &Assistant, _: &App| view.talk.language;
+        let now = bench.view.read_with(bench.cx, language);
+        assert_eq!(now, Language::Russian);
+        bench.tell(Event::StateChanged {
+            state: State::Locked,
+        });
+        assert!(bench.settings().is_none());
+        assert_eq!(bench.cx.windows().len(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn a_text_is_stored_once_and_not_lost_by_closing(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let name = |value| vec![setting("name", SettingKind::Text, value)];
+        bench.open_settings(name("Jarvis"));
+        bench.in_settings(|view, window, cx| {
+            view.write("name", "Friday", window, cx);
+            view.store("name", false, cx);
+            view.store("name", false, cx);
+        });
+        assert_eq!((bench.sent)(), changed("name", "Friday"));
+        // Refused: leaving the field again does not repeat it, Enter does.
+        bench.told("name", false);
+        bench.in_settings(|view, _, cx| view.store("name", false, cx));
+        assert_eq!((bench.sent)(), []);
+        bench.in_settings(|view, _, cx| view.store("name", true, cx));
+        assert_eq!((bench.sent)(), changed("name", "Friday"));
+        // What is typed meanwhile stays when the answer comes.
+        bench.in_settings(|view, window, cx| view.write("name", "Edith", window, cx));
+        bench.tell(shown(name("Friday")));
+        bench.told("name", true);
+        assert_eq!(
+            bench.in_settings(|view, _, cx| view.written("name", cx)),
+            "Edith"
+        );
+        bench.in_settings(|view, window, cx| {
+            view.leave(cx);
+            window.remove_window();
+        });
+        assert_eq!((bench.sent)(), changed("name", "Edith"));
+        assert!(bench.settings().is_none());
+    }
+
+    #[gpui_kit::test]
+    fn a_risky_choice_is_asked_first(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let mut computer = setting("computer", SettingKind::Choice, "ask");
+        for value in ["ask", "on"] {
+            let (value, label) = (value.to_owned(), value.to_uppercase());
+            computer.options.push(Choice { value, label });
+        }
+        computer.confirm = "Really?".into();
+        computer.confirm_value = "on".into();
+        bench.open_settings(vec![computer]);
+        bench.in_settings(|view, _, cx| view.change("computer", "on".into(), cx));
+        assert_eq!((bench.sent)(), []);
+        bench.in_settings(|view, _, cx| view.give_up(cx));
+        bench.in_settings(|view, _, cx| view.confirm(cx));
+        assert_eq!((bench.sent)(), []);
+        assert_eq!(
+            bench.in_settings(|view, _, cx| view.written("computer", cx)),
+            "ask"
+        );
+        bench.in_settings(|view, _, cx| {
+            view.change("computer", "on".into(), cx);
+            view.confirm(cx);
+        });
+        assert_eq!((bench.sent)(), changed("computer", "on"));
+    }
+
+    #[gpui_kit::test]
+    fn a_key_is_sent_only_on_purpose_and_then_forgotten(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let mut key = setting("key", SettingKind::Secret, "");
+        key.filled = true;
+        bench.open_settings(vec![key]);
+        bench.in_settings(|view, window, cx| {
+            view.write("key", "half", window, cx);
+        });
+        assert_eq!((bench.sent)(), []);
+        bench.in_settings(|view, _, cx| view.save_secret("key", cx));
+        assert_eq!((bench.sent)(), changed("key", "half"));
+        bench.told("key", true);
+        assert_eq!(bench.in_settings(|view, _, cx| view.written("key", cx)), "");
+        // Removing it is asked first.
+        bench.in_settings(|view, _, cx| view.change("key", String::new(), cx));
+        assert_eq!((bench.sent)(), []);
+        bench.in_settings(|view, _, cx| view.confirm(cx));
+        assert_eq!((bench.sent)(), changed("key", ""));
+        bench.told("key", true);
+        bench.in_settings(|view, window, cx| {
+            view.write("key", "half", window, cx);
+            view.leave(cx);
+        });
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn search_finds_folded_settings_of_other_pages(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.open_settings(vec![setting("name", SettingKind::Text, "")]);
+        bench.in_settings(|view, _, _| {
+            let found = view.shown("lamp");
+            assert_eq!(found.len(), 1);
+            assert_eq!((found[0].0.as_str(), found[0].1.folded), ("plugins", false));
+            assert!(view.shown("nothing like it").is_empty());
+        });
     }
 }

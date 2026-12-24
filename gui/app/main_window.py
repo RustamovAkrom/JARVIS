@@ -8357,6 +8357,7 @@ class MainWindow(QMainWindow):
     _project_open_sig = pyqtSignal(str, str)
     _state_sig = pyqtSignal(str)
     _content_sig = pyqtSignal(str, str, str)  # (title, text, stable update key)
+    _settings_sig = pyqtSignal()  # open Settings from any thread
     _reconfig_sig = pyqtSignal()  # trigger setup overlay from any thread
     _restore_sig = pyqtSignal()  # bring the window to the front from any thread
     _camera_sig = pyqtSignal(bytes)  # show camera frame preview (small overlay)
@@ -9068,6 +9069,7 @@ class MainWindow(QMainWindow):
         self._state_sig.connect(self._apply_state)
         self._content_sig.connect(self._show_content)
         self._reconfig_sig.connect(self._show_reconfigure_setup)
+        self._settings_sig.connect(self._open_settings_center)
         self._restore_sig.connect(self._restore_from_tray)
         self._camera_sig.connect(self._show_camera_frame)
         self._confirm_sig.connect(self._show_confirm_banner)
@@ -19937,6 +19939,10 @@ class JarvisUI:
     @property
     def configured(self) -> bool:
         return bool(self._win._ready)
+
+    def show_settings(self) -> None:
+        """Thread-safe: open Settings."""
+        self._win._settings_sig.emit()
 
     def restore_window(self) -> None:
         """Thread-safe: show the window again and bring it to the front."""

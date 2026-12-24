@@ -9,6 +9,7 @@ mod link;
 mod orb;
 mod places;
 mod platform;
+mod settings;
 mod sheet;
 mod style;
 mod talk;
@@ -21,7 +22,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 // The icons the components need do not include these.
-gpui_kit::assets::icon_assets!(MoreIcons, [Copy, MicOff, OctagonX, ShieldCheck]);
+gpui_kit::assets::icon_assets!(MoreIcons, [Copy, MicOff, OctagonX, Settings, ShieldCheck]);
 
 struct Icons;
 
@@ -45,6 +46,8 @@ fn every_icon_exists() {
         "mic",
         "mic-off",
         "octagon-x",
+        "settings",
+        "chevron-right",
         "shield-check",
         "chevron-down",
         "close",
@@ -63,6 +66,7 @@ fn main() {
         cx.bind_keys([
             KeyBinding::new("escape", Escape, Some("Assistant")),
             KeyBinding::new("escape", Escape, Some("Sheet")),
+            KeyBinding::new("escape", Escape, Some("Settings")),
         ]);
         let places = Rc::new(RefCell::new(Places::load()));
         let (link, updates, worker) = link::start();

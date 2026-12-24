@@ -197,6 +197,9 @@ class ConsoleUi:
     def prompt_reconfig(self) -> None:
         self._needs_window("Entering a new API key")
 
+    def show_settings(self) -> None:
+        self._needs_window("Changing the settings")
+
     def restore_window(self) -> None: ...
 
     def bind_task_engine(self, engine: Any) -> None:

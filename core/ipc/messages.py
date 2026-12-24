@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 2
+MINOR = 3
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -25,6 +25,7 @@ State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
 Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
 PanelLevel = Literal["normal", "warning", "critical"]
+SettingKind = Literal["toggle", "choice", "text", "long", "secret", "action"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -124,6 +125,24 @@ class ClosePanel(Message):
 
     type = "panel.close"
     key: Short
+
+
+class OpenSettings(Message):
+    """Ask for the list of settings."""
+
+    type = "settings.open"
+
+
+class ChangeSetting(Message):
+    """Give one setting of that list a value, or press its button.
+
+    It can name nothing that is not in the list, see jarvis_core/settings.py.
+    An empty value removes a secret.
+    """
+
+    type = "settings.change"
+    id: Short
+    value: Text
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -246,6 +265,66 @@ class PanelShown(Message):
     source: Text
 
 
+class Choice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    value: Text
+    label: Text
+
+
+class Setting(BaseModel):
+    """One setting. A secret has no value here, only whether it is stored."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    kind: SettingKind
+    label: Text
+    help: Text
+    value: Text  # "on" or "off" for a toggle
+    options: list[Choice]
+    filled: bool
+    confirm: Text  # ask this before the change to `confirm_value`
+    confirm_value: Text  # "" means before every change
+
+
+class SettingGroup(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    title: Text
+    note: Text
+    folded: bool
+    headed: bool  # its first setting, a toggle, stands beside the title
+    settings: list[Setting]
+
+
+class SettingPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    groups: list[SettingGroup]
+
+
+class SettingsShown(Message):
+    """All settings as they are now, after asking and after every change."""
+
+    type = "settings"
+    language: Short
+    pages: list[SettingPage]
+
+
+class SettingsAsked(Message):
+    """The person asked, in words, to see the settings."""
+
+    type = "settings.asked"
+
+
+class SettingTold(Message):
+    """How a change went. The new list came before this."""
+
+    type = "settings.told"
+    id: Short
+    ok: bool
+    text: Text
+
+
 class PanelHidden(Message):
     """A panel is closed, also after the person closed it."""
 
@@ -309,6 +388,8 @@ COMMANDS: tuple[type[Message], ...] = (
     ApproveQuestion,
     EndTrust,
     ClosePanel,
+    OpenSettings,
+    ChangeSetting,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -321,6 +402,9 @@ EVENTS: tuple[type[Message], ...] = (
     Content,
     PanelShown,
     PanelHidden,
+    SettingsShown,
+    SettingTold,
+    SettingsAsked,
     Question,
     QuestionClosed,
     Trusted,

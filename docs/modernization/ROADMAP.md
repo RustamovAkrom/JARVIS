@@ -70,7 +70,8 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The orb and every panel can be moved and come back to their place
 - [x] Live panels opened and closed by voice: system, weather, battery
 - [x] Texts JARVIS writes open in a window of their own
-- [ ] One Settings window with every setting, those of the plugins included
+- [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
+- [ ] What only the Qt settings have so far: connected apps, choice of the local model and other providers, routines, cursor assistant, project folder, pairing a phone, camera, start with the system and tray, clap, updates, developer mode, restoring all defaults
 - [ ] The other plugins that draw: disk map, network radar, planet watch, diagrams, electricity cost
 - [ ] Pictures, video, quiz, document review, camera
 - [ ] Tasks, reminders, activity, list of chats

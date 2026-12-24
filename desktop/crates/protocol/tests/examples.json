@@ -71,6 +71,17 @@
       "payload": {
         "key": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "settings.open",
+      "payload": {}
+    },
+    {
+      "type": "settings.change",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "value": "Привет, o‘zbek"
+      }
     }
   ],
   "events": [
@@ -200,6 +211,56 @@
       "payload": {
         "key": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "settings",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "pages": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "groups": [
+              {
+                "title": "Привет, o‘zbek",
+                "note": "Привет, o‘zbek",
+                "folded": true,
+                "headed": true,
+                "settings": [
+                  {
+                    "id": "Привет, o‘zbek",
+                    "kind": "action",
+                    "label": "Привет, o‘zbek",
+                    "help": "Привет, o‘zbek",
+                    "value": "Привет, o‘zbek",
+                    "options": [
+                      {
+                        "value": "Привет, o‘zbek",
+                        "label": "Привет, o‘zbek"
+                      }
+                    ],
+                    "filled": true,
+                    "confirm": "Привет, o‘zbek",
+                    "confirm_value": "Привет, o‘zbek"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "settings.told",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "settings.asked",
+      "payload": {}
     },
     {
       "type": "question",

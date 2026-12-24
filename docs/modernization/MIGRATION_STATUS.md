@@ -54,6 +54,7 @@ Defects found and fixed in Phase 2:
 | B25 | A window title chosen by the model could run any PowerShell command | `test_computer_setting.py` |
 | B26 | The screen agent could not do a single step: every request to the model failed before it was sent | `test_screen_agent_requests.py` |
 | B27 | The weather panel opened, but the model got no numbers to say ("the facts could not be written") | `test_panels.py` |
+| B28 | Open: about 200 Russian texts of the Qt window are only question marks (`locales/ui/ru.json`, since `da77e38`). Two that the new settings show are repaired | `test_settings_list.py` for the texts of the new settings |
 
 **Which profiles take over older data**
 
