@@ -121,12 +121,14 @@ def test_a_plugin_that_draws_says_it_needs_the_window(tmp_path, capsys):
 def test_shutdown_request_ends_a_core_that_never_connected():
     import asyncio
 
-    import main
+    from core.engine_choice import EngineChoice
+    from core.live_session import LiveSession, Shutdown
+    from tests.ui_fakes import RecordingUi
 
-    seen = []
-    live = object.__new__(main.JarvisLive)
-    live.ui = SimpleNamespace(write_log=seen.append)
-    live._shutdown_requested = False
+    ui = RecordingUi()
+    live = LiveSession(
+        None, ui, EngineChoice(ui.write_log), api_key=None, auto_turn=None
+    )
     live.request_shutdown()
-    with pytest.raises(main._ShutdownSignal):
-        asyncio.run(asyncio.wait_for(live._watch_stall(), 10))
+    with pytest.raises(Shutdown):
+        asyncio.run(asyncio.wait_for(live.watch_answers(), 10))

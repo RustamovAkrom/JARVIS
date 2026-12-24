@@ -2,6 +2,8 @@
 
 Status: **approved by the owner on 2026-12-23, with the amendments included below. In progress.** Results of each step are at the end.
 
+**Order changed by the owner on 2026-12-24.** Windows comes first. After step 5 follows step 9, then the first Rust window (Phase 3) starts on the live core. Steps 6 to 8 are done beside it. Until step 7 is done, the new window cannot approve protected actions; the Qt window does that. Waiting for GitHub's macOS machines no longer holds up a step: a step counts as **done on Windows** when the Windows and Ubuntu jobs pass, and macOS stays unconfirmed until its jobs have run.
+
 ## Goal
 
 The Python core starts, holds a conversation and runs tools without Qt, on Windows, macOS and Linux. The current application keeps working throughout.
@@ -127,7 +129,8 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 5 Divide `main.py`, part 1: monitors | 61b3c30 | 1037 passed, 0 failed, 7 skipped | Run 1644: 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
 | 5, review of part 1: one recovery rule | 4dcc73a | 1062 passed, 0 failed, 7 skipped | Covered by the run for part 2 |
 | 5 Divide `main.py`, part 2: `ToolGateway` | e4e00ee | 1124 passed, 0 failed, 7 skipped | Run 1645: 10 of 13 jobs passed, among them the full suite on macOS with Python 3.13; 3 macOS jobs never got a machine |
-| Separate profiles receive no real data | the commit after it | 1190 passed, 0 failed, 7 skipped | Pending |
+| Separate profiles receive no real data | 5c94e47 | 1190 passed, 0 failed, 7 skipped | Run 1646: 11 of 13 jobs finished without an error, all of Windows and Ubuntu and the full suite on macOS with Python 3.12 and 3.14; 2 macOS jobs never got a machine |
+| 5 Divide `main.py`, part 3: the session | the commit after it | 1212 passed, 0 failed, 7 skipped | Pending |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
@@ -208,4 +211,12 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 - A tool that asks by itself (for example sending mail) is let through and then stopped by its own question in `core/confirm`, as before.
 - The real screen agent, a real Telegram chat and a real MCP service on the internet were not tried. A local MCP server as a separate program was.
 
-- Still to do in step 5: the AI session.
+### Step 5, third part: the session
+
+- `core/live_session.py` opens the connection, notices that it died and brings it back. `core/engine_choice.py` decides between Gemini Live and a local pipeline. `main.py` keeps what JARVIS does inside a session and went from 4,663 to 3,751 lines.
+- 19 tests of today's behaviour were written first and passed on the old code. They run the real main loop; only the network client is replaced.
+- **Fixed (B21):** a message typed while JARVIS waited, muted, for an expired session was lost. It now ends the wait and is answered.
+- **Fixed (B22):** in the same situation JARVIS did not close.
+- Changed besides: a message that waited for its chat to connect is now also watched for an answer.
+- Still in `main.py`: sound, the reading of the model's answers, and the prompt. They are not needed apart for step 9.
+- Not tried: a real voice conversation. That is the owner's check.

@@ -30,13 +30,13 @@ Moved to Phase 2: CI on this branch, protection of the other credentials.
 
 ## Phase 2: Decouple and modernize the Python backend. In progress
 
-Details, checks and results in `PHASE_2_PLAN.md`.
+Details, checks and results in `PHASE_2_PLAN.md`. Since 2026-12-24 Windows comes first: after step 9 the first Rust window starts, and steps 6 to 8 are done beside it.
 
 - [ ] 1 CI for this branch
 - [ ] 2 `UiPort`
 - [ ] 3 Start without Qt
 - [ ] 4 Platform adapters
-- [ ] 5 Divide `main.py`
+- [ ] 5 Divide `main.py` (code done; CI on macOS and a live voice check are open)
 - [ ] 6 Settings and credentials
 - [ ] 7 Fewer questions, session trust, Stop everything
 - [ ] 8 Smaller tool list

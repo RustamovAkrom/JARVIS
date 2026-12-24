@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import main
+from core import live_session
 from core import supervisor
 from core.monitors import Monitors
 from core.presence import Presence
@@ -185,7 +185,7 @@ def test_a_cancelled_answer_is_a_failure_and_not_the_end(clock):
     assert len(said) == 2
 
 
-@pytest.mark.parametrize("signal", [main._ReconnectSignal(), main._ShutdownSignal()])
+@pytest.mark.parametrize("signal", [live_session.Reconnect(), live_session.Shutdown()])
 def test_the_conversation_can_still_be_ended_on_purpose(clock, signal):
     """Only the direct members of the group may end it, and they still can."""
     stopped, report = [], Mock()
@@ -241,7 +241,7 @@ def test_the_conversation_goes_on_with_every_monitor_broken(clock):
         while report.call_count < 5:
             said.append("word")
             await asyncio.sleep(0)
-        raise main._ShutdownSignal
+        raise live_session.Shutdown
 
     async def session():
         jobs = Supervisor(report)
@@ -253,5 +253,5 @@ def test_the_conversation_goes_on_with_every_monitor_broken(clock):
 
     with pytest.raises(ExceptionGroup) as ended:
         asyncio.run(asyncio.wait_for(session(), 20))
-    assert ended.group_contains(main._ShutdownSignal)
+    assert ended.group_contains(live_session.Shutdown)
     assert said

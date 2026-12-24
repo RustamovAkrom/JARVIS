@@ -44,6 +44,8 @@ Defects found and fixed in Phase 2:
 | B18 | In a separate profile, code that asks `core/paths.py` and the background task engine still used the data beside the program | `test_profile_isolation.py` |
 | B19 | `JARVIS_PROFILE=<name>` did nothing when `DEBUG=true`: the run used the real data | `test_profile_isolation.py` |
 | B20 | `python -m providers._tests` rewrote the real `config/api_keys.json` | Now runs in its own temporary profile |
+| B21 | A message typed while JARVIS was muted and its session had expired was lost | `test_live_session.py` |
+| B22 | In the same situation JARVIS did not close | `test_live_session.py` |
 
 **Which profiles take over older data**
 

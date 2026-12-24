@@ -101,7 +101,8 @@ def test_the_model_is_offered_what_works(monkeypatch):
     core = main.JarvisLive.__new__(main.JarvisLive)
     tool = {"name": "from_registry"}
     registry = type("R", (), {"get_tool_declarations": lambda self: [tool]})()
-    core._active_chat_id, core._engine_caps = "", None
+    core._live = type("L", (), {"chat_id": ""})()
+    core._engine_choice = type("E", (), {"caps": None})()
     core._action_registry = core._plugin_registry = registry
     with pytest.raises(Enough):
         core._build_config()
