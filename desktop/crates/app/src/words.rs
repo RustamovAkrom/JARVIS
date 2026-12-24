@@ -62,6 +62,11 @@ words! {
     TryAgain: "Try again", "Попробовать снова", "Qayta urinish";
     Asking: "Needs your answer", "Нужен ваш ответ", "Javobingiz kerak";
     Allow: "Allow", "Разрешить", "Ruxsat berish";
+    AllowLonger: "Allow until I lock or quit", "Разрешить до блокировки или выхода", "Qulflaguncha yoki chiqquncha ruxsat";
+    WouldCover: "For one hour at most, without asking:", "Не дольше часа, без вопросов:", "Koʻpi bilan bir soat, soʻramasdan:";
+    AskAgain: "Allowed without asking until you lock or quit. Press to be asked again:",
+        "Разрешено без вопросов до блокировки или выхода. Нажмите, чтобы JARVIS снова спрашивал:",
+        "Qulflaguncha yoki chiqquncha soʻramasdan ruxsat etilgan. Yana soʻrashi uchun bosing:";
     Deny: "Don't allow", "Не разрешать", "Ruxsat bermaslik";
     CannotBeUndone: "This may not be possible to undo.",
         "Возможно, это нельзя будет отменить.",

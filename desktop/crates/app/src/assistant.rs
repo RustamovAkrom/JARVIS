@@ -13,7 +13,7 @@ use jarvis_protocol::{Command, Event};
 use crate::link::{Link, Update};
 use crate::orb::Orb;
 use crate::platform;
-use crate::talk::{Body, Talk};
+use crate::talk::{Answer, Body, Talk};
 use crate::words::{Language, Word};
 
 actions!(assistant, [Escape]);
@@ -212,12 +212,12 @@ impl Assistant {
         cx.notify();
     }
 
-    fn decide(&mut self, allow: bool, cx: &mut Context<Self>) {
+    fn decide(&mut self, answer: Answer, cx: &mut Context<Self>) {
         let seen = self.asked.is_some_and(|since| since.elapsed() >= TOO_SOON);
-        if allow && !seen {
+        if answer != Answer::No && !seen {
             return;
         }
-        if let Some(command) = self.talk.decide(allow) {
+        if let Some(command) = self.talk.decide(answer) {
             self.command(command);
         }
         cx.notify();
@@ -225,7 +225,7 @@ impl Assistant {
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         if self.talk.question.is_some() && !self.folded {
-            self.decide(false, cx);
+            self.decide(Answer::No, cx);
         } else if self.talk.busy() {
             self.command(Command::Interrupt {});
         } else if self.talk.has_body() && !self.talk.stopped() {
@@ -319,11 +319,12 @@ impl Assistant {
             .child(self.orb_view(side, colors.live, window))
     }
 
-    fn tool(id: &'static str, icon: &'static str, label: &'static str) -> Button {
+    fn tool(id: &'static str, icon: &'static str, label: impl Into<SharedString>) -> Button {
+        let label = label.into();
         Button::new(id)
             .ghost()
             .icon(Icon::empty().path(icon))
-            .accessibility_label(label)
+            .accessibility_label(label.clone())
             .tooltip(label)
     }
 
@@ -372,6 +373,15 @@ impl Assistant {
                             .aria_label(Word::Placeholder.say(language)),
                     ),
             )
+            .when(!self.talk.trusted.is_empty(), |bar| {
+                let told = Word::AskAgain.say(language);
+                let label = format!("{told} {}", self.talk.trusted.join(", "));
+                bar.child(
+                    Self::tool("trusted", "icons/shield-check.svg", label).on_click(
+                        cx.listener(|this, _, _, _| this.link.send(Command::EndTrust {})),
+                    ),
+                )
+            })
             .child(
                 Self::tool("microphone", microphone, word.say(language))
                     .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
@@ -403,13 +413,34 @@ impl Assistant {
             .chain(warning)
             .collect::<Vec<_>>()
             .join("\n");
+        let longer = (!question.trust.is_empty()).then(|| {
+            let covers = format!("{} {}", Word::WouldCover.say(language), question.trust);
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_1()
+                .child(
+                    Button::new("longer")
+                        .label(Word::AllowLonger.say(language))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.decide(Answer::UntilLock, cx);
+                        })),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(colors.soft)
+                        .child(covers),
+                )
+        });
         let answers = div()
             .flex()
             .gap_2()
             .child(
                 Button::new("deny")
                     .label(Word::Deny.say(language))
-                    .on_click(cx.listener(|this, _, _, cx| this.decide(false, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.decide(Answer::No, cx))),
             )
             .child(
                 Button::new("allow")
@@ -418,7 +449,7 @@ impl Assistant {
                         None => button.primary(),
                     })
                     .label(Word::Allow.say(language))
-                    .on_click(cx.listener(|this, _, _, cx| this.decide(true, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.decide(Answer::Once, cx))),
             );
         Some(
             div()
@@ -455,7 +486,8 @@ impl Assistant {
                         .text_color(colors.bad)
                         .child(text)
                 }))
-                .child(answers),
+                .child(answers)
+                .children(longer),
         )
     }
 
@@ -779,6 +811,7 @@ mod tests {
             title: "Delete the file?".into(),
             detail: "C:/a.txt".into(),
             danger: jarvis_protocol::Danger::Destructive,
+            trust: String::new(),
         }
     }
 
@@ -795,7 +828,7 @@ mod tests {
         let allow = |bench: &mut Bench<_>| {
             bench
                 .view
-                .update(bench.cx, |view, cx| view.decide(true, cx));
+                .update(bench.cx, |view, cx| view.decide(Answer::Once, cx));
         };
         allow(&mut bench);
         assert_eq!((bench.sent)(), []);
@@ -804,8 +837,39 @@ mod tests {
         });
         allow(&mut bench);
         allow(&mut bench);
-        let (id, nonce) = ("1".to_owned(), "n".to_owned());
-        assert_eq!((bench.sent)(), [Command::ApproveQuestion { id, nonce }]);
+        let (id, nonce, lasting) = ("1".to_owned(), "n".to_owned(), false);
+        assert_eq!(
+            (bench.sent)(),
+            [Command::ApproveQuestion { id, nonce, lasting }]
+        );
+    }
+
+    #[gpui_kit::test]
+    fn allowing_longer_is_a_separate_answer(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let mut asked = question();
+        if let Event::Question { trust, .. } = &mut asked {
+            *trust = "messages to Anna".into();
+        }
+        bench.tell(asked);
+        bench.view.update(bench.cx, |view, cx| {
+            view.asked = Instant::now().checked_sub(TOO_SOON);
+            view.decide(Answer::UntilLock, cx);
+        });
+        let (id, nonce, lasting) = ("1".to_owned(), "n".to_owned(), true);
+        assert_eq!(
+            (bench.sent)(),
+            [Command::ApproveQuestion { id, nonce, lasting }]
+        );
+        let labels = vec!["messages to Anna".to_owned()];
+        bench.tell(Event::Trusted { labels });
+        let trusted = |bench: &mut Bench<_>| {
+            let count = |view: &Assistant, _: &App| view.talk.trusted.len();
+            bench.view.read_with(bench.cx, count)
+        };
+        assert_eq!(trusted(&mut bench), 1);
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert_eq!(trusted(&mut bench), 0);
     }
 
     #[gpui_kit::test]

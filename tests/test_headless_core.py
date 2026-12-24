@@ -241,7 +241,7 @@ def test_an_interface_in_another_process(profile, model):
         call = 'CALL file_controller {"action": "disk_usage"}'
         assert peer.ask("conversation.send", text=call)["kind"] == "ok"
         question = peer.event("question", 60)["payload"]
-        answer = {"id": question["id"], "nonce": question["nonce"]}
+        answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
         assert peer.ask("question.approve", **answer)["kind"] == "ok"
         while "Confirmed" not in peer.event("notice", 60)["payload"]["text"]:
             pass

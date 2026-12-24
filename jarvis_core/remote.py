@@ -69,6 +69,9 @@ class RemoteUi(ConsoleUi):
         self._gateway.start()
 
     def core_started(self) -> None:
+        from core import trust
+
+        trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
         self._started = True
 
     def close(self) -> None:
@@ -105,6 +108,10 @@ class RemoteUi(ConsoleUi):
                 confirm.cancel(question, reason="refused in the window")
             case m.ApproveQuestion():
                 self._approve(message)
+            case m.EndTrust():
+                from core import trust
+
+                trust.end("you ended it")
 
     def _approve(self, answer: m.ApproveQuestion) -> None:
         from core import confirm
@@ -119,7 +126,7 @@ class RemoteUi(ConsoleUi):
                 or not hmac.compare_digest(asked.nonce.encode(), answer.nonce.encode())
             ):
                 raise CommandError("not_found", "This question is no longer waiting.")
-        result = confirm.approve(asked.id, self._approver)
+        result = confirm.approve(asked.id, self._approver, lasting=answer.lasting)
         if not result.ok:
             raise CommandError("failed", result.message)
 
@@ -249,6 +256,7 @@ class RemoteUi(ConsoleUi):
                 title=confirm.clip(title, 160),
                 detail=confirm.clip(detail),
                 danger=waiting["risk"],
+                trust=waiting.get("trust", ""),
             )
             with self._gateway.lock:
                 if self._gateway.emit(question):
@@ -271,7 +279,9 @@ class RemoteUi(ConsoleUi):
 
     def interface_left(self) -> None:
         # Nobody is looking at the question any more.
-        from core import confirm
+        from core import confirm, trust
+
+        trust.end("the window went away")
 
         asked = self._asked
         if asked is not None:

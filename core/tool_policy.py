@@ -14,8 +14,9 @@ RISK (core/confirm.Risk)
     DESTRUCTIVE   the same; loses something that cannot simply be put back
     PRIVILEGED    the same; changes the system or who may control it
 
-Every question covers one call with exactly the arguments shown. Nothing is
-remembered: the same call again asks again. Full Access skips none of them.
+Every question covers one call with exactly the arguments shown. The same call
+again asks again, unless the person allowed that narrow thing until the computer
+is locked (Decision.trust, core/trust). Full Access skips none of them.
 
 A tool this file does not know (a plugin the user installed) is HIGH.
 
@@ -29,10 +30,12 @@ user is not asked twice; core/confirm applies the same rules to their questions.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from core.confirm import Risk, clip, pending_title
+from core.trust import Scope
 from core.computer_permissions import (
     normalize_computer_action,
     required_permissions_for_action,
@@ -50,6 +53,7 @@ class Decision:
     risk: Risk = Risk.DESTRUCTIVE  # ASK: who may approve it (core/confirm)
     action: str = ""  # ASK: "tool.action", for the approval log
     privilege: str = ""  # ASK: the OS right it needs (core/os_privileges)
+    trust: Scope | None = None  # ASK: what may be allowed for longer (core/trust)
 
     @property
     def allowed(self) -> bool:
@@ -240,6 +244,38 @@ USES: dict[str, dict[str, dict]] = {
     "flight_finder": {"browser_control": {"action": "go_to"}},
     "cloud_agent": {"reminder": {}},
 }
+# Tools whose answer holds nothing that someone else may have written. After any
+# other tool, what the person allowed for the session asks again (core/trust).
+QUIET = frozenset(
+    {
+        "battery_dashboard",
+        "cancel_pending_action",
+        "close_camera",
+        "manage_monitor",
+        "open_app",
+        "pomodoro",
+        "presence",
+        "reminder",
+        "save_memory",
+        "send_message",
+        "shutdown_jarvis",
+        "system_status",
+        "undo",
+        "water_reminder",
+    }
+)
+# Messages to one chat may be allowed for the session. Mail may not: an address
+# is easily a new recipient.
+_CHATS = frozenset("whatsapp telegram signal discord instagram messenger".split())
+# Words in the name of a connected tool that always asks, whatever its server
+# says about it: money, mail, messages, code, losing something, access.
+_ALWAYS_ASKS = re.compile(
+    "pay|purchas|buy|order|checkout|transfer|refund|invoice|charge|subscri"
+    "|mail|send|message|invite|share|publish|post|merge|deploy"
+    "|run|exec|eval|shell|script|command|code|sql|query"
+    "|delete|remove|drop|purge|clear|reset|revoke|overwrite|replace"
+    "|grant|permission|role|member|token|secret|key|password"
+)
 # What an approved Telegram chat can ask for without a model in between.
 _REMOTE = {
     "telegram.screenshot": True,  # True: it looks through the screen or camera
@@ -338,6 +374,18 @@ def _action(name: str, args: Mapping, rule: Rule | None = None) -> str:
 
 def _missing(required, grants: Mapping) -> list[str]:
     return [item for item in required if not grants.get(item, False)]
+
+
+def _chat_scope(args: Mapping) -> Scope | None:
+    """The one chat a message goes to, as actions/send_message reads it."""
+    receiver = _clip(args.get("receiver"), 200)
+    platform = _clip(args.get("platform") or "whatsapp", 40).casefold()
+    if not receiver or len(receiver) > 80 or platform not in _CHATS:
+        return None
+    return Scope(
+        f"chat:{platform}:{receiver.casefold()}",
+        f"messages to {receiver} ({platform.title()})",
+    )
 
 
 def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]:
@@ -472,6 +520,7 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             detail=detail,
             risk=_computer_risk(name, action),
             action=f"{name}.{action}" if action else name,
+            trust=_chat_scope(args) if name == "send_message" else None,
         )
     return Decision(ALLOW)
 
@@ -539,6 +588,7 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
                 "what it does has not been reviewed.\n" + _arguments(args),
                 risk=Risk.HIGH,
                 action=f"plugin.{_clip(name, 60)}",
+                trust=Scope(f"plugin:{name}", f"the plugin '{_clip(name, 60)}'"),
             )
         action = _action(name, args, rule)
         denial = _capability_denial(name, action, args)
@@ -607,7 +657,13 @@ def decide(tool, args: Mapping) -> Decision:
 
 
 def connected_decision(
-    tool: str, args: Mapping, *, automatic: bool, destructive: bool, risk: Risk
+    tool: str,
+    args: Mapping,
+    *,
+    automatic: bool,
+    destructive: bool,
+    risk: Risk,
+    connection: str = "",
 ) -> Decision:
     """A tool of a connected app. It asks unless the person has allowed reading
     tools of this connection to run by themselves and this is one."""
@@ -620,6 +676,9 @@ def connected_decision(
         + clip(repr(args), 2000),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
+        trust=None
+        if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
+        else Scope(f"connected:{connection}:{tool}", f"the tool {_clip(tool, 80)}"),
     )
 
 

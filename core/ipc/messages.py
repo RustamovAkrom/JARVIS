@@ -103,6 +103,13 @@ class ApproveQuestion(Message):
     type = "question.approve"
     id: Short
     nonce: Short
+    lasting: bool  # and do not ask again until the computer is locked
+
+
+class EndTrust(Message):
+    """Everything asks again."""
+
+    type = "trust.end"
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -192,6 +199,14 @@ class Question(Message):
     title: Text
     detail: Text
     danger: Danger
+    trust: Text  # what may be allowed until the computer is locked, or ""
+
+
+class Trusted(Message):
+    """What may run without a question now, after every change."""
+
+    type = "trust"
+    labels: list[Text]
 
 
 class QuestionClosed(Message):
@@ -228,6 +243,7 @@ COMMANDS: tuple[type[Message], ...] = (
     Shutdown,
     CancelQuestion,
     ApproveQuestion,
+    EndTrust,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -240,6 +256,7 @@ EVENTS: tuple[type[Message], ...] = (
     Content,
     Question,
     QuestionClosed,
+    Trusted,
     Refused,
     SetupNeeded,
     Closing,

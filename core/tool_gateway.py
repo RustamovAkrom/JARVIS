@@ -8,7 +8,8 @@ THE ORDER, ALWAYS THE SAME
     2. normalise   the arguments: plain data, of the declared types, a private copy
     3. identify    the caller: where the request comes from and for which session
     4. decide      core/tool_policy, or the stricter list of a background agent
-    5. confirm     core/confirm, when a person has to agree
+    5. confirm     core/confirm, when a person has to agree and has not allowed
+                   it for the session (core/trust)
     6. execute     the handler that was resolved
     7. record      logs/tool_calls.jsonl: names, never contents
 
@@ -39,7 +40,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from core import approval_log, confirm
+from core import approval_log, confirm, trust
 from core.tool_policy import ALLOW, ASK, DENY, Decision
 
 MAX_ARGUMENT_BYTES = 1_000_000
@@ -157,6 +158,14 @@ class ToolGateway:
             )
         if decision.outcome == ALLOW:
             return self._issue(tool, args, caller)
+        if (
+            decision.outcome == ASK
+            and caller.channel != "telegram"
+            and decision.risk <= confirm.TRUST_LIMIT
+            and trust.active(decision.trust, caller.session)
+        ):
+            _record("trusted", tool, caller, args)
+            return self._issue(tool, args, caller)
         if decision.outcome != ASK:
             _record("denied", tool, caller, args)
             return Answer(DENIED, decision.message)
@@ -189,6 +198,7 @@ class ToolGateway:
             args=args,
             session=caller.session,
             privilege=decision.privilege,
+            trust=decision.trust,
         )
         _record("asked", tool, caller, args)
         return Answer(PENDING, text)
@@ -221,6 +231,8 @@ class ToolGateway:
         if not known:
             _record("bypass", "?", None)
             raise NotAuthorised("this permit was not issued here or is used up")
+        from core import tool_policy
+
         tool, args = permit.tool, permit.args
         if _digest(tool.name, args) != permit.digest:
             _record("bypass", tool, permit.caller, args)
@@ -239,6 +251,8 @@ class ToolGateway:
         finally:
             permit.active = False
             _current.reset(token)
+            if tool.external or tool.name not in tool_policy.QUIET:
+                trust.note_outside()
             took = round((time.monotonic() - started) * 1000)
             _record(
                 event, tool, permit.caller, args, digest=permit.digest, ms=took, **extra

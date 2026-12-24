@@ -184,7 +184,7 @@ from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
 from memory.config_manager import get_plugins_subsystem_enabled
 from core import undo as undo_stack
 from core import confirm as confirm_gate
-from core import tool_gateway, tool_policy
+from core import tool_gateway, tool_policy, trust
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
 from core import system
@@ -1065,6 +1065,7 @@ class JarvisLive:
         loop = self._live.loop
         if not loop or not self.session:
             return
+        trust.note_outside()
 
         async def _say():
             if self.ui.auth_locked:
@@ -1192,6 +1193,7 @@ class JarvisLive:
                 "only when needed to make the plan accurate.",
             )
         user_text = str(text).replace(plan_marker, "").strip()
+        trust.begin_request()
         # A new question may have the same answer as the last one.
         self._last_out_logged = ""
         # Typed requests get a confidence-gated language hint. Speech remains
@@ -1371,8 +1373,9 @@ class JarvisLive:
         self.ui.write_log("SYS: Interrupted — listening...")
 
     def _on_auth_lock(self) -> None:
-        confirm_gate.cancel(reason="locked")
         """Stop local synthesis and discard queued audio as login begins."""
+        confirm_gate.cancel(reason="locked")
+        trust.end("JARVIS was locked")
         with self._speaking_lock:
             was_speaking = self._is_speaking
         self._discard_response_until_turn_complete = bool(
@@ -1403,6 +1406,7 @@ class JarvisLive:
     def speak(self, text: str):
         if self.ui.auth_locked or not self._live.loop or not self.session:
             return
+        trust.note_outside()  # often a result or a message from someone
         asyncio.run_coroutine_threadsafe(
             self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
@@ -2588,6 +2592,8 @@ class JarvisLive:
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
                             if txt:
+                                if not in_buf:
+                                    trust.begin_request()
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
                                 self._presence.note_activity(source="speech")
@@ -3439,6 +3445,7 @@ class JarvisLive:
                 log=self.ui.write_log,
             )
         )
+        trust.listen(lambda _labels, message: self.ui.write_log(f"SYS: {message}"))
         set_trim_notifier(self.ui.write_log)
 
         # Tell the device picker the exact rates the streams open at, from the

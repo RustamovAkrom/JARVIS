@@ -2659,10 +2659,11 @@ class ConfirmBanner(_HudOverlay):
     tool round trips on every power command."""
 
     answered = pyqtSignal(bool)
+    allowed_longer = pyqtSignal()
     _OW = 430
     ARM_MS = 600
 
-    def __init__(self, title: str, detail: str, parent=None):
+    def __init__(self, title: str, detail: str, parent=None, trust: str = ""):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -2732,6 +2733,25 @@ class ConfirmBanner(_HudOverlay):
         arm.timeout.connect(lambda: yes.setEnabled(True))
         arm.start(self.ARM_MS)
         row.addWidget(yes)
+
+        if trust:  # core/trust offers it for this question
+            longer = QPushButton("ALLOW UNTIL I LOCK OR QUIT")
+            longer.setObjectName("allow_longer")
+            longer.setFixedHeight(28)
+            longer.setFont(QFont(FONT_MONO, 8))
+            longer.setCursor(Qt.CursorShape.PointingHandCursor)
+            longer.setStyleSheet(yes.styleSheet())
+            longer.setEnabled(False)
+            arm.timeout.connect(lambda: longer.setEnabled(True))
+            longer.clicked.connect(self.allowed_longer.emit)
+            covers = QLabel()
+            covers.setTextFormat(Qt.TextFormat.PlainText)
+            covers.setText(f"Would cover {trust}, for one hour at most.")
+            covers.setWordWrap(True)
+            covers.setFont(QFont(FONT_MONO, 8))
+            covers.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+            lay.addWidget(covers)
+            lay.addWidget(longer)
 
         no = QPushButton("CANCEL")
         no.setFixedHeight(32)
@@ -18241,11 +18261,18 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _show_confirm_banner(self, title: str, detail: str, request_id: str = ""):
         self._hide_confirm_banner()
-        ov = ConfirmBanner(title, detail, parent=self.centralWidget())
+        from core.confirm import pending_for
+
+        asked = pending_for(self._confirm_approver) or {}
+        trust = asked.get("trust", "") if asked.get("id") == request_id else ""
+        ov = ConfirmBanner(title, detail, self.centralWidget(), trust=trust)
         # Tied to the question this banner shows, not to whatever is waiting
         # when the button is pressed.
         ov.answered.connect(
             lambda accepted: self._on_confirm_answered(accepted, request_id)
+        )
+        ov.allowed_longer.connect(
+            lambda: self._on_confirm_answered(True, request_id, lasting=True)
         )
         self._centre_overlay(ov)
         self._confirm_overlay = ov
@@ -18257,7 +18284,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             ov.deleteLater()
             self._confirm_overlay = None
 
-    def _on_confirm_answered(self, accepted: bool, request_id: str = ""):
+    def _on_confirm_answered(
+        self, accepted: bool, request_id: str = "", lasting: bool = False
+    ):
         # Tear the banner down first: core.confirm.resolve() may be about to
         # shut the machine down, and a live widget mid-callback is not where you
         # want to be when that happens.
@@ -18269,6 +18298,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 bool(accepted),
                 request_id=request_id,
                 approver=self._confirm_approver,
+                lasting=lasting,
             )
             if accepted and not answer.ok:
                 self._log.append_log(f"SYS: Not performed — {answer.message}")

@@ -34,6 +34,15 @@ pub struct Question {
     pub title: String,
     pub detail: String,
     pub warning: Option<Word>,
+    /// What may be allowed for longer, if anything.
+    pub trust: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    No,
+    Once,
+    UntilLock,
 }
 
 pub struct Talk {
@@ -45,6 +54,8 @@ pub struct Talk {
     /// The core's own remark while an answer is awaited.
     pub note: String,
     pub question: Option<Question>,
+    /// What runs without a question now.
+    pub trusted: Vec<String>,
     waiting: bool,
     /// Something was approved; how it went is told in a remark.
     approved: bool,
@@ -61,6 +72,7 @@ impl Talk {
             heard: String::new(),
             note: String::new(),
             question: None,
+            trusted: vec![],
             waiting: false,
             approved: false,
             core: Core::Starting,
@@ -74,6 +86,7 @@ impl Talk {
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
                 self.question = None;
+                self.trusted.clear();
                 self.answered(Body::Told(words::of_reason(reason), String::new()));
             }
             Update::Refused(command, problem) => {
@@ -106,8 +119,9 @@ impl Talk {
                 self.core = Core::Running(state);
                 self.muted = muted;
                 self.chat = chat_id;
-                // The core withdrew what an earlier connection was asked.
+                // The core withdrew what an earlier connection was asked and given.
                 self.question = None;
+                self.trusted.clear();
             }
             Event::StateChanged { state } => {
                 let was = self.core;
@@ -146,6 +160,7 @@ impl Talk {
                 title,
                 detail,
                 danger,
+                trust,
             } => {
                 let warning = match danger {
                     Danger::Destructive => Some(Word::CannotBeUndone),
@@ -158,8 +173,10 @@ impl Talk {
                     title,
                     detail,
                     warning,
+                    trust,
                 });
             }
+            Event::Trusted { labels } => self.trusted = labels,
             // Answered here, it is gone already.
             Event::QuestionClosed { id } => {
                 if let Some(asked) = self.question.take_if(|asked| asked.id == id) {
@@ -188,11 +205,12 @@ impl Talk {
     }
 
     /// The person's answer to the question on the screen.
-    pub fn decide(&mut self, allow: bool) -> Option<Command> {
+    pub fn decide(&mut self, answer: Answer) -> Option<Command> {
         let Question { id, nonce, .. } = self.question.take()?;
-        self.approved = allow;
-        Some(if allow {
-            Command::ApproveQuestion { id, nonce }
+        self.approved = answer != Answer::No;
+        Some(if self.approved {
+            let lasting = answer == Answer::UntilLock;
+            Command::ApproveQuestion { id, nonce, lasting }
         } else {
             Command::CancelQuestion { id }
         })
@@ -373,6 +391,7 @@ mod tests {
             title: "Delete the file?".into(),
             detail: "C:/a.txt".into(),
             danger,
+            trust: String::new(),
         }));
     }
 
@@ -384,15 +403,19 @@ mod tests {
         let warning = talk.question.as_ref().unwrap().warning;
         assert_eq!(warning, Some(Word::CannotBeUndone));
         let (id, nonce) = ("1".to_owned(), "nonce of 1".to_owned());
-        let approval = Command::ApproveQuestion { id, nonce };
-        assert_eq!(talk.decide(true), Some(approval));
-        assert_eq!(talk.decide(true), None, "one press, one answer");
+        let lasting = false;
+        let approval = Command::ApproveQuestion { id, nonce, lasting };
+        assert_eq!(talk.decide(Answer::Once), Some(approval));
+        assert_eq!(talk.decide(Answer::Once), None, "one press, one answer");
         notice(&mut talk, Severity::Info, "Confirmed");
         assert_eq!(talk.note, "Confirmed");
         assert!(!talk.busy());
         ask(&mut talk, "2", Danger::High);
         let id = "2".to_owned();
-        assert_eq!(talk.decide(false), Some(Command::CancelQuestion { id }));
+        assert_eq!(
+            talk.decide(Answer::No),
+            Some(Command::CancelQuestion { id })
+        );
     }
 
     #[test]
@@ -403,14 +426,14 @@ mod tests {
         talk.learn(closed("1"));
         assert!(talk.question.is_some());
         talk.learn(closed("2"));
-        assert_eq!(talk.decide(true), None);
+        assert_eq!(talk.decide(Answer::Once), None);
         assert!(matches!(
             &talk.body,
             Some(Body::Told(Word::NoLongerAsks, _))
         ));
         ask(&mut talk, "3", Danger::High);
         talk.learn(Update::Stopped(Reason::Failed));
-        assert_eq!(talk.decide(true), None);
+        assert_eq!(talk.decide(Answer::Once), None);
     }
 
     #[test]

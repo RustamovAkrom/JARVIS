@@ -54,8 +54,13 @@
       "type": "question.approve",
       "payload": {
         "id": "Привет, o‘zbek",
-        "nonce": "Привет, o‘zbek"
+        "nonce": "Привет, o‘zbek",
+        "lasting": true
       }
+    },
+    {
+      "type": "trust.end",
+      "payload": {}
     }
   ],
   "events": [
@@ -151,13 +156,22 @@
         "nonce": "Привет, o‘zbek",
         "title": "Привет, o‘zbek",
         "detail": "Привет, o‘zbek",
-        "danger": "privileged"
+        "danger": "privileged",
+        "trust": "Привет, o‘zbek"
       }
     },
     {
       "type": "question.closed",
       "payload": {
         "id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "trust",
+      "payload": {
+        "labels": [
+          "Привет, o‘zbek"
+        ]
       }
     },
     {

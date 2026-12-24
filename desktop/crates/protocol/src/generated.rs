@@ -137,6 +137,11 @@ pub enum Command {
     ApproveQuestion {
         id: String,
         nonce: String,
+        lasting: bool,
+    },
+    /// Everything asks again.
+    #[serde(rename = "trust.end")]
+    EndTrust {
     },
 }
 
@@ -200,11 +205,17 @@ pub enum Event {
         title: String,
         detail: String,
         danger: Danger,
+        trust: String,
     },
     /// Answered, withdrawn or expired; it can no longer be approved.
     #[serde(rename = "question.closed")]
     QuestionClosed {
         id: String,
+    },
+    /// What may run without a question now, after every change.
+    #[serde(rename = "trust")]
+    Trusted {
+        labels: Vec<String>,
     },
     /// An action that needed an approval while no interface was connected.
     #[serde(rename = "refused")]

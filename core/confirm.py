@@ -39,6 +39,9 @@ WHO MAY APPROVE
     made anew each time and given only to the interface. Full Access is not
     consulted here, so it cannot skip or answer a question.
 
+    The window may add "and do not ask again until I lock or quit" where the
+    asking code offers it (`trust`). That is a separate permission, core/trust.
+
 WHAT AN APPROVAL IS GOOD FOR
     One run of one question. It is tied to a random id, to the arguments as they
     were when the question was asked, and to the session that asked. Arguments
@@ -63,7 +66,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, Callable, Optional
 
-from core import approval_log
+from core import approval_log, trust
 
 # A pending confirmation is abandoned after this long. Chosen to outlast a
 # normal "hang on, let me look at the screen" pause without leaving a live
@@ -84,6 +87,8 @@ class Risk(IntEnum):
 
 # The highest risk anything but the desktop window may approve.
 REMOTE_LIMIT = Risk.MEDIUM
+# The highest risk that may stop asking for a while (core/trust).
+TRUST_LIMIT = Risk.HIGH
 
 
 class LocalApprover:
@@ -127,6 +132,7 @@ class _Pending:
     digest: str = ""
     privilege: str = ""
     report: Optional[Callable[[str], None]] = None
+    trust: Optional[trust.Scope] = None
     wall: float = field(default_factory=time.time)
     misses: int = 0
     id: str = field(default_factory=lambda: secrets.token_hex(4).upper())
@@ -229,13 +235,15 @@ def request(
     session: Optional[str] = None,
     privilege: str = "",
     report: Optional[Callable[[str], None]] = None,
+    trust: Optional[trust.Scope] = None,
 ) -> str:
     """Park an irreversible action behind the on-screen gate.
 
     `args` is what the approval is tied to: pass the object `run` will use, so
     a change to it before the answer is noticed. `privilege` names a right from
     core/os_privileges the action needs. `report` receives the result instead
-    of the activity log.
+    of the activity log. `trust` names what the window may allow for longer; it
+    is ignored for a risk above TRUST_LIMIT.
 
     Returns the sentence the tool should hand back to the model — phrased as an
     instruction so the assistant asks the user out loud in their own language,
@@ -267,6 +275,7 @@ def request(
         digest=digest(action, args, session),
         privilege=privilege,
         report=report,
+        trust=trust if risk <= TRUST_LIMIT and not privilege else None,
     )
     with _lock:
         if _pending is not None and not _pending.expired():
@@ -356,8 +365,19 @@ def _refusal(p: _Pending, approver: object) -> str:
     return ""
 
 
-def approve(request_id: str, approver: object) -> Answer:
-    """Run the question with this id, if `approver` may and nothing changed."""
+def _can_trust(p: _Pending, approver: object) -> bool:
+    return (
+        approver is not None
+        and approver is _local
+        and trust.offered(p.trust, p.session)
+    )
+
+
+def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answer:
+    """Run the question with this id, if `approver` may and nothing changed.
+
+    `lasting`: the person also chose not to be asked again for a while. Where
+    that is not possible (any more), the approval still counts, once."""
     with _lock:
         p = _pending
         if p is None or p.id != request_id:
@@ -397,6 +417,8 @@ def approve(request_id: str, approver: object) -> Answer:
         _cancel(p)
         return Answer(False, problem)
     _audit("approved", p, by=label)
+    if lasting and _can_trust(p, approver):
+        trust.grant(p.trust)
 
     def _worker():
         try:
@@ -438,6 +460,7 @@ def resolve(
     *,
     request_id: str = "",
     approver: object = None,
+    lasting: bool = False,
 ) -> Answer:
     """Answer the waiting question: the window's buttons, or a cancellation.
 
@@ -445,7 +468,7 @@ def resolve(
     them it is refused and the question keeps waiting."""
     if not accepted:
         return Answer(cancel(request_id, key=key or ""))
-    return approve(request_id, approver)
+    return approve(request_id, approver, lasting=lasting)
 
 
 def _waiting() -> Optional[_Pending]:
@@ -476,4 +499,6 @@ def pending_for(approver: object) -> Optional[dict]:
     shown = {"title": p.title, "risk": p.risk.name.lower(), "reason": reason}
     if not reason:
         shown.update(id=p.id, detail=p.detail)
+        if _can_trust(p, approver):
+            shown["trust"] = p.trust.label
     return shown

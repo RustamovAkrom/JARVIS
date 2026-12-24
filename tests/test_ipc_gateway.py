@@ -200,6 +200,7 @@ def test_the_list_of_commands_is_closed():
         "assistant.shutdown",
         "question.cancel",
         "question.approve",
+        "trust.end",
     }
 
 
@@ -367,8 +368,9 @@ def test_messages_are_refused_while_starting_and_while_locked(ui, endpoint):
 @pytest.fixture
 def ask(ui, monkeypatch, tmp_path):
     """ask() puts a real question of core.confirm to the interface."""
-    from core import approval_log, confirm
+    from core import approval_log, confirm, trust
 
+    monkeypatch.setattr(trust, "_listeners", [])
     monkeypatch.setattr(approval_log, "path", lambda: tmp_path / "approvals.jsonl")
     ui.core_started()
     ui.set_confirm_approver(confirm.bind(ui.show_confirm, ui.hide_confirm))
@@ -394,7 +396,7 @@ def test_a_question_is_shown_whole_and_runs_when_approved(ui, endpoint, ask):
     assert question["title"] == "Delete everything"
     assert question["detail"] == "C:/all of it"
     assert question["danger"] == "destructive"
-    answer = {"id": question["id"], "nonce": question["nonce"]}
+    answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
     assert peer.ask("question.approve", **answer)["kind"] == "ok"
     assert [e["type"] for e in peer.events] == ["question.closed"]
     assert ask.done.wait(5) and ask.ran == ["Delete everything"]
@@ -409,9 +411,9 @@ def test_only_what_was_shown_can_be_approved(ui, endpoint, ask):
     ask("First")
     first = peer.event("question")["payload"]
     for wrong in (
-        {"id": first["id"], "nonce": ""},
-        {"id": first["id"], "nonce": "0" * 32},
-        {"id": "", "nonce": first["nonce"]},
+        {"id": first["id"], "nonce": "", "lasting": False},
+        {"id": first["id"], "nonce": "0" * 32, "lasting": True},
+        {"id": "", "nonce": first["nonce"], "lasting": False},
     ):
         assert peer.ask("question.approve", **wrong)["payload"]["code"] == "not_found"
     assert peer.ask("question.approve", id=first["id"])["kind"] == "error"
@@ -420,8 +422,8 @@ def test_only_what_was_shown_can_be_approved(ui, endpoint, ask):
     second = peer.event("question")["payload"]
     assert second["nonce"] != first["nonce"]
     for wrong in (
-        {"id": first["id"], "nonce": first["nonce"]},
-        {"id": second["id"], "nonce": first["nonce"]},
+        {"id": first["id"], "nonce": first["nonce"], "lasting": False},
+        {"id": second["id"], "nonce": first["nonce"], "lasting": False},
     ):
         assert peer.ask("question.approve", **wrong)["payload"]["code"] == "not_found"
     assert ask.ran == []
@@ -436,7 +438,7 @@ def test_a_question_ends_with_the_window_that_showed_it(ui, endpoint, ask):
     second = Peer(endpoint)
     second.event("snapshot")
     assert first.closed()
-    answer = {"id": question["id"], "nonce": question["nonce"]}
+    answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
     assert second.ask("question.approve", **answer)["payload"]["code"] == "not_found"
     ask()
     second.event("question")
@@ -461,7 +463,7 @@ def test_locking_or_expiry_closes_the_question(ui, endpoint, ask, monkeypatch):
     question = peer.event("question")["payload"]
     ui.on_auth_lock = lambda: confirm.cancel(reason="locked")
     ui.show_auth_lock(None)
-    answer = {"id": question["id"], "nonce": question["nonce"]}
+    answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
     assert peer.ask("question.approve", **answer)["payload"]["code"] == "locked"
     assert ask.ran == []
 
@@ -477,7 +479,7 @@ def test_hiding_an_answered_question_leaves_the_next_one(ui, endpoint, ask):
     ask("Second")
     second = peer.event("question")["payload"]
     confirm._hide()
-    answer = {"id": second["id"], "nonce": second["nonce"]}
+    answer = {"id": second["id"], "nonce": second["nonce"], "lasting": False}
     assert peer.ask("question.approve", **answer)["kind"] == "ok"
     assert ask.done.wait(5) and ask.ran == ["Second"]
 
@@ -495,7 +497,31 @@ def test_the_right_to_approve_is_never_sent(ui, endpoint, ask):
     peer = Peer(endpoint)
     ask()
     question = peer.event("question")["payload"]
-    assert set(question) == {"id", "nonce", "title", "detail", "danger"}
+    assert set(question) == {"id", "nonce", "title", "detail", "danger", "trust"}
+
+
+def test_the_window_can_allow_longer_and_end_it(ui, endpoint, ask, monkeypatch):
+    from core import confirm, trust
+    from core.system import lock
+
+    monkeypatch.setattr(lock, "watch", lambda _ended: True)
+    monkeypatch.setattr(lock, "locked", lambda: False)
+    monkeypatch.setattr(trust, "_requests_since_outside", 2)
+    peer = Peer(endpoint)
+    ask(trust=trust.Scope("k", "Anna"), risk=confirm.Risk.HIGH)
+    question = peer.event("question")["payload"]
+    assert question["trust"] == "Anna"
+    answer = {"id": question["id"], "nonce": question["nonce"], "lasting": True}
+    peer.send("question.approve", **answer)
+    assert peer.event("trust")["payload"] == {"labels": ["Anna"]}
+    peer.send("trust.end")
+    assert peer.event("trust")["payload"] == {"labels": []}
+    trust.grant(trust.Scope("k", "Anna"))
+    peer.stream.close()
+    deadline = time.monotonic() + 5
+    while trust.labels():
+        assert time.monotonic() < deadline, "it ends with the window"
+        time.sleep(0.01)
 
 
 def test_the_window_in_the_other_process_is_our_own(monkeypatch):

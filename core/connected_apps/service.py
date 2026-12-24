@@ -813,7 +813,9 @@ class ConnectedAppsService:
         connected_apps plugin or a page of the settings."""
         gateway = ToolGateway(
             lambda name: Tool(name, execute, source="connected"),
-            lambda _tool, given: connected_decision(tool, given, **facts),
+            lambda _tool, given: connected_decision(
+                tool, given, connection=cid, **facts
+            ),
         )
         return gateway.call(
             f"{cid}/{tool}", args, Caller("window", confirm.current_session())
