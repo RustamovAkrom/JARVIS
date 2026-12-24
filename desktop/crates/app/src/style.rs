@@ -1,7 +1,7 @@
 //! What every window of JARVIS has in common: colours, the way it floats above
 //! others, and keeping it where the person put it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -69,14 +69,36 @@ pub fn follow_theme(window: &mut Window, cx: &mut App) {
     Theme::change(mode, Some(window), cx);
 }
 
-/// Lets an element move the window when it is pulled and still be pressed.
+/// A hand is never quite still: a shorter way is a press, not a pull.
+const PULL: f32 = 4.0;
+
+thread_local! {
+    /// Where the button went down, if a pull from there moves the window.
+    static HELD: Cell<Option<Point<Pixels>>> = const { Cell::new(None) };
+}
+
+/// Lets an element move the window when it is pulled, while what is inside it
+/// can still be pressed.
 pub trait MoveWindow: InteractiveElement + Sized {
-    fn on_drag_start_move(self) -> Self {
-        self.on_mouse_move(|event, window, _| {
-            if event.pressed_button == Some(MouseButton::Left) {
-                window.start_window_move();
+    fn moves_window(self) -> Self {
+        self.capture_any_mouse_down(|event, _, _| {
+            HELD.set((event.button == MouseButton::Left).then_some(event.position));
+        })
+        .on_mouse_move(|event, window, cx| {
+            if event.pressed_button != Some(MouseButton::Left) {
+                HELD.set(None);
+            } else if let Some(from) = HELD.get()
+                && (event.position - from).magnitude() >= f64::from(PULL)
+            {
+                HELD.set(None);
+                platform::drag(window, cx);
             }
         })
+    }
+
+    /// For a part where pulling means something else, such as marking text.
+    fn stays_put(self) -> Self {
+        self.capture_any_mouse_down(|_, _, _| HELD.set(None))
     }
 }
 

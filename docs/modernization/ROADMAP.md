@@ -67,7 +67,7 @@ Exit, on real Windows, macOS and Linux desktops:
 
 The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control wait.
 
-- [x] The orb and every panel can be moved and come back to their place
+- [x] The orb and every panel can be moved and come back to their place. On Windows this was marked done too early: pulling did nothing until B30 was repaired
 - [x] Live panels opened and closed by voice: system, weather, battery
 - [x] Texts JARVIS writes open in a window of their own
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
@@ -76,8 +76,11 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [ ] Double clap: its listener starts the old window, so it moves when it can start the new one
 - [ ] Installing an update from the new window. It only looks for one and gives the link, because the installer does not contain the new window yet
 - Only in Qt on purpose: adding an own MCP program by its command (ADR-021), and the PostgreSQL template, whose connection string with the password would be stored unprotected
-- [ ] The other plugins that draw: disk map, network radar, planet watch, diagrams, electricity cost
-- [ ] Pictures, video, quiz, document review, camera
+- [x] The other plugins that draw work with the new window: disk map, network radar, planet watch, diagrams, electricity cost, Holo Desk, network intelligence. The core shows their own Qt boards in one window (ADR-022)
+- [ ] The same boards drawn in the new style, by the Rust window
+- [x] Pictures, video, quiz and the camera picture, in the same window of the core
+- [ ] Document review as more than a text
+- [ ] Lessons that JARVIS draws itself: "explain how an engine works" shows labelled drawings and pictures from the internet, step by step
 - [ ] Tasks, reminders, activity, list of chats
 
 ## Phase 4: Redesigned interface

@@ -153,7 +153,7 @@ impl Sheet {
             .pl(px(20.0))
             .pr(px(10.0))
             .pt(px(10.0))
-            .on_drag_start_move()
+            .moves_window()
             .child(
                 div()
                     .flex_1()

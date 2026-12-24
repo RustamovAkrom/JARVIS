@@ -121,9 +121,9 @@ def _on_gui_thread(job: Callable[[], Any], timeout: float = 20.0) -> Any:
     ran in the worker; measured when creating a widget that way hung the app.
     """
     from PyQt6.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
-    from PyQt6.QtGui import QGuiApplication
+    from core import guithread
 
-    app = QGuiApplication.instance()
+    app = guithread.app()
     if app is None:
         return None
     if app.thread() is QThread.currentThread():

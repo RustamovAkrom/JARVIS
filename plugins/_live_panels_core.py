@@ -140,8 +140,9 @@ _calls: set = set()
 def _gui(job: Callable[[], Any], timeout: float = 10.0) -> Any:
     """Run `job` on the GUI thread and return its result (None on failure)."""
     from PyQt6.QtCore import QThread, pyqtSlot
+    from core import guithread
 
-    app = QGuiApplication.instance()
+    app = guithread.app()
     if app is None:
         return None
     if app.thread() is QThread.currentThread():

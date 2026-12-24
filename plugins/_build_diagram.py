@@ -443,16 +443,18 @@ def render(
     """
     try:
         from PyQt6.QtCore import QThread
-        from PyQt6.QtGui import QGuiApplication
+
+        from core import guithread
     except Exception:
         return None
-    if QGuiApplication.instance() is None:
+    app = guithread.app()
+    if app is None:
         return None
 
     job = lambda: _render_now(
         plan, Path(out_path), accent, highlight or set(), status or {}, legend or {}
     )
-    if QGuiApplication.instance().thread() is QThread.currentThread():
+    if app.thread() is QThread.currentThread():
         return _safe(job)
     return _on_gui_thread(lambda: _safe(job))
 
@@ -473,8 +475,11 @@ def _safe(job):
 def _on_gui_thread(job, timeout: float = 20.0):
     """Run `job` on the Qt thread and wait for its result."""
     from PyQt6.QtCore import QObject, Qt, pyqtSignal, pyqtSlot
-    from PyQt6.QtGui import QGuiApplication
+    from core import guithread
 
+    app = guithread.app()
+    if app is None:
+        return None
     done = threading.Event()
     box: dict = {}
 
@@ -491,7 +496,7 @@ def _on_gui_thread(job, timeout: float = 20.0):
                 done.set()
 
     bridge = _Bridge()
-    bridge.moveToThread(QGuiApplication.instance().thread())
+    bridge.moveToThread(app.thread())
     bridge.fire.connect(bridge.execute, Qt.ConnectionType.QueuedConnection)
     bridge.fire.emit()
     if not done.wait(timeout):
@@ -821,15 +826,17 @@ def annotate(
     """
     try:
         from PyQt6.QtCore import QThread
-        from PyQt6.QtGui import QGuiApplication
+
+        from core import guithread
     except Exception:
         return None
-    if QGuiApplication.instance() is None or not jpeg:
+    app = guithread.app() if jpeg else None
+    if app is None:
         return None
     job = lambda: _annotate_now(
         jpeg, Path(out_path), parts or [], marks or [], accent, emphasis or set()
     )
-    if QGuiApplication.instance().thread() is QThread.currentThread():
+    if app.thread() is QThread.currentThread():
         return _safe(job)
     return _on_gui_thread(lambda: _safe(job))
 

@@ -2466,9 +2466,9 @@ def _live_view(player, open_it: bool = True):
     if str(_setting("view_mode", "live")).strip().lower() != "live":
         return None
     try:
-        from PyQt6.QtWidgets import QApplication
+        from core import guithread
 
-        if QApplication.instance() is None:
+        if open_it and guithread.app() is None:
             return None
         live = _live_module()
     except Exception as exc:

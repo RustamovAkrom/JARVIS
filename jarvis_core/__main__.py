@@ -118,10 +118,32 @@ def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
 
         threading.Thread(target=watch_parent, daemon=True, name="parent").start()
         threading.Thread(target=end_when_asked, daemon=True, name="closing").start()
-        _until_done(jarvis)
+        _beside_qt(jarvis)
     finally:
         ui.close()
     return 0
+
+
+def _beside_qt(jarvis) -> None:
+    """The conversation on a thread of its own: Qt must have the main one."""
+    from core import guithread
+
+    failed: list[BaseException] = []
+
+    def live() -> None:
+        try:
+            _until_done(jarvis)
+        except BaseException as exc:
+            failed.append(exc)
+        finally:
+            guithread.end()
+
+    thread = threading.Thread(target=live, name="jarvis-live", daemon=True)
+    thread.start()
+    guithread.serve()
+    thread.join()
+    if failed:
+        raise failed[0]
 
 
 def _in_terminal(core, chat_file, ready, given: TextIO) -> int:

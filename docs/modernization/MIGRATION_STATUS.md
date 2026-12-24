@@ -56,6 +56,9 @@ Defects found and fixed in Phase 2:
 | B27 | The weather panel opened, but the model got no numbers to say ("the facts could not be written") | `test_panels.py` |
 | B28 | Open: about 200 Russian texts of the Qt window are only question marks (`locales/ui/ru.json`, since `da77e38`). Two that the new settings show are repaired | `test_settings_list.py` for the texts of the new settings |
 | B29 | The chosen camera and the PIN of the input lock were never saved: both used a function that did not exist | `test_camera_settings.py` |
+| B30 | The orb and the panels could not be moved on Windows: the toolkit has no such call there and says nothing | By hand on a hidden desktop: Windows reports the start of the move |
+| B31 | With the new window Holo Desk, the boards of plugins, video, pictures and the quiz did not appear; the video was even reported as playing | `test_stage.py`, `test_ipc_gateway.py` |
+| B32 | Stock prices: "previous close" was a month old, and the 50-day average was made of one month | `test_trading_numbers.py` |
 
 **Which profiles take over older data**
 

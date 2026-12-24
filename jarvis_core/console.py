@@ -158,7 +158,8 @@ class ConsoleUi:
     def show_video(
         self, source: str, title: str = "", muted: bool = True, audio_source: str = ""
     ) -> None:
-        self._needs_window("Playing a video")
+        # The caller has another way, such as the browser.
+        raise RuntimeError("a video needs a display")
 
     def stop_video(self) -> None: ...
     def set_video_muted(self, muted: bool) -> None: ...
@@ -170,7 +171,7 @@ class ConsoleUi:
         return {"kind": ""}
 
     def show_quiz(self, topic: str, questions: Any, grade: Any = None) -> None:
-        self._needs_window("A quiz")
+        raise RuntimeError("a quiz needs a display")  # it is read out instead
 
     def hide_quiz(self) -> None: ...
 

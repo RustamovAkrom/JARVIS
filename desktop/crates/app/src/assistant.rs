@@ -282,8 +282,6 @@ impl Assistant {
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(live))
             .on_click(cx.listener(|this, _, _, cx| this.press_orb(cx)))
-            // Pulling it moves the window; pressing it does not.
-            .on_drag_start_move()
             .child(self.orb_view(side, colors.live, window))
     }
 
@@ -320,16 +318,15 @@ impl Assistant {
                             .aria_label(self.talk.status().say(language))
                             .text_size(px(13.0))
                             .text_color(colors.soft)
-                            .on_mouse_down(MouseButton::Left, |_, window, _| {
-                                window.start_window_move();
-                            })
                             .child(self.talk.status().say(language)),
                     )
                     .child(
-                        Input::new(&self.input)
-                            .appearance(false)
-                            .px_0()
-                            .aria_label(Word::Placeholder.say(language)),
+                        div().stays_put().child(
+                            Input::new(&self.input)
+                                .appearance(false)
+                                .px_0()
+                                .aria_label(Word::Placeholder.say(language)),
+                        ),
                     ),
             )
             .when(!self.talk.trusted.is_empty(), |bar| {
@@ -606,7 +603,7 @@ impl Render for Assistant {
                     let _ = this.update(cx, |this, cx| this.fit(card, window, cx));
                 }
             })
-            .child(card.flex_shrink_0())
+            .child(card.flex_shrink_0().moves_window())
     }
 }
 

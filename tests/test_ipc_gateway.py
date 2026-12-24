@@ -379,6 +379,27 @@ def test_a_panel_lives_as_long_as_the_window_shows_it(ui, endpoint):
     assert not panels.is_open("system")
 
 
+def test_the_microphone_is_closed_while_a_video_can_be_heard(ui, endpoint):
+    ui._video_sound(True)
+    assert ui.muted
+    ui._video_sound(False)
+    assert not ui.muted
+    # Closed by the person: it stays closed.
+    ui._set_muted(True)
+    ui._video_sound(True)
+    ui._video_sound(False)
+    assert ui.muted
+
+
+def test_nothing_is_shown_while_locked_and_stopping_starts_nothing(ui):
+    ui.stop_video()
+    assert not ui.video_is_playing() and not ui._win.opened
+    ui.auth_locked = True
+    with pytest.raises(RuntimeError):
+        ui.show_video("a.mp4")
+    assert not ui._win.opened
+
+
 def test_a_failure_is_shown_even_when_nobody_was_connected(ui, endpoint):
     ui.write_log("ERR: no connection")
     peer = Peer(endpoint)

@@ -137,13 +137,18 @@ def _quote_summary(symbol: str) -> dict:
 
     meta = result[0].get("meta") or {}
     price = meta.get("regularMarketPrice")
-    prev_close = meta.get("chartPreviousClose")
-    change = (
-        meta.get("regularMarketPrice") - meta.get("chartPreviousClose")
-        if price is not None and prev_close is not None
-        else None
-    )
+    # `chartPreviousClose` is the close before the whole range, a month ago.
     change_pct = meta.get("regularMarketChangePercent")
+    prev_close = None
+    if price is not None and change_pct is not None and change_pct > -100:
+        prev_close = price / (1 + change_pct / 100)
+    else:
+        quote = ((result[0].get("indicators") or {}).get("quote") or [{}])[0]
+        closes = [one for one in quote.get("close") or [] if one is not None]
+        prev_close = closes[-2] if len(closes) > 1 else None
+        if price is not None and prev_close:
+            change_pct = (price / prev_close - 1) * 100
+    change = price - prev_close if price is not None and prev_close else None
     volume = meta.get("regularMarketVolume")
     market = meta.get("fullExchangeName") or meta.get("exchangeName") or "Market"
     return {
@@ -265,9 +270,11 @@ def _news_headlines(symbol: str, limit: int = 5) -> list[dict]:
 def _technical_summary(
     symbol: str, range_name: str = "1mo", interval: str = "1d"
 ) -> dict:
+    if interval == "1d" and range_name in ("1d", "5d", "1mo"):
+        range_name = "6mo"  # a 50-day average needs more than a month
     history = _chart_history(symbol, range_name=range_name, interval=interval)
     closes = [entry["close"] for entry in history]
-    if len(closes) < 20:
+    if len(closes) < 50:
         return {
             "bias": "Insufficient data",
             "summary": "Not enough price history for a reliable technical read.",

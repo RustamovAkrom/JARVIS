@@ -1,7 +1,7 @@
 //! What each system does differently. Windows for now; elsewhere the window
 //! grows downwards, and motion is not reduced.
 
-use gpui_kit::{Pixels, Size, Window};
+use gpui_kit::{App, Pixels, Size, Window};
 
 use crate::places::Spot;
 
@@ -58,6 +58,21 @@ pub fn resize(
     }
 }
 
+/// The window follows the pointer until the button is let go. The toolkit can
+/// do this everywhere but on Windows, where its call does nothing. The system
+/// answers by calling into the window, so it is asked a moment later.
+pub fn drag(window: &Window, cx: &App) {
+    #[cfg(windows)]
+    if let Some(handle) = windows::handle(window) {
+        cx.spawn(async move |_| windows::drag(handle)).detach();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cx;
+        window.start_window_move();
+    }
+}
+
 /// The person asked the system for less movement.
 pub fn wants_stillness() -> bool {
     #[cfg(windows)]
@@ -77,9 +92,10 @@ mod windows {
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowRect, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOZORDER,
-        SetWindowPos, SystemParametersInfoW,
+        GetClientRect, GetWindowRect, HTCAPTION, PostMessageW, SC_MOVE, SPI_GETCLIENTAREAANIMATION,
+        SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND,
     };
 
     pub fn handle(window: &gpui_kit::Window) -> Option<isize> {
@@ -164,6 +180,16 @@ mod windows {
                 edges.bottom - edges.top,
                 SWP_NOACTIVATE | SWP_NOZORDER,
             );
+        }
+    }
+
+    /// As if the window was taken by its title bar.
+    pub fn drag(handle: isize) {
+        // SAFETY: a window that was closed meanwhile makes the calls fail.
+        unsafe {
+            ReleaseCapture();
+            let by_title = (SC_MOVE | HTCAPTION) as usize;
+            PostMessageW(handle as HWND, WM_SYSCOMMAND, by_title, 0);
         }
     }
 

@@ -20,6 +20,7 @@ from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
+from jarvis_core.display import Door
 from jarvis_core.settings import Page, Refused, Setting, Settings, _t
 
 _STATES: dict[str, m.State] = {
@@ -106,6 +107,9 @@ class RemoteUi(ConsoleUi):
         # In the order they were made, and never in the way of Stop.
         self._changes = ThreadPoolExecutor(1, "settings")
         self._slow_changes: set[str] = set()
+        # What the core draws itself. Plugins look for the window under `_win`.
+        self._win = Door(self._video_sound, self._quiz_done)
+        self._muted_for_video = False
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
 
@@ -141,9 +145,8 @@ class RemoteUi(ConsoleUi):
             case m.Wake():
                 self._call(self.on_wake_manual)
             case m.SetMuted(muted=muted):
-                with self._gateway.lock:
-                    self.muted = muted
-                    self._gateway.emit(m.MutedChanged(muted=muted))
+                self._muted_for_video = False  # the person decides
+                self._set_muted(muted)
             case m.Shutdown():
                 self.closed.set()
             case m.CancelQuestion(id=question):
@@ -400,14 +403,93 @@ class RemoteUi(ConsoleUi):
             )
         )
 
-    def hide_panel(self, key: str) -> None:
-        self._gateway.emit(m.PanelHidden(key=key))
+    # ── the stage: what this process draws itself, see gui.stage ─────────────
+
+    def _set_muted(self, muted: bool) -> None:
+        with self._gateway.lock:
+            self.muted = muted
+            self._gateway.emit(m.MutedChanged(muted=muted))
+
+    def _video_sound(self, heard: bool) -> None:
+        """The microphone is closed while a video can be heard: JARVIS cannot
+        tell a voice in a film from the person's."""
+        if heard and not self.muted:
+            self._muted_for_video = True
+            self._set_muted(True)
+        elif not heard and self._muted_for_video:
+            self._muted_for_video = False
+            self._set_muted(False)
+
+    def _quiz_done(self, report: str) -> None:
+        if self.on_text_command is not None:
+            threading.Thread(
+                target=self.on_text_command, args=(report,), daemon=True
+            ).start()
+
+    def _on_stage(self, job: Callable[[Any], Any]) -> None:
+        """Changes the stage if there is one; never makes one."""
+        if self._win.opened:
+            try:
+                self._win.run(job, timeout=5.0)
+            except RuntimeError as exc:
+                print(f"[Display] {exc}")
+
+    def _may_show(self) -> None:
+        if self.auth_locked:
+            raise RuntimeError("JARVIS is locked")
+
+    def show_image(self, path: str, title: str = "") -> None:
+        self.show_image_bytes(Path(path).read_bytes(), title)
+
+    def show_image_bytes(self, image_bytes: bytes, title: str = "") -> None:
+        self._may_show()
+        data = bytes(image_bytes)
+        if not self._win.run(lambda stage: stage.show_picture(data, title)):
+            raise RuntimeError("this is not a picture")
+
+    def show_video(
+        self, source: str, title: str = "", muted: bool = True, audio_source: str = ""
+    ) -> None:
+        self._may_show()
+        self._win.run(
+            lambda stage: stage.show_video(source, title, muted, audio_source)
+        )
 
     def stop_video(self) -> None:
         # "Close it" is said of whatever is on the screen.
         from core import panels
 
         panels.hide_all()
+        self._on_stage(lambda stage: stage.take_away())
+
+    def set_video_muted(self, muted: bool) -> None:
+        self._on_stage(lambda stage: stage.video and stage.video.mute(muted))
+
+    def video_is_playing(self) -> bool:
+        return self._win.opened and bool(
+            self._win.run(lambda stage: stage.video and stage.video.on)
+        )
+
+    def video_state(self) -> dict:
+        shown = self._win.opened and self._win.run(lambda s: s.showing_picture())
+        return {"kind": "image" if shown else ""}
+
+    def show_quiz(self, topic: str, questions: Any, grade: Any = None) -> None:
+        self._may_show()
+        self._win.run(lambda stage: stage.show_quiz(topic, questions, grade))
+
+    def hide_quiz(self) -> None:
+        self._on_stage(lambda stage: stage.hide_quiz())
+
+    def start_camera_stream(self) -> None:
+        self._may_show()
+        self._win.run(lambda stage: stage.start_camera_stream())
+
+    def stop_camera_stream(self) -> None:
+        self._on_stage(lambda stage: stage._cam_stop.set())
+
+    def hide_panel(self, key: str) -> None:
+        self._gateway.emit(m.PanelHidden(key=key))
 
     def set_confirm_approver(self, approver: Any) -> None:
         self._approver = approver
@@ -450,6 +532,7 @@ class RemoteUi(ConsoleUi):
 
         trust.end("the window went away")
         panels.all_closed()
+        self._on_stage(lambda stage: stage.clear())
 
         asked = self._asked
         if asked is not None:
@@ -457,6 +540,7 @@ class RemoteUi(ConsoleUi):
 
     def show_auth_lock(self, verifier: Any, mode: str = "jarvis") -> None:
         super().show_auth_lock(verifier, mode)
+        self._on_stage(lambda stage: stage.clear())
         self._gateway.emit(m.StateChanged(state="locked"))
 
     def prompt_reconfig(self) -> None:

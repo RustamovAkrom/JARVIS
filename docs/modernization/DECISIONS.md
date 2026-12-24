@@ -179,3 +179,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Telegram chats.** Pressing the button that lists the chats is the permission for that one list. A call by the model still asks as before.
 **Not solved here.** Keys of the model providers are stored unprotected, as before. That is step 6 of Phase 2.
 **Plugins switch.** Two keys existed. Off in either one shows as off, and switching on sets both.
+
+## ADR-022: The core draws with Qt only when something needs it. Accepted
+
+**Decision.** The core keeps its main thread free (`core/guithread.py`). The first plugin, video or picture that needs Qt starts it there; the conversation runs on a thread of its own. What is drawn appears in one ordinary window, `gui/stage.py`. Plugins find it under the names they know from the old window.
+**Why.** 49 plugins load, but those that draw failed with the new window, and the video player said it was playing while nothing was shown. Writing every board again in Rust first would leave them broken for weeks. Rust has no video player here either.
+**Kept.** A core without Qt still starts, and one that draws nothing never starts Qt. Without a display `show_video` and `show_quiz` fail loudly, so the browser is opened or the quiz is read out. Nothing is shown while JARVIS is locked, and the window closes with the interface.
+**Cost.** These boards keep the old look until they are drawn by the Rust window.

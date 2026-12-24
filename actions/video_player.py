@@ -247,15 +247,17 @@ def video_player(
     if not source:
         return "What should I play?"
 
+    muted = params.get("sound") is not True
+    how = "muted" if muted else "with sound; the microphone is off while it plays"
     local = _local_path(source)
     if local:
-        player.show_video(local, Path(local).name, muted=True)
-        return f"Playing {Path(local).name} on the display, muted."
+        player.show_video(local, Path(local).name, muted=muted)
+        return f"Playing {Path(local).name} on the display, {how}."
 
     # A direct media URL can go straight to the player; a YouTube page cannot.
     if _is_url(source) and not _YT.search(source):
-        player.show_video(source, source.rsplit("/", 1)[-1][:44], muted=True)
-        return "Playing that on the display, muted."
+        player.show_video(source, source.rsplit("/", 1)[-1][:44], muted=muted)
+        return f"Playing that on the display, {how}."
 
     # ANSWER FIRST, OPEN SECOND.
     #
@@ -270,7 +272,7 @@ def video_player(
     # The same shape whatsapp_call uses, and for the same reason.
     threading.Thread(
         target=_play_youtube,
-        args=(player, source, _begin_open()),
+        args=(player, source, _begin_open(), muted),
         daemon=True,
         name="video-open",
     ).start()
@@ -279,7 +281,7 @@ def video_player(
     return f"status=opening source={source}"
 
 
-def _play_youtube(player, source: str, token: int) -> None:
+def _play_youtube(player, source: str, token: int, muted: bool = True) -> None:
     """The part that takes seconds. Speaks only if something goes wrong —
     silence means the video is on screen, which the user can see for
     themselves."""
@@ -294,7 +296,9 @@ def _play_youtube(player, source: str, token: int) -> None:
 
     if url:
         try:
-            player.show_video(url, title or source, muted=True, audio_source=audio_url)
+            player.show_video(
+                url, title or source, muted=muted, audio_source=audio_url
+            )
             return
         except Exception as e:  # noqa: BLE001
             err = str(e)
@@ -338,8 +342,8 @@ TOOL = {
         "video on the screen', 'stop the video', 'videoyu kapat', 'turn the "
         "sound on', 'sesi aç', 'mute it'. Accepts a local file path, a direct "
         "video URL, a YouTube link, or a description to search YouTube for. "
-        "Video always starts MUTED — only call action='unmute' when the user "
-        "actually asks to hear it. "
+        "It starts MUTED, unless sound=true: pass that when they want to HEAR "
+        "it, such as music or a song. "
         "This returns the moment it is asked, before the picture appears: when "
         "it answers 'status=opening', say in one short sentence that you are "
         "putting it on the display, and do not wait or call it again. "
@@ -370,6 +374,11 @@ TOOL = {
                     "a YouTube link, or what to search YouTube for. Pass what "
                     "the user actually named, in their own words."
                 ),
+            },
+            "sound": {
+                "type": "BOOLEAN",
+                "description": "For action='play': true for music, a song, or "
+                "when they ask to hear it.",
             },
         },
         "required": ["action"],
