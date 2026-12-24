@@ -65,6 +65,12 @@
     {
       "type": "trust.end",
       "payload": {}
+    },
+    {
+      "type": "panel.close",
+      "payload": {
+        "key": "Привет, o‘zbek"
+      }
     }
   ],
   "events": [
@@ -149,8 +155,50 @@
     {
       "type": "content",
       "payload": {
+        "key": "Привет, o‘zbek",
         "title": "Привет, o‘zbek",
         "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "panel",
+      "payload": {
+        "key": "Привет, o‘zbek",
+        "title": "Привет, o‘zbek",
+        "subtitle": "Привет, o‘zbek",
+        "meters": [
+          {
+            "label": "Привет, o‘zbek",
+            "value": 0.5,
+            "text": "Привет, o‘zbek",
+            "level": "critical"
+          }
+        ],
+        "curves": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek",
+            "points": [
+              0.5
+            ],
+            "low": 0.5,
+            "high": 0.5
+          }
+        ],
+        "rows": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek"
+          }
+        ],
+        "source": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "panel.closed",
+      "payload": {
+        "key": "Привет, o‘zbek"
       }
     },
     {

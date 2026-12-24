@@ -4,17 +4,24 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod desk;
 mod link;
 mod orb;
+mod places;
 mod platform;
+mod sheet;
+mod style;
 mod talk;
 mod words;
 
 use assistant::{Assistant, Escape};
 use gpui_kit::*;
+use places::Places;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 // The icons the components need do not include these.
-gpui_kit::assets::icon_assets!(MoreIcons, [MicOff, OctagonX, ShieldCheck]);
+gpui_kit::assets::icon_assets!(MoreIcons, [Copy, MicOff, OctagonX, ShieldCheck]);
 
 struct Icons;
 
@@ -41,6 +48,7 @@ fn every_icon_exists() {
         "shield-check",
         "chevron-down",
         "close",
+        "copy",
     ] {
         let found = Icons.load(&format!("icons/{name}.svg")).unwrap();
         assert!(found.is_some(), "{name}");
@@ -52,7 +60,11 @@ fn main() {
         gpui_kit::init(cx);
         // Closing the window comes first, the core's farewell after it.
         cx.set_quit_mode(QuitMode::Explicit);
-        cx.bind_keys([KeyBinding::new("escape", Escape, Some("Assistant"))]);
+        cx.bind_keys([
+            KeyBinding::new("escape", Escape, Some("Assistant")),
+            KeyBinding::new("escape", Escape, Some("Sheet")),
+        ]);
+        let places = Rc::new(RefCell::new(Places::load()));
         let (link, updates, worker) = link::start();
         let stop = link.clone();
         let quit = move |cx: &mut App| {
@@ -68,7 +80,7 @@ fn main() {
             .detach();
         };
         let opened = cx.open_window(options(cx), |window, cx| {
-            let view = cx.new(|cx| Assistant::new(link, updates, quit, window, cx));
+            let view = cx.new(|cx| Assistant::new(link, updates, places, quit, window, cx));
             let closing = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 let _ = closing.update(cx, |view, cx| view.quit(window, cx));
@@ -89,16 +101,5 @@ fn options(cx: &App) -> WindowOptions {
         let left = screen.center().x - size.width / 2.0;
         Bounds::new(point(left, screen.bottom() - size.height), size)
     });
-    WindowOptions {
-        window_bounds: bounds.map(WindowBounds::Windowed),
-        titlebar: None,
-        focus: false,
-        kind: WindowKind::PopUp,
-        is_resizable: false,
-        is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Transparent,
-        inactive_frame_interval: None,
-        app_id: Some("jarvis-desktop".to_owned()),
-        ..Default::default()
-    }
+    style::floating(bounds)
 }

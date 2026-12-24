@@ -53,6 +53,7 @@ Defects found and fixed in Phase 2:
 | B24 | Started by the new window on Windows, the core hung when it ran a plugin that a person had added | `test_headless_core.py` |
 | B25 | A window title chosen by the model could run any PowerShell command | `test_computer_setting.py` |
 | B26 | The screen agent could not do a single step: every request to the model failed before it was sent | `test_screen_agent_requests.py` |
+| B27 | The weather panel opened, but the model got no numbers to say ("the facts could not be written") | `test_panels.py` |
 
 **Which profiles take over older data**
 
@@ -153,7 +154,7 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 
 | Risk | Level | Mitigation |
 | --- | --- | --- |
-| Qt windows inside plugins | High | Declarative panels, temporary Qt host |
+| Qt windows inside plugins | High | Declarative panels (`core/panels.py`). Done for system, weather and battery; the other plugins still draw with Qt |
 | Tightened permissions surprise users | High | Clear first-use prompts, release notes |
 | Secret migration loses a key | High | Backup, verify by reading back before replacing |
 | Rich chat text in Slint | High | Spike before commitment |

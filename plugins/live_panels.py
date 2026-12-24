@@ -112,7 +112,23 @@ PLUGIN = {
 }
 
 
-def _boards():
+class _InterfacePanels:
+    """The boards' functions, for an interface that draws panels itself."""
+
+    def __init__(self) -> None:
+        from core import panels
+        from plugins import _live_panels_data as data
+
+        self.show_system, self.show_weather = data.show_system, data.show_weather
+        self.weather_for, self.gpu_load = data.weather_for, data.gpu_load
+        self.system_drive, self.close_all = data.system_drive, panels.hide_all
+
+
+def _boards(player=None):
+    from core import panels
+
+    if panels.can_show(player):
+        return _InterfacePanels()
     try:
         from plugins import _live_panels_core as lb
     except ImportError:  # loaded outside the package
@@ -168,7 +184,7 @@ def _on_cover(kind: str, **options) -> str:
 
 
 def _where(cover: str) -> str:
-    return f"on the {cover}" if cover else "on the HUD"
+    return f"on the {cover}" if cover else "on the screen"
 
 
 def _system(player, lb) -> str:
@@ -184,10 +200,10 @@ def _system(player, lb) -> str:
     gpu = lb.gpu_load()
     up = time.time() - psutil.boot_time()
     facts = (
-        f"CPU {cpu:.0f}%, RAM {vm.percent:.0f}% ({vm.used / 1024 ** 3:.1f} of "
-        f"{vm.total / 1024 ** 3:.1f} GB), "
+        f"CPU {cpu:.0f}%, RAM {vm.percent:.0f}% ({vm.used / 1024**3:.1f} of "
+        f"{vm.total / 1024**3:.1f} GB), "
         + (f"GPU {gpu:.0f}%, " if gpu is not None else "")
-        + f"disk {du.percent:.0f}% full ({du.free / 1024 ** 3:.0f} GB free), "
+        + f"disk {du.percent:.0f}% full ({du.free / 1024**3:.0f} GB free), "
         f"uptime {int(up // 3600)}h {int(up % 3600 // 60)}m, {len(psutil.pids())} processes. "
         "The busiest processes are listed on the panel."
     )
@@ -201,6 +217,32 @@ def _system(player, lb) -> str:
         + facts
         + " Answer briefly in the user's language; mention anything near its limit."
     )
+
+
+def _weather_facts(fc: dict) -> str:
+    """The panel's numbers in words, so that they can be spoken."""
+    from plugins._live_panels_data import _WMO, _rain_text
+
+    def sky(code: int) -> str:
+        return _WMO.get(code, ("unclear", ""))[0].lower()
+
+    now, daily = fc["current"], fc["daily"]
+    facts = [
+        f"Now {now['temperature_2m']:.0f}°C, {sky(now['weather_code'])}, feels like "
+        f"{now['apparent_temperature']:.0f}°C, wind {now['wind_speed_10m']:.0f} km/h."
+    ]
+    for i, day in enumerate(daily["time"][:7]):
+        low, high = daily["temperature_2m_min"][i], daily["temperature_2m_max"][i]
+        if low is None or high is None:
+            continue
+        rain = _rain_text(
+            daily["precipitation_probability_max"][i], daily["precipitation_sum"][i]
+        )
+        facts.append(
+            f"{day}: {low:.0f} to {high:.0f}°C, {sky(daily['weather_code'][i])}, "
+            f"rain {rain}."
+        )
+    return " ".join(facts) + " Say briefly only what was asked about."
 
 
 def _weather(player, lb, city: str, when: str) -> str:
@@ -241,6 +283,8 @@ def _weather(player, lb, city: str, when: str) -> str:
         from actions.weather_report import facts_for
 
         facts = facts_for(city, when)  # the same numbers, cached a moment ago
+    except ImportError:  # a host whose weather tool only opens a page
+        facts = _weather_facts(fc)
     except Exception as e:
         facts = f"(the facts could not be written: {type(e).__name__})"
     return (
@@ -257,8 +301,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if not action:
         action = "weather" if city else "system"
     try:
-        lb = _boards()
-        _hook_close(player, lb)
+        lb = _boards(player)
+        if not isinstance(lb, _InterfacePanels):
+            _hook_close(player, lb)
         if action in ("close", "hide", "stop"):
             lb.close_all()
             return "status=done closed=live panel"

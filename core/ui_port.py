@@ -91,6 +91,14 @@ class UiPanels(Protocol):
     def stop_camera_stream(self) -> None: ...
 
 
+class UiLivePanels(Protocol):
+    """Only of an interface that draws panels itself, so not one of PARTS. Plugins
+    ask `core.panels.can_show` first; in the Qt window they paint their own."""
+
+    def show_panel(self, panel: Any) -> bool: ...
+    def hide_panel(self, key: str) -> None: ...
+
+
 class UiLifecycle(Protocol):
     """Start, settings and end."""
 

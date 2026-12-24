@@ -202,6 +202,7 @@ def test_the_list_of_commands_is_closed():
         "question.cancel",
         "question.approve",
         "trust.end",
+        "panel.close",
     }
 
 
@@ -222,6 +223,10 @@ def test_an_interface_that_returns_gets_the_state_again(endpoint, gateway):
     third = Peer(endpoint)  # the second one hangs and never closed
     assert third.event("snapshot")
     assert second.closed()
+    # The connection ends a moment before the handler is told.
+    until = time.monotonic() + 5
+    while gateway.handler.left < 2 and time.monotonic() < until:
+        time.sleep(0.01)
     assert gateway.handler.left == 2
     gateway.emit(m.Notice(severity="info", text="to the newest"))
     assert third.event("notice")["payload"]["text"] == "to the newest"
@@ -338,6 +343,38 @@ def test_a_conversation_reaches_the_core_and_comes_back(ui, endpoint):
     again = Peer(endpoint).event("snapshot")["payload"]
     assert [line["text"] for line in again["lines"]] == ["привет", "здравствуйте"]
     assert again["state"] == "thinking"
+
+
+def test_a_panel_lives_as_long_as_the_window_shows_it(ui, endpoint):
+    from core import panels
+    from core.panels import Curve, Meter, Panel
+
+    def draw():
+        # A measurement can be anything; what is sent must be drawable.
+        return Panel(
+            "system",
+            "ПК",
+            meters=(Meter("CPU", 130.0, "130%"),),
+            curves=(Curve("Net", "", (1.0, float("nan")), 0, 2),),
+        )
+
+    ui.core_started()
+    assert not panels.show(ui, draw, every=0.01), "there is no window yet"
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    assert panels.show(ui, draw, every=0.01)
+    shown = peer.event("panel")["payload"]
+    assert shown["meters"][0]["value"] == 100.0
+    assert shown["curves"][0]["points"] == [1.0, 0.0]
+    assert peer.ask("panel.close", key="system")["kind"] == "ok"
+    assert not panels.is_open("system")
+    assert peer.events[-1]["type"] == "panel.closed"
+    assert panels.show(ui, draw)
+    ui.stop_video()
+    assert peer.event("panel.closed")["payload"] == {"key": "system"}
+    assert panels.show(ui, draw)
+    ui.interface_left()
+    assert not panels.is_open("system")
 
 
 def test_a_failure_is_shown_even_when_nobody_was_connected(ui, endpoint):

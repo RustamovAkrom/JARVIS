@@ -9,12 +9,14 @@ from __future__ import annotations
 import hmac
 import io
 import json
+import math
 import secrets
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
+from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 
 _STATES: dict[str, m.State] = {
@@ -114,6 +116,12 @@ class RemoteUi(ConsoleUi):
                 from core import trust
 
                 trust.end("you ended it")
+            case m.ClosePanel(key=key):
+                from core import panels
+
+                panels.closed(key)
+                # Tells the window that no older picture is still on its way.
+                self.hide_panel(key)
 
     def _approve(self, answer: m.ApproveQuestion) -> None:
         from core import confirm
@@ -241,8 +249,59 @@ class RemoteUi(ConsoleUi):
 
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(
-            m.Content(title=str(title)[:100_000], text=str(text)[:100_000])
+            m.Content(
+                key=str(key)[:200],
+                title=str(title)[:100_000],
+                text=str(text)[:100_000],
+            )
         )
+
+    def show_panel(self, panel: Panel) -> bool:
+        """Drawn by the window, see core.panels. False when there is none."""
+
+        def finite(value: float) -> float:
+            return float(value) if math.isfinite(value) else 0.0
+
+        return self._gateway.emit(
+            m.PanelShown(
+                key=panel.key,
+                title=panel.title,
+                subtitle=panel.subtitle,
+                meters=[
+                    m.Meter(
+                        label=one.label,
+                        value=min(100.0, max(0.0, finite(one.value))),
+                        text=one.text,
+                        level=one.level,
+                    )
+                    for one in panel.meters
+                ],
+                curves=[
+                    m.Curve(
+                        label=one.label,
+                        text=one.text,
+                        points=[finite(value) for value in one.points],
+                        low=finite(one.low),
+                        high=finite(one.high),
+                    )
+                    for one in panel.curves
+                ],
+                rows=[
+                    m.Row(label=one.label, text=one.text, note=one.note)
+                    for one in panel.rows
+                ],
+                source=panel.source,
+            )
+        )
+
+    def hide_panel(self, key: str) -> None:
+        self._gateway.emit(m.PanelHidden(key=key))
+
+    def stop_video(self) -> None:
+        # "Close it" is said of whatever is on the screen.
+        from core import panels
+
+        panels.hide_all()
 
     def set_confirm_approver(self, approver: Any) -> None:
         self._approver = approver
@@ -281,9 +340,10 @@ class RemoteUi(ConsoleUi):
 
     def interface_left(self) -> None:
         # Nobody is looking at the question any more.
-        from core import confirm, trust
+        from core import confirm, panels, trust
 
         trust.end("the window went away")
+        panels.all_closed()
 
         asked = self._asked
         if asked is not None:

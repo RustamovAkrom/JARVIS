@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 1;
+pub const MINOR: i64 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -67,6 +67,16 @@ pub enum Danger {
     Privileged,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PanelLevel {
+    #[serde(rename = "normal")]
+    Normal,
+    #[serde(rename = "warning")]
+    Warning,
+    #[serde(rename = "critical")]
+    Critical,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -78,6 +88,32 @@ pub struct ChatInfo {
 pub struct Line {
     pub role: Role,
     pub text: String,
+}
+
+/// A share of something, 0 to 100.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Meter {
+    pub label: String,
+    pub value: f64,
+    pub text: String,
+    pub level: PanelLevel,
+}
+
+/// Values at equal distances, drawn between `low` and `high`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Curve {
+    pub label: String,
+    pub text: String,
+    pub points: Vec<f64>,
+    pub low: f64,
+    pub high: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Row {
+    pub label: String,
+    pub text: String,
+    pub note: String,
 }
 
 /// The payload of an "error".
@@ -147,6 +183,11 @@ pub enum Command {
     #[serde(rename = "trust.end")]
     EndTrust {
     },
+    /// The person closed a panel; it needs no more updates.
+    #[serde(rename = "panel.close")]
+    ClosePanel {
+        key: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -198,8 +239,25 @@ pub enum Event {
     /// A result that is longer than a sentence.
     #[serde(rename = "content")]
     Content {
+        key: String,
         title: String,
         text: String,
+    },
+    /// A live panel. The next one with the same key replaces it.
+    #[serde(rename = "panel")]
+    PanelShown {
+        key: String,
+        title: String,
+        subtitle: String,
+        meters: Vec<Meter>,
+        curves: Vec<Curve>,
+        rows: Vec<Row>,
+        source: String,
+    },
+    /// A panel is closed, also after the person closed it.
+    #[serde(rename = "panel.closed")]
+    PanelHidden {
+        key: String,
     },
     /// An action that waits for the person. Show all of it.
     #[serde(rename = "question")]

@@ -5,14 +5,16 @@ use std::time::{Duration, Instant};
 use gpui_kit::base::input::InputEvent;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Icon, Theme, ThemeMode};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
+use crate::desk::Desk;
 use crate::link::{Link, Update};
 use crate::orb::Orb;
-use crate::platform;
+use crate::places::ASSISTANT;
+use crate::platform::{self, Hold};
+use crate::style::{Colors, MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, tool};
 use crate::talk::{Answer, Body, Talk};
 use crate::words::{Language, Word};
 
@@ -20,8 +22,6 @@ actions!(assistant, [Escape]);
 
 const WIDTH: f32 = 560.0;
 const FOLDED_WIDTH: f32 = 190.0;
-/// Room for the shadow around the card.
-const MARGIN: f32 = 14.0;
 /// Before the first layout has been measured.
 const FIRST_HEIGHT: f32 = 76.0;
 const LONGEST_BODY: f32 = 360.0;
@@ -33,42 +33,6 @@ const LONGEST_MESSAGE: usize = 100_000;
 
 pub fn first_size() -> Size<Pixels> {
     size(px(WIDTH + MARGIN * 2.0), px(FIRST_HEIGHT + MARGIN * 2.0))
-}
-
-/// Neutral surfaces and one colour, which means JARVIS. From the prototype.
-struct Colors {
-    surface: Hsla,
-    ink: Hsla,
-    soft: Hsla,
-    rule: Hsla,
-    live: Hsla,
-    bad: Hsla,
-}
-
-impl Colors {
-    fn of(window: &Window) -> Colors {
-        let [surface, ink, soft, rule, live, bad] = if is_dark(window) {
-            [0x1b1b1a, 0xefefec, 0xa5a5a0, 0x333331, 0x3fd0ec, 0xff8a80]
-        } else {
-            [0xffffff, 0x1a1a19, 0x5d5d59, 0xe2e2df, 0x006d85, 0xb3261e]
-        }
-        .map(|hex| rgb(hex).into());
-        Colors {
-            surface,
-            ink,
-            soft,
-            rule,
-            live,
-            bad,
-        }
-    }
-}
-
-fn is_dark(window: &Window) -> bool {
-    matches!(
-        window.appearance(),
-        WindowAppearance::Dark | WindowAppearance::VibrantDark
-    )
 }
 
 type Quit = Box<dyn FnOnce(&mut App)>;
@@ -84,7 +48,8 @@ pub struct Assistant {
     asked: Option<Instant>,
     still: bool,
     scroll: ScrollHandle,
-    placed: Size<Pixels>,
+    placement: Placement,
+    desk: Entity<Desk>,
     quit: Option<Quit>,
     _subscriptions: Vec<Subscription>,
 }
@@ -93,6 +58,7 @@ impl Assistant {
     pub fn new(
         link: Link,
         updates: async_channel::Receiver<Update>,
+        places: SharedPlaces,
         quit: impl FnOnce(&mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -108,6 +74,9 @@ impl Assistant {
                 follow_theme(window, cx);
                 cx.notify();
             }),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.placement.moved(window, cx);
+            }),
         ];
         follow_theme(window, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -120,7 +89,6 @@ impl Assistant {
         })
         .detach();
         let mut this = Assistant {
-            link,
             talk: Talk::new(Language::English),
             orb: Orb::new(),
             input,
@@ -129,8 +97,10 @@ impl Assistant {
             asked: None,
             still: platform::wants_stillness(),
             scroll: ScrollHandle::new(),
-            placed: first_size(),
+            placement: Placement::new(ASSISTANT, Hold::Bottom, places.clone()),
+            desk: cx.new(|_| Desk::new(link.clone(), places)),
             quit: Some(Box::new(quit)),
+            link,
             _subscriptions: subscriptions,
         };
         this.translate(window, cx);
@@ -154,6 +124,7 @@ impl Assistant {
             }
             return;
         }
+        self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
         let language = self.talk.language;
         if let Update::Refused(Command::Send { text, .. }, _) = &update {
             let text = text.clone();
@@ -238,6 +209,7 @@ impl Assistant {
 
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(quit) = self.quit.take() {
+            self.desk.update(cx, |desk, cx| desk.close_all(cx));
             window.remove_window();
             cx.defer(quit);
         }
@@ -247,11 +219,7 @@ impl Assistant {
     fn fit(&mut self, card: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let room = px(MARGIN * 2.0);
         let wanted = size(self.width() + room, (card.size.height + room).ceil());
-        if wanted != self.placed {
-            self.placed = wanted;
-            let place = platform::resize_upwards(window, wanted);
-            cx.spawn(async move |_, _| place()).detach();
-        }
+        self.placement.fit(wanted, window, cx);
     }
 
     fn fold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -319,15 +287,6 @@ impl Assistant {
             .child(self.orb_view(side, colors.live, window))
     }
 
-    fn tool(id: &'static str, icon: &'static str, label: impl Into<SharedString>) -> Button {
-        let label = label.into();
-        Button::new(id)
-            .ghost()
-            .icon(Icon::empty().path(icon))
-            .accessibility_label(label.clone())
-            .tooltip(label)
-    }
-
     fn bar(
         &mut self,
         colors: &Colors,
@@ -377,17 +336,17 @@ impl Assistant {
                 let told = Word::AskAgain.say(language);
                 let label = format!("{told} {}", self.talk.trusted.join(", "));
                 bar.child(
-                    Self::tool("trusted", "icons/shield-check.svg", label).on_click(
+                    tool("trusted", "icons/shield-check.svg", label).on_click(
                         cx.listener(|this, _, _, _| this.link.send(Command::EndTrust {})),
                     ),
                 )
             })
             .child(
-                Self::tool("microphone", microphone, word.say(language))
+                tool("microphone", microphone, word.say(language))
                     .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
             )
             .child(
-                Self::tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language)).on_click(
+                tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language)).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.command(Command::StopEverything {});
                         cx.notify();
@@ -395,11 +354,11 @@ impl Assistant {
                 ),
             )
             .child(
-                Self::tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
+                tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
             )
             .child(
-                Self::tool("quit", "icons/close.svg", Word::Quit.say(language))
+                tool("quit", "icons/close.svg", Word::Quit.say(language))
                     .on_click(cx.listener(|this, _, window, cx| this.quit(window, cx))),
             )
     }
@@ -514,13 +473,6 @@ impl Assistant {
                 read.push(answer.clone());
                 vec![text(answer.clone())]
             }
-            Some(Body::Content { title, text: long }) => {
-                read.extend([title.clone(), long.clone()]);
-                vec![
-                    text(title.clone()).font_weight(FontWeight::SEMIBOLD),
-                    text(long.clone()),
-                ]
-            }
             Some(Body::Problem(problem)) => {
                 read.push(problem.clone());
                 vec![text(problem.clone()).text_color(colors.bad)]
@@ -581,28 +533,6 @@ impl Assistant {
             })
     }
 }
-
-fn follow_theme(window: &mut Window, cx: &mut App) {
-    let mode = if is_dark(window) {
-        ThemeMode::Dark
-    } else {
-        ThemeMode::Light
-    };
-    Theme::change(mode, Some(window), cx);
-}
-
-/// Lets an element move the window when it is pulled and still be pressed.
-trait MoveWindow: InteractiveElement + Sized {
-    fn on_drag_start_move(self) -> Self {
-        self.on_mouse_move(|event, window, _| {
-            if event.pressed_button == Some(MouseButton::Left) {
-                window.start_window_move();
-            }
-        })
-    }
-}
-
-impl<E: InteractiveElement> MoveWindow for E {}
 
 impl Render for Assistant {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -674,6 +604,7 @@ impl Render for Assistant {
 mod tests {
     use super::*;
     // `gpui_kit::*` has a `test` of its own, which expands to this one.
+    use crate::desk::Name;
     use core::prelude::v1::test;
     use jarvis_protocol::{ErrorCode, Line, Problem, Role as Speaker, State};
 
@@ -693,7 +624,9 @@ mod tests {
         let (tell, updates) = async_channel::unbounded();
         let mut view = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let assistant = cx.new(|cx| Assistant::new(link, updates, |_| {}, window, cx));
+            let assistant = cx.new(|cx| {
+                Assistant::new(link, updates, SharedPlaces::default(), |_| {}, window, cx)
+            });
             view = Some(assistant.clone());
             gpui_kit::base::Root::new(assistant, window, cx)
         });
@@ -907,5 +840,102 @@ mod tests {
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
         bench.tell(Event::Level { value: 0.001 });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+    }
+
+    fn panel(key: &str, title: &str) -> Event {
+        Event::PanelShown {
+            key: key.into(),
+            title: title.into(),
+            subtitle: String::new(),
+            meters: vec![jarvis_protocol::Meter {
+                label: "CPU".into(),
+                value: 95.0,
+                text: "95%".into(),
+                level: jarvis_protocol::PanelLevel::Critical,
+            }],
+            curves: vec![jarvis_protocol::Curve {
+                label: "Load".into(),
+                text: String::new(),
+                points: vec![1.0, 5.0, 3.0],
+                low: 0.0,
+                high: 5.0,
+            }],
+            rows: vec![],
+            source: String::new(),
+        }
+    }
+
+    impl<S: Fn() -> Vec<Command>> Bench<'_, S> {
+        fn names(&mut self) -> Vec<Name> {
+            self.cx.run_until_parked();
+            let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
+            // As many windows as it knows of, and the assistant's own.
+            let names = desk.read_with(self.cx, |desk, _| desk.names());
+            assert_eq!(self.cx.windows().len(), names.len() + 1);
+            names
+        }
+
+        fn close_by_hand(&mut self, name: &Name) {
+            let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
+            let sheet = desk.read_with(self.cx, |desk, _| desk.sheet(name));
+            let window = sheet.read_with(self.cx, |sheet, _| sheet.window).unwrap();
+            self.cx.update(|_, cx| {
+                window
+                    .update(cx, |_, window, cx| {
+                        sheet.update(cx, |sheet, cx| sheet.close(window, cx));
+                    })
+                    .unwrap();
+            });
+        }
+    }
+
+    #[gpui_kit::test]
+    fn panels_and_texts_have_windows_of_their_own(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let content = |text: &str| Event::Content {
+            key: String::new(),
+            title: "Recipe".into(),
+            text: text.into(),
+        };
+        let (weather, system) = (Name::Panel("weather".into()), Name::Panel("system".into()));
+        let text = Name::Text(String::new());
+        bench.tell(panel("system", "Computer"));
+        bench.tell(panel("system", "Computer again"));
+        bench.tell(panel("weather", "Tashkent"));
+        bench.tell(content("one"));
+        bench.tell(content("two"));
+        assert_eq!(bench.names(), [system.clone(), weather, text.clone()]);
+        assert!(
+            !bench
+                .view
+                .read_with(bench.cx, |view, _| view.talk.has_body())
+        );
+        bench.tell(Event::PanelHidden {
+            key: "weather".into(),
+        });
+        assert_eq!(bench.names(), [system, text.clone()]);
+        // Without the core nothing is live, but a text can still be read.
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert_eq!(bench.names(), std::slice::from_ref(&text));
+        bench.close_by_hand(&text);
+        assert_eq!(bench.names(), []);
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn a_closed_panel_stays_closed_until_it_is_asked_for(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let system = Name::Panel("system".into());
+        bench.tell(panel("system", "Computer"));
+        assert_eq!(bench.names(), std::slice::from_ref(&system));
+        bench.close_by_hand(&system);
+        let key = "system".to_owned();
+        assert_eq!((bench.sent)(), [Command::ClosePanel { key: key.clone() }]);
+        // It was on its way already.
+        bench.tell(panel("system", "Computer"));
+        assert_eq!(bench.names(), []);
+        bench.tell(Event::PanelHidden { key });
+        bench.tell(panel("system", "Computer"));
+        assert_eq!(bench.names(), [system]);
     }
 }

@@ -158,3 +158,13 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Model.** Move from `gemini-3.1-flash-live-preview` to `gemini-live-1`, its stable replacement: from end of speech to tool call 1.48 s against 1.85 s, five tries each. This is a separate tested change.
 **Not now.** `gemini-live-duplex-1`: beta, best in English only, not meant to stay on, and priced per minute.
 **To handle.** Connections last about an hour, and sessions with video two minutes unless context compression is on, so resuming is a requirement. A session with video costs about $0.02 a minute before output; it runs only while the person has it on.
+
+## ADR-019: Plugins describe a live panel, the interface draws it. Accepted
+
+**Decision.** A plugin gives `core/panels.py` a function that returns gauges, curves, rows and text. It is called again while the panel is open and stops when the panel is closed, by the person, by JARVIS or by a lost connection. Each interface draws the parts in its own way. The Qt window keeps its painted boards, which read the same data.
+**Why.** The boards were Qt widgets mixed with their data, so nothing without Qt could show them. Pixels sent from the core would not follow theme, scale or screen reader.
+**Limit.** A globe, a map or a diagram does not fit into gauges and rows. Those need parts of their own.
+
+## ADR-020: Fast control like Skydive is set aside. Accepted by the owner, 2026-12-24
+
+**Decision.** ADR-017 is not worked on now. The present screen agent stays. Parity of the Rust window comes first.

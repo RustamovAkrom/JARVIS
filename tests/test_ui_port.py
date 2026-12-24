@@ -20,6 +20,10 @@ def _tree(path: Path) -> ast.AST:
     return ast.parse(path.read_text(encoding="utf-8-sig"))
 
 
+# Asked for with core.panels.can_show, because the Qt window has none.
+LIVE_PANELS = ui_port.members(ui_port.UiLivePanels)
+
+
 def _used_on(tree: ast.AST, owner: str) -> set[str]:
     return {
         node.attr
@@ -53,7 +57,7 @@ def test_actions_and_plugins_use_only_declared_members():
             used = _used_on(tree, "player") | _used_on(tree, "_player")
             unknown = {
                 name
-                for name in used - ui_port.all_members() - ABSENT
+                for name in used - ui_port.all_members() - ABSENT - LIVE_PANELS
                 if not name.startswith("_") and not _is_other_player(path, name)
             }
             assert not unknown, (path.relative_to(ROOT), unknown)

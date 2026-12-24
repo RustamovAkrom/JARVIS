@@ -17,10 +17,6 @@ enum Core {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
     Answer(String),
-    Content {
-        title: String,
-        text: String,
-    },
     Problem(String),
     /// Fixed text, and what it is about.
     Told(Word, String),
@@ -153,7 +149,9 @@ impl Talk {
                 Severity::Info if self.waiting || self.approved => self.note = text,
                 Severity::Info => {}
             },
-            Event::Content { title, text } => self.answered(Body::Content { title, text }),
+            // It has a window of its own, see desk.rs.
+            Event::Content { .. } => self.give_up(),
+            Event::PanelShown { .. } | Event::PanelHidden { .. } => {}
             Event::Question {
                 id,
                 nonce,

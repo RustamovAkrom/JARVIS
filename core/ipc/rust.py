@@ -26,6 +26,7 @@ _ENUMS = {
     m.Severity: "Severity",
     m.ErrorCode: "ErrorCode",
     m.Danger: "Danger",
+    m.PanelLevel: "PanelLevel",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -94,7 +95,7 @@ def source() -> str:
             variant = "".join(part.title() for part in value.split("_"))
             out += [f'    #[serde(rename = "{value}")]', f"    {variant},"]
         out += ["}", ""]
-    for model in (m.ChatInfo, m.Line, m.Problem):
+    for model in (m.ChatInfo, m.Line, m.Meter, m.Curve, m.Row, m.Problem):
         out += _doc(model.__doc__)
         out.append("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]")
         out.append(f"pub struct {model.__name__} {{")

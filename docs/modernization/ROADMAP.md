@@ -63,6 +63,18 @@ Exit, on real Windows, macOS and Linux desktops:
 3. Stop arrives within 50 ms (95th percentile) while that runs.
 4. The limits in ADR-008 are met. What a system does not allow is written down, not hidden.
 
+## Now: the old functions in the new window
+
+The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control wait.
+
+- [x] The orb and every panel can be moved and come back to their place
+- [x] Live panels opened and closed by voice: system, weather, battery
+- [x] Texts JARVIS writes open in a window of their own
+- [ ] One Settings window with every setting, those of the plugins included
+- [ ] The other plugins that draw: disk map, network radar, planet watch, diagrams, electricity cost
+- [ ] Pictures, video, quiz, document review, camera
+- [ ] Tasks, reminders, activity, list of chats
+
 ## Phase 4: Redesigned interface
 
 - [ ] Compact assistant first: orb, voice, input, Stop, confirmations, silent results

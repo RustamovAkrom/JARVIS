@@ -59,6 +59,10 @@ words! {
     Fold: "Fold to the orb", "Свернуть в шар", "Sharga yigʻish";
     Open: "Open JARVIS", "Развернуть JARVIS", "JARVISni ochish";
     Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
+    Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
+    Copy: "Copy the text", "Скопировать текст", "Matnni nusxalash";
+    Attention: "attention", "внимание", "diqqat";
+    Critical: "critical", "критично", "jiddiy";
     Hide: "Hide", "Скрыть", "Yashirish";
     TryAgain: "Try again", "Попробовать снова", "Qayta urinish";
     Asking: "Needs your answer", "Нужен ваш ответ", "Javobingiz kerak";

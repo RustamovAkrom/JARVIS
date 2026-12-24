@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 1
+MINOR = 2
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -24,6 +24,7 @@ Text = Annotated[str, StringConstraints(max_length=100_000)]
 State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
 Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
+PanelLevel = Literal["normal", "warning", "critical"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -118,6 +119,13 @@ class EndTrust(Message):
     type = "trust.end"
 
 
+class ClosePanel(Message):
+    """The person closed a panel; it needs no more updates."""
+
+    type = "panel.close"
+    key: Short
+
+
 # ── events: core to interface ────────────────────────────────────────────────
 
 
@@ -192,8 +200,57 @@ class Content(Message):
     """A result that is longer than a sentence."""
 
     type = "content"
+    key: Short  # a later one with the same key replaces it; may be ""
     title: Text
     text: Text
+
+
+class Meter(BaseModel):
+    """A share of something, 0 to 100."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    label: Text
+    value: Annotated[float, Field(ge=0, le=100)]
+    text: Text
+    level: PanelLevel
+
+
+class Curve(BaseModel):
+    """Values at equal distances, drawn between `low` and `high`."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    label: Text
+    text: Text
+    points: Annotated[list[float], Field(max_length=2000)]
+    low: float
+    high: float
+
+
+class Row(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    label: Text
+    text: Text
+    note: Text
+
+
+class PanelShown(Message):
+    """A live panel. The next one with the same key replaces it."""
+
+    type = "panel"
+    key: Short
+    title: Text
+    subtitle: Text
+    meters: list[Meter]
+    curves: list[Curve]
+    rows: list[Row]
+    source: Text
+
+
+class PanelHidden(Message):
+    """A panel is closed, also after the person closed it."""
+
+    type = "panel.closed"
+    key: Short
 
 
 class Question(Message):
@@ -251,6 +308,7 @@ COMMANDS: tuple[type[Message], ...] = (
     CancelQuestion,
     ApproveQuestion,
     EndTrust,
+    ClosePanel,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -261,6 +319,8 @@ EVENTS: tuple[type[Message], ...] = (
     ChatOpened,
     Notice,
     Content,
+    PanelShown,
+    PanelHidden,
     Question,
     QuestionClosed,
     Trusted,

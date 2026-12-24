@@ -136,7 +136,8 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 7, part 2: session trust | 62abcb8 | 1298 passed, 0 failed, 9 skipped | Pushed with 4e85ab5 |
 | 7, part 3: Stop everything | 4e85ab5 | 1322 passed, 0 failed, 9 skipped | Run 1650 **failed**: one test on Ubuntu with Python 3.12, two on macOS with Python 3.12; 4 macOS jobs never got a machine. See below |
 | 7, part 4: one setting for the computer | f1f837b | 1390 passed, 0 failed, 9 skipped | Run 1651: all Windows and Ubuntu jobs and PySide6 passed. **Failed** on macOS with Python 3.13: `test_an_interface_that_returns_gets_the_state_again` and `test_busy_port_is_reported_and_can_be_retried`, both open; 4 macOS jobs never got a machine |
-| Repair of the screen agent (B26) | the commit with this line | 1395 passed, 0 failed, 9 skipped | Not run yet. A task with the real model has not been tried |
+| Repair of the screen agent (B26) | 78e2639 | 1395 passed, 0 failed, 9 skipped | Run 1652: all Windows jobs and Ubuntu 3.12 and 3.14 passed. **Failed**: `test_an_interface_that_returns_gets_the_state_again` on Ubuntu 3.13 (the test looked a moment too early; it now waits, and still expects the same number) and `test_busy_port_is_reported_and_can_be_retried` on macOS 3.12 (open); 4 macOS jobs never got a machine. A task with the real model has not been tried |
+| Panels, texts and a movable orb in the new window | the commit with this line | 1413 passed, 0 failed, 9 skipped; Rust 34 passed | Not run yet |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
@@ -150,7 +151,7 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 
 - `python -m jarvis_core` converses in writing and runs tools. Voice uses the same code as before but has not been tried live. It needs a profile that is already set up, and refuses one that a running JARVIS uses.
 - **It cannot approve anything.** An action that needs an approval is refused, because a terminal may belong to someone connected from elsewhere. A requested identity lock stays locked.
-- Panels, videos, quizzes and images need the window. Three plugins that only draw a panel (battery dashboard, holo desk, weather dashboard) are reported as unavailable there.
+- Panels, videos, quizzes and images need the window. The battery, weather and system panels have since been moved to `core/panels.py` and show in the new window. Holo desk is still unavailable there.
 - Without a microphone or speaker the conversation goes on in writing. Before, JARVIS kept reconnecting and never answered. This also applies to the Qt application.
 
 ### Step 4, first part: capabilities
