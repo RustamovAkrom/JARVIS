@@ -217,6 +217,16 @@ def test_an_unconfigured_profile_is_explained(tmp_path):
         core.process.kill()
 
 
+def _notice(peer, words, timeout):
+    """Waits for a notice. A quick action reports before its approval has been
+    answered; that event came first and is already read."""
+    early = (event["payload"] for event in peer.events if event["type"] == "notice")
+    if any(words in payload["text"] for payload in early):
+        return
+    while words not in peer.event("notice", timeout)["payload"]["text"]:
+        pass
+
+
 def test_an_interface_in_another_process(profile, model):
     from tests.test_ipc_gateway import SECRET, Peer
 
@@ -255,8 +265,7 @@ def test_an_interface_in_another_process(profile, model):
         question = peer.event("question", 60)["payload"]
         answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
         assert peer.ask("question.approve", **answer)["kind"] == "ok"
-        while "Confirmed" not in peer.event("notice", 60)["payload"]["text"]:
-            pass
+        _notice(peer, "Confirmed", 60)
         while not model.tool_results:  # the model hears of it on its own thread
             assert time.monotonic() < deadline
             time.sleep(0.02)
@@ -267,8 +276,7 @@ def test_an_interface_in_another_process(profile, model):
         question = peer.event("question", 60)["payload"]
         answer = {"id": question["id"], "nonce": question["nonce"], "lasting": False}
         assert peer.ask("question.approve", **answer)["kind"] == "ok"
-        while "lamp is on" not in peer.event("notice", 20)["payload"]["text"]:
-            pass
+        _notice(peer, "lamp is on", 20)
 
         # The interface went away without a word: the core must not stay behind.
         core.process.stdin.close()
