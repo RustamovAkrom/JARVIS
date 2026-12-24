@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSizeGrip,
     QSizePolicy,
@@ -40,33 +41,13 @@ AGREEMENT_VERSION = "1.0"
 PRIVACY_NOTICE_VERSION = "1.0"
 GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
 
-_PERMISSION_ITEMS = (
+_COMPUTER_CHOICES = (
     (
-        "observe_screen",
-        "Screen observation",
-        "Allow JARVIS to capture the screen only when you ask it to.",
+        "ask",
+        "Ask first",
+        "JARVIS may control the computer and asks before it uses the mouse and keyboard.",
     ),
-    (
-        "find_elements",
-        "Find interface elements",
-        "Allow JARVIS to identify visible controls before acting.",
-    ),
-    (
-        "move_mouse",
-        "Move and scroll the pointer",
-        "Allow pointer movement and scrolling when requested.",
-    ),
-    (
-        "click",
-        "Click and drag",
-        "Allow JARVIS to click, drag, or press visible controls.",
-    ),
-    ("type", "Keyboard input", "Allow JARVIS to type text or use keyboard shortcuts."),
-    (
-        "clipboard",
-        "Clipboard access",
-        "Allow JARVIS to read or replace clipboard contents.",
-    ),
+    ("off", "Off", "JARVIS answers and reads, and changes nothing."),
 )
 
 
@@ -186,7 +167,7 @@ class OnboardingDialog(QDialog):
         self._reconfigure = bool(reconfigure)
         self._step = 3 if self._reconfigure else 0
         self._worker: _GeminiKeyCheck | None = None
-        self._permission_checks: dict[str, QCheckBox] = {}
+        self._computer_choices: dict[str, QRadioButton] = {}
         self._permission_descriptions: dict[str, QLabel] = {}
         self._labels: dict[str, QLabel] = {}
         self._buttons: dict[str, QPushButton] = {}
@@ -426,12 +407,18 @@ class OnboardingDialog(QDialog):
 
     def _build_permissions_page(self) -> None:
         _, layout = self._page(
-            "Choose what JARVIS may access",
-            "These optional computer-control permissions start disabled. You can change them later in Settings.",
+            "May JARVIS control the computer?",
+            "You can change this at any time in Settings.",
         )
-        for key, title, description in _PERMISSION_ITEMS:
-            check = QCheckBox()
-            self._permission_checks[key] = check
+        for key, title, description in _COMPUTER_CHOICES:
+            check = QRadioButton()
+            check.setChecked(key == "ask")
+            check.setStyleSheet(
+                "QRadioButton::indicator { width:12px; height:12px; "
+                f"border:1px solid {C.TEXT_MED}; border-radius:7px; }}"
+                f"QRadioButton::indicator:checked {{ background:{C.PRI}; }}"
+            )
+            self._computer_choices[key] = check
             layout.addWidget(check)
             detail = QLabel()
             detail.setWordWrap(True)
@@ -552,8 +539,8 @@ class OnboardingDialog(QDialog):
             self._t("I consent to sending voice audio to Google Gemini.")
         )
         self._agreement_browser.setHtml(self._agreement_html())
-        for key, title, description in _PERMISSION_ITEMS:
-            self._permission_checks[key].setText(self._t(title))
+        for key, title, description in _COMPUTER_CHOICES:
+            self._computer_choices[key].setText(self._t(title))
             self._permission_descriptions[key].setText(self._t(description))
         self._voice_notice.setText(
             self._t(
@@ -668,14 +655,13 @@ class OnboardingDialog(QDialog):
 
         self._api_status.setText(self._t("API key verified."))
         self._api_status.setStyleSheet(f"color:{C.GREEN};")
-        permissions = {
-            key: check.isChecked() for key, check in self._permission_checks.items()
-        }
         payload = {
             "gemini_api_key": self._api_input.text().strip(),
             "ui_language": self._language,
             "country_code": str(self._country_combo.currentData() or ""),
-            "computer_permissions": permissions,
+            "computer_control": next(
+                key for key, item in self._computer_choices.items() if item.isChecked()
+            ),
             "terms_accepted": self._agreement_check.isChecked(),
             "cloud_voice_consent": self._cloud_voice_check.isChecked(),
             "agreement_version": AGREEMENT_VERSION,

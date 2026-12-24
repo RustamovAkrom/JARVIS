@@ -3799,6 +3799,13 @@ def main():
             print("[Config] The stored API key is now protected by the system.")
     except Exception as exc:
         print(f"[Config] Stored key protection failed: {type(exc).__name__}")
+    try:
+        from memory.config_manager import migrate_computer_control
+
+        if migrate_computer_control():
+            print("[Config] Computer control is now one setting: Off, Ask or On.")
+    except Exception as exc:
+        print(f"[Config] Computer control not converted: {type(exc).__name__}")
 
     try:
         from ui import JarvisUI

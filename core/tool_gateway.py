@@ -180,6 +180,8 @@ class ToolGateway:
             if not reason:
                 now = self._decision(tool, args)
                 reason = now.message if now.outcome == DENY else ""
+                if not reason and decision.place and now.place != decision.place:
+                    reason = "another program is in front now."
             if reason:
                 _record("denied", tool, caller, args)
                 return f"Action cancelled: {reason}"
@@ -251,7 +253,7 @@ class ToolGateway:
         finally:
             permit.active = False
             _current.reset(token)
-            if tool.external or tool.name not in tool_policy.QUIET:
+            if tool.external or not tool_policy.is_quiet(tool.name, args):
                 trust.note_outside()
             took = round((time.monotonic() - started) * 1000)
             _record(

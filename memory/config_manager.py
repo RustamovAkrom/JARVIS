@@ -14,6 +14,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from core import config_secrets
 from core.runtime_paths import PATHS
 from core.user_data import update_json
+from memory import computer_control
 
 
 def get_base_dir() -> Path:
@@ -833,85 +834,61 @@ DEFAULT_CURSOR_MENU_ACTIONS = (
     "interrupt",
     "settings",
 )
-DEFAULT_COMPUTER_PERMISSIONS = {
-    "observe_screen": True,
-    "find_elements": False,
-    "move_mouse": False,
-    "click": False,
-    "type": False,
-    "clipboard": False,
-}
-COMPUTER_MODES = ("chat", "agent")
-COMPUTER_ACCESS_LEVELS = ("ask", "approve", "full")
+
+
+def get_computer_control() -> dict:
+    """The person's choice, Off, Ask or On (memory/computer_control)."""
+    return computer_control.read(load_api_keys())
+
+
+def save_computer_control(choice: str, minutes: int = 15) -> None:
+    _patch_config(**computer_control.chosen(choice, minutes))
 
 
 def get_computer_access_settings() -> dict[str, str | int | float]:
-    """Return the effective computer-access policy; Full Access always expires."""
-    cfg = load_api_keys()
-    mode = str(cfg.get("computer_mode", "chat")).lower()
-    access = str(cfg.get("computer_access_level", "approve")).lower()
-    try:
-        expires_at = max(0.0, float(cfg.get("computer_access_expires_at", 0) or 0))
-    except (TypeError, ValueError):
-        expires_at = 0.0
-    remaining = max(0.0, expires_at - time.time()) if expires_at else 0.0
-    # Legacy Full Access with no expiry is expired rather than indefinite.
-    if access == "full" and remaining <= 0:
-        access = "approve"
+    """The same choice in the words that the checks in the code use."""
+    control = get_computer_control()
+    level = {"on": "full"}.get(control["choice"], "approve")
     return {
-        "mode": mode if mode in COMPUTER_MODES else "chat",
-        "access_level": access if access in COMPUTER_ACCESS_LEVELS else "approve",
-        "expires_at": expires_at if access == "full" else 0.0,
-        "remaining_seconds": int(remaining) if access == "full" else 0,
+        "mode": "chat" if control["choice"] == "off" else "agent",
+        "access_level": "ask" if control["every_action"] else level,
+        "expires_at": control["expires_at"],
+        "remaining_seconds": control["remaining_seconds"],
     }
 
 
-def save_computer_access_settings(
-    mode: str | None = None,
-    access_level: str | None = None,
-    *,
-    temporary_minutes: int | None = None,
-) -> None:
-    """Persist settings and attach a bounded deadline to Full Access."""
-    updates = {}
-    if mode is not None:
-        mode = str(mode).lower()
-        if mode in COMPUTER_MODES:
-            updates["computer_mode"] = mode
-    if access_level is not None:
-        access_level = str(access_level).lower()
-        if access_level in COMPUTER_ACCESS_LEVELS:
-            updates["computer_access_level"] = access_level
-            if access_level != "full":
-                updates["computer_access_expires_at"] = 0.0
-    if access_level == "full":
-        if temporary_minutes is not None:
-            minutes = max(1, min(60, int(temporary_minutes)))
-            updates["computer_access_expires_at"] = time.time() + minutes * 60
-        else:
-            try:
-                expiry = float(
-                    load_api_keys().get("computer_access_expires_at", 0) or 0
-                )
-            except (TypeError, ValueError):
-                expiry = 0.0
-            if expiry <= time.time():
-                updates["computer_access_expires_at"] = time.time() + 15 * 60
-    elif temporary_minutes is not None:
-        # Changing a duration alone only renews an already elevated grant.
-        current = load_api_keys()
-        try:
-            expiry = float(current.get("computer_access_expires_at", 0) or 0)
-        except (TypeError, ValueError):
-            expiry = 0.0
-        if (
-            str(current.get("computer_access_level", "")).lower() == "full"
-            and expiry > time.time()
-        ):
-            minutes = max(1, min(60, int(temporary_minutes)))
-            updates["computer_access_expires_at"] = time.time() + minutes * 60
-    if updates:
-        _patch_config(**updates)
+def _computer_control_backup() -> Path:
+    return CONFIG_DIR / "backups" / "computer-control-before.json"
+
+
+def migrate_computer_control() -> bool:
+    """Write the one setting that replaces the old ones. True if changed.
+
+    Runs once at start-up. The old values are copied first and also stay where
+    they are. Until this has worked they are translated at every reading, so a
+    failure changes nothing about what is allowed.
+    """
+    if not any(key in _read_raw_config() for key in computer_control.OLD_KEYS):
+        return False
+    changed = []
+
+    def convert(data: dict) -> None:
+        if "computer_control" not in data:
+            computer_control.back_up(data, _computer_control_backup())
+            data.update(computer_control.from_old(data, time.time()))
+            changed.append(True)
+
+    _update_config(convert)
+    return bool(changed)
+
+
+def restore_old_computer_control() -> bool:
+    """The way back, before returning to an older JARVIS. True if restored."""
+    file = _computer_control_backup()
+    if not file.exists():
+        return False
+    _update_config(lambda data: computer_control.restore(data, file))
+    return True
 
 
 def get_cursor_assistant_settings() -> dict:
@@ -982,32 +959,9 @@ def save_cursor_assistant_settings(values: dict) -> None:
     _patch_config(cursor_assistant=current)
 
 
-def get_configured_computer_permissions() -> dict:
-    """Return saved per-capability choices, without the temporary full-access override."""
-    api_cfg = load_api_keys()
-    cfg = api_cfg.get("computer_permissions")
-    cfg = cfg if isinstance(cfg, dict) else {}
-    return {
-        key: cfg.get(key) if isinstance(cfg.get(key), bool) else default
-        for key, default in DEFAULT_COMPUTER_PERMISSIONS.items()
-    }
-
-
-def get_computer_permissions() -> dict:
-    """Return effective permissions, including the explicit full-access override."""
-    if get_computer_access_settings()["access_level"] == "full":
-        return {key: True for key in DEFAULT_COMPUTER_PERMISSIONS}
-    return get_configured_computer_permissions()
-
-
-def save_computer_permissions(values: dict) -> None:
-    values = values if isinstance(values, dict) else {}
-    current = load_api_keys().get("computer_permissions")
-    current = dict(current) if isinstance(current, dict) else {}
-    for key in DEFAULT_COMPUTER_PERMISSIONS:
-        if isinstance(values.get(key), bool):
-            current[key] = values[key]
-    _patch_config(computer_permissions=current)
+def get_computer_permissions() -> dict[str, bool]:
+    """What the code may do at the moment. Follows from the one choice."""
+    return computer_control.capabilities(load_api_keys())
 
 
 def get_computer_safety_settings() -> dict:

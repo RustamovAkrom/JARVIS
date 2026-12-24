@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from memory.computer_control import CAPABILITIES
+
 ROOT = Path(__file__).resolve().parents[1]
 
 # Qt may be installed on a developer's computer; this start must not find it.
@@ -148,7 +150,8 @@ def profile(tmp_path, model):
     config = {
         "os_system": platform.system().lower(),
         "computer_mode": "agent",
-        "computer_permissions": {"click": True},
+        # As an older JARVIS left it: every switch on, which becomes "ask".
+        "computer_permissions": dict.fromkeys(CAPABILITIES, True),
         "morning_brief_enabled": False,
         "providers": {
             "selection": "offline",
@@ -187,6 +190,10 @@ def test_conversation_and_tools_without_qt(profile, model):
         core.wait_for("Refused, because approval needs the window")
         core.wait_for("JARVIS: Tool finished.")
         assert "Nothing was done" in model.tool_results[1]
+
+        saved = json.loads((profile / "config" / "api_keys.json").read_text())
+        assert saved["computer_control"] == "ask", "converted at the start"
+        assert (profile / "config/backups/computer-control-before.json").exists()
 
         core.say("/quit")
         assert core.process.wait(timeout=60) == 0

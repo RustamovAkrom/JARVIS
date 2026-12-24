@@ -259,31 +259,17 @@ class SettingsComponentTests(unittest.TestCase):
         owner = SimpleNamespace(
             _access_status_button=QToolButton(),
             _chat_plan_mode=False,
-            _chat_interaction_mode="agent",
+            _tr=lambda text, **_values: text,
             _open_permissions_settings=lambda: None,
         )
-        saved = {
-            "observe_screen": True,
-            "find_elements": True,
-            "move_mouse": True,
-            "click": True,
-            "type": True,
-            "clipboard": False,
-        }
         with (
             patch(
-                "memory.config_manager.get_computer_access_settings",
-                return_value={"mode": "agent", "access_level": "approve"},
-            ),
-            patch("memory.config_manager.get_computer_permissions", return_value=saved),
-            patch(
-                "memory.config_manager.get_configured_computer_permissions",
-                return_value=saved,
+                "memory.config_manager.get_computer_control",
+                return_value={"choice": "ask", "remaining_seconds": 0},
             ),
             patch(
                 "memory.config_manager.get_provider_environment", return_value="online"
             ),
-            patch("memory.config_manager.get_ui_opacity", return_value=100),
         ):
             MainWindow._refresh_access_status(owner)
 
@@ -300,29 +286,18 @@ class SettingsComponentTests(unittest.TestCase):
     def test_security_page_exposes_enforced_safeguards_not_todo_placeholders(self):
         owner = QMainWindow()
         owner._tr = lambda text, **values: text
-        owner._save_computer_access_controls = lambda *_: None
-        owner._save_computer_permission_controls = lambda *_: None
+        owner._save_computer_control_choice = lambda *_: None
+        owner._save_computer_control_minutes = lambda *_: None
+        owner._show_computer_control = lambda *_: None
         owner._save_computer_safety_controls = lambda *_: None
-        owner._save_computer_temporary_access_duration = lambda *_: None
         owner._save_dashboard_https_setting = lambda *_: None
         with (
             patch(
-                "memory.config_manager.get_computer_access_settings",
+                "memory.config_manager.get_computer_control",
                 return_value={
-                    "mode": "chat",
-                    "access_level": "approve",
+                    "choice": "off",
+                    "every_action": False,
                     "remaining_seconds": 0,
-                },
-            ),
-            patch(
-                "memory.config_manager.get_computer_permissions",
-                return_value={
-                    "observe_screen": True,
-                    "find_elements": False,
-                    "move_mouse": False,
-                    "click": False,
-                    "type": False,
-                    "clipboard": False,
                 },
             ),
             patch(
@@ -338,7 +313,8 @@ class SettingsComponentTests(unittest.TestCase):
             page = MainWindow._build_permissions_settings_page(owner)
 
         for name in (
-            "full_access_duration",
+            "computer_control",
+            "computer_control_minutes",
             "microphone_during_screen_actions",
             "application_rules_enabled",
             "application_rule_mode",
@@ -522,7 +498,7 @@ class SettingsComponentTests(unittest.TestCase):
         wake_entries = search_entries("wake word")
         self.assertEqual(wake_entries[0].action_id, "audio")
         agent_entries = search_entries("Agent mode")
-        self.assertTrue(any(entry.id == "computer_mode" for entry in agent_entries))
+        self.assertTrue(any(entry.id == "computer_control" for entry in agent_entries))
 
         center.search.setText("microphone")
         self.app.processEvents()

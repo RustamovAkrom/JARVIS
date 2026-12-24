@@ -392,6 +392,7 @@ def ask(ui, monkeypatch, tmp_path):
 
 def test_a_question_is_shown_whole_and_runs_when_approved(ui, endpoint, ask):
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     ask()
     question = peer.event("question")["payload"]
     assert question["title"] == "Delete everything"
@@ -409,6 +410,7 @@ def test_a_question_is_shown_whole_and_runs_when_approved(ui, endpoint, ask):
 
 def test_only_what_was_shown_can_be_approved(ui, endpoint, ask):
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     ask("First")
     first = peer.event("question")["payload"]
     for wrong in (
@@ -434,6 +436,7 @@ def test_a_question_ends_with_the_window_that_showed_it(ui, endpoint, ask):
     from core import confirm
 
     first = Peer(endpoint)
+    first.event("snapshot")  # from now on it is the interface
     ask()
     question = first.event("question")["payload"]
     second = Peer(endpoint)
@@ -455,6 +458,7 @@ def test_locking_or_expiry_closes_the_question(ui, endpoint, ask, monkeypatch):
     from core import confirm
 
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     monkeypatch.setattr(confirm, "TIMEOUT_SECONDS", 0.2)
     ask()
     late = peer.event("question")["payload"]
@@ -473,6 +477,7 @@ def test_hiding_an_answered_question_leaves_the_next_one(ui, endpoint, ask):
     from core import confirm
 
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     ask("First")
     first = peer.event("question")["payload"]
     # Another thread asks between taking the first question and hiding it.
@@ -496,6 +501,7 @@ def test_without_a_window_nothing_is_done_and_it_is_told_later(ui, endpoint, ask
 
 def test_the_right_to_approve_is_never_sent(ui, endpoint, ask):
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     ask()
     question = peer.event("question")["payload"]
     assert set(question) == {"id", "nonce", "title", "detail", "danger", "trust"}
@@ -509,6 +515,7 @@ def test_the_window_can_allow_longer_and_end_it(ui, endpoint, ask, monkeypatch):
     monkeypatch.setattr(lock, "locked", lambda: False)
     monkeypatch.setattr(trust, "_requests_since_outside", 2)
     peer = Peer(endpoint)
+    peer.event("snapshot")  # from now on it is the interface
     ask(trust=trust.Scope("k", "Anna"), risk=confirm.Risk.HIGH)
     question = peer.event("question")["payload"]
     assert question["trust"] == "Anna"

@@ -74,16 +74,16 @@ def authorize_task_tool(name: str, args: dict | None = None) -> Decision:
         return Decision(False, "Permission settings unavailable; denied by default.")
 
     if access.get("mode") != "agent":
-        return Decision(False, "Computer control is disabled in JARVIS Agent mode.")
+        return Decision(False, "Computer control is Off in the JARVIS settings.")
     if access.get("access_level") != "full":
         return Decision(
             False,
-            "This action requires temporary Full Access. Background approval requests are not yet supported.",
+            "A background task may do this only while computer control is On.",
         )
     missing = [cap for cap in required if not bool(grants.get(cap, False))]
     if missing:
         return Decision(
-            False, "Denied by JARVIS Computer Permissions: " + ", ".join(missing)
+            False, "Not allowed by the computer control setting: " + ", ".join(missing)
         )
     return Decision(True)
 

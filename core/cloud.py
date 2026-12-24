@@ -153,6 +153,7 @@ MANIFEST = (
     "agents/general.md",
     "agents/researcher.md",
     "memory/__init__.py",
+    "memory/computer_control.py",
     "memory/config_manager.py",
     "memory/memory_manager.py",
     "actions/background_monitor.py",

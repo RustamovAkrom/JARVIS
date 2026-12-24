@@ -71,7 +71,7 @@ Wake-word detection can run locally. This does not make the entire conversation 
 - Supported operating-system controls such as volume and brightness.
 - Approval gates for selected high-impact operations.
 
-Computer interaction is permission-controlled. Chat mode blocks mutating computer actions; Agent mode enables eligible operations only when the relevant permissions are granted. Platform APIs and desktop-session restrictions affect feature availability.
+Computer interaction is permission-controlled. One setting, Off, Ask or On, decides whether JARVIS may use the mouse, keyboard and programs. Platform APIs and desktop-session restrictions affect feature availability.
 
 ### AI-assisted workspace
 
@@ -290,11 +290,13 @@ JARVIS can interact with local files, applications, devices and external service
 
 ### Computer permissions
 
-- **Chat mode** blocks mutating computer actions in the controlled computer-action scope.
-- **Agent mode** allows eligible operations only when the relevant permission switches are enabled.
-- Screen observation, element discovery, pointer movement, clicking, typing and clipboard access are controlled separately.
-- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. Full Access does not change that, and remote clients cannot approve them.
-- An approval covers one run with exactly the arguments shown.
+One setting, **Computer control**, in Security & Permissions:
+
+- **Off**: JARVIS answers and reads, and changes nothing on the computer.
+- **Ask**: it asks before it uses the mouse and keyboard and names the program. One answer holds until your next request.
+- **On**: it does not ask for those, for an hour at most. Then it is Ask again.
+- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. **On** does not change that, and remote clients cannot approve them.
+- Any other approval covers one run with exactly the arguments shown, unless you allow it until you lock or quit.
 - Permissions are checked again when a pending action is approved.
 - Plan mode is intended for analysis without normal state-changing tools.
 
@@ -400,7 +402,7 @@ The setup script installs the Python dependencies from `requirements.txt`, prepa
 2. Configure the Gemini API key or select another AI engine.
 3. Select and test the microphone and output device.
 4. Review the assistant identity, language and appearance settings.
-5. Review **Security & Permissions** before enabling Agent mode.
+5. Review **Security & Permissions** and choose Off, Ask or On for computer control.
 6. Enable only the plugins and connected apps you intend to use.
 
 ### Browser runtime recovery

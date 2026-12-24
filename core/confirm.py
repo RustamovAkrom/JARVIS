@@ -68,6 +68,8 @@ from typing import Any, Callable, Optional
 
 from core import approval_log, trust
 
+_trust = trust  # request() has an argument of that name
+
 # A pending confirmation is abandoned after this long. Chosen to outlast a
 # normal "hang on, let me look at the screen" pause without leaving a live
 # shutdown button sitting on the HUD for the rest of the day.
@@ -133,6 +135,7 @@ class _Pending:
     privilege: str = ""
     report: Optional[Callable[[str], None]] = None
     trust: Optional[trust.Scope] = None
+    covers_request: bool = False  # and the question said so
     wall: float = field(default_factory=time.time)
     misses: int = 0
     id: str = field(default_factory=lambda: secrets.token_hex(4).upper())
@@ -259,6 +262,17 @@ def request(
         )
 
     session = session or current_session()
+    if risk > TRUST_LIMIT or privilege:
+        trust = None
+    covers_request = bool(
+        trust and trust.whole_request and _trust.offered(trust, session)
+    )
+    if trust and trust.whole_request:
+        detail += (
+            f"\nThis allows {trust.label} until your next request."
+            if covers_request
+            else "\nThis allows only this one step."
+        )
     # For the log only: a caller's key may contain a path or an address.
     action = action or re.split(r"[:\s]", str(key))[0]
     p = _Pending(
@@ -275,7 +289,8 @@ def request(
         digest=digest(action, args, session),
         privilege=privilege,
         report=report,
-        trust=trust if risk <= TRUST_LIMIT and not privilege else None,
+        trust=trust,
+        covers_request=covers_request,
     )
     with _lock:
         if _pending is not None and not _pending.expired():
@@ -417,8 +432,8 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
         _cancel(p)
         return Answer(False, problem)
     _audit("approved", p, by=label)
-    if lasting and _can_trust(p, approver):
-        trust.grant(p.trust)
+    if (lasting or p.covers_request) and _can_trust(p, approver):
+        trust.grant(p.trust, lasting=lasting)
 
     def _worker():
         try:

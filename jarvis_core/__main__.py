@@ -63,7 +63,11 @@ def _take_stdin() -> TextIO:
 
 
 def _run(paths, invitation, given: TextIO) -> int:
-    from memory.config_manager import protect_stored_secrets, ready_to_start
+    from memory.config_manager import (
+        migrate_computer_control,
+        protect_stored_secrets,
+        ready_to_start,
+    )
 
     if not ready_to_start():
         print(
@@ -76,6 +80,10 @@ def _run(paths, invitation, given: TextIO) -> int:
         protect_stored_secrets()
     except Exception as exc:
         print(f"[Config] Stored key protection failed: {type(exc).__name__}")
+    try:
+        migrate_computer_control()
+    except Exception as exc:
+        print(f"[Config] Computer control not converted: {type(exc).__name__}")
 
     from main import JarvisLive
 

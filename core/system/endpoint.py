@@ -333,7 +333,7 @@ else:
             # Names are random, so one that exists was made by someone else.
             self._sock.bind(str(self._file))
             os.chmod(self._file, 0o600)
-            self._sock.listen(1)
+            self._sock.listen(16)  # who may stay is decided in core/ipc
             self._closed = threading.Event()
 
         def accept(self) -> Stream:

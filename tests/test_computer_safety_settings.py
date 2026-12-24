@@ -1,4 +1,4 @@
-"""Focused tests for computer application rules and elevated-access expiry."""
+"""Focused tests for computer application rules (expiry: test_computer_setting.py)."""
 
 import unittest
 from unittest.mock import patch
@@ -44,53 +44,6 @@ class ComputerSafetySettingsTests(unittest.TestCase):
             ),
             (True, ""),
         )
-
-    def test_full_access_without_deadline_is_expired(self):
-        legacy = {"computer_mode": "agent", "computer_access_level": "full"}
-        with (
-            patch.object(config_manager, "load_api_keys", return_value=legacy),
-            patch.object(config_manager.time, "time", return_value=1_000),
-        ):
-            self.assertEqual(
-                config_manager.get_computer_access_settings()["access_level"],
-                "approve",
-            )
-
-    def test_full_access_expires_at_saved_deadline(self):
-        config = {
-            "computer_mode": "agent",
-            "computer_access_level": "full",
-            "computer_access_expires_at": 1_300,
-        }
-        with (
-            patch.object(config_manager, "load_api_keys", return_value=config),
-            patch.object(config_manager.time, "time", return_value=1_000),
-        ):
-            settings = config_manager.get_computer_access_settings()
-        self.assertEqual(settings["access_level"], "full")
-        self.assertEqual(settings["remaining_seconds"], 300)
-
-    def test_full_access_grant_duration_is_clamped_to_sixty_minutes(self):
-        persisted = {}
-        with (
-            patch.object(
-                config_manager,
-                "load_api_keys",
-                return_value={"computer_access_level": "approve"},
-            ),
-            patch.object(
-                config_manager,
-                "_patch_config",
-                side_effect=lambda **values: persisted.update(values),
-            ),
-            patch.object(config_manager.time, "time", return_value=1_000),
-        ):
-            config_manager.save_computer_access_settings(
-                access_level="full",
-                temporary_minutes=120,
-            )
-        self.assertEqual(persisted["computer_access_level"], "full")
-        self.assertEqual(persisted["computer_access_expires_at"], 4_600)
 
 
 if __name__ == "__main__":

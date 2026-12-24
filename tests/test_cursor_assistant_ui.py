@@ -488,7 +488,6 @@ class CursorAssistantUiTests(unittest.TestCase):
             _toggle_ptt = _noop
             _enable_custom_cursor = _noop
             _save_cursor_controls = _noop
-            _save_computer_permission_controls = _noop
             _change_interface_language = _noop
             _refresh_talk_btns = MainWindow._refresh_talk_btns
 

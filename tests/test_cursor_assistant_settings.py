@@ -223,13 +223,11 @@ class CursorAssistantSettingsTests(unittest.TestCase):
         self.assertFalse(permissions["click"])
         self.assertFalse(permissions["type"])
 
-    def test_computer_permission_updates_preserve_other_config(self):
-        config_manager.save_computer_permissions({"click": True, "type": True})
+    def test_the_computer_choice_preserves_other_config(self):
+        config_manager.save_computer_control("ask")
         permissions = config_manager.get_computer_permissions()
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertTrue(permissions["click"])
-        self.assertTrue(permissions["type"])
-        self.assertFalse(permissions["move_mouse"])
+        self.assertTrue(all(permissions.values()))
         self.assertEqual(saved["gemini_api_key"], "preserved")
 
     def test_malformed_permission_values_never_enable_actions(self):

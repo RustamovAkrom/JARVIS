@@ -5,8 +5,13 @@ thing does not ask again for a while. This is a permission of its own, not an
 approval that is used twice.
 
 WHAT IT CAN COVER is decided by core/tool_policy, never by the model: messages
-to one chat, one tool of a connected app, or one plugin. Nothing destructive or
-privileged, no code, no payments, no mail.
+to one chat, one tool of a connected app, one plugin, or the mouse and keyboard
+in one program. Nothing destructive or privileged, no code, no payments, no mail.
+
+The mouse and keyboard are asked for once per request, because a question before
+every key would teach the person to stop reading. So there a plain approval holds
+until the next request, under the same rules as the longer permission; the
+question says so.
 
 WHO GIVES IT is core.confirm, and only for an answer that carried the window's
 own token to a question that was asked for at this computer.
@@ -40,6 +45,8 @@ _CLEAN_REQUESTS = 2
 class Scope:
     key: str  # compared, for example "chat:whatsapp:anna"
     label: str  # shown to the person
+    # A plain approval already covers it until the person's next request.
+    whole_request: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,7 @@ class _Grant:
     label: str
     at: float
     wall: float
+    whole_request: bool = False
 
     def over(self) -> bool:
         # Two clocks: one may stand still in sleep, the other can be set.
@@ -87,6 +95,11 @@ def begin_request() -> None:
     global _requests_since_outside
     with _mutex:
         _requests_since_outside += 1
+        over = [key for key, given in _grants.items() if given.whole_request]
+        for key in over:
+            del _grants[key]
+    if over:
+        _changed("What was allowed for the last request is over.")
 
 
 def note_outside() -> None:
@@ -113,15 +126,20 @@ def offered(scope: Scope | None, session: str) -> bool:
     return scope is not None and session == _HERE and _clean() and _present()
 
 
-def grant(scope: Scope) -> None:
+def grant(scope: Scope, *, lasting: bool = True) -> None:
     """Called by core.confirm.approve and nothing else."""
     with _mutex:
-        _grants[scope.key] = _Grant(scope.label, time.monotonic(), time.time())
-    approval_log.record("trusted", scope=scope.key.partition(":")[0])
+        _grants[scope.key] = _Grant(
+            scope.label, time.monotonic(), time.time(), not lasting
+        )
+    approval_log.record("trusted", scope=scope.key.partition(":")[0], lasting=lasting)
     timer = threading.Timer(MAX_SECONDS + 1, _expire)
     timer.daemon = True
     timer.start()
-    _changed(f"Allowed without asking until you lock or quit: {scope.label}")
+    how_long = (
+        "without asking until you lock or quit" if lasting else "for this request"
+    )
+    _changed(f"Allowed {how_long}: {scope.label}")
 
 
 def _expire() -> None:

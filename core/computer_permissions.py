@@ -52,8 +52,7 @@ def computer_use_refusal(*capabilities: str) -> str:
     """Why the computer may not be driven right now; "" when it may.
 
     Asked immediately before each action of a task that runs by itself, so
-    turning a permission off, leaving Agent mode or the end of Full Access
-    stops the task at its next step. Unreadable settings refuse.
+    turning computer control off stops the task at its next step. Unreadable settings refuse.
     """
     try:
         from core.confirm import pending_title
@@ -66,13 +65,13 @@ def computer_use_refusal(*capabilities: str) -> str:
             # Otherwise JARVIS could press the button a person has to press.
             return QUESTION_WAITING
         if get_computer_access_settings()["mode"] != "agent":
-            return "Computer actions are paused in Chat mode."
+            return "Computer control is Off."
         grants = get_computer_permissions()
     except Exception:
         return "The permission settings could not be read."
     missing = [item for item in capabilities if not grants.get(item, False)]
     if missing:
-        return f"Turned off in Computer Permissions: {', '.join(missing)}."
+        return f"Not allowed by the computer control setting: {', '.join(missing)}."
     return ""
 
 

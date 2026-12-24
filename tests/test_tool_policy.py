@@ -158,7 +158,7 @@ def test_consequential_calls_ask_whatever_the_model_claims(settings, name, args)
         ("home_assistant", {"action": "on"}),
         ("save_memory", {}),
         ("code_helper", {"action": "run"}),  # asks by itself
-        ("computer_control", {"action": "click"}),
+        ("computer_control", {"action": "scroll"}),
         ("open_app", {"app_name": "A"}),
     ],
 )
@@ -182,7 +182,7 @@ def test_chat_mode_and_capabilities_stop_every_tool_that_drives_the_computer(set
     settings.access["mode"] = "chat"
     for name in ("screen_agent", "chat_takeover", "open_app", "computer_control"):
         assert evaluate(name, {}).outcome == DENY, name
-        assert "Chat mode" in evaluate(name, {}).message
+        assert "Off" in evaluate(name, {}).message
     for name in ("screen_agent", "chat_takeover"):
         assert evaluate(name, {"action": "stop"}).outcome == ALLOW
     settings.access["mode"] = "agent"
@@ -219,6 +219,7 @@ def test_user_plugin_always_asks_and_cannot_borrow_a_shipped_name(settings):
 def test_nothing_drives_the_mouse_while_a_person_is_being_asked(settings, gate):
     from core.computer_permissions import QUESTION_WAITING, computer_use_refusal
 
+    settings.access["access_level"] = "full"
     click = {"action": "click", "x": 1, "y": 1}
     assert evaluate("computer_control", click).outcome == ALLOW
     confirm.request("k", "Delete?", "", lambda: "")

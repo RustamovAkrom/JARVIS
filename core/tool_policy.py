@@ -34,7 +34,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from core.confirm import Risk, clip, pending_title
+from core.confirm import DESKTOP, Risk, clip, current_session, pending_title
 from core.trust import Scope
 from core.computer_permissions import (
     normalize_computer_action,
@@ -54,6 +54,7 @@ class Decision:
     action: str = ""  # ASK: "tool.action", for the approval log
     privilege: str = ""  # ASK: the OS right it needs (core/os_privileges)
     trust: Scope | None = None  # ASK: what may be allowed for longer (core/trust)
+    place: str = ""  # ASK: the program named; the answer is good only for that one
 
     @property
     def allowed(self) -> bool:
@@ -206,7 +207,7 @@ RULES: dict[str, Rule] = {
     "youtube_controller": _PLAIN,
 }
 
-# Governed by the computer-access mode, level and capabilities.
+# Governed by the one setting for the computer (memory/computer_control).
 _READ_ONLY: dict[str, frozenset[str]] = {
     "computer_control": frozenset(
         {"screenshot", "screen_find", "user_data", "random_data", "wait"}
@@ -264,6 +265,20 @@ QUIET = frozenset(
         "water_reminder",
     }
 )
+# Actions of the tools below whose answer repeats something from the computer.
+_TELLS = {
+    "computer_control": frozenset({"screenshot", "screen_find", "copy", "user_data"}),
+    "computer_settings": frozenset({"screenshot", "copy"}),
+}
+
+
+def is_quiet(name: str, args: Mapping) -> bool:
+    if name in _TELLS:
+        action = _action(name, args)
+        return bool(action) and action not in _TELLS[name]
+    return name in QUIET
+
+
 # Messages to one chat may be allowed for the session. Mail may not: an address
 # is easily a new recipient.
 _CHATS = frozenset("whatsapp telegram signal discord instagram messenger".split())
@@ -321,6 +336,13 @@ _HARMLESS: dict[str, frozenset[str]] = {
     "gesture_control": frozenset({"stop", "off", "disable", "status"}),
     "build_guide": frozenset({"ask", "reference", "show"}),
 }
+
+
+_TURN_ON = (
+    "Only the user can change that: Settings → Security & Permissions → "
+    "Computer control, Ask or On."
+)
+_NO_LOOKING = f"Looking at the screen and through the camera is disabled. {_TURN_ON}"
 
 
 # ── decisions ────────────────────────────────────────────────────────────────
@@ -438,6 +460,109 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
     )
 
 
+# With "Ask", everything of these two tools uses the mouse and keyboard in some
+# program and is asked about, except looking and what is here: small, visible,
+# and put back with one word.
+_NO_HANDS = {
+    "computer_control": frozenset({"move", "center", "scroll", "focus_window"}),
+    "computer_settings": frozenset(
+        "volume_up volume_down volume_set mute unmute toggle_mute brightness_up "
+        "brightness_down brightness_set pause_video play_pause sleep_display "
+        "screen_off lock_screen dark_mode minimize maximize snap_left snap_right "
+        "switch_window show_desktop full_screen fullscreen open_settings "
+        "file_explorer task_manager scroll_up scroll_down scroll_top scroll_bottom "
+        "page_up page_down zoom_in zoom_out zoom_reset next_tab prev_tab new_tab "
+        "go_back go_forward".split()
+    ),
+}
+# Programs in which a key can run code, delete files or change the system. There
+# every single step is asked about.
+_NO_TRUST_IN = re.compile(
+    "term|console|conhost|cmd|powershell|pwsh|bash|zsh|mintty|putty|alacritty|kitty"
+    "|explorer|finder|nautilus|dolphin|regedit|mmc|taskmgr|services|settings"
+    "|control|credential|keepass|1password|bitwarden|code|cursor|studio|idea"
+    "|pycharm|python|searchhost|spotlight|consent|applicationframehost"
+)
+_LEAVES = ({"alt", "tab"}, {"alt", "f4"}, {"shift", "delete"}, {"ctrl", "alt"})
+_LEAVES += ({"ctrl", "esc"}, {"command", "space"}, {"command", "tab"})
+_CLOSES = ({"ctrl", "w"}, {"ctrl", "q"}, {"command", "w"}, {"command", "q"})
+_SYSTEM_KEYS = {"win", "winleft", "winright", "windows", "super", "meta"}
+
+
+def uses_hands(name: str, action: str) -> bool:
+    """Whether the action reaches into some program with keys or clicks."""
+    return action not in _READ_ONLY[name] | _NO_HANDS[name]
+
+
+def asks_for_hands() -> bool:
+    """Whether the answer to a question was for one program only."""
+    return _settings()[0]["access_level"] != "full"
+
+
+def _keys(args: Mapping) -> set[str]:
+    raw = args.get("keys") or args.get("key") or args.get("value") or ""
+    keys = raw if isinstance(raw, list) else re.split(r"[+\s]+", str(raw))
+    names = {str(key).strip().casefold() for key in keys}
+    same = {"control": "ctrl", "cmd": "command", "escape": "esc", "del": "delete"}
+    plain = {re.sub("(left|right)$", "", key) or key for key in names}
+    return {same.get(key, key) for key in plain}
+
+
+def _place(name: str, action: str, args: Mapping) -> str:
+    """The program that this action would reach."""
+    from core.system import target
+
+    x, y = args.get("x"), args.get("y")
+    if action == "drag":
+        x, y = args.get("x1"), args.get("y1")
+    # screen_click looks for its place later and checks it then.
+    if action in ("click", "left_click", "double_click", "right_click", "drag"):
+        if x is None or y is None:
+            x, y = target.pointer()
+        return target.program_at(int(float(x)), int(float(y)))
+    return target.program()
+
+
+def _hands_scope(place: str, action: str, args: Mapping) -> Scope | None:
+    """The mouse and keyboard in one program, when that is a narrow thing."""
+    if not place or _NO_TRUST_IN.search(place.casefold()):
+        return None
+    if action in ("copy", "cut", "close_tab", "close_window", "drag"):
+        return None  # reads the clipboard, closes, or may end in another program
+    if action in ("hotkey", "press", "press_key"):
+        keys = _keys(args)
+        if keys & _SYSTEM_KEYS or any(keys >= set(k) for k in _LEAVES + _CLOSES):
+            return None
+    if _ALWAYS_ASKS.search(str(args.get("description") or "").casefold()):
+        return None
+    return Scope(
+        f"hands:{place.casefold()}",
+        f"the mouse and keyboard in {_program(place)}",
+        whole_request=True,
+    )
+
+
+def _program(place: str) -> str:
+    return re.sub(r"\.(exe|app)$", "", _clip(place, 60), flags=re.IGNORECASE)
+
+
+def _hands_decision(name: str, action: str, args: Mapping) -> Decision:
+    place = _place(name, action, args)
+    where = f"in {_program(place)}" if place else "in a program JARVIS cannot name"
+    scope = _hands_scope(place, action, args)
+    # With a scope, core/confirm adds how far the answer goes.
+    limit = "" if scope else "\nThis allows only this one step."
+    return Decision(
+        ASK,
+        title=f"Use the mouse and keyboard {where}?",
+        detail=f"First: {action.replace('_', ' ')}\n{_arguments(args)}".strip() + limit,
+        risk=Risk.HIGH,
+        action=f"{name}.{action}",
+        trust=scope,
+        place=place,
+    )
+
+
 # Asked only at the "ask" access level, and harmless enough to approve remotely.
 _LOW_RISK = {
     "computer_settings": frozenset(
@@ -480,8 +605,7 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
     if policy["mode"] == "chat" and action not in _READ_ONLY[name]:
         return Decision(
             DENY,
-            "Computer actions are paused in Chat mode. Switch to Agent "
-            "mode in Settings → Computer Permissions to allow this action.",
+            f"Computer control is Off. {_TURN_ON}",
         )
     missing = _missing(required_permissions_for_action(name, action), grants)
     if (
@@ -522,6 +646,12 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             action=f"{name}.{action}" if action else name,
             trust=_chat_scope(args) if name == "send_message" else None,
         )
+    if (
+        policy["access_level"] == "approve"
+        and name in _NO_HANDS
+        and uses_hands(name, action)
+    ):
+        return _hands_decision(name, action, args)
     return Decision(ALLOW)
 
 
@@ -539,21 +669,30 @@ def _capability_denial(name: str, action: str, args: Mapping) -> str:
     policy, grants = _settings()
     if name in _OBSERVERS:
         if not grants.get("observe_screen", False):
-            return "Screen and camera observation are disabled in Computer Permissions."
+            return _NO_LOOKING
         return ""
     if policy["mode"] != "agent":
         return (
-            f"'{name}' controls the computer and is paused in Chat mode. Ask the user "
-            "to switch to Agent mode in Settings → Computer Permissions."
+            f"'{name}' controls the computer, and computer control is Off. {_TURN_ON}"
         )
     missing = _missing(AUTONOMOUS[name], grants)
     if missing:
         return (
             f"Permission denied: '{name}' requires {', '.join(missing)} "
-            "permission(s). Ask the user to turn them on in Settings → "
-            "Computer Permissions."
+            f"permission(s). {_TURN_ON}"
         )
     return ""
+
+
+def _asks_to_start(name: str, action: str) -> bool:
+    """With "Ask", the screen agent is asked about once for the whole task. From
+    the phone, and with a question before every action, it asks at each step."""
+    return (
+        name == "screen_agent"
+        and action not in _HARMLESS[name]
+        and _settings()[0]["access_level"] == "approve"
+        and current_session() == DESKTOP
+    )
 
 
 def _chat_takeover_question(args: Mapping) -> tuple[str, str]:
@@ -594,6 +733,16 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
         denial = _capability_denial(name, action, args)
         if denial:
             return Decision(DENY, denial)
+        if _asks_to_start(name, action):
+            return Decision(
+                ASK,
+                title="Let JARVIS work on the screen for this task?",
+                detail="It will use the mouse and keyboard in the programs the task "
+                "needs. It asks again before a step that cannot be undone, and any "
+                f"stop ends it.\n{_arguments(args)}",
+                risk=Risk.HIGH,
+                action=f"{name}.{action}",
+            )
     except Exception as exc:
         return Decision(
             DENY,
@@ -690,7 +839,7 @@ def remote_decision(name: str) -> Decision:
     if looks and not _settings()[1].get("observe_screen", False):
         return Decision(
             DENY,
-            "Screen and camera observation are disabled in Computer Permissions.",
+            _NO_LOOKING,
         )
     return Decision(ALLOW)
 

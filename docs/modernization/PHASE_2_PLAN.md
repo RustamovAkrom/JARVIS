@@ -134,7 +134,8 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 9 Connection for the Rust interface; repair of run 1647 | up to 8472357 | 1254 passed, 0 failed, 8 skipped | Run 1649: all Windows and Ubuntu jobs and PySide6 passed. The run counts as failed because 5 macOS jobs never got a machine |
 | 7, part 1: approving in the new window | 287383c | 1264 passed, 0 failed, 8 skipped | Not pushed yet |
 | 7, part 2: session trust | 62abcb8 | 1298 passed, 0 failed, 9 skipped | Not pushed yet |
-| 7, part 3: Stop everything | the commit with this line | 1322 passed, 0 failed, 9 skipped | Not pushed yet |
+| 7, part 3: Stop everything | 4e85ab5 | 1322 passed, 0 failed, 9 skipped | Run 1650 **failed**: one test on Ubuntu with Python 3.12, two on macOS with Python 3.12; 4 macOS jobs never got a machine. See below |
+| 7, part 4: one setting for the computer | the commit with this line | 1390 passed, 0 failed, 9 skipped | Not pushed yet |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
@@ -242,7 +243,7 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 
 ### Step 7: approvals, session trust, Stop everything
 
-**Not complete.** The single computer control (Off / Ask / On) with its migration, backup and rollback is not built, so the old modes and permission switches are still in force. Trust for "computer control in one application" comes with it.
+Code done on Windows. Open: a check by hand with a real program, live voice, and a real lock of the computer.
 
 **Approving in the new window**
 
@@ -271,3 +272,43 @@ The Linux failure was reproduced locally on Ubuntu (WSL, Python 3.13). It is a d
 **Linux** (local Ubuntu): all passed but one test, which needs a display that this environment could not start; it passed separately with a display.
 
 Texts of the questions come from the core in English.
+
+**One setting for the computer** (`memory/computer_control.py`)
+
+- Off, Ask or On instead of a mode, an access level and six switches, in the settings, beside the message field and at the first start. A new profile starts with Ask unless the person picks Off.
+- **Off**: JARVIS answers and reads. **Ask**: opening programs, files, volume and windows run; the mouse and keyboard ask. **On**: they do not ask, for 60 minutes at most, then Ask. What always asked still asks in On.
+- The question names the program. One answer holds until the next request, in that program only. "Until I lock or quit" is offered too. Both follow the rules of session trust: after JARVIS has read the screen or a page, each step asks again.
+- Every step asks in terminals, the file manager, code editors, system settings and password managers; for keys that leave or close a program; for the clipboard; and for a described button that pays, sends or deletes.
+- An answer is not used if another program is in front by then. JARVIS does not type into its own window: it gives the keyboard to the window behind.
+- The screen agent asks once at the start of a task. Started from Telegram it asks at each step, as before.
+
+**Migration**
+
+| Before | After |
+| --- | --- |
+| Chat mode, or any switch off | Off |
+| Agent, "Ask for approval" | Ask, and still about every action until the person picks Ask again |
+| Agent, "Approve for me" | Ask |
+| Agent, Full access still running | On, until the same moment |
+
+A test goes through all combinations and checks that none allows more than before. The old values stay in the settings and are copied to `config/backups/computer-control-before.json`; the copy holds no key. To go back to an older version, close JARVIS and run:
+
+```powershell
+.venv\Scripts\python -c "from memory.config_manager import restore_old_computer_control as r; print(r())"
+```
+
+**What is lost on purpose:** the six separate switches. Looking at the screen on request cannot be switched off alone any more; whoever had it off keeps it off while the setting is Off.
+
+**What is stricter:** with Ask, using the mouse and keyboard from Telegram needs an answer at the computer. Before, "Approve for me" let it run.
+
+**Also fixed (B25):** the window title in `focus_window` was put into a PowerShell command, so text from the model could run any command. It is now passed as data; the same on macOS.
+
+**Limits:** a click at given coordinates cannot be judged by its meaning, so an answer for a program covers all ordinary clicks in it. JARVIS's own browser runs without questions, as before. Where a lock cannot be detected (macOS, Linux), each step asks.
+
+**What run 1650 found**
+
+- Ubuntu, 3.12: a test asked its question before the connection had become the interface, so the question was refused, as it should be. The test now waits for the first state.
+- macOS, 3.12: the queue for new connections held one entry, and the sixth visitor was turned away. It now holds 16; how many may stay is still limited in `core/ipc/gateway.py`.
+- macOS, 3.12, open: `test_busy_port_is_reported_and_can_be_retried` found the port of the phone dashboard still taken right after it was released. Likely cause: the system keeps a closed connection for a while. Not reproduced here, not changed.
+
+**Part 4 on Linux** (local Ubuntu): all passed but `test_screen_find_scales_image_pixels_to_virtual_desktop`, which needs a display that this environment does not provide reliably. CI has one.

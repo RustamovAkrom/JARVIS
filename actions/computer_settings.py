@@ -966,6 +966,15 @@ def computer_settings(
                 "computer_settings", f"the volume could not be set: {e}", wanted=action
             )
 
+    from core import tool_policy
+    from core.system import target as program
+
+    if action in ACTION_MAP or action in _VALUE_ACTIONS:
+        if tool_policy.uses_hands("computer_settings", action):
+            refused = program.step_aside()
+            if refused:
+                return outcome.failed("computer_settings", refused, wanted=action)
+
     if action in ("type_text", "write_on_screen", "type", "write"):
         text = str(value or params.get("text", "")).strip()
         if not text:

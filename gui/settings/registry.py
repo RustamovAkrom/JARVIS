@@ -61,9 +61,9 @@ CATEGORIES = (
     SettingsCategory(
         "permissions",
         "Security & Permissions",
-        "Manage Chat and Agent modes, per-action access, approval rules and authentication.",
+        "Computer control, protection rules and authentication.",
         (
-            ("Review computer permissions", "security_info"),
+            ("Computer control", "security_info"),
             ("Authentication integration", "security_info"),
         ),
     ),
@@ -336,27 +336,12 @@ ENTRIES = (
         "controls",
     ),
     SettingEntry(
-        "computer_permissions",
+        "computer_control",
         "permissions",
-        "Computer permissions",
-        "Review what JARVIS may inspect or control when Agent mode is active.",
-        ("screen capture", "computer use"),
-        "controls",
-    ),
-    SettingEntry(
-        "computer_mode",
-        "permissions",
-        "Chat or Agent mode",
-        "Chat is read-only. Agent can use the computer according to the permissions below.",
-        ("chat", "agent", "computer control"),
-        "security_info",
-    ),
-    SettingEntry(
-        "computer_access_level",
-        "permissions",
-        "Approval policy",
-        "Confirm every action, use enabled permissions, or temporarily allow full access.",
-        ("ask", "approve", "full access", "permissions"),
+        "Computer control",
+        "Off, Ask or On: whether JARVIS may use your mouse, keyboard and programs.",
+        ("computer permissions", "computer use", "chat mode", "agent mode", "approve")
+        + ("full access", "permissions", "screen capture"),
         "security_info",
     ),
     SettingEntry(
