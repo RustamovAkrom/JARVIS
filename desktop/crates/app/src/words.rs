@@ -60,9 +60,21 @@ words! {
     Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
     Hide: "Hide", "Скрыть", "Yashirish";
     TryAgain: "Try again", "Попробовать снова", "Qayta urinish";
-    NeedsApproval: "Not done. This needs your approval, and for now only the previous JARVIS window can ask for it:",
-        "Не сделано. Нужно ваше подтверждение, а его пока умеет спрашивать только прежнее окно JARVIS:",
-        "Bajarilmadi. Buning uchun ruxsatingiz kerak, uni hozircha faqat JARVISning oldingi oynasi soʻray oladi:";
+    Asking: "Needs your answer", "Нужен ваш ответ", "Javobingiz kerak";
+    Allow: "Allow", "Разрешить", "Ruxsat berish";
+    Deny: "Don't allow", "Не разрешать", "Ruxsat bermaslik";
+    CannotBeUndone: "This may not be possible to undo.",
+        "Возможно, это нельзя будет отменить.",
+        "Buni ortga qaytarib boʻlmasligi mumkin.";
+    ChangesSystem: "This changes the system or who may control it.",
+        "Это меняет систему или то, кто может ею управлять.",
+        "Bu tizimni yoki uni kim boshqara olishini oʻzgartiradi.";
+    NoLongerAsks: "This question is no longer waiting for an answer:",
+        "Этот вопрос больше не ждёт ответа:",
+        "Bu savol endi javob kutmayapti:";
+    NeedsApproval: "Not done. This needed your approval while the window was not connected:",
+        "Не сделано. Нужно было ваше подтверждение, а окно не было подключено:",
+        "Bajarilmadi. Ruxsatingiz kerak edi, lekin oyna ulanmagan edi:";
     NotFound: "The JARVIS core was not found next to this program.",
         "Рядом с программой не найдено ядро JARVIS.",
         "Dastur yonida JARVIS yadrosi topilmadi.";

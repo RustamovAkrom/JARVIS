@@ -25,6 +25,7 @@ _ENUMS = {
     m.Role: "Role",
     m.Severity: "Severity",
     m.ErrorCode: "ErrorCode",
+    m.Danger: "Danger",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 

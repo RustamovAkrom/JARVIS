@@ -213,6 +213,9 @@ def test_an_unconfigured_profile_is_explained(tmp_path):
 def test_an_interface_in_another_process(profile, model):
     from tests.test_ipc_gateway import SECRET, Peer
 
+    settings = profile / "config" / "api_keys.json"
+    config = {**json.loads(settings.read_text()), "computer_access_level": "ask"}
+    settings.write_text(json.dumps(config))
     endpoint = f"jarvis-{os.urandom(8).hex()}"
     core = _Core(profile, args=["--connect"])
     try:
@@ -235,11 +238,17 @@ def test_an_interface_in_another_process(profile, model):
             answer = peer.event("said", 60)["payload"]["line"]
         assert answer["role"] == "assistant" and "good morning" in answer["text"]
 
-        call = 'CALL computer_control {"action": "close_app", "app_name": "NoSuch"}'
+        call = 'CALL file_controller {"action": "disk_usage"}'
         assert peer.ask("conversation.send", text=call)["kind"] == "ok"
-        assert peer.event("refused", 60)
-        assert "Tool finished" in peer.event("said", 60)["payload"]["line"]["text"]
-        assert "Nothing was done" in model.tool_results[0]
+        question = peer.event("question", 60)["payload"]
+        answer = {"id": question["id"], "nonce": question["nonce"]}
+        assert peer.ask("question.approve", **answer)["kind"] == "ok"
+        while "Confirmed" not in peer.event("notice", 60)["payload"]["text"]:
+            pass
+        while not model.tool_results:  # the model hears of it on its own thread
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        assert "CONFIRMATION_PENDING" in model.tool_results[0]
 
         # The interface went away without a word: the core must not stay behind.
         core.process.stdin.close()

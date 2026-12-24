@@ -1,6 +1,6 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{Command, ErrorCode, Event, Role, Severity, State};
+use jarvis_protocol::{Command, Danger, ErrorCode, Event, Role, Severity, State};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -26,6 +26,16 @@ pub enum Body {
     Told(Word, String),
 }
 
+/// An action that waits for the person.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Question {
+    id: String,
+    nonce: String,
+    pub title: String,
+    pub detail: String,
+    pub warning: Option<Word>,
+}
+
 pub struct Talk {
     pub language: Language,
     pub muted: bool,
@@ -34,7 +44,10 @@ pub struct Talk {
     pub heard: String,
     /// The core's own remark while an answer is awaited.
     pub note: String,
+    pub question: Option<Question>,
     waiting: bool,
+    /// Something was approved; how it went is told in a remark.
+    approved: bool,
     core: Core,
     chat: String,
 }
@@ -47,7 +60,9 @@ impl Talk {
             body: None,
             heard: String::new(),
             note: String::new(),
+            question: None,
             waiting: false,
+            approved: false,
             core: Core::Starting,
             chat: String::new(),
         }
@@ -58,6 +73,7 @@ impl Talk {
             Update::Starting => self.core = Core::Starting,
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
+                self.question = None;
                 self.answered(Body::Told(words::of_reason(reason), String::new()));
             }
             Update::Refused(command, problem) => {
@@ -90,6 +106,8 @@ impl Talk {
                 self.core = Core::Running(state);
                 self.muted = muted;
                 self.chat = chat_id;
+                // The core withdrew what an earlier connection was asked.
+                self.question = None;
             }
             Event::StateChanged { state } => {
                 let was = self.core;
@@ -118,10 +136,36 @@ impl Talk {
                 Severity::Error => self.answered(Body::Problem(text)),
                 Severity::Warning => self.body = Some(Body::Problem(text)),
                 // Remarks of the log, of interest only when nothing else comes.
-                Severity::Info if self.waiting => self.note = text,
+                Severity::Info if self.waiting || self.approved => self.note = text,
                 Severity::Info => {}
             },
             Event::Content { title, text } => self.answered(Body::Content { title, text }),
+            Event::Question {
+                id,
+                nonce,
+                title,
+                detail,
+                danger,
+            } => {
+                let warning = match danger {
+                    Danger::Destructive => Some(Word::CannotBeUndone),
+                    Danger::Privileged => Some(Word::ChangesSystem),
+                    Danger::Low | Danger::Medium | Danger::High => None,
+                };
+                self.question = Some(Question {
+                    id,
+                    nonce,
+                    title,
+                    detail,
+                    warning,
+                });
+            }
+            // Answered here, it is gone already.
+            Event::QuestionClosed { id } => {
+                if let Some(asked) = self.question.take_if(|asked| asked.id == id) {
+                    self.body = Some(Body::Told(Word::NoLongerAsks, asked.title));
+                }
+            }
             Event::Refused { title } => self.body = Some(Body::Told(Word::NeedsApproval, title)),
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
@@ -143,15 +187,30 @@ impl Talk {
         self.note.clear();
     }
 
+    /// The person's answer to the question on the screen.
+    pub fn decide(&mut self, allow: bool) -> Option<Command> {
+        let Question { id, nonce, .. } = self.question.take()?;
+        self.approved = allow;
+        Some(if allow {
+            Command::ApproveQuestion { id, nonce }
+        } else {
+            Command::CancelQuestion { id }
+        })
+    }
+
     pub fn clear(&mut self) {
         self.body = None;
         self.heard.clear();
         self.note.clear();
         self.waiting = false;
+        self.approved = false;
     }
 
     pub fn has_body(&self) -> bool {
-        self.body.is_some() || !self.heard.is_empty() || !self.note.is_empty()
+        self.question.is_some()
+            || self.body.is_some()
+            || !self.heard.is_empty()
+            || !self.note.is_empty()
     }
 
     pub fn stopped(&self) -> bool {
@@ -182,6 +241,9 @@ impl Talk {
     }
 
     pub fn status(&self) -> Word {
+        if self.question.is_some() {
+            return Word::Asking;
+        }
         match self.doing() {
             Core::Starting => Word::Starting,
             Core::Stopped(_) => Word::Stopped,
@@ -302,6 +364,53 @@ mod tests {
             panic!("{:?}", talk.body);
         };
         assert!(text.contains("Delete the file") && text.contains("could not"));
+    }
+
+    fn ask(talk: &mut Talk, id: &str, danger: Danger) {
+        talk.learn(Update::Event(Event::Question {
+            id: id.into(),
+            nonce: format!("nonce of {id}"),
+            title: "Delete the file?".into(),
+            detail: "C:/a.txt".into(),
+            danger,
+        }));
+    }
+
+    #[test]
+    fn an_answer_belongs_to_the_question_that_was_shown() {
+        let mut talk = running(State::Listening);
+        ask(&mut talk, "1", Danger::Destructive);
+        assert_eq!(talk.status(), Word::Asking);
+        let warning = talk.question.as_ref().unwrap().warning;
+        assert_eq!(warning, Some(Word::CannotBeUndone));
+        let (id, nonce) = ("1".to_owned(), "nonce of 1".to_owned());
+        let approval = Command::ApproveQuestion { id, nonce };
+        assert_eq!(talk.decide(true), Some(approval));
+        assert_eq!(talk.decide(true), None, "one press, one answer");
+        notice(&mut talk, Severity::Info, "Confirmed");
+        assert_eq!(talk.note, "Confirmed");
+        assert!(!talk.busy());
+        ask(&mut talk, "2", Danger::High);
+        let id = "2".to_owned();
+        assert_eq!(talk.decide(false), Some(Command::CancelQuestion { id }));
+    }
+
+    #[test]
+    fn a_question_that_ended_elsewhere_cannot_be_answered() {
+        let mut talk = running(State::Listening);
+        let closed = |id: &str| Update::Event(Event::QuestionClosed { id: id.into() });
+        ask(&mut talk, "2", Danger::High);
+        talk.learn(closed("1"));
+        assert!(talk.question.is_some());
+        talk.learn(closed("2"));
+        assert_eq!(talk.decide(true), None);
+        assert!(matches!(
+            &talk.body,
+            Some(Body::Told(Word::NoLongerAsks, _))
+        ));
+        ask(&mut talk, "3", Danger::High);
+        talk.learn(Update::Stopped(Reason::Failed));
+        assert_eq!(talk.decide(true), None);
     }
 
     #[test]

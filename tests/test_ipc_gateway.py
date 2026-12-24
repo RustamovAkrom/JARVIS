@@ -67,6 +67,10 @@ class Peer:
 class Handler:
     def __init__(self):
         self.seen = []
+        self.left = 0
+
+    def interface_left(self):
+        self.left += 1
 
     def snapshot(self):
         return m.Snapshot(
@@ -177,9 +181,9 @@ def test_an_oversized_message_ends_the_connection(endpoint, gateway):
 
 
 @pytest.mark.parametrize(
-    "name", ["execute", "run_tool", "tool.run", "confirm.resolve", "question.approve"]
+    "name", ["execute", "run_tool", "tool.run", "confirm.resolve", "question.ask"]
 )
-def test_there_is_no_command_that_runs_a_tool_or_approves(endpoint, gateway, name):
+def test_there_is_no_command_that_runs_a_tool(endpoint, gateway, name):
     answer = Peer(endpoint).ask(name, name="shell", id="x")
     assert answer["payload"]["code"] == "unknown_command"
 
@@ -195,6 +199,7 @@ def test_the_list_of_commands_is_closed():
         "assistant.mute",
         "assistant.shutdown",
         "question.cancel",
+        "question.approve",
     }
 
 
@@ -215,6 +220,7 @@ def test_an_interface_that_returns_gets_the_state_again(endpoint, gateway):
     third = Peer(endpoint)  # the second one hangs and never closed
     assert third.event("snapshot")
     assert second.closed()
+    assert gateway.handler.left == 2
     gateway.emit(m.Notice(severity="info", text="to the newest"))
     assert third.event("notice")["payload"]["text"] == "to the newest"
 
@@ -358,19 +364,153 @@ def test_messages_are_refused_while_starting_and_while_locked(ui, endpoint):
     assert Peer(endpoint).event("snapshot")["payload"]["state"] == "locked"
 
 
-def test_an_action_that_needs_approval_is_refused_and_shown(ui, endpoint):
+@pytest.fixture
+def ask(ui, monkeypatch, tmp_path):
+    """ask() puts a real question of core.confirm to the interface."""
+    from core import approval_log, confirm
+
+    monkeypatch.setattr(approval_log, "path", lambda: tmp_path / "approvals.jsonl")
+    ui.core_started()
+    ui.set_confirm_approver(confirm.bind(ui.show_confirm, ui.hide_confirm))
+    ran, done = [], threading.Event()
+
+    def ask(title="Delete everything", **more):
+        def run():
+            ran.append(title)
+            done.set()
+
+        return confirm.request("delete", title, "C:/all of it", run, **more)
+
+    ask.ran, ask.done = ran, done
+    yield ask
+    confirm.cancel()
+    confirm.bind(None, None)
+
+
+def test_a_question_is_shown_whole_and_runs_when_approved(ui, endpoint, ask):
+    peer = Peer(endpoint)
+    ask()
+    question = peer.event("question")["payload"]
+    assert question["title"] == "Delete everything"
+    assert question["detail"] == "C:/all of it"
+    assert question["danger"] == "destructive"
+    answer = {"id": question["id"], "nonce": question["nonce"]}
+    assert peer.ask("question.approve", **answer)["kind"] == "ok"
+    assert [e["type"] for e in peer.events] == ["question.closed"]
+    assert ask.done.wait(5) and ask.ran == ["Delete everything"]
+    again = peer.ask("question.approve", **answer)
+    assert again["payload"]["code"] == "not_found"
+    time.sleep(0.1)
+    assert len(ask.ran) == 1
+
+
+def test_only_what_was_shown_can_be_approved(ui, endpoint, ask):
+    peer = Peer(endpoint)
+    ask("First")
+    first = peer.event("question")["payload"]
+    for wrong in (
+        {"id": first["id"], "nonce": ""},
+        {"id": first["id"], "nonce": "0" * 32},
+        {"id": "", "nonce": first["nonce"]},
+    ):
+        assert peer.ask("question.approve", **wrong)["payload"]["code"] == "not_found"
+    assert peer.ask("question.approve", id=first["id"])["kind"] == "error"
+    assert peer.ask("question.cancel", id=first["id"])["kind"] == "ok"
+    ask("Second")
+    second = peer.event("question")["payload"]
+    assert second["nonce"] != first["nonce"]
+    for wrong in (
+        {"id": first["id"], "nonce": first["nonce"]},
+        {"id": second["id"], "nonce": first["nonce"]},
+    ):
+        assert peer.ask("question.approve", **wrong)["payload"]["code"] == "not_found"
+    assert ask.ran == []
+
+
+def test_a_question_ends_with_the_window_that_showed_it(ui, endpoint, ask):
+    from core import confirm
+
+    first = Peer(endpoint)
+    ask()
+    question = first.event("question")["payload"]
+    second = Peer(endpoint)
+    second.event("snapshot")
+    assert first.closed()
+    answer = {"id": question["id"], "nonce": question["nonce"]}
+    assert second.ask("question.approve", **answer)["payload"]["code"] == "not_found"
+    ask()
+    second.event("question")
+    second.stream.close()
+    deadline = time.monotonic() + 5
+    while confirm.pending_title():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    assert ask.ran == []
+
+
+def test_locking_or_expiry_closes_the_question(ui, endpoint, ask, monkeypatch):
     from core import confirm
 
     peer = Peer(endpoint)
-    peer.event("snapshot")
-    confirm.bind(ui.show_confirm, ui.hide_confirm)
-    try:
-        ran = []
-        confirm.request("delete", "Delete everything", "", lambda: ran.append(1))
-        assert peer.event("refused")["payload"] == {"title": "Delete everything"}
-        assert ran == [] and confirm._pending is None
-    finally:
-        confirm.bind(None, None)
+    monkeypatch.setattr(confirm, "TIMEOUT_SECONDS", 0.2)
+    ask()
+    late = peer.event("question")["payload"]
+    assert peer.event("question.closed")["payload"] == {"id": late["id"]}
+    monkeypatch.setattr(confirm, "TIMEOUT_SECONDS", 90.0)
+    ask()
+    question = peer.event("question")["payload"]
+    ui.on_auth_lock = lambda: confirm.cancel(reason="locked")
+    ui.show_auth_lock(None)
+    answer = {"id": question["id"], "nonce": question["nonce"]}
+    assert peer.ask("question.approve", **answer)["payload"]["code"] == "locked"
+    assert ask.ran == []
+
+
+def test_hiding_an_answered_question_leaves_the_next_one(ui, endpoint, ask):
+    from core import confirm
+
+    peer = Peer(endpoint)
+    ask("First")
+    first = peer.event("question")["payload"]
+    # Another thread asks between taking the first question and hiding it.
+    assert confirm._take(first["id"])
+    ask("Second")
+    second = peer.event("question")["payload"]
+    confirm._hide()
+    answer = {"id": second["id"], "nonce": second["nonce"]}
+    assert peer.ask("question.approve", **answer)["kind"] == "ok"
+    assert ask.done.wait(5) and ask.ran == ["Second"]
+
+
+def test_without_a_window_nothing_is_done_and_it_is_told_later(ui, endpoint, ask):
+    from core import confirm
+
+    assert "Nothing was done" in ask()
+    assert confirm._pending is None and ask.ran == []
+    peer = Peer(endpoint)
+    assert peer.event("refused")["payload"] == {"title": "Delete everything"}
+
+
+def test_the_right_to_approve_is_never_sent(ui, endpoint, ask):
+    peer = Peer(endpoint)
+    ask()
+    question = peer.event("question")["payload"]
+    assert set(question) == {"id", "nonce", "title", "detail", "danger"}
+
+
+def test_the_window_in_the_other_process_is_our_own(monkeypatch):
+    from core import appidentity, screenview
+
+    monkeypatch.setattr(appidentity, "interface_pid", 4_000_000)
+    assert screenview.is_own_pid(4_000_000)
+    assert 4_000_000 in appidentity.own_pids()
+    assert not screenview.is_own_pid(4_000_004)
+
+
+def test_an_invitation_names_the_window():
+    line = '{"endpoint": "a-1", "secret": "s", "pid": 7}'
+    assert read_invitation(line) == ("a-1", "s", 7)
+    assert read_invitation('{"endpoint": "a-1", "secret": "s"}').interface_pid == 0
 
 
 @pytest.mark.parametrize(
@@ -379,6 +519,8 @@ def test_an_action_that_needs_approval_is_refused_and_shown(ui, endpoint):
     + [
         '{"endpoint": "../../x", "secret": "s"}',
         '{"endpoint": "a\\\\b", "secret": "s"}',
+        '{"endpoint": "a", "secret": "s", "pid": "7"}',
+        '{"endpoint": "a", "secret": "s", "pid": -1}',
     ],
 )
 def test_a_bad_invitation_is_refused(line):

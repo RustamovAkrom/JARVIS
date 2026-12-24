@@ -1,15 +1,17 @@
 """UiPort for an interface in another process, reached through core.ipc.
 
-Like the console it cannot approve anything yet: a question is refused at once
-and the interface is told. That changes with step 7 of the plan.
+A question of core.confirm is shown there and answered with the id and the nonce
+of what was shown. The right to approve, core.confirm's token, stays in here.
 """
 
 from __future__ import annotations
 
+import hmac
 import io
 import json
+import secrets
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple
 
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
@@ -25,8 +27,14 @@ _SEVERITIES: dict[str, m.Severity] = {"ERR": "error", "WARN": "warning"}
 _PREFIXES = {"ERR", "WARN", "SYS", "NET"}
 
 
-def read_invitation(line: str) -> tuple[str, str]:
-    """Endpoint and secret, which the parent writes to stdin as one line. Never
+class Invitation(NamedTuple):
+    endpoint: str
+    secret: str
+    interface_pid: int  # 0 when the parent did not say
+
+
+def read_invitation(line: str) -> Invitation:
+    """How to serve the parent, which the parent writes to stdin as one line. Never
     a program argument: those can be read by every process of the account."""
     value = json.loads(line)
     endpoint, secret = value["endpoint"], value["secret"]
@@ -34,7 +42,10 @@ def read_invitation(line: str) -> tuple[str, str]:
         raise ValueError("endpoint and secret must be text")
     if not endpoint.replace("-", "").isalnum() or len(endpoint) > 40:
         raise ValueError("unusable endpoint name")
-    return endpoint, secret
+    pid = value.get("pid", 0)
+    if type(pid) is not int or pid < 0:
+        raise ValueError("unusable process number")
+    return Invitation(endpoint, secret, pid)
 
 
 class RemoteUi(ConsoleUi):
@@ -52,6 +63,8 @@ class RemoteUi(ConsoleUi):
         # The core sets its callbacks one by one while it is being built, so
         # their presence does not mean that they can be called.
         self._started = False
+        self._approver: Any = None  # proof of being the window (core/confirm)
+        self._asked: m.Question | None = None  # the question on the screen
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
 
@@ -90,6 +103,25 @@ class RemoteUi(ConsoleUi):
                 from core import confirm
 
                 confirm.cancel(question, reason="refused in the window")
+            case m.ApproveQuestion():
+                self._approve(message)
+
+    def _approve(self, answer: m.ApproveQuestion) -> None:
+        from core import confirm
+
+        if self.auth_locked:
+            raise CommandError("locked", "JARVIS is locked.")
+        with self._gateway.lock:
+            asked = self._asked
+            if (
+                asked is None
+                or asked.id != answer.id
+                or not hmac.compare_digest(asked.nonce.encode(), answer.nonce.encode())
+            ):
+                raise CommandError("not_found", "This question is no longer waiting.")
+        result = confirm.approve(asked.id, self._approver)
+        if not result.ok:
+            raise CommandError("failed", result.message)
 
     @staticmethod
     def _call(action: Callable[[], Any] | None) -> None:
@@ -203,10 +235,47 @@ class RemoteUi(ConsoleUi):
             m.Content(title=str(title)[:100_000], text=str(text)[:100_000])
         )
 
+    def set_confirm_approver(self, approver: Any) -> None:
+        self._approver = approver
+
     def show_confirm(self, title: str, detail: str, request_id: str = "") -> None:
-        self._gateway.emit(m.Refused(title=str(title)[:100_000]))
+        from core import confirm
+
+        waiting = confirm.pending_for(self._approver) or {}
+        if request_id and waiting.get("id") == request_id:
+            question = m.Question(
+                id=request_id,
+                nonce=secrets.token_hex(16),
+                title=confirm.clip(title, 160),
+                detail=confirm.clip(detail),
+                danger=waiting["risk"],
+            )
+            with self._gateway.lock:
+                if self._gateway.emit(question):
+                    self._asked = question
+                    return
+        self._gateway.emit(m.Refused(title=confirm.clip(title, 160)))
         # core.confirm withdraws the question and tells the model.
-        raise RuntimeError("this interface cannot approve yet")
+        raise RuntimeError("the JARVIS window is not connected")
+
+    def hide_confirm(self) -> None:
+        from core import confirm
+
+        waiting = (confirm.pending_for(self._approver) or {}).get("id")
+        with self._gateway.lock:
+            asked = self._asked
+            # The next question may be on the screen before this one is hidden.
+            if asked is not None and asked.id != waiting:
+                self._asked = None
+                self._gateway.emit(m.QuestionClosed(id=asked.id))
+
+    def interface_left(self) -> None:
+        # Nobody is looking at the question any more.
+        from core import confirm
+
+        asked = self._asked
+        if asked is not None:
+            confirm.cancel(asked.id, reason="the window went away")
 
     def show_auth_lock(self, verifier: Any, mode: str = "jarvis") -> None:
         super().show_auth_lock(verifier, mode)

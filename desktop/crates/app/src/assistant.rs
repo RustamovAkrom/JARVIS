@@ -1,6 +1,6 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -25,6 +25,9 @@ const MARGIN: f32 = 14.0;
 /// Before the first layout has been measured.
 const FIRST_HEIGHT: f32 = 76.0;
 const LONGEST_BODY: f32 = 360.0;
+/// A click that was meant for something else must not approve an action that
+/// appeared under the pointer.
+const TOO_SOON: Duration = Duration::from_millis(700);
 /// Text sent with a message may not be longer than the core accepts.
 const LONGEST_MESSAGE: usize = 100_000;
 
@@ -77,6 +80,8 @@ pub struct Assistant {
     input: Entity<InputState>,
     pub folded: bool,
     drawn: Option<Instant>,
+    /// Since when the question can be seen.
+    asked: Option<Instant>,
     still: bool,
     scroll: ScrollHandle,
     placed: Size<Pixels>,
@@ -121,6 +126,7 @@ impl Assistant {
             input,
             folded: false,
             drawn: None,
+            asked: None,
             still: platform::wants_stillness(),
             scroll: ScrollHandle::new(),
             placed: first_size(),
@@ -157,12 +163,15 @@ impl Assistant {
                 }
             });
         }
-        let body = self.talk.body.clone();
+        let shown = (self.talk.body.clone(), self.talk.question.clone());
         self.talk.learn(update);
-        if self.talk.body != body {
+        if self.talk.question != shown.1 {
+            self.asked = None;
+        }
+        if (&self.talk.body, &self.talk.question) != (&shown.0, &shown.1) {
             self.scroll.set_offset(point(px(0.0), px(0.0)));
-            // An answer or a failure must be seen.
-            if self.talk.body.is_some() {
+            // An answer, a question or a failure must be seen.
+            if self.talk.body.is_some() || self.talk.question.is_some() {
                 self.folded = false;
             }
         }
@@ -203,8 +212,21 @@ impl Assistant {
         cx.notify();
     }
 
+    fn decide(&mut self, allow: bool, cx: &mut Context<Self>) {
+        let seen = self.asked.is_some_and(|since| since.elapsed() >= TOO_SOON);
+        if allow && !seen {
+            return;
+        }
+        if let Some(command) = self.talk.decide(allow) {
+            self.command(command);
+        }
+        cx.notify();
+    }
+
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
-        if self.talk.busy() {
+        if self.talk.question.is_some() && !self.folded {
+            self.decide(false, cx);
+        } else if self.talk.busy() {
             self.command(Command::Interrupt {});
         } else if self.talk.has_body() && !self.talk.stopped() {
             self.talk.clear();
@@ -364,6 +386,79 @@ impl Assistant {
             )
     }
 
+    /// The whole question, and the two answers. Enter in the input answers
+    /// nothing: only a button does.
+    fn question(
+        &mut self,
+        colors: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let question = self.talk.question.clone()?;
+        self.asked.get_or_insert_with(Instant::now);
+        let language = self.talk.language;
+        let warning = question.warning.map(|word| word.say(language));
+        let read = [&question.title, &question.detail]
+            .into_iter()
+            .map(String::as_str)
+            .chain(warning)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let answers = div()
+            .flex()
+            .gap_2()
+            .child(
+                Button::new("deny")
+                    .label(Word::Deny.say(language))
+                    .on_click(cx.listener(|this, _, _, cx| this.decide(false, cx))),
+            )
+            .child(
+                Button::new("allow")
+                    .map(|button| match warning {
+                        Some(_) => button.danger(),
+                        None => button.primary(),
+                    })
+                    .label(Word::Allow.say(language))
+                    .on_click(cx.listener(|this, _, _, cx| this.decide(true, cx))),
+            );
+        Some(
+            div()
+                .px(px(20.0))
+                .pb(px(16.0))
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .id("question")
+                        .role(Role::Alert)
+                        .aria_label(read)
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .max_h(px(LONGEST_BODY))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .child(
+                            div()
+                                .w_full()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(question.title),
+                        )
+                        .when(!question.detail.is_empty(), |all| {
+                            all.child(div().w_full().child(question.detail))
+                        }),
+                )
+                .children(warning.map(|text| {
+                    div()
+                        .w_full()
+                        .text_size(px(13.0))
+                        .text_color(colors.bad)
+                        .child(text)
+                }))
+                .child(answers),
+        )
+    }
+
     fn body(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
         let language = self.talk.language;
         let text = |text: String| div().w_full().child(text);
@@ -500,10 +595,11 @@ impl Render for Assistant {
                 )
         } else {
             let bar = self.bar(&colors, window, cx).into_any_element();
-            let body = self
-                .talk
-                .has_body()
-                .then(|| self.body(&colors, cx).into_any_element());
+            let body = match self.question(&colors, cx) {
+                Some(question) => Some(question.into_any_element()),
+                None if self.talk.has_body() => Some(self.body(&colors, cx).into_any_element()),
+                None => None,
+            };
             div()
                 .w(px(WIDTH))
                 .rounded(px(22.0))
@@ -674,6 +770,58 @@ mod tests {
             title: "Delete the file".into(),
         });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
+    }
+
+    fn question() -> Event {
+        Event::Question {
+            id: "1".into(),
+            nonce: "n".into(),
+            title: "Delete the file?".into(),
+            detail: "C:/a.txt".into(),
+            danger: jarvis_protocol::Danger::Destructive,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn only_the_button_approves_and_not_at_once(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench
+            .view
+            .update_in(bench.cx, |view, window, cx| view.fold(window, cx));
+        bench.write("");
+        bench.tell(question());
+        assert!(!bench.view.read_with(bench.cx, |view, _| view.folded));
+        bench.cx.simulate_keystrokes("enter space");
+        let allow = |bench: &mut Bench<_>| {
+            bench
+                .view
+                .update(bench.cx, |view, cx| view.decide(true, cx));
+        };
+        allow(&mut bench);
+        assert_eq!((bench.sent)(), []);
+        bench.view.update(bench.cx, |view, _| {
+            view.asked = Instant::now().checked_sub(TOO_SOON);
+        });
+        allow(&mut bench);
+        allow(&mut bench);
+        let (id, nonce) = ("1".to_owned(), "n".to_owned());
+        assert_eq!((bench.sent)(), [Command::ApproveQuestion { id, nonce }]);
+    }
+
+    #[gpui_kit::test]
+    fn escape_refuses_the_question_first(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.write("");
+        bench.tell(question());
+        bench.tell(Event::StateChanged {
+            state: State::Speaking,
+        });
+        bench.cx.simulate_keystrokes("escape escape");
+        let id = "1".to_owned();
+        assert_eq!(
+            (bench.sent)(),
+            [Command::CancelQuestion { id }, Command::Interrupt {}]
+        );
     }
 
     #[gpui_kit::test]

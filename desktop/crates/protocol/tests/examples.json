@@ -49,6 +49,13 @@
       "payload": {
         "id": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "question.approve",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "nonce": "Привет, o‘zbek"
+      }
     }
   ],
   "events": [
@@ -135,6 +142,22 @@
       "payload": {
         "title": "Привет, o‘zbek",
         "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "question",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "nonce": "Привет, o‘zbek",
+        "title": "Привет, o‘zbek",
+        "detail": "Привет, o‘zbek",
+        "danger": "privileged"
+      }
+    },
+    {
+      "type": "question.closed",
+      "payload": {
+        "id": "Привет, o‘zbek"
       }
     },
     {

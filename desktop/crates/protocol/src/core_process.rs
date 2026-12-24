@@ -49,7 +49,12 @@ impl CoreProcess {
         let mut child = command.spawn()?;
         let mut stdin = child.stdin.take().expect("stdin was asked for");
         // On stdin and not as an argument: arguments are visible to others.
-        writeln!(stdin, r#"{{"endpoint":"{endpoint}","secret":"{secret}"}}"#)?;
+        // The number lets the core recognise our window as its own.
+        let pid = std::process::id();
+        writeln!(
+            stdin,
+            r#"{{"endpoint":"{endpoint}","secret":"{secret}","pid":{pid}}}"#
+        )?;
         stdin.flush()?;
         Ok(CoreProcess {
             child,

@@ -49,7 +49,7 @@ def main() -> int:
         lock.release()
 
 
-def _run(paths, invitation: tuple[str, str] | None) -> int:
+def _run(paths, invitation) -> int:
     from memory.config_manager import protect_stored_secrets, ready_to_start
 
     if not ready_to_start():
@@ -72,11 +72,15 @@ def _run(paths, invitation: tuple[str, str] | None) -> int:
     return _connected(JarvisLive, chat_file, ready_to_start, invitation)
 
 
-def _connected(core, chat_file, ready, invitation: tuple[str, str]) -> int:
+def _connected(core, chat_file, ready, invitation) -> int:
+    from core import appidentity
     from jarvis_core.remote import RemoteUi
 
-    endpoint, secret = invitation
-    ui = RemoteUi(chat_file, ready, endpoint=endpoint, secret=secret)
+    # JARVIS must not press the buttons of its own window.
+    appidentity.interface_pid = invitation.interface_pid
+    ui = RemoteUi(
+        chat_file, ready, endpoint=invitation.endpoint, secret=invitation.secret
+    )
     try:
         jarvis = core(ui)
         ui.core_started()

@@ -38,6 +38,9 @@ class Handler(Protocol):
     def command(self, message: m.Message) -> None:
         """Do it, or raise CommandError. Called in the order of arrival."""
 
+    def interface_left(self) -> None:
+        """The interface went away, or a newer one took its place."""
+
 
 def _pack(kind, *, type: str = "", id: int = 0, seq: int = 0, payload=None) -> bytes:
     body = {"kind": kind, "type": type, "id": id, "seq": seq, "payload": payload or {}}
@@ -137,15 +140,15 @@ class Gateway:
         if client is not None:
             client.finish()
 
-    def emit(self, event: m.Message) -> None:
-        """Send to the interface, if one is connected. Any thread."""
+    def emit(self, event: m.Message) -> bool:
+        """Send to the interface. False when none is connected. Any thread."""
         if event.type not in _EVENTS:
             raise ValueError(f"{event.type} is not an event")
         with self.lock:
             if self._client is None:
                 if isinstance(event, (m.Notice, m.Content, m.Refused, m.SetupNeeded)):
                     self._missed.append(event)
-                return
+                return False
             if isinstance(event, m.Level):
                 # Outside the numbering, because older ones are replaced.
                 self._client.put_level(
@@ -153,6 +156,7 @@ class Gateway:
                 )
             else:
                 self._put(self._client, event)
+            return True
 
     def _put(self, client: _Client, event: m.Message) -> None:
         self._seq += 1
@@ -196,14 +200,18 @@ class Gateway:
                     self._put(client, self._missed.popleft())
             if previous is not None:
                 previous.abort()
+                self._handler.interface_left()
             while True:
                 client.put(self._answer(transport.read_frame(stream)))
         except (transport.Closed, transport.FrameTooLarge, OSError):
             pass
         finally:
             with self.lock:
-                if client is not None and self._client is client:
+                left = client is not None and self._client is client
+                if left:
                     self._client = None
+            if left:
+                self._handler.interface_left()
             if client is not None:
                 client.abort()
             stream.close()

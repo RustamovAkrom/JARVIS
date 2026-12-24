@@ -3,7 +3,8 @@
 These models are the only definition: `python -m core.ipc.rust` writes the Rust
 types from them. Commands are what a person can do in a window. None of them
 runs a tool, and none may be added that does; what the model wants to do goes
-through core/tool_gateway inside the core.
+through core/tool_gateway inside the core. `question.approve` answers one
+question that the core asked and showed; it cannot name an action.
 
 A higher MINOR only adds. A change that breaks an older side raises MAJOR.
 """
@@ -15,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 0
+MINOR = 1
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -23,6 +24,7 @@ Text = Annotated[str, StringConstraints(max_length=100_000)]
 State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
 Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
+Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
 ]
@@ -88,10 +90,19 @@ class Shutdown(Message):
 
 
 class CancelQuestion(Message):
-    """Refuse a waiting action. Approving is not possible here (plan, step 7)."""
+    """Refuse a waiting action."""
 
     type = "question.cancel"
     id: Short
+
+
+class ApproveQuestion(Message):
+    """The person pressed the button under this question. Good for one question:
+    both values come from its `question` event and are used up by the answer."""
+
+    type = "question.approve"
+    id: Short
+    nonce: Short
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -172,8 +183,26 @@ class Content(Message):
     text: Text
 
 
+class Question(Message):
+    """An action that waits for the person. Show all of it."""
+
+    type = "question"
+    id: Short
+    nonce: Short
+    title: Text
+    detail: Text
+    danger: Danger
+
+
+class QuestionClosed(Message):
+    """Answered, withdrawn or expired; it can no longer be approved."""
+
+    type = "question.closed"
+    id: Short
+
+
 class Refused(Message):
-    """An action that needs an approval, which this interface cannot give yet."""
+    """An action that needed an approval while no interface was connected."""
 
     type = "refused"
     title: Text
@@ -198,6 +227,7 @@ COMMANDS: tuple[type[Message], ...] = (
     SetMuted,
     Shutdown,
     CancelQuestion,
+    ApproveQuestion,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -208,6 +238,8 @@ EVENTS: tuple[type[Message], ...] = (
     ChatOpened,
     Notice,
     Content,
+    Question,
+    QuestionClosed,
     Refused,
     SetupNeeded,
     Closing,

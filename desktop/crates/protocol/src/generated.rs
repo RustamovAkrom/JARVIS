@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 0;
+pub const MINOR: i64 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -51,6 +51,20 @@ pub enum ErrorCode {
     Locked,
     #[serde(rename = "failed")]
     Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Danger {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "destructive")]
+    Destructive,
+    #[serde(rename = "privileged")]
+    Privileged,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,10 +126,17 @@ pub enum Command {
     #[serde(rename = "assistant.shutdown")]
     Shutdown {
     },
-    /// Refuse a waiting action. Approving is not possible here (plan, step 7).
+    /// Refuse a waiting action.
     #[serde(rename = "question.cancel")]
     CancelQuestion {
         id: String,
+    },
+    /// The person pressed the button under this question. Good for one question:
+    /// both values come from its `question` event and are used up by the answer.
+    #[serde(rename = "question.approve")]
+    ApproveQuestion {
+        id: String,
+        nonce: String,
     },
 }
 
@@ -171,7 +192,21 @@ pub enum Event {
         title: String,
         text: String,
     },
-    /// An action that needs an approval, which this interface cannot give yet.
+    /// An action that waits for the person. Show all of it.
+    #[serde(rename = "question")]
+    Question {
+        id: String,
+        nonce: String,
+        title: String,
+        detail: String,
+        danger: Danger,
+    },
+    /// Answered, withdrawn or expired; it can no longer be approved.
+    #[serde(rename = "question.closed")]
+    QuestionClosed {
+        id: String,
+    },
+    /// An action that needed an approval while no interface was connected.
     #[serde(rename = "refused")]
     Refused {
         title: String,
