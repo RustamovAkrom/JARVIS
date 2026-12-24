@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 import main
-from core import gemini, live_session
+from core import confirm, gemini, live_session
 from memory import config_manager
 from tests.ui_fakes import RecordingUi
 
@@ -125,6 +125,10 @@ def world(monkeypatch):
         raise RuntimeError("not in this test")
 
     monkeypatch.setattr("dashboard.server.DashboardServer", no_dashboard)
+    # A core announces itself to the whole process; other tests come after this.
+    monkeypatch.setattr("core.situation._sources", {})
+    for name in ("_show_cb", "_hide_cb", "_log_cb", "_local", "_session_probe"):
+        monkeypatch.setattr(confirm, name, getattr(confirm, name))
     return world
 
 
