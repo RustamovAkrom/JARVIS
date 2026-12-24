@@ -1,0 +1,233 @@
+"""Everything that may be said over the connection, and nothing else.
+
+These models are the only definition: `python -m core.ipc.rust` writes the Rust
+types from them. Commands are what a person can do in a window. None of them
+runs a tool, and none may be added that does; what the model wants to do goes
+through core/tool_gateway inside the core.
+
+A higher MINOR only adds. A change that breaks an older side raises MAJOR.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+MAJOR = 1
+MINOR = 0
+
+Short = Annotated[str, StringConstraints(max_length=200)]
+Text = Annotated[str, StringConstraints(max_length=100_000)]
+
+State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
+Role = Literal["you", "assistant"]
+Severity = Literal["info", "warning", "error"]
+ErrorCode = Literal[
+    "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
+]
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    type: ClassVar[str]
+
+
+# ── the first message on a connection ────────────────────────────────────────
+
+
+class Hello(Message):
+    """Sent first by the interface. The secret came over the core's stdin."""
+
+    type = "hello"
+    major: int
+    minor: int
+    secret: Short
+    client: Short
+
+
+# ── commands: interface to core ──────────────────────────────────────────────
+
+
+class Send(Message):
+    """Say something in a chat, the open one when none is named."""
+
+    type = "conversation.send"
+    text: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+    chat_id: Short | None = None
+
+
+class NewChat(Message):
+    type = "conversation.new"
+
+
+class OpenChat(Message):
+    type = "conversation.open"
+    chat_id: Short
+
+
+class Interrupt(Message):
+    """Stop speaking and drop the rest of the answer."""
+
+    type = "assistant.interrupt"
+
+
+class Wake(Message):
+    """Switch between awake and asleep, as the wake word does."""
+
+    type = "assistant.wake"
+
+
+class SetMuted(Message):
+    type = "assistant.mute"
+    muted: bool
+
+
+class Shutdown(Message):
+    type = "assistant.shutdown"
+
+
+class CancelQuestion(Message):
+    """Refuse a waiting action. Approving is not possible here (plan, step 7)."""
+
+    type = "question.cancel"
+    id: Short
+
+
+# ── events: core to interface ────────────────────────────────────────────────
+
+
+class ChatInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    updated: Short
+
+
+class Line(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    role: Role
+    text: Text
+
+
+class Snapshot(Message):
+    """The whole state, first after connecting. Later events change it."""
+
+    type = "snapshot"
+    name: Short
+    state: State
+    muted: bool
+    configured: bool
+    chat_id: Short
+    lines: list[Line]
+    chats: list[ChatInfo]
+
+
+class StateChanged(Message):
+    type = "state"
+    state: State
+
+
+class Level(Message):
+    """Loudness of the voice, 0 to 1. Only the newest is sent."""
+
+    type = "level"
+    value: Annotated[float, Field(ge=0, le=1)]
+
+
+class MutedChanged(Message):
+    type = "muted"
+    muted: bool
+
+
+class Said(Message):
+    """One finished line of a conversation."""
+
+    type = "said"
+    chat_id: Short
+    line: Line
+
+
+class ChatOpened(Message):
+    type = "chat"
+    chat_id: Short
+    lines: list[Line]
+    chats: list[ChatInfo]
+
+
+class Notice(Message):
+    """Something the person may want to know: what JARVIS does, or a failure."""
+
+    type = "notice"
+    severity: Severity
+    text: Text
+
+
+class Content(Message):
+    """A result that is longer than a sentence."""
+
+    type = "content"
+    title: Text
+    text: Text
+
+
+class Refused(Message):
+    """An action that needs an approval, which this interface cannot give yet."""
+
+    type = "refused"
+    title: Text
+
+
+class SetupNeeded(Message):
+    """There is no usable model or key. The core waits."""
+
+    type = "setup_needed"
+
+
+class Closing(Message):
+    type = "closing"
+
+
+COMMANDS: tuple[type[Message], ...] = (
+    Send,
+    NewChat,
+    OpenChat,
+    Interrupt,
+    Wake,
+    SetMuted,
+    Shutdown,
+    CancelQuestion,
+)
+EVENTS: tuple[type[Message], ...] = (
+    Snapshot,
+    StateChanged,
+    Level,
+    MutedChanged,
+    Said,
+    ChatOpened,
+    Notice,
+    Content,
+    Refused,
+    SetupNeeded,
+    Closing,
+)
+
+
+class Envelope(BaseModel):
+    """What every frame holds. `id` joins an answer to its command; `seq` counts
+    events, so a gap can be noticed."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["command", "ok", "error", "event"]
+    type: Short = ""
+    id: int = 0
+    seq: int = 0
+    payload: dict[str, Any] = {}
+
+
+class Problem(BaseModel):
+    """The payload of an "error"."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    code: ErrorCode
+    message: Text

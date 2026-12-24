@@ -21,6 +21,9 @@ av>=19.0.0
 # directly, and a package you import is a package you depend on — relying on
 # somebody else's transitive dependency works right up until they drop it.
 httpx>=0.27,<1
+# Checks the messages of the interface connection (core/ipc). google-genai
+# installs it as well.
+pydantic>=2.9,<3
 faster-whisper>=1.1,<2
 piper-tts>=1.3,<2
 py3langid>=0.3.0  # offline typed-language detection

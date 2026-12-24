@@ -1,0 +1,154 @@
+{
+  "commands": [
+    {
+      "type": "hello",
+      "payload": {
+        "major": 1,
+        "minor": 1,
+        "secret": "Привет, o‘zbek",
+        "client": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "conversation.send",
+      "payload": {
+        "text": "Привет, o‘zbek",
+        "chat_id": null
+      }
+    },
+    {
+      "type": "conversation.new",
+      "payload": {}
+    },
+    {
+      "type": "conversation.open",
+      "payload": {
+        "chat_id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "assistant.interrupt",
+      "payload": {}
+    },
+    {
+      "type": "assistant.wake",
+      "payload": {}
+    },
+    {
+      "type": "assistant.mute",
+      "payload": {
+        "muted": true
+      }
+    },
+    {
+      "type": "assistant.shutdown",
+      "payload": {}
+    },
+    {
+      "type": "question.cancel",
+      "payload": {
+        "id": "Привет, o‘zbek"
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "snapshot",
+      "payload": {
+        "name": "Привет, o‘zbek",
+        "state": "locked",
+        "muted": true,
+        "configured": true,
+        "chat_id": "Привет, o‘zbek",
+        "lines": [
+          {
+            "role": "assistant",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "chats": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "updated": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "payload": {
+        "state": "locked"
+      }
+    },
+    {
+      "type": "level",
+      "payload": {
+        "value": 0.5
+      }
+    },
+    {
+      "type": "muted",
+      "payload": {
+        "muted": true
+      }
+    },
+    {
+      "type": "said",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "line": {
+          "role": "assistant",
+          "text": "Привет, o‘zbek"
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "lines": [
+          {
+            "role": "assistant",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "chats": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "updated": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "notice",
+      "payload": {
+        "severity": "error",
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "content",
+      "payload": {
+        "title": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "refused",
+      "payload": {
+        "title": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup_needed",
+      "payload": {}
+    },
+    {
+      "type": "closing",
+      "payload": {}
+    }
+  ]
+}

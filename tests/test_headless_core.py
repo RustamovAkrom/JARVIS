@@ -45,7 +45,7 @@ try:
 except OSError:
     pass  # PortAudio itself is missing, which must be survived as well
 
-sys.argv = ["jarvis_core"]
+sys.argv = ["jarvis_core", *sys.argv[1:]]
 runpy.run_module("jarvis_core", run_name="__main__")
 """
 
@@ -85,7 +85,7 @@ class _Model(BaseHTTPRequestHandler):
 
 
 class _Core:
-    def __init__(self, profile, extra_env=()):
+    def __init__(self, profile, extra_env=(), args=()):
         env = {
             **os.environ,
             "JARVIS_PROFILE_DIR": str(profile),
@@ -93,7 +93,7 @@ class _Core:
             **dict(extra_env),
         }
         self.process = subprocess.Popen(
-            [sys.executable, "-u", "-c", _START],
+            [sys.executable, "-u", "-c", _START, *args],
             cwd=ROOT,
             env=env,
             stdin=subprocess.PIPE,
@@ -206,5 +206,56 @@ def test_an_unconfigured_profile_is_explained(tmp_path):
     try:
         core.wait_for("JARVIS is not set up yet")
         assert core.process.wait(timeout=30) == 2
+    finally:
+        core.process.kill()
+
+
+def test_an_interface_in_another_process(profile, model):
+    from tests.test_ipc_gateway import SECRET, Peer
+
+    endpoint = f"jarvis-{os.urandom(8).hex()}"
+    core = _Core(profile, args=["--connect"])
+    try:
+        core.say(json.dumps({"endpoint": endpoint, "secret": SECRET}))
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                peer = Peer(endpoint)
+                break
+            except OSError:
+                assert time.monotonic() < deadline and core.process.poll() is None
+                time.sleep(0.1)
+        assert peer.event("snapshot")["payload"]["lines"] == []
+        # At once: what is said while the core still starts must not be lost.
+        while peer.ask("conversation.send", text="good morning")["kind"] == "error":
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        answer = peer.event("said", 60)["payload"]["line"]
+        if answer["role"] == "you":
+            answer = peer.event("said", 60)["payload"]["line"]
+        assert answer["role"] == "assistant" and "good morning" in answer["text"]
+
+        call = 'CALL computer_control {"action": "close_app", "app_name": "NoSuch"}'
+        assert peer.ask("conversation.send", text=call)["kind"] == "ok"
+        assert peer.event("refused", 60)
+        assert "Tool finished" in peer.event("said", 60)["payload"]["line"]["text"]
+        assert "Nothing was done" in model.tool_results[0]
+
+        # The interface went away without a word: the core must not stay behind.
+        core.process.stdin.close()
+        assert core.process.wait(timeout=60) == 0
+        assert peer.event("closing")
+    finally:
+        core.process.kill()
+    core.process.stdout.close()
+    assert SECRET not in "\n".join(core.seen)
+
+
+def test_connect_needs_an_invitation(tmp_path):
+    core = _Core(tmp_path, args=["--connect"])
+    try:
+        core.say("hello")
+        core.wait_for("needs an invitation")
+        assert core.process.wait(timeout=30) == 64
     finally:
         core.process.kill()

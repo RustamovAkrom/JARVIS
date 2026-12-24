@@ -40,7 +40,7 @@ Details, checks and results in `PHASE_2_PLAN.md`. Since 2026-12-24 Windows comes
 - [ ] 6 Settings and credentials
 - [ ] 7 Fewer questions, session trust, Stop everything
 - [ ] 8 Smaller tool list
-- [ ] 9 Connection for the Rust interface
+- [ ] 9 Connection for the Rust interface (code done; CI is open)
 
 Exit: the core starts and answers without Qt installed, on all three systems in CI; the Qt application still does everything it did, except for listed and approved changes.
 

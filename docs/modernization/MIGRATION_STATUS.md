@@ -46,6 +46,7 @@ Defects found and fixed in Phase 2:
 | B20 | `python -m providers._tests` rewrote the real `config/api_keys.json` | Now runs in its own temporary profile |
 | B21 | A message typed while JARVIS was muted and its session had expired was lost | `test_live_session.py` |
 | B22 | In the same situation JARVIS did not close | `test_live_session.py` |
+| B23 | A message typed in the first seconds of the start was lost | `test_headless_core.py` |
 
 **Which profiles take over older data**
 

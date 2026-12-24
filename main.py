@@ -1178,8 +1178,7 @@ class JarvisLive:
     def _on_text_command(self, text: str, chat_id: str | None = None):
         if self.ui.auth_locked:
             return
-        if not self._live.loop:
-            return
+        # Before the first connection the message waits in the queue below.
         target_chat_id = str(chat_id or self._live.chat_id or "")
         if not target_chat_id:
             return
