@@ -8,6 +8,7 @@ draws never starts Qt, and one without Qt installed gets None here.
 
 from __future__ import annotations
 
+import sys
 import threading
 from typing import Any
 
@@ -17,12 +18,27 @@ _over = threading.Event()
 _serving = False
 
 
-def _running() -> Any:
+def prepare() -> None:
+    """Call on the main thread before any other thread starts. Qt takes the
+    thread that loads it first for the main one, for good; were that a worker,
+    nothing would ever be drawn. A promise that `serve` follows: who asks for
+    Qt from now on waits for it."""
+    global _serving
+    _serving = True
     try:
-        from core.qt.QtWidgets import QApplication
+        from core.qt.QtCore import QObject
     except ImportError:
-        return None
-    return QApplication.instance()
+        return
+    QObject()
+
+
+def _running() -> Any:
+    # Not imported here: this may be a worker, see `prepare`.
+    for name in ("PyQt6.QtWidgets", "PySide6.QtWidgets"):
+        if (widgets := sys.modules.get(name)) is not None:
+            known = getattr(widgets, "QApplication", None)  # still loading
+            return known and known.instance()
+    return None
 
 
 def app(timeout: float = 20.0) -> Any:

@@ -94,9 +94,10 @@ def _run(paths, invitation, given: TextIO) -> int:
 
 
 def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
-    from core import appidentity
+    from core import appidentity, guithread
     from jarvis_core.remote import RemoteUi
 
+    guithread.prepare()
     # JARVIS must not press the buttons of its own window.
     appidentity.interface_pid = invitation.interface_pid
     ui = RemoteUi(

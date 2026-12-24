@@ -130,7 +130,8 @@ def test_a_report_counts_what_is_right():
 
 def test_qt_starts_on_the_main_thread_when_first_asked():
     code = """
-import threading
+import faulthandler, threading
+faulthandler.dump_traceback_later(40, exit=True)
 from core import guithread
 from jarvis_core.display import Door
 
@@ -143,6 +144,7 @@ def work():
     finally:
         guithread.end()
 
+guithread.prepare()
 threading.Thread(target=work, daemon=True).start()
 guithread.serve()
 print("ended")
