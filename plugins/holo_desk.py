@@ -285,6 +285,11 @@ def _locked() -> bool:
         return False
 
 
+def _is_obj(path) -> bool:
+    file = Path(str(path)).expanduser()
+    return file.suffix.lower() == ".obj" and file.is_file()
+
+
 def _follow_lock(w, every: float = 0.25) -> None:
     """The desk is a window over everything and holds the camera: when the
     input is locked it closes - the lock screen must be the top of the screen,
@@ -528,6 +533,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             path, why = _video_source(path)
             if not path:
                 return f"status=failed reason={why}. Say so briefly in the user's language."
+        if kind == "model" and path and not _is_obj(path):
+            return (
+                "status=failed reason=there is no .obj file at that path, so no other "
+                "3D model can be shown. Say so; do not say one was shown."
+            )
         ok = show(
             kind,
             city=p.get("city"),
@@ -538,6 +548,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         )
         if not ok:
             return "status=failed reason=the desk could not be opened."
+        if kind == "model" and not path:
+            return (
+                "On the Holo Desk is the abstract hologram, a sphere of lines. It is "
+                "always the same one: another model needs the path of an .obj file. To "
+                "explain how something is built, use explain_visually. Tell the user so."
+            )
         return f"A {kind} panel is on the Holo Desk. Confirm in a few words."
     if action == "this":
         if not is_open():

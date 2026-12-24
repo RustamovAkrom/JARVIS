@@ -98,6 +98,7 @@ RULES: dict[str, Rule] = {
     "video_player": _PLAIN,
     "weather_report": _PLAIN,
     "web_search": _PLAIN,
+    "explain_visually": _PLAIN,  # draws, reads aloud, looks for pictures
     "desktop_control": Rule(
         actions={"organize": Risk.DESTRUCTIVE, "clean": Risk.DESTRUCTIVE},
         detail="JARVIS will move the files on your desktop into folders. "

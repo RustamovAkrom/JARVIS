@@ -203,6 +203,7 @@ def test_the_list_of_commands_is_closed():
         "question.approve",
         "trust.end",
         "panel.close",
+        "lesson.control",
         "settings.open",
         "settings.change",
     }
@@ -625,3 +626,29 @@ def test_a_bad_invitation_is_refused(line):
 def test_the_rust_types_are_up_to_date():
     for path, text in rust.files().items():
         assert path.read_text(encoding="utf-8") == text, "run python -m core.ipc.rust"
+
+
+def test_a_lesson_reaches_the_window_and_its_buttons_the_core(
+    ui, endpoint, monkeypatch
+):
+    from core import lessons
+    from core.lessons.model import Picture, Shape, View
+
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    shape = Shape("a", "box", (1.0, 2.0, 3.0, 4.0), "Piston")
+    picture = Picture("a.png", "Piston", "Anna", "CC0", "https://x")
+    view = View("Engine", "playing", 1, 2, "One", "Words", (shape,), ("a",), picture)
+    assert ui.show_lesson(view)
+    shown = peer.event("lesson")["payload"]
+    assert shown["shapes"][0]["points"] == [1, 2, 3, 4] and shown["focus"] == ["a"]
+    assert shown["picture"][0]["author"] == "Anna"
+    ui.core_started()
+    acts = []
+    monkeypatch.setattr(lessons, "control", lambda act: acts.append(act) or True)
+    peer.ask("lesson.control", act="next")
+    assert acts == ["next"]
+    assert peer.ask("lesson.control", act="run")["payload"]["code"] == "bad_message"
+    peer.ask("lesson.control", act="close")
+    ui.auth_locked = True
+    assert not ui.show_lesson(view)

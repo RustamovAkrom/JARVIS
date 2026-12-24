@@ -186,3 +186,13 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Why.** 49 plugins load, but those that draw failed with the new window, and the video player said it was playing while nothing was shown. Writing every board again in Rust first would leave them broken for weeks. Rust has no video player here either.
 **Kept.** A core without Qt still starts, and one that draws nothing never starts Qt. Without a display `show_video` and `show_quiz` fail loudly, so the browser is opened or the quiz is read out. Nothing is shown while JARVIS is locked, and the window closes with the interface.
 **Cost.** These boards keep the old look until they are drawn by the Rust window.
+
+## ADR-023: A lesson is data, and the end of the voice is its clock. Accepted
+
+**Decision.** `explain_visually` asks a text model once for a whole lesson: drawings, and steps that name a drawing, the parts to highlight and the words to say. `core/lessons` checks it, plays it and holds the only state. JARVIS reads each step in the running conversation. The next step is shown when that voice has ended. The window draws what it is told and sends six button presses (`lesson.control`).
+**Why.** Estimated times would drift apart from the voice; waiting for its end cannot. One voice means that the person can ask about a step and JARVIS knows what was said. There is no second core.
+**Drawings.** For stages, cycles, layers, trees, comparisons and orbits the model names only the parts, and `drawing.py` places them, so nothing overlaps. Only a cross-section has places chosen by the model; those can be wrong. Under each drawing stands "Drawn by JARVIS, simplified".
+**Pictures.** Only from Wikimedia Commons, also by way of Wikipedia articles because the picture search is often too busy. Author, licence and page are always shown; without them a picture is not used. Pictures are decoded and written anew, limited in size, and kept in `cache/lessons`. The search words leave the computer, nothing else does. At most four a lesson; without one the lesson goes on.
+**Questions.** Writing at any time, or speaking between two steps, pauses the lesson. The microphone is closed while JARVIS speaks, as before, so there is a short gap after each step.
+**Without sound.** A model without a voice leaves time to read the words.
+**Limit.** Only the new window shows lessons. In the Qt window JARVIS explains in words.

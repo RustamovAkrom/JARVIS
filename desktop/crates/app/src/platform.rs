@@ -89,13 +89,15 @@ mod windows {
     use crate::places::Spot;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, GetWindowRect, HTCAPTION, PostMessageW, SC_MOVE, SPI_GETCLIENTAREAANIMATION,
-        SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND,
+        GWL_STYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HTCAPTION, PostMessageW,
+        SC_MOVE, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
+        SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND, WS_CAPTION,
     };
 
     pub fn handle(window: &gpui_kit::Window) -> Option<isize> {
@@ -168,9 +170,22 @@ mod windows {
         }
     }
 
+    /// The system draws no line around it.
+    static NO_COLOR: u32 = 0xFFFF_FFFE;
+
     pub fn put(handle: isize, edges: RECT) {
-        // SAFETY: a window that was closed meanwhile makes the call fail.
+        // SAFETY: a window that was closed meanwhile makes the calls fail, and
+        // the colour outlives the call. Older systems do not know it.
         unsafe {
+            // A frame would be a thin line in the empty margin around the card.
+            let style = GetWindowLongPtrW(handle as HWND, GWL_STYLE);
+            SetWindowLongPtrW(handle as HWND, GWL_STYLE, style & !(WS_CAPTION as isize));
+            DwmSetWindowAttribute(
+                handle as HWND,
+                DWMWA_BORDER_COLOR as u32,
+                (&raw const NO_COLOR).cast(),
+                size_of::<u32>() as u32,
+            );
             SetWindowPos(
                 handle as HWND,
                 null_mut(),
@@ -178,7 +193,7 @@ mod windows {
                 edges.top,
                 edges.right - edges.left,
                 edges.bottom - edges.top,
-                SWP_NOACTIVATE | SWP_NOZORDER,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED,
             );
         }
     }

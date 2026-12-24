@@ -28,6 +28,10 @@ _ENUMS = {
     m.Danger: "Danger",
     m.PanelLevel: "PanelLevel",
     m.SettingKind: "SettingKind",
+    m.ShapeKind: "ShapeKind",
+    m.Tone: "Tone",
+    m.Playing: "Playing",
+    m.LessonAct: "LessonAct",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -102,6 +106,8 @@ def source() -> str:
         m.Meter,
         m.Curve,
         m.Row,
+        m.Shape,
+        m.Picture,
         m.Choice,
         m.Setting,
         m.SettingGroup,

@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 4
+MINOR = 5
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -28,6 +28,10 @@ PanelLevel = Literal["normal", "warning", "critical"]
 SettingKind = Literal[
     "toggle", "choice", "text", "long", "secret", "action", "folder", "squares"
 ]
+ShapeKind = Literal["box", "ellipse", "polygon", "line", "arrow", "text"]
+Tone = Literal["plain", "accent", "warm", "cool", "faint"]
+Playing = Literal["preparing", "playing", "paused", "finished"]
+LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -127,6 +131,13 @@ class ClosePanel(Message):
 
     type = "panel.close"
     key: Short
+
+
+class ControlLesson(Message):
+    """A button of the lesson window."""
+
+    type = "lesson.control"
+    act: LessonAct
 
 
 class OpenSettings(Message):
@@ -267,6 +278,51 @@ class PanelShown(Message):
     source: Text
 
 
+class Shape(BaseModel):
+    """Part of a drawing on a sheet of 1000 by 600. `points` are x, y pairs; box,
+    ellipse and text have two: the upper left and the lower right corner."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    kind: ShapeKind
+    points: Annotated[list[float], Field(max_length=60)]
+    text: Text
+    note: Text
+    tone: Tone
+
+
+class Picture(BaseModel):
+    """Somebody else's picture. Author, licence and page are always shown."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    path: Text
+    title: Text
+    author: Text
+    license: Text
+    link: Text
+
+
+class LessonShown(Message):
+    """The step of a lesson that is on now. The next one replaces it."""
+
+    type = "lesson"
+    title: Text
+    playing: Playing
+    number: int  # from 1; 0 while the lesson is being prepared
+    count: int
+    heading: Text
+    text: Text
+    shapes: Annotated[list[Shape], Field(max_length=200)]
+    focus: list[Short]  # ids of the shapes it is about
+    picture: list[Picture]  # one or none
+
+
+class LessonHidden(Message):
+    """The lesson is over, also after the person closed it."""
+
+    type = "lesson.closed"
+
+
 class Choice(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     value: Text
@@ -390,6 +446,7 @@ COMMANDS: tuple[type[Message], ...] = (
     ApproveQuestion,
     EndTrust,
     ClosePanel,
+    ControlLesson,
     OpenSettings,
     ChangeSetting,
 )
@@ -404,6 +461,8 @@ EVENTS: tuple[type[Message], ...] = (
     Content,
     PanelShown,
     PanelHidden,
+    LessonShown,
+    LessonHidden,
     SettingsShown,
     SettingTold,
     SettingsAsked,

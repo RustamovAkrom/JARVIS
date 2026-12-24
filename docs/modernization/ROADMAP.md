@@ -80,7 +80,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [ ] The same boards drawn in the new style, by the Rust window
 - [x] Pictures, video, quiz and the camera picture, in the same window of the core
 - [ ] Document review as more than a text
-- [ ] Lessons that JARVIS draws itself: "explain how an engine works" shows labelled drawings and pictures from the internet, step by step
+- [x] Lessons that JARVIS draws himself: "explain how an engine works" shows labelled drawings and pictures with their sources, step by step with the voice (ADR-023). Not tried yet: with the real model and voice
 - [ ] Tasks, reminders, activity, list of chats
 
 ## Phase 4: Redesigned interface

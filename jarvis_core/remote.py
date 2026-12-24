@@ -18,6 +18,7 @@ from typing import Any, Callable, NamedTuple
 
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
+from core.lessons.model import View
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 from jarvis_core.display import Door
@@ -166,6 +167,15 @@ class RemoteUi(ConsoleUi):
                 # Tells the window that no older picture is still on its way.
                 self.hide_panel(key)
 
+            case m.ControlLesson(act=act):
+                from core import lessons
+
+                if act == "close":
+                    lessons.close()
+                    # Tells the window that no older step is still on its way.
+                    self.hide_lesson()
+                elif not lessons.control(act):
+                    raise CommandError("not_found", "This lesson is over.")
             case m.OpenSettings():
                 self._not_locked()
                 self._changes.submit(self._show_settings)
@@ -491,6 +501,30 @@ class RemoteUi(ConsoleUi):
     def hide_panel(self, key: str) -> None:
         self._gateway.emit(m.PanelHidden(key=key))
 
+    def show_lesson(self, view: View) -> bool:
+        """Drawn by the window, see core.lessons. False when there is none."""
+        if self.auth_locked:
+            return False
+        return self._gateway.emit(
+            m.LessonShown(
+                title=view.title,
+                playing=view.playing,
+                number=view.number,
+                count=view.count,
+                heading=view.heading,
+                text=view.text,
+                shapes=[
+                    m.Shape(**vars(one) | {"points": list(one.points)})
+                    for one in view.shapes
+                ],
+                focus=list(view.focus),
+                picture=[m.Picture(**vars(view.picture))] if view.picture else [],
+            )
+        )
+
+    def hide_lesson(self) -> None:
+        self._gateway.emit(m.LessonHidden())
+
     def set_confirm_approver(self, approver: Any) -> None:
         self._approver = approver
 
@@ -528,10 +562,11 @@ class RemoteUi(ConsoleUi):
 
     def interface_left(self) -> None:
         # Nobody is looking at the question any more.
-        from core import confirm, panels, trust
+        from core import confirm, lessons, panels, trust
 
         trust.end("the window went away")
         panels.all_closed()
+        lessons.close()
         self._on_stage(lambda stage: stage.clear())
 
         asked = self._asked

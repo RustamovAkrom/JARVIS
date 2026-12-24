@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::*;
-use jarvis_protocol::{Command, Curve, Event, Meter, Row, State};
+use jarvis_protocol::{Command, Curve, Event, LessonAct, Meter, Row, State};
 
+use crate::lesson::{self, Lesson};
 use crate::link::{Link, Update};
 use crate::settings::{self, Settings};
 use crate::sheet::{self, Sheet};
@@ -49,6 +50,16 @@ pub struct Desk {
     /// core confirms, and must not open it again.
     closing: BTreeSet<String>,
     settings: Option<Office>,
+    lesson: Option<Class>,
+    /// Closed by the person; older steps may still arrive until the core agrees.
+    lesson_closing: bool,
+}
+
+struct Class {
+    view: Option<Entity<Lesson>>,
+    /// The newest step, for a window that is still being opened.
+    shown: lesson::Shown,
+    _opening: Task<()>,
 }
 
 struct Office {
@@ -65,6 +76,8 @@ impl Desk {
             shown: BTreeMap::new(),
             closing: BTreeSet::new(),
             settings: None,
+            lesson: None,
+            lesson_closing: false,
         }
     }
 
@@ -73,6 +86,7 @@ impl Desk {
             Update::Event(event) => self.happen(event.clone(), cx),
             Update::Stopped(_) => {
                 self.end_panels(cx);
+                self.end_lesson(cx);
                 self.close_settings(cx);
             }
             Update::Refused(Command::ChangeSetting { id, .. }, problem) => {
@@ -89,11 +103,15 @@ impl Desk {
                 self.language = Language::from_code(&language);
                 // The core ended them together with the earlier connection.
                 self.end_panels(cx);
+                self.end_lesson(cx);
                 self.with_settings(cx, |view, _| view.connected_again());
             }
             Event::StateChanged {
                 state: State::Locked,
-            } => self.close_settings(cx),
+            } => {
+                self.close_settings(cx);
+                self.end_lesson(cx);
+            }
             Event::SettingsAsked {} => self.open_settings(cx),
             Event::SettingsShown { language, pages } => {
                 self.language = Language::from_code(&language);
@@ -128,6 +146,33 @@ impl Desk {
                 self.closing.remove(&key);
                 self.close(&Name::Panel(key), cx);
             }
+            Event::LessonShown {
+                title,
+                playing,
+                number,
+                count,
+                heading,
+                text,
+                shapes,
+                focus,
+                picture,
+            } => {
+                if !self.lesson_closing {
+                    let shown = lesson::Shown {
+                        title,
+                        playing,
+                        number,
+                        count,
+                        heading,
+                        text,
+                        shapes,
+                        focus,
+                        picture: picture.into_iter().next(),
+                    };
+                    self.teach(shown, cx);
+                }
+            }
+            Event::LessonHidden {} => self.end_lesson(cx),
             Event::Content { key, title, text } => {
                 self.show(Name::Text(key), Content::Text { title, text }, cx);
             }
@@ -231,6 +276,67 @@ impl Desk {
         });
     }
 
+    fn teach(&mut self, shown: lesson::Shown, cx: &mut Context<Self>) {
+        if let Some(class) = &mut self.lesson {
+            class.shown = shown.clone();
+            if let Some(view) = &class.view {
+                view.update(cx, |view, cx| view.show(shown, cx));
+            }
+            return;
+        }
+        let (link, language, places) = (self.link.clone(), self.language, self.places.clone());
+        let desk = cx.weak_entity();
+        let bounds = cx.primary_display().map(|display| {
+            let screen = display.visible_bounds();
+            let size = lesson::first_size();
+            let left = screen.center().x - size.width / 2.0;
+            Bounds::new(point(left, screen.top() + px(24.0)), size)
+        });
+        let first = shown.clone();
+        let opened = cx.open_window(floating(bounds), move |window, cx| {
+            let known = desk.read_with(cx, |desk, _| desk.lesson.as_ref().map(|c| c.shown.clone()));
+            let shown = known.ok().flatten().unwrap_or(first);
+            let view =
+                cx.new(|cx| Lesson::new(shown, language, link, desk.clone(), places, window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(class) = &mut desk.lesson {
+                    class.view = Some(view.clone());
+                }
+            });
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the lesson could not be opened: {error}");
+                let _ = desk.update(cx, |desk, _| desk.lesson_closed());
+            }
+        });
+        self.lesson = Some(Class {
+            view: None,
+            shown,
+            _opening: opening,
+        });
+    }
+
+    /// The person closed it; the window goes by itself.
+    pub fn lesson_closed(&mut self) {
+        if self.lesson.take().is_some() {
+            self.lesson_closing = true;
+            let act = LessonAct::Close;
+            self.link.send(Command::ControlLesson { act });
+        }
+    }
+
+    fn end_lesson(&mut self, cx: &mut Context<Self>) {
+        self.lesson_closing = false;
+        if let Some(view) = self.lesson.take().and_then(|class| class.view) {
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+    }
+
     pub fn settings_closed(&mut self) {
         self.settings = None;
     }
@@ -258,12 +364,18 @@ impl Desk {
         for name in self.shown.keys().cloned().collect::<Vec<_>>() {
             self.close(&name, cx);
         }
+        self.end_lesson(cx);
         self.close_settings(cx);
     }
 
     #[cfg(test)]
     pub fn settings(&self) -> Option<Entity<Settings>> {
         self.settings.as_ref()?.view.clone()
+    }
+
+    #[cfg(test)]
+    pub fn lesson(&self) -> Option<Entity<Lesson>> {
+        self.lesson.as_ref()?.view.clone()
     }
 
     #[cfg(test)]

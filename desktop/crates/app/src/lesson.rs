@@ -1,0 +1,510 @@
+//! The window of a lesson: the drawing, a real picture with its source, the
+//! words that are being spoken, and the buttons. What comes next is decided in
+//! the core, which waits for the voice.
+
+use std::path::PathBuf;
+
+use gpui_kit::base::input::InputEvent;
+use gpui_kit::component::Disableable;
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use jarvis_protocol::{Command, LessonAct, Picture, Playing, Shape};
+
+use crate::assistant::{Escape, LONGEST_MESSAGE};
+use crate::desk::Desk;
+use crate::drawing;
+use crate::link::Link;
+use crate::platform::Hold;
+use crate::style::{Colors, MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, tool};
+use crate::words::{Language, Word};
+
+actions!(lesson, [Back, On]);
+
+const WIDTH: f32 = 1040.0;
+const EDGE: f32 = 20.0;
+const STAGE: f32 = 408.0;
+const SIDE: f32 = 290.0;
+const ZOOMS: [f32; 5] = [1.0, 1.35, 1.8, 2.4, 3.2];
+const COMMONS: &str = "https://commons.wikimedia.org/";
+
+/// The step that is on, as the core told it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    pub title: String,
+    pub playing: Playing,
+    pub number: i64,
+    pub count: i64,
+    pub heading: String,
+    pub text: String,
+    pub shapes: Vec<Shape>,
+    pub focus: Vec<String>,
+    pub picture: Option<Picture>,
+}
+
+pub struct Lesson {
+    shown: Shown,
+    language: Language,
+    link: Link,
+    desk: WeakEntity<Desk>,
+    input: Entity<InputState>,
+    placement: Placement,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    zoom: usize,
+    /// Only the picture, on the whole stage.
+    large: bool,
+    pub window: AnyWindowHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+pub fn first_size() -> Size<Pixels> {
+    size(px(WIDTH + MARGIN * 2.0), px(640.0))
+}
+
+impl Lesson {
+    pub fn new(
+        shown: Shown,
+        language: Language,
+        link: Link,
+        desk: WeakEntity<Desk>,
+        places: SharedPlaces,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Lesson {
+        follow_theme(window, cx);
+        let input = cx.new(|cx| {
+            let mut input = InputState::new(window, cx);
+            input.set_placeholder(Word::AskAboutIt.say(language), window, cx);
+            input
+        });
+        let subscriptions = vec![
+            cx.subscribe_in(&input, window, |this, _, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.ask(window, cx);
+                }
+            }),
+            cx.observe_window_appearance(window, |_, window, cx| {
+                follow_theme(window, cx);
+                cx.notify();
+            }),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.placement.moved(window, cx);
+            }),
+        ];
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = this.update(cx, |this, cx| this.leave(cx));
+            true
+        });
+        Lesson {
+            shown,
+            language,
+            link,
+            desk,
+            input,
+            placement: Placement::new("lesson", Hold::Corner, places),
+            focus: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
+            zoom: 0,
+            large: false,
+            window: window.window_handle(),
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn show(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        // Another step starts with all of it to be seen.
+        if shown.number != self.shown.number || shown.title != self.shown.title {
+            self.whole();
+            self.large = false;
+        }
+        self.shown = shown;
+        cx.notify();
+    }
+
+    fn whole(&mut self) {
+        self.zoom = 0;
+        self.scroll.set_offset(Point::default());
+    }
+
+    fn act(&mut self, act: LessonAct) {
+        self.link.send(Command::ControlLesson { act });
+    }
+
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        let _ = self.desk.update(cx, |desk, _| desk.lesson_closed());
+    }
+
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(cx);
+        window.remove_window();
+    }
+
+    fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).value().trim().to_owned();
+        if text.is_empty() || text.chars().count() > LONGEST_MESSAGE {
+            return;
+        }
+        self.link.send(Command::Send {
+            text,
+            chat_id: None,
+        });
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    fn status(&self) -> Option<Word> {
+        match self.shown.playing {
+            Playing::Preparing => Some(Word::LessonComing),
+            Playing::Paused => Some(Word::LessonPaused),
+            Playing::Finished => Some(Word::LessonOver),
+            Playing::Playing => None,
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.shown.number > 0
+    }
+}
+
+impl Lesson {
+    fn header(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut under = Vec::new();
+        if self.ready() {
+            under.push(format!("{} / {}", self.shown.number, self.shown.count));
+        }
+        under.extend(self.status().map(|word| word.say(self.language).to_owned()));
+        div()
+            .id("header")
+            .flex()
+            .items_start()
+            .pl(px(EDGE))
+            .pr(px(10.0))
+            .pt(px(10.0))
+            .moves_window()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .pt(px(4.0))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(self.shown.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .id("status")
+                            .role(Role::Status)
+                            .text_size(px(13.0))
+                            .text_color(colors.soft)
+                            .child(under.join("  ·  ")),
+                    ),
+            )
+            .child(
+                tool("close", "icons/close.svg", Word::Close.say(self.language))
+                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            )
+    }
+
+    /// The part that can be made larger, and moved with the wheel then.
+    fn stage(&self, colors: &Colors) -> impl IntoElement + use<> {
+        let zoom = ZOOMS[self.zoom];
+        let content = match &self.shown.picture {
+            Some(picture) if self.large || self.shown.shapes.is_empty() => {
+                painting(picture, (WIDTH - EDGE * 2.0) * zoom, STAGE * zoom).into_any_element()
+            }
+            _ => {
+                let scale = STAGE / drawing::HEIGHT * zoom;
+                drawing::view(&self.shown.shapes, &self.shown.focus, scale, colors)
+                    .into_any_element()
+            }
+        };
+        div()
+            .id("stage")
+            .flex_1()
+            .min_w_0()
+            .h(px(STAGE))
+            .overflow_scroll()
+            .track_scroll(&self.scroll)
+            .child(
+                div()
+                    .flex()
+                    .min_w_full()
+                    .w(content_width(self, zoom))
+                    .justify_center()
+                    .child(content),
+            )
+    }
+
+    fn side(&self, colors: &Colors, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let picture = self.shown.picture.as_ref()?;
+        if self.large || self.shown.shapes.is_empty() {
+            return None;
+        }
+        Some(
+            div()
+                .w(px(SIDE))
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .id("picture")
+                        .h(px(STAGE - 120.0))
+                        .flex_shrink_0()
+                        .role(Role::Button)
+                        .aria_label(Word::PictureLarger.say(self.language))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.large = true;
+                            this.whole();
+                            cx.notify();
+                        }))
+                        .child(painting(picture, SIDE, STAGE - 120.0)),
+                )
+                .child(self.credit(picture, colors)),
+        )
+    }
+
+    /// Whose picture it is. It is always beside the picture.
+    fn credit(&self, picture: &Picture, colors: &Colors) -> impl IntoElement + use<> {
+        let link = picture.link.clone();
+        let page = tool(
+            "page",
+            "icons/external-link.svg",
+            Word::PicturePage.say(self.language),
+        );
+        let from = Word::FoundPicture.say(self.language);
+        let whose = format!("{} · {}", picture.author, picture.license);
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .text_size(px(12.0))
+            .text_color(colors.soft)
+            .child(
+                div()
+                    .min_w_0()
+                    .child(div().truncate().child(format!("{from}: {}", picture.title)))
+                    .child(div().truncate().child(whose)),
+            )
+            .when(link.starts_with(COMMONS), |row| {
+                row.child(page.on_click(move |_, _, cx| cx.open_url(&link)))
+            })
+    }
+
+    /// Under the stage: where it comes from, and its size.
+    fn caption(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let own = !self.shown.shapes.is_empty() && !self.large;
+        let whose = match &self.shown.picture {
+            Some(picture) if !own => self.credit(picture, colors).into_any_element(),
+            _ if own => div()
+                .text_size(px(12.0))
+                .text_color(colors.soft)
+                .child(Word::OwnDrawing.say(self.language))
+                .into_any_element(),
+            _ => div().into_any_element(),
+        };
+        let say = |word: Word| word.say(self.language);
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .h(px(34.0))
+            .child(div().flex_1().min_w_0().child(whose))
+            .when(self.large && !self.shown.shapes.is_empty(), |row| {
+                row.child(
+                    tool("back", "icons/arrow-left.svg", say(Word::BackToDrawing)).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.large = false;
+                            this.whole();
+                            cx.notify();
+                        }),
+                    ),
+                )
+            })
+            .child(
+                tool("smaller", "icons/minus.svg", say(Word::ZoomOut))
+                    .disabled(self.zoom == 0)
+                    .on_click(cx.listener(|this, _, _, cx| this.size(-1, cx))),
+            )
+            .child(
+                tool("larger", "icons/plus.svg", say(Word::ZoomIn))
+                    .disabled(self.zoom + 1 == ZOOMS.len())
+                    .on_click(cx.listener(|this, _, _, cx| this.size(1, cx))),
+            )
+    }
+
+    fn size(&mut self, by: isize, cx: &mut Context<Self>) {
+        let before = ZOOMS[self.zoom];
+        self.zoom = self.zoom.saturating_add_signed(by).min(ZOOMS.len() - 1);
+        // What was in the middle stays there.
+        let grown = ZOOMS[self.zoom] / before;
+        let half = self.scroll.bounds().size.map(|length| length / 2.0);
+        let was = self.scroll.offset();
+        let keep = |was: Pixels, half: Pixels| ((was - half) * grown + half).min(px(0.0));
+        let now = point(keep(was.x, half.width), keep(was.y, half.height));
+        self.scroll.set_offset(now);
+        cx.notify();
+    }
+}
+
+fn content_width(lesson: &Lesson, zoom: f32) -> Pixels {
+    let picture = lesson.large || lesson.shown.shapes.is_empty();
+    px(zoom
+        * if picture {
+            WIDTH - EDGE * 2.0
+        } else {
+            STAGE / drawing::HEIGHT * drawing::WIDTH
+        })
+}
+
+fn painting(picture: &Picture, width: f32, height: f32) -> impl IntoElement + use<> {
+    img(PathBuf::from(&picture.path))
+        .w(px(width))
+        .h(px(height))
+        // Or its own proportions would make it taller than this.
+        .max_h(px(height))
+        .flex_shrink_0()
+        .object_fit(ObjectFit::Contain)
+}
+
+impl Lesson {
+    fn buttons(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (ready, say) = (self.ready(), |word: Word| word.say(self.language));
+        let (icon, word, act) = match self.shown.playing {
+            Playing::Playing => ("icons/pause.svg", Word::Pause, LessonAct::Pause),
+            Playing::Finished => ("icons/play.svg", Word::FromStart, LessonAct::Resume),
+            _ => ("icons/play.svg", Word::Continue, LessonAct::Resume),
+        };
+        let button = |id, icon, word, act, usable: bool, cx: &mut Context<Self>| {
+            tool(id, icon, say(word))
+                .disabled(!usable)
+                .on_click(cx.listener(move |this, _, _, _| this.act(act)))
+        };
+        let first = self.shown.number <= 1;
+        let over = self.shown.playing == Playing::Finished;
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(button(
+                "previous",
+                "icons/skip-back.svg",
+                Word::StepBack,
+                LessonAct::Previous,
+                ready && !first,
+                cx,
+            ))
+            .child(button("play", icon, word, act, ready, cx))
+            .child(button(
+                "next",
+                "icons/skip-forward.svg",
+                Word::StepOn,
+                LessonAct::Next,
+                ready && !over,
+                cx,
+            ))
+            .child(button(
+                "repeat",
+                "icons/rotate-ccw.svg",
+                Word::Repeat,
+                LessonAct::Repeat,
+                ready,
+                cx,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .ml(px(10.0))
+                    .px(px(12.0))
+                    .py(px(3.0))
+                    .rounded(px(12.0))
+                    .bg(colors.ink.opacity(0.05))
+                    .child(
+                        Input::new(&self.input)
+                            .appearance(false)
+                            .px_0()
+                            .aria_label(say(Word::AskAboutIt)),
+                    ),
+            )
+    }
+}
+
+impl Render for Lesson {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = Colors::of(window);
+        let this = cx.weak_entity();
+        let shown = &self.shown;
+        let words = div()
+            .id("words")
+            .role(Role::Group)
+            .aria_label(format!("{}\n{}", shown.heading, shown.text))
+            .h(px(112.0))
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(shown.heading.clone()),
+            )
+            .child(div().mt(px(4.0)).child(shown.text.clone()));
+        let card = div()
+            .w(px(WIDTH))
+            .rounded(px(18.0))
+            .bg(colors.surface)
+            .border_1()
+            .border_color(colors.rule)
+            .shadow_lg()
+            .child(self.header(&colors, cx))
+            .when(self.ready(), |card| {
+                card.child(
+                    div()
+                        .px(px(EDGE))
+                        .pt(px(10.0))
+                        .pb(px(16.0))
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(EDGE))
+                                .child(self.stage(&colors))
+                                .children(self.side(&colors, cx)),
+                        )
+                        .child(self.caption(&colors, cx))
+                        .child(words)
+                        .child(self.buttons(&colors, cx)),
+                )
+            })
+            .when(!self.ready(), |card| card.pb(px(16.0)));
+        div()
+            .key_context("Lesson")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &Escape, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &Back, _, _| this.act(LessonAct::Previous)))
+            .on_action(cx.listener(|this, _: &On, _, _| this.act(LessonAct::Next)))
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(MARGIN))
+            .text_size(px(15.0))
+            .text_color(colors.ink)
+            .on_children_prepainted(move |cards, window, cx| {
+                if let Some(&card) = cards.first() {
+                    let room = px(MARGIN * 2.0);
+                    let wanted = size(px(WIDTH) + room, (card.size.height + room).ceil());
+                    let _ = this.update(cx, |this, cx| this.placement.fit(wanted, window, cx));
+                }
+            })
+            .child(card.flex_shrink_0())
+    }
+}

@@ -59,6 +59,10 @@ Defects found and fixed in Phase 2:
 | B30 | The orb and the panels could not be moved on Windows: the toolkit has no such call there and says nothing | By hand on a hidden desktop: Windows reports the start of the move |
 | B31 | With the new window Holo Desk, the boards of plugins, video, pictures and the quiz did not appear; the video was even reported as playing | `test_stage.py`, `test_ipc_gateway.py` |
 | B32 | Stock prices: "previous close" was a month old, and the 50-day average was made of one month | `test_trading_numbers.py` |
+| B33 | Interrupting JARVIS when only the last sound was left swallowed the next answer | `test_stop.py` |
+| B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once | `test_stop.py` |
+| B35 | Holo Desk claimed to show another 3D model but has only one without a file | `test_lessons.py` |
+| B36 | A thin line stood above every floating card on Windows | By hand on a hidden desktop |
 
 **Which profiles take over older data**
 

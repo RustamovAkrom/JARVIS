@@ -5,6 +5,8 @@
 
 mod assistant;
 mod desk;
+mod drawing;
+mod lesson;
 mod link;
 mod orb;
 mod places;
@@ -22,7 +24,25 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 // The icons the components need do not include these.
-gpui_kit::assets::icon_assets!(MoreIcons, [Copy, MicOff, OctagonX, Settings, ShieldCheck]);
+gpui_kit::assets::icon_assets!(
+    MoreIcons,
+    [
+        ArrowLeft,
+        Copy,
+        ExternalLink,
+        MicOff,
+        Minus,
+        OctagonX,
+        Pause,
+        Play,
+        Plus,
+        RotateCcw,
+        Settings,
+        ShieldCheck,
+        SkipBack,
+        SkipForward
+    ]
+);
 
 struct Icons;
 
@@ -52,6 +72,15 @@ fn every_icon_exists() {
         "chevron-down",
         "close",
         "copy",
+        "arrow-left",
+        "external-link",
+        "minus",
+        "pause",
+        "play",
+        "plus",
+        "rotate-ccw",
+        "skip-back",
+        "skip-forward",
     ] {
         let found = Icons.load(&format!("icons/{name}.svg")).unwrap();
         assert!(found.is_some(), "{name}");
@@ -67,6 +96,9 @@ fn main() {
             KeyBinding::new("escape", Escape, Some("Assistant")),
             KeyBinding::new("escape", Escape, Some("Sheet")),
             KeyBinding::new("escape", Escape, Some("Settings")),
+            KeyBinding::new("escape", Escape, Some("Lesson")),
+            KeyBinding::new("left", lesson::Back, Some("Lesson")),
+            KeyBinding::new("right", lesson::On, Some("Lesson")),
         ]);
         let places = Rc::new(RefCell::new(Places::load()));
         let (link, updates, worker) = link::start();

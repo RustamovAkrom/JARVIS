@@ -29,7 +29,7 @@ const LONGEST_BODY: f32 = 360.0;
 /// appeared under the pointer.
 const TOO_SOON: Duration = Duration::from_millis(700);
 /// Text sent with a message may not be longer than the core accepts.
-const LONGEST_MESSAGE: usize = 100_000;
+pub const LONGEST_MESSAGE: usize = 100_000;
 
 pub fn first_size() -> Size<Pixels> {
     size(px(WIDTH + MARGIN * 2.0), px(FIRST_HEIGHT + MARGIN * 2.0))
@@ -613,7 +613,7 @@ mod tests {
     // `gpui_kit::*` has a `test` of its own, which expands to this one.
     use crate::desk::Name;
     use core::prelude::v1::test;
-    use jarvis_protocol::{ErrorCode, Line, Problem, Role as Speaker, State};
+    use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
 
     struct Bench<'a, S> {
         view: Entity<Assistant>,
@@ -847,6 +847,77 @@ mod tests {
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
         bench.tell(Event::Level { value: 0.001 });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+    }
+
+    fn step(number: i64, title: &str) -> Event {
+        let shape = |id: &str, kind, points: &[f64]| jarvis_protocol::Shape {
+            id: id.into(),
+            kind,
+            points: points.to_vec(),
+            text: id.into(),
+            note: String::new(),
+            tone: jarvis_protocol::Tone::Plain,
+        };
+        use jarvis_protocol::ShapeKind as Kind;
+        Event::LessonShown {
+            title: "Engine".into(),
+            playing: if number == 0 {
+                Playing::Preparing
+            } else {
+                Playing::Playing
+            },
+            number,
+            count: 3,
+            heading: title.into(),
+            text: "The piston moves.".into(),
+            shapes: vec![
+                shape("a", Kind::Box, &[10.0, 10.0, 200.0, 100.0]),
+                shape("b", Kind::Ellipse, &[300.0, 10.0, 400.0, 100.0]),
+                shape("c", Kind::Polygon, &[0.0, 0.0, 50.0, 0.0, 50.0, 50.0]),
+                shape("d", Kind::Arrow, &[0.0, 0.0, 0.0, 0.0]),
+                // Too few numbers draw nothing.
+                shape("e", Kind::Line, &[1.0]),
+            ],
+            focus: vec!["b".into()],
+            picture: vec![],
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_lesson_has_one_window_with_buttons(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let windows = |bench: &mut Bench<'_, _>| {
+            bench.cx.run_until_parked();
+            bench.cx.windows().len()
+        };
+        bench.tell(step(0, ""));
+        bench.tell(step(1, "One"));
+        assert_eq!(windows(&mut bench), 2);
+        let desk = bench.view.read_with(bench.cx, |view, _| view.desk.clone());
+        let lesson = desk.read_with(bench.cx, |desk, _| desk.lesson()).unwrap();
+        let window = lesson.read_with(bench.cx, |lesson, _| lesson.window);
+        let mut inside = VisualTestContext::from_window(window, bench.cx);
+        inside.run_until_parked();
+        inside.simulate_keystrokes("right");
+        window
+            .update(&mut inside, |_, window, cx| {
+                lesson.update(cx, |lesson, cx| lesson.close(window, cx));
+            })
+            .unwrap();
+        assert_eq!(windows(&mut bench), 1);
+        // One more was on its way when the person closed it.
+        bench.tell(step(2, "Two"));
+        assert_eq!(windows(&mut bench), 1);
+        assert!((bench.sent)().contains(&Command::ControlLesson {
+            act: LessonAct::Close
+        }));
+        bench.tell(Event::LessonHidden {});
+        bench.tell(step(1, "Another"));
+        assert_eq!(windows(&mut bench), 2);
+        bench.tell(Event::StateChanged {
+            state: State::Locked,
+        });
+        assert_eq!(windows(&mut bench), 1);
     }
 
     fn panel(key: &str, title: &str) -> Event {

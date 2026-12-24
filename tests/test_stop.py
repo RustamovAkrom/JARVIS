@@ -3,6 +3,7 @@
 import asyncio
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -250,3 +251,40 @@ def test_a_combination_that_is_taken_is_reported():
 
 def test_other_shortcuts_are_refused():
     assert not shortcut.listen("Ctrl+Space", lambda: None)
+
+
+@pytest.mark.parametrize("answering", [True, False])
+def test_stopping_the_sound_does_not_swallow_the_next_answer(core, answering):
+    """When the server has already ended the answer, only the sound is left."""
+    from main import JarvisLive
+
+    live = core.live
+    live._answering, live.audio_in_queue = answering, None
+    live._visemes = SimpleNamespace(reset=lambda: None)
+    live._turn_done_event, live._out_latency = None, 0.0
+    before = live.cuts
+    JarvisLive.interrupt(live)
+    assert live._interrupted is answering and live.cuts == before + 1
+
+
+def test_goodbye_heard_in_the_room_is_asked_about(core):
+    live, ended = core.live, []
+    live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
+    live._last_user_speech = time.monotonic()
+    assert "Not shut down yet" in live._tool_shutdown({})
+    assert "Not shut down yet" in live._tool_shutdown({}), "nobody said yes"
+    assert ended == []
+    time.sleep(0.02)
+    live._last_user_speech = time.monotonic()
+    live._tool_shutdown({})
+    assert ended == [True]
+
+
+def test_a_written_goodbye_needs_no_second_word(core):
+    ended = []
+    core.live._live.request_shutdown = lambda after_goodbye: ended.append(1)
+    core.live._last_user_speech = time.monotonic()
+    time.sleep(0.02)
+    core.live._wrote = time.monotonic()
+    core.live._tool_shutdown({})
+    assert ended == [1]

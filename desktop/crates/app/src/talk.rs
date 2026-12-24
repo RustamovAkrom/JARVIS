@@ -151,7 +151,10 @@ impl Talk {
             },
             // It has a window of its own, see desk.rs.
             Event::Content { .. } => self.give_up(),
-            Event::PanelShown { .. } | Event::PanelHidden { .. } => {}
+            Event::PanelShown { .. }
+            | Event::PanelHidden { .. }
+            | Event::LessonShown { .. }
+            | Event::LessonHidden {} => {}
             Event::SettingsShown { language, .. } => {
                 self.language = Language::from_code(&language);
             }

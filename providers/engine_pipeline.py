@@ -446,6 +446,11 @@ class PipelineEngine:
         if self._gen and not self._gen.done():
             self._gen.cancel()
 
+    @property
+    def busy(self) -> bool:
+        """An answer is being made, or waits for its turn."""
+        return self._gen is not None and not self._gen.done()
+
     # ── generation ───────────────────────────────────────────────────────────
     def _queue_generation(self) -> None:
         """Answer this, after whatever is already being answered.

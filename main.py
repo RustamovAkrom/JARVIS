@@ -152,6 +152,7 @@ from memory.memory_manager import (
 from core import outcome
 from core.engine_choice import EngineChoice
 from core.live_session import LiveSession, Shutdown, find
+from core.lessons.voice import LiveVoice
 from core.live_session_errors import policy_close_reason as _live_policy_close_reason
 from core.action_loader import strip_meta
 from actions.system_monitor import SystemMonitor, get_system_status
@@ -184,7 +185,7 @@ from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
 from memory.config_manager import get_plugins_subsystem_enabled
 from core import undo as undo_stack
 from core import confirm as confirm_gate
-from core import stop, tool_gateway, tool_policy, trust
+from core import lessons, stop, tool_gateway, tool_policy, trust
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
 from core import system
@@ -579,7 +580,9 @@ TOOL_DECLARATIONS = [
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
             "close the assistant, say goodbye, or stop Jarvis. "
-            "The user can say this in ANY language."
+            "The user can say this in ANY language. Never because of background "
+            "speech or words you did not understand. A spoken request has to be "
+            "confirmed: the result tells you what to ask."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -863,6 +866,7 @@ class JarvisLive:
             self._plugin_registry.settings_schemas
         )  # ⚙ settings tab
         self.ui.request_say = self.plugin_say  # plugins: mid-task speech channel
+        lessons.use_voice(LiveVoice(self))
         try:
             self._plugin_registry.start_enabled_plugins(player=self.ui)
         except Exception as _plugin_start_error:
@@ -1020,6 +1024,32 @@ class JarvisLive:
     def last_user_speech(self) -> float:
         return self._last_user_speech
 
+    # What core.lessons.voice needs to read a step aloud.
+    cuts = 0
+
+    @property
+    def answering(self) -> bool:
+        queue = self.audio_in_queue
+        return bool(
+            self._answering
+            or self._live.awaiting_answer
+            or self.speaking
+            or (self._live.pipeline is not None and self._live.pipeline.busy)
+            or (queue is not None and not queue.empty())
+        )
+
+    def read_aloud(self, text: str) -> bool:
+        if self.ui.auth_locked or not self._live.loop or not self.session:
+            return False
+        sent = self.speak(text)
+        try:
+            # The clock for the answer runs once it was sent.
+            sent.result(timeout=10.0)
+        except Exception as exc:  # noqa: BLE001 - the lesson waits instead
+            print(f"[Lesson] not sent: {type(exc).__name__}")
+            return False
+        return True
+
     @property
     def recent_turns(self) -> list[str]:
         return self._session_log
@@ -1030,7 +1060,7 @@ class JarvisLive:
             return Step.IDLE
         with self._speaking_lock:
             speaking = self._is_speaking
-        if speaking:
+        if speaking or lessons.is_playing():
             return Step.IDLE
         if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
             self.sleep(reason="no speech for 2 minutes")
@@ -1212,6 +1242,8 @@ class JarvisLive:
             self.ui.write_chat_log(f"{self._asst_name}: {told}", target_chat_id)
             return
         self._stopped = False
+        lessons.question()
+        self._wrote = time.monotonic()
         if confirm_gate.current_session() == confirm_gate.DESKTOP:
             trust.begin_request()
         # A new question may have the same answer as the last one.
@@ -1398,6 +1430,7 @@ class JarvisLive:
 
             agent.stop()
 
+        stop.register("lesson", lessons.close)
         stop.register("question", lambda: confirm_gate.cancel(reason="stopped"))
         stop.register("trust", lambda: trust.end("you stopped everything"))
         stop.register("background tasks", tasks)
@@ -1412,7 +1445,14 @@ class JarvisLive:
 
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+        # What the server still sends of this answer is thrown away until it says
+        # the answer is over. When it has said so already, only the sound is left,
+        # and waiting for another end would swallow the next answer.
+        if self._live.pipeline is None:
+            self._interrupted = self._answering or self._live.awaiting_answer
+        else:  # it drops the answer below, and no end of it is announced
+            self._interrupted = self._answering = False
+        self.cuts += 1
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -1444,6 +1484,7 @@ class JarvisLive:
         """Stop local synthesis and discard queued audio as login begins."""
         confirm_gate.cancel(reason="locked")
         trust.end("JARVIS was locked")
+        lessons.close()
         with self._speaking_lock:
             was_speaking = self._is_speaking
         self._discard_response_until_turn_complete = bool(
@@ -1473,9 +1514,9 @@ class JarvisLive:
 
     def speak(self, text: str):
         if self.ui.auth_locked or not self._live.loop or not self.session:
-            return
+            return None
         trust.note_outside()  # often a result or a message from someone
-        asyncio.run_coroutine_threadsafe(
+        return asyncio.run_coroutine_threadsafe(
             self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
             ),
@@ -2101,7 +2142,20 @@ class JarvisLive:
         self.ui.show_settings()
         return "The settings window is opening. The user changes the settings there."
 
+    _wrote = _asked_to_quit = 0.0  # when; the first is about a typed message
+
     def _tool_shutdown(self, _args: dict) -> str:
+        # A television in the room once said goodbye for the person.
+        spoke = self._last_user_speech
+        asked = self._asked_to_quit
+        confirmed = spoke > asked > time.monotonic() - 60.0
+        if spoke > self._wrote and not confirmed:
+            self._asked_to_quit = time.monotonic()
+            return (
+                "Not shut down yet. Ask the user in one short sentence whether to "
+                "shut JARVIS down, and wait. Call this again only when they clearly "
+                "say yes; if they say no or something else, go on normally."
+            )
         self._live.request_shutdown(after_goodbye=True)
         self.ui.write_log("SYS: JARVIS is shutting down after its goodbye.")
         # The tool response is the model's cue to say goodbye. Sending a second

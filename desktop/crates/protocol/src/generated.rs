@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 4;
+pub const MINOR: i64 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -97,6 +97,64 @@ pub enum SettingKind {
     Squares,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShapeKind {
+    #[serde(rename = "box")]
+    Box,
+    #[serde(rename = "ellipse")]
+    Ellipse,
+    #[serde(rename = "polygon")]
+    Polygon,
+    #[serde(rename = "line")]
+    Line,
+    #[serde(rename = "arrow")]
+    Arrow,
+    #[serde(rename = "text")]
+    Text,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tone {
+    #[serde(rename = "plain")]
+    Plain,
+    #[serde(rename = "accent")]
+    Accent,
+    #[serde(rename = "warm")]
+    Warm,
+    #[serde(rename = "cool")]
+    Cool,
+    #[serde(rename = "faint")]
+    Faint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Playing {
+    #[serde(rename = "preparing")]
+    Preparing,
+    #[serde(rename = "playing")]
+    Playing,
+    #[serde(rename = "paused")]
+    Paused,
+    #[serde(rename = "finished")]
+    Finished,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LessonAct {
+    #[serde(rename = "previous")]
+    Previous,
+    #[serde(rename = "next")]
+    Next,
+    #[serde(rename = "pause")]
+    Pause,
+    #[serde(rename = "resume")]
+    Resume,
+    #[serde(rename = "repeat")]
+    Repeat,
+    #[serde(rename = "close")]
+    Close,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -134,6 +192,28 @@ pub struct Row {
     pub label: String,
     pub text: String,
     pub note: String,
+}
+
+/// Part of a drawing on a sheet of 1000 by 600. `points` are x, y pairs; box,
+/// ellipse and text have two: the upper left and the lower right corner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shape {
+    pub id: String,
+    pub kind: ShapeKind,
+    pub points: Vec<f64>,
+    pub text: String,
+    pub note: String,
+    pub tone: Tone,
+}
+
+/// Somebody else's picture. Author, licence and page are always shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Picture {
+    pub path: String,
+    pub title: String,
+    pub author: String,
+    pub license: String,
+    pub link: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -244,6 +324,11 @@ pub enum Command {
     ClosePanel {
         key: String,
     },
+    /// A button of the lesson window.
+    #[serde(rename = "lesson.control")]
+    ControlLesson {
+        act: LessonAct,
+    },
     /// Ask for the list of settings.
     #[serde(rename = "settings.open")]
     OpenSettings {
@@ -327,6 +412,23 @@ pub enum Event {
     #[serde(rename = "panel.closed")]
     PanelHidden {
         key: String,
+    },
+    /// The step of a lesson that is on now. The next one replaces it.
+    #[serde(rename = "lesson")]
+    LessonShown {
+        title: String,
+        playing: Playing,
+        number: i64,
+        count: i64,
+        heading: String,
+        text: String,
+        shapes: Vec<Shape>,
+        focus: Vec<String>,
+        picture: Vec<Picture>,
+    },
+    /// The lesson is over, also after the person closed it.
+    #[serde(rename = "lesson.closed")]
+    LessonHidden {
     },
     /// All settings as they are now, after asking and after every change.
     #[serde(rename = "settings")]

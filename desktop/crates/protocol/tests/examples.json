@@ -73,6 +73,12 @@
       }
     },
     {
+      "type": "lesson.control",
+      "payload": {
+        "act": "close"
+      }
+    },
+    {
       "type": "settings.open",
       "payload": {}
     },
@@ -211,6 +217,45 @@
       "payload": {
         "key": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "lesson",
+      "payload": {
+        "title": "Привет, o‘zbek",
+        "playing": "finished",
+        "number": 1,
+        "count": 1,
+        "heading": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek",
+        "shapes": [
+          {
+            "id": "Привет, o‘zbek",
+            "kind": "text",
+            "points": [
+              0.5
+            ],
+            "text": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "tone": "faint"
+          }
+        ],
+        "focus": [
+          "Привет, o‘zbek"
+        ],
+        "picture": [
+          {
+            "path": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "author": "Привет, o‘zbek",
+            "license": "Привет, o‘zbek",
+            "link": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "lesson.closed",
+      "payload": {}
     },
     {
       "type": "settings",

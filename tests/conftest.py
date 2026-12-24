@@ -5,11 +5,13 @@ one every JARVIS module resolves. Without it a local run would open the
 checkout's own config/, which holds the developer's real keys and chats.
 """
 
+import faulthandler
 import ipaddress
 import os
 import shutil
 import socket
 import tempfile
+import threading
 
 import pytest
 
@@ -49,6 +51,42 @@ def pytest_unconfigure(config):
 _SHOWN = 10  # GitHub keeps no more than this from one step
 
 
+_STUCK = float(os.environ.get("JARVIS_TEST_STUCK", 300))  # seconds for one test
+
+
+def _annotation(text):
+    for raw, escaped in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
+        text = text.replace(raw, escaped)
+    return f"::error title=Failed test::{text}"
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item):
+    """A test that hangs would use up the time of the job without a name."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return (yield)
+
+    def give_up():
+        with tempfile.TemporaryFile("w+") as stacks:
+            faulthandler.dump_traceback(stacks)
+            stacks.seek(0)
+            text = f"{item.nodeid}\nhangs for {_STUCK:.0f} s\n{stacks.read()[-3000:]}"
+        capture = item.config.pluginmanager.getplugin("capturemanager")
+        capture.suspend_global_capture()
+        writer = item.config.get_terminal_writer()
+        writer.line("\n" + _annotation(text))
+        writer.flush()
+        os._exit(1)
+
+    timer = threading.Timer(_STUCK, give_up)
+    timer.daemon = True
+    timer.start()
+    try:
+        return (yield)
+    finally:
+        timer.cancel()
+
+
 def pytest_terminal_summary(terminalreporter):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
@@ -56,9 +94,7 @@ def pytest_terminal_summary(terminalreporter):
     failed = stats.get("failed", []) + stats.get("error", [])
     for report in failed[:_SHOWN]:
         text = f"{report.nodeid}\n{str(report.longrepr)[-1500:]}"
-        for raw, escaped in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
-            text = text.replace(raw, escaped)
-        terminalreporter.write_line(f"::error title=Failed test::{text}")
+        terminalreporter.write_line(_annotation(text))
 
 
 @pytest.fixture(autouse=True)
