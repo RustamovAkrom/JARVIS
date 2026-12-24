@@ -1137,6 +1137,20 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn a_folder_is_typed_and_a_code_is_only_looked_at(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.open_settings(vec![
+            setting("folder", SettingKind::Folder, ""),
+            setting("code", SettingKind::Squares, "101\n010\n111"),
+        ]);
+        bench.in_settings(|view, window, cx| {
+            view.write("folder", "C:/work", window, cx);
+            view.leave(cx);
+        });
+        assert_eq!((bench.sent)(), changed("folder", "C:/work"));
+    }
+
+    #[gpui_kit::test]
     fn search_finds_folded_settings_of_other_pages(cx: &mut TestAppContext) {
         let mut bench = open(cx);
         bench.open_settings(vec![setting("name", SettingKind::Text, "")]);

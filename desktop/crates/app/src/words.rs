@@ -67,6 +67,7 @@ words! {
     Wait: "One moment…", "Минуту…", "Bir daqiqa…";
     Save: "Save", "Сохранить", "Saqlash";
     Remove: "Remove", "Удалить", "Olib tashlash";
+    PickFolder: "Choose…", "Выбрать…", "Tanlash…";
     Stored: "Stored", "Сохранено", "Saqlangan";
     NotStored: "Not set", "Не задано", "Kiritilmagan";
     RemoveStored: "Remove what is stored? It cannot be brought back.",

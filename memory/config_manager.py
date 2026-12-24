@@ -1103,6 +1103,11 @@ def save_output_device(name: str) -> None:
     _patch_config(output_device=(name or "").strip())
 
 
+def update_config(**fields) -> None:
+    """Store the settings of another module, such as `core/cameras.py`."""
+    _patch_config(**fields)
+
+
 # ── Built-in clap listener ───────────────────────────────────────────────────
 CLAP_LISTENER_DEFAULTS = {
     "claps": 2,

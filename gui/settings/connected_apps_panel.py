@@ -550,9 +550,7 @@ class ConnectedAppsPanel(QWidget):
         current = dict(metadata.get("telegram_permissions") or {})
         allowed = set(map(str, metadata.get("telegram_allowed_chats") or []))
         try:
-            chats = service.call_native_tool(
-                row["id"], "telegram_list_chats", {"limit": 100}
-            )
+            chats = service.telegram_chats(row["id"])
         except Exception as exc:
             QMessageBox.warning(self, "Telegram chats", self._friendly_error(str(exc)))
             return

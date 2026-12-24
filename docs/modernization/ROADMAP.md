@@ -71,7 +71,11 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Live panels opened and closed by voice: system, weather, battery
 - [x] Texts JARVIS writes open in a window of their own
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
-- [ ] What only the Qt settings have so far: connected apps, choice of the local model and other providers, routines, cursor assistant, project folder, pairing a phone, camera, start with the system and tray, clap, updates, developer mode, restoring all defaults
+- [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults
+- [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, tray and background mode, developer mode with diagnostics, the built-in editor
+- [ ] Double clap: its listener starts the old window, so it moves when it can start the new one
+- [ ] Installing an update from the new window. It only looks for one and gives the link, because the installer does not contain the new window yet
+- Only in Qt on purpose: adding an own MCP program by its command (ADR-021), and the PostgreSQL template, whose connection string with the password would be stored unprotected
 - [ ] The other plugins that draw: disk map, network radar, planet watch, diagrams, electricity cost
 - [ ] Pictures, video, quiz, document review, camera
 - [ ] Tasks, reminders, activity, list of chats

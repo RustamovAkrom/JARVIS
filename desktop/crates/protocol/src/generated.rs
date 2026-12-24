@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 3;
+pub const MINOR: i64 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -91,6 +91,10 @@ pub enum SettingKind {
     Secret,
     #[serde(rename = "action")]
     Action,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "squares")]
+    Squares,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

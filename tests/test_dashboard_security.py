@@ -128,7 +128,11 @@ def test_busy_port_is_reported_and_can_be_retried(dashboard, loop):
         other.bind(("127.0.0.1", server.SECURE_PORT))
         other.listen()
         assert "already in use" in dashboard.start(loop)
-    assert dashboard.start(loop) == ""
+    # macOS gives a port back a moment after its socket is closed.
+    until = time.monotonic() + 10
+    while (problem := dashboard.start(loop)) and time.monotonic() < until:
+        time.sleep(0.1)
+    assert problem == ""
 
 
 def test_certificate_is_replaced_when_the_address_changes(profile, monkeypatch):

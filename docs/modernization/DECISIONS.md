@@ -171,8 +171,11 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 
 ## ADR-021: The core lists the settings, the window draws the list. Accepted
 
-**Decision.** `jarvis_core/settings.py` builds pages, groups and settings of six kinds: switch, choice, line, long text, secret, button. The window draws any such list and answers with an id and a value. The core looks the id up in the list it builds at that moment and lets the setting check the value.
+**Decision.** `jarvis_core/settings.py` builds pages, groups and settings of eight kinds: switch, choice, line, long text, secret, button, folder, and squares (a QR code). The window draws any such list and answers with an id and a value. The core looks the id up in the list it builds at that moment and lets the setting check the value.
 **Why.** A plugin's settings appear without a change in Rust, texts are translated in one place, and the connection cannot reach a key of the settings file that is not in the list.
 **Secrets.** Only "stored" or "not set" leaves the core. A failed change is reported without what was typed.
 **Asked first.** Computer control "On", unencrypted phone access, deleting conversations or a fact, removing a secret. The window asks; the screen agent cannot press there, because it refuses windows of JARVIS itself (`core/screenact.py`). The model can only open the window (`show_jarvis_settings`).
+**Programs.** The window can start only MCP servers from the catalog that ships with JARVIS, and the person confirms it first. It cannot name a program or its arguments; a server of one's own is added there only by its http(s) address.
+**Telegram chats.** Pressing the button that lists the chats is the permission for that one list. A call by the model still asks as before.
+**Not solved here.** Keys of the model providers are stored unprotected, as before. That is step 6 of Phase 2.
 **Plugins switch.** Two keys existed. Off in either one shows as off, and switching on sets both.

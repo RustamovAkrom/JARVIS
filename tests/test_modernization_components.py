@@ -316,7 +316,8 @@ def test_shutdown_terminates_an_active_plugin_worker(tmp_path):
         )
     )
     runner.start()
-    deadline = time.monotonic() + 5
+    # Long: a busy machine of the CI needed more than 5 seconds for it.
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with _workers_lock:
             if _active_workers:

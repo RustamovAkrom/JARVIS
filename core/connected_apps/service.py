@@ -765,7 +765,14 @@ class ConnectedAppsService:
         ]
 
     @_serialized_connection_operation
-    def call_native_tool(self, cid, tool_name, arguments=None):
+    def telegram_chats(self, cid):
+        """The chats a person can choose from. For the button in the settings
+        only: pressing it is the permission, and no tool of the model gets here."""
+        return self.call_native_tool(
+            cid, "telegram_list_chats", {"limit": 100}, asked_for=True
+        )
+
+    def call_native_tool(self, cid, tool_name, arguments=None, *, asked_for=False):
         row = self.store.get_connection(cid)
         if not row or not row.get("enabled", True):
             raise RuntimeError("Connected App is not enabled")
@@ -788,7 +795,7 @@ class ConnectedAppsService:
         # bypass confirmation. The default is confirmation.
         metadata = row.get("metadata") or {}
         automatic = (
-            metadata.get("auto_approve_read_only") is True
+            (asked_for or metadata.get("auto_approve_read_only") is True)
             and tool.read_only is True
             and tool.requires_confirmation is not True
         )

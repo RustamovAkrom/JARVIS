@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 3
+MINOR = 4
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -25,7 +25,9 @@ State = Literal["sleeping", "listening", "thinking", "speaking", "locked"]
 Role = Literal["you", "assistant"]
 Severity = Literal["info", "warning", "error"]
 PanelLevel = Literal["normal", "warning", "critical"]
-SettingKind = Literal["toggle", "choice", "text", "long", "secret", "action"]
+SettingKind = Literal[
+    "toggle", "choice", "text", "long", "secret", "action", "folder", "squares"
+]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -279,7 +281,7 @@ class Setting(BaseModel):
     kind: SettingKind
     label: Text
     help: Text
-    value: Text  # "on" or "off" for a toggle
+    value: Text  # "on" or "off" for a toggle, rows of 0 and 1 for squares
     options: list[Choice]
     filled: bool
     confirm: Text  # ask this before the change to `confirm_value`

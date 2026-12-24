@@ -229,7 +229,7 @@
                 "settings": [
                   {
                     "id": "Привет, o‘zbek",
-                    "kind": "action",
+                    "kind": "squares",
                     "label": "Привет, o‘zbek",
                     "help": "Привет, o‘zbek",
                     "value": "Привет, o‘zbek",

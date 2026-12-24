@@ -1,13 +1,19 @@
 """Settings as data: what a window may see and change."""
 
 import json
+import re
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from core.connected_apps.native import native_registry
+from core.connected_apps.service import ConnectedAppsService
+from core.connected_apps.store import ConnectedAppsStore
 from core.ipc import messages as m
+from core.system import autostart
 from jarvis_core import settings as s
 from jarvis_core.settings import Refused, Settings
 from memory import config_manager as config
@@ -27,6 +33,22 @@ def own_files(tmp_path, monkeypatch):
     monkeypatch.setattr("memory.memory_manager.MEMORY_PATH", tmp_path / "memory.json")
     monkeypatch.setattr("memory.conversations.DIR", tmp_path / "conversations")
     monkeypatch.setattr("core.audio_devices.list_devices", lambda kind: [f"{kind} A"])
+    cameras = [{"index": 1, "name": "Camera A"}]
+    monkeypatch.setattr("core.cameras.list_cameras", lambda: cameras)
+    monkeypatch.setattr(native_registry, "_apps", dict(native_registry._apps))
+    apps = ConnectedAppsService(store=ConnectedAppsStore(tmp_path / "apps.json"))
+    # The package has an attribute of the same name, which is not the module.
+    monkeypatch.setattr(sys.modules["core.connected_apps.service"], "service", apps)
+    # The entry of the real person is neither read nor written.
+    entry = [""]
+    monkeypatch.setattr(autostart, "entry", lambda: entry[0])
+    monkeypatch.setattr(
+        autostart,
+        "turn_on",
+        lambda command, *_: entry.__setitem__(0, autostart.written(command)),
+    )
+    monkeypatch.setattr(autostart, "turn_off", lambda: entry.__setitem__(0, ""))
+    monkeypatch.setattr(s.Settings, "_window_program", lambda self: "/jarvis-desktop")
     monkeypatch.setattr(s, "check_gemini_key", lambda key: "")
     (tmp_path / "api_keys.json").write_text("{}")
     yield
@@ -153,6 +175,16 @@ def test_every_setting_has_its_own_id_and_can_be_changed(settings):
         ("turn_silence", "700"),
         ("computer_control", "ask"),
         ("dashboard_https", "off"),
+        ("camera", "Camera A"),
+        ("auto_repair", "off"),
+        ("quiet_microphone", "off"),
+        ("app_rules", "on"),
+        ("app_rules_mode", "allowlist"),
+        ("app_rules_list", "chrome.exe, code"),
+        ("model:offline:llm", "openai_compat/ollama"),
+        ("model:offline:tts", "system_tts/system"),
+        ("model:online:stt", "whisper/groq"),
+        ("model:online:sidecar", "openai_compat/groq"),
         ("keep_conversations", "on"),
         ("keep_days", "30"),
         ("plugin_system", "off"),
@@ -182,6 +214,12 @@ def test_a_change_is_stored_and_read_back(settings, monkeypatch, id, value):
         ("assistant_name", "x" * 81),
         ("voice", "Nobody"),
         ("engine", "offline"),
+        ("engine", "auto"),
+        ("online_mode", "pipeline"),
+        ("model:offline:llm", "openai_compat/groq"),
+        ("workspace", "/nowhere/at/all"),
+        ("camera", "Another"),
+        ("autostart", "maybe"),
         ("computer_control", "full"),
         ("plugin:lamp:level", "3"),
     ],
@@ -215,7 +253,11 @@ def test_secrets_are_never_read_out(settings):
     assert config.get_gemini_key() == KEY
     shown = repr(settings.pages())
     assert KEY not in shown and "pbkdf2" not in shown and "2468-secret" not in shown
-    secret = [one for one in everything(settings) if one.kind == "secret"]
+    secret = [
+        one
+        for one in everything(settings)
+        if one.kind == "secret" and not one.id.startswith("new:")
+    ]
     assert len(secret) == 4 and all(one.filled and not one.value for one in secret)
     assert config.get_plugin_config("lamp")["pin"].startswith("pbkdf2_sha256$")
     change(settings, "gemini_key", "")
@@ -315,13 +357,19 @@ def test_every_text_is_translated(settings, monkeypatch, language):
     settings.pages()
     assert not missing
     # Those that only appear now and then.
-    source = Path(s.__file__).read_text("utf-8")
     import ast
 
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_t":
-            if isinstance(node.args[0], ast.Constant):
-                translate(node.args[0].value, **{k.arg: 0 for k in node.keywords})
+    makers = {"_t": 0, "_toggle": 1, "_choice": 1, "_text": 1, "_type": 1}
+    for file in Path(s.__file__).parent.glob("setting*.py"):
+        for node in ast.walk(ast.parse(file.read_text("utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
+            if name in makers and len(node.args) > makers[name]:
+                text = node.args[makers[name]]
+                if isinstance(text, ast.Constant) and text.value:
+                    given = re.findall(r"{(\w+)}", text.value)
+                    translate(text.value, **dict.fromkeys(given, 0))
     assert not missing
 
 

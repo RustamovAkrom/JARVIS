@@ -17528,94 +17528,27 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _check_autostart(self) -> bool:
         """Returns True if auto-start is currently registered on this OS."""
-        try:
-            if _OS == "Windows":
-                import winreg
+        from core.system import autostart
 
-                key = winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    r"Software\Microsoft\Windows\CurrentVersion\Run",
-                    0,
-                    winreg.KEY_READ,
-                )
-                try:
-                    winreg.QueryValueEx(key, "JARVIS_AI")
-                    return True
-                except FileNotFoundError:
-                    return False
-                finally:
-                    winreg.CloseKey(key)
-            elif _OS == "Darwin":
-                return (
-                    Path.home()
-                    / "Library"
-                    / "LaunchAgents"
-                    / "com.jarvis.assistant.plist"
-                ).exists()
-            else:
-                return (
-                    Path.home() / ".config" / "autostart" / "jarvis.desktop"
-                ).exists()
-        except Exception:
-            return False
+        return bool(autostart.entry())
 
     def _toggle_autostart(self):
-        currently_on = self._check_autostart()
-        try:
-            script = str(PATHS.resource_root / "main.py")
-            if _OS == "Windows":
-                import winreg
+        from core.system import autostart
 
-                reg = winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    r"Software\Microsoft\Windows\CurrentVersion\Run",
-                    0,
-                    winreg.KEY_ALL_ACCESS,
+        enabled = not self._check_autostart()
+        try:
+            if enabled:
+                python = Path(sys.executable)
+                windowless = python.with_name("pythonw.exe")  # exists on Windows
+                autostart.turn_on(
+                    [
+                        str(windowless if windowless.exists() else python),
+                        str(PATHS.resource_root / "main.py"),
+                    ],
+                    self._assistant_name,
                 )
-                if currently_on:
-                    winreg.DeleteValue(reg, "JARVIS_AI")
-                else:
-                    pythonw = Path(sys.executable).parent / "pythonw.exe"
-                    exe = str(pythonw if pythonw.exists() else sys.executable)
-                    winreg.SetValueEx(
-                        reg, "JARVIS_AI", 0, winreg.REG_SZ, f'"{exe}" "{script}"'
-                    )
-                winreg.CloseKey(reg)
-            elif _OS == "Darwin":
-                plist_dir = Path.home() / "Library" / "LaunchAgents"
-                plist_dir.mkdir(parents=True, exist_ok=True)
-                plist = plist_dir / "com.jarvis.assistant.plist"
-                if currently_on:
-                    plist.unlink(missing_ok=True)
-                else:
-                    plist.write_text(
-                        '<?xml version="1.0" encoding="UTF-8"?>\n'
-                        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
-                        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                        '<plist version="1.0"><dict>\n'
-                        "  <key>Label</key><string>com.jarvis.assistant</string>\n"
-                        "  <key>ProgramArguments</key><array>\n"
-                        f"    <string>{sys.executable}</string>\n"
-                        f"    <string>{script}</string>\n"
-                        "  </array>\n"
-                        "  <key>RunAtLoad</key><true/>\n"
-                        "</dict></plist>\n"
-                    )
             else:
-                desk_dir = Path.home() / ".config" / "autostart"
-                desk_dir.mkdir(parents=True, exist_ok=True)
-                desk = desk_dir / "jarvis.desktop"
-                if currently_on:
-                    desk.unlink(missing_ok=True)
-                else:
-                    desk.write_text(
-                        "[Desktop Entry]\n"
-                        f"Name={self._assistant_name}\n"
-                        f"Exec={sys.executable} {script}\n"
-                        "Type=Application\nTerminal=false\n"
-                        "X-GNOME-Autostart-enabled=true\n"
-                    )
-            enabled = not currently_on
+                autostart.turn_off()
             self._update_autostart_btn(enabled)
             self._log.append_log(
                 f"SYS: Auto-start {'enabled' if enabled else 'disabled'}."

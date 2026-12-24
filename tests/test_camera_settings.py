@@ -86,3 +86,16 @@ def test_camera_detection_continues_if_persisting_choice_fails(monkeypatch):
     monkeypatch.setattr(config, "save_camera_index", fail_save)
 
     assert screen_processor._detect_camera_index() == 2
+
+
+def test_a_chosen_camera_and_a_pin_are_really_stored(tmp_path, monkeypatch):
+    """Both asked for a function of the settings that did not exist."""
+    from core import cameras, inputlock
+
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "api_keys.json")
+    cameras.save_choice(2, "Desk")
+    assert cameras.chosen([{"index": 2, "name": "Desk"}]) == 2
+    inputlock.set_pin("2468")
+    stored = config.CONFIG_FILE.read_text("utf-8")
+    assert "lock_pin" in stored and "2468" not in stored

@@ -273,11 +273,31 @@ impl Settings {
         }
     }
 
+    fn pick_folder(&mut self, id: String, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            // Nothing when the person closes the dialog without choosing.
+            let Ok(Ok(Some(paths))) = answer.await else {
+                return;
+            };
+            if let Some(path) = paths.first().and_then(|path| path.to_str()) {
+                let path = path.to_owned();
+                let _ = this.update(cx, |this, cx| this.change(&id, path, cx));
+            }
+        })
+        .detach();
+    }
+
     /// Nothing that was typed is lost by closing, except a key: half of one is
     /// worse than none.
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         for id in self.fields.keys().cloned().collect::<Vec<_>>() {
-            let texts = [SettingKind::Text, SettingKind::Long];
+            let texts = [SettingKind::Text, SettingKind::Long, SettingKind::Folder];
             if self.find(&id).is_some_and(|one| texts.contains(&one.kind)) {
                 self.store(&id, false, cx);
             }
@@ -723,6 +743,25 @@ impl Settings {
                     )
                     .into_any_element()
             }
+            SettingKind::Folder => {
+                let Editor::Line(state) = &self.field(setting, window, cx).editor else {
+                    unreachable!("a folder is typed in one line")
+                };
+                let input = Input::new(state).aria_label(label.clone()).disabled(busy);
+                let pick = Word::PickFolder.say(language);
+                let button = Button::new(name)
+                    .label(pick)
+                    .accessibility_label(format!("{label}: {pick}"))
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pick_folder(id.clone(), cx);
+                    }));
+                let row = div().flex().gap_2();
+                row.child(div().flex_1().min_w_0().child(input))
+                    .child(button)
+                    .into_any_element()
+            }
+            SettingKind::Squares => squares(name, label, &setting.value).into_any_element(),
             SettingKind::Choice | SettingKind::Text | SettingKind::Long => {
                 match &self.field(setting, window, cx).editor {
                     Editor::Line(state) => Input::new(state).aria_label(label).into_any_element(),
@@ -737,6 +776,38 @@ impl Settings {
             }
         }
     }
+}
+
+/// A code for the camera of a phone. Always dark on white: many phones do not
+/// read it the other way round.
+fn squares(id: SharedString, label: String, value: &str) -> impl IntoElement + use<> {
+    let rows: Vec<Vec<bool>> = value
+        .lines()
+        .map(|row| row.bytes().map(|one| one == b'1').collect())
+        .collect();
+    let picture = canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            window.paint_quad(fill(bounds, white()));
+            // Edges on whole pixels leave no light lines between the squares.
+            let scale = window.scale_factor();
+            let side = f32::from(bounds.size.width) / rows.len().max(1) as f32;
+            let edge = |i: usize| px((i as f32 * side * scale).round() / scale);
+            for (y, row) in rows.iter().enumerate() {
+                for x in (0..row.len()).filter(|x| row[*x]) {
+                    let from = bounds.origin + point(edge(x), edge(y));
+                    let to = bounds.origin + point(edge(x + 1), edge(y + 1));
+                    window.paint_quad(fill(Bounds::from_corners(from, to), black()));
+                }
+            }
+        },
+    );
+    div()
+        .id(id)
+        .role(Role::Image)
+        .aria_label(label)
+        .size(px(CONTROL))
+        .child(picture.size_full())
 }
 
 /// A row that is pressed, with its words on the left.

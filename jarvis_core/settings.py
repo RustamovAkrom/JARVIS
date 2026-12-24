@@ -12,110 +12,28 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+import time
+from dataclasses import replace
+from typing import Any
 
-Kind = Literal["toggle", "choice", "text", "long", "secret", "action"]
-Option = tuple[str, str]  # value, label
-ON, OFF = "on", "off"
+from jarvis_core.setting import (
+    OFF,
+    Group,
+    Option,
+    Page,
+    Refused,
+    Setting,
+    _choice,
+    _first_sentence,
+    _number,
+    _t,
+    _text,
+    _toggle,
+)
+from jarvis_core.settings_apps import Apps
+from jarvis_core.settings_models import Models
+
 _SECRET = re.compile(r"password|passcode|passphrase|secret|token|api_?key", re.I)
-
-
-class Refused(Exception):
-    """The value cannot be used. The text is for the person."""
-
-
-@dataclass(frozen=True)
-class Setting:
-    id: str
-    kind: Kind
-    label: str
-    help: str = ""
-    value: str = ""
-    options: tuple[Option, ...] = ()
-    filled: bool = False  # a secret is stored
-    confirm: str = ""  # asked before the change
-    confirm_value: str = ""  # only for this value; "" means for every one
-    # Returns a remark for the person, or "".
-    write: Callable[[str], str | None] | None = field(default=None, repr=False)
-    slow: bool = False  # waits for a network, a download or the person
-
-
-@dataclass(frozen=True)
-class Group:
-    title: str
-    settings: tuple[Setting, ...]
-    note: str = ""
-    folded: bool = False
-    headed: bool = False  # the first setting stands beside the title
-
-
-@dataclass(frozen=True)
-class Page:
-    id: str
-    title: str
-    groups: tuple[Group, ...]
-
-
-def _t(text: str, **values: Any) -> str:
-    from memory.config_manager import get_ui_language
-    from memory.translations import translate
-
-    return translate(text, get_ui_language(), **values)
-
-
-def _toggle(id: str, label: str, on: Any, write, help: str = "", **more) -> Setting:
-    def change(value: str) -> str | None:
-        if value not in (ON, OFF):
-            raise Refused(_t("This value cannot be used."))
-        return write(value == ON)
-
-    state = ON if on else OFF
-    return Setting(id, "toggle", _t(label), _t(help), state, write=change, **more)
-
-
-def _choice(id, label, value, options, write, help="", translated=True, **more):
-    shown = tuple((str(v), _t(text) if translated else text) for v, text in options)
-    known = {v for v, _ in shown}
-
-    def change(chosen: str) -> str | None:
-        if chosen not in known:
-            raise Refused(_t("This value cannot be used."))
-        return write(chosen)
-
-    return Setting(
-        id, "choice", _t(label), _t(help), str(value), shown, write=change, **more
-    )
-
-
-def _text(id, label, value, write, help="", limit=80, kind: Kind = "text") -> Setting:
-    def change(text: str) -> str | None:
-        if len(text) > limit:
-            raise Refused(_t("At most {limit} characters.", limit=limit))
-        return write(text.strip())
-
-    return Setting(id, kind, _t(label), _t(help), str(value or ""), write=change)
-
-
-def _number(id, label, value, low, high, write, help="") -> Setting:
-    def change(text: str) -> str | None:
-        try:
-            number = int(text)
-        except ValueError:
-            number = low - 1
-        if not low <= number <= high:
-            raise Refused(_t("A number from {low} to {high}.", low=low, high=high))
-        return write(number)
-
-    return _text(id, label, value, change, help)
-
-
-def _first_sentence(text: str) -> str:
-    """What follows in a plugin's description is written for the model."""
-    text = " ".join(str(text).split())
-    first = re.split(r"(?<=[.!?]) (?=[A-ZА-Я])", text, maxsplit=1)[0]
-    return first if len(first) <= 200 else first[:199].rstrip() + "…"
 
 
 def check_gemini_key(key: str) -> str:
@@ -141,19 +59,25 @@ def check_gemini_key(key: str) -> str:
 
 class Settings:
     """Built from the settings file at every reading; keeps nothing but what a
-    plugin's button needs once."""
+    button needs once."""
 
     def __init__(self, ui: Any) -> None:
         self._ui = ui  # its callbacks tell the running assistant
         self._once: dict[tuple[str, str], str] = {}
+        self._models = Models(self._engine_changed)
+        self._apps = Apps(lambda: self._tell("on_connected_apps_changed"))
+        self._phone: tuple[float, tuple] = (0.0, ())  # until when, what to show
 
     def pages(self) -> list[Page]:
         return [
             Page("general", _t("General"), self._general()),
             Page("assistant", _t("Assistant"), self._assistant()),
+            Page("models", _t("AI Providers"), self._models.groups(self._key())),
             Page("voice", _t("Voice & Audio"), self._voice()),
             Page("control", _t("Security & Permissions"), self._control()),
+            Page("schedules", _t("Schedules"), self._schedules()),
             Page("memory", _t("Memory"), self._memory()),
+            Page("apps", _t("Connected Apps"), self._apps.groups()),
             Page("plugins", _t("Plugins"), self._plugins()),
         ]
 
@@ -260,8 +184,122 @@ class Settings:
                         "Applies after a restart.",
                         translated=False,
                     ),
+                    Setting(
+                        "workspace",
+                        "folder",
+                        _t("Project folder"),
+                        _t("JARVIS works with the files in it."),
+                        c.get_workspace_path(),
+                        write=self._workspace,
+                    ),
                 ),
             ),
+            self._program(),
+        )
+
+    @staticmethod
+    def _workspace(path: str) -> None:
+        from memory import config_manager as c
+
+        if not path.strip():
+            c.save_workspace_path("")
+            return
+        try:
+            c.add_project_to_history(path.strip())
+        except (OSError, RuntimeError, ValueError):
+            raise Refused(_t("“{path}” was not found.", path=path.strip())) from None
+
+    def _program(self) -> Group:
+        from core.version import APP_RELEASE_VERSION
+        from core.system import autostart
+
+        settings = []
+        if ours := self._window_program():
+            now = autostart.entry()
+            state = (
+                "on" if now == autostart.written([ours]) else "old" if now else "off"
+            )
+            options = [("off", "No"), ("on", "Yes")]
+            if state == "old":
+                options.append(("old", "Yes, the previous window"))
+
+            def start(choice: str) -> None:
+                if choice == "on":
+                    autostart.turn_on([ours])
+                elif choice == "off":
+                    autostart.turn_off()
+
+            settings.append(
+                _choice(
+                    "autostart",
+                    "Start when you sign in to the computer",
+                    state,
+                    options,
+                    start,
+                )
+            )
+        settings += [
+            Setting(
+                "updates",
+                "action",
+                _t("Check for updates"),
+                _t("Version {version}", version=APP_RELEASE_VERSION),
+                write=self._updates,
+                slow=True,
+            ),
+            Setting(
+                "defaults",
+                "action",
+                _t("Restore all defaults"),
+                confirm=_t(
+                    "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?"
+                ),
+                write=self._defaults,
+            ),
+        ]
+        return Group(_t("Program"), tuple(settings))
+
+    @staticmethod
+    def _window_program() -> str:
+        """The program of the window that started this core, or ""."""
+        from core import appidentity
+
+        if not (pid := appidentity.interface_pid):
+            return ""
+        try:
+            import psutil
+
+            return psutil.Process(pid).exe()
+        except Exception:  # ended, or the system does not tell
+            return ""
+
+    @staticmethod
+    def _updates(_: str) -> str:
+        from core.update_service import UpdateService
+
+        try:
+            found = UpdateService().check_for_updates()
+        except Exception as exc:
+            print(f"[Settings] updates: {type(exc).__name__}: {exc}")
+            raise Refused(_t("The updates could not be checked.")) from None
+        if not found.update_available:
+            return _t("No newer stable version is available.")
+        return _t(
+            "Version {version} is there: {url}",
+            version=found.release.version,
+            url=found.release.url,
+        )
+
+    def _defaults(self, _: str) -> str:
+        from core import gemini
+        from memory import config_manager as c
+
+        backup = c.backup_and_reset_settings()
+        gemini.api_key(refresh=True)
+        self._engine_changed()
+        return _t(
+            "The settings are as they were at first. The old ones are in {path}. Restart JARVIS.",
+            path=backup,
         )
 
     def _assistant(self) -> tuple[Group, ...]:
@@ -284,14 +322,6 @@ class Settings:
         def voice(name: str) -> None:
             c.save_voice(name)
             self._tell("on_voice_change")
-
-        def engine(choice: str) -> None:
-            if choice != "online" and not c.get_pipeline("offline").get("llm"):
-                raise Refused(
-                    _t("First choose a local model in the previous JARVIS window.")
-                )
-            c.save_provider_selection(choice)
-            self._engine_changed()
 
         return (
             Group(
@@ -344,32 +374,19 @@ class Settings:
                     ),
                 ),
             ),
-            Group(
-                _t("AI Providers"),
-                (
-                    _choice(
-                        "engine",
-                        "Where the model runs",
-                        c.get_provider_selection(),
-                        [
-                            ("online", "Online"),
-                            ("offline", "On this computer"),
-                            ("auto", "Choose automatically"),
-                        ],
-                        engine,
-                        "The local model itself is still chosen in the previous window.",
-                    ),
-                    Setting(
-                        "gemini_key",
-                        "secret",
-                        _t("Gemini API key"),
-                        _t("Google checks a new key before it is saved."),
-                        filled=bool(c.get_gemini_key()),
-                        write=self._gemini_key,
-                        slow=True,
-                    ),
-                ),
-            ),
+        )
+
+    def _key(self) -> Setting:
+        from memory.config_manager import get_gemini_key
+
+        return Setting(
+            "gemini_key",
+            "secret",
+            _t("Gemini API key"),
+            _t("Google checks a new key before it is saved."),
+            filled=bool(get_gemini_key()),
+            write=self._gemini_key,
+            slow=True,
         )
 
     def _gemini_key(self, key: str) -> str:
@@ -392,6 +409,29 @@ class Settings:
         registry.reset()
         # It rebuilds the session and keeps the conversation.
         self._tell("on_audio_device_change")
+
+    @staticmethod
+    def _camera() -> Setting:
+        from core import cameras
+        from memory.config_manager import load_api_keys
+
+        found = {one["name"]: one["index"] for one in cameras.list_cameras()}
+        stored = str(load_api_keys().get("camera_name") or "")
+        names = [*found, *([stored] if stored and stored not in found else [])]
+
+        def write(name: str) -> None:
+            if name and name not in found:
+                raise Refused(_t("This camera is not connected."))
+            cameras.save_choice(found.get(name), name)
+
+        return _choice(
+            "camera",
+            "Camera",
+            stored,
+            [("", _t("Choose automatically")), *((name, name) for name in names)],
+            write,
+            translated=False,
+        )
 
     def _voice(self) -> tuple[Group, ...]:
         from core import audio_devices
@@ -444,6 +484,7 @@ class Settings:
                         play,
                         translated=False,
                     ),
+                    self._camera(),
                 ),
             ),
             Group(
@@ -598,11 +639,22 @@ class Settings:
             shown_now: tuple[Setting, ...] = (computer, minutes)
         else:
             shown_now = (computer,)
+        note, picture = self._pairing()
         return (
             Group("", shown_now),
+            self._safeguards(),
             Group(
                 _t("Phone"),
                 (
+                    Setting(
+                        "phone",
+                        "action",
+                        _t("Connect a phone"),
+                        _t("The phone must be in the same network."),
+                        write=self._connect_phone,
+                        slow=True,
+                    ),
+                    *picture,
                     _toggle(
                         "dashboard_https",
                         "Phone dashboard HTTPS",
@@ -616,8 +668,178 @@ class Settings:
                         confirm_value=OFF,
                     ),
                 ),
+                note,
             ),
         )
+
+    def _connect_phone(self, _: str) -> str:
+        made = self._tell("on_remote_clicked")
+        if not made:
+            raise Refused(_t("JARVIS cannot be reached from a phone at the moment."))
+        problem = made[4] if len(made) > 4 else ""
+        if problem:
+            raise Refused(str(problem)[:300])
+        self._phone = (time.monotonic() + 600, tuple(made))
+        return ""
+
+    def _pairing(self) -> tuple[str, tuple[Setting, ...]]:
+        """What the phone needs, for as long as its key is good."""
+        until, made = self._phone
+        if time.monotonic() >= until:
+            return "", ()
+        import qrcode
+
+        code = qrcode.QRCode(border=2)
+        code.add_data(made[2])
+        code.make()
+        rows = ("".join("01"[dark] for dark in row) for row in code.get_matrix())
+        note = _t(
+            "Scan the picture with the phone, or open {url} there and enter {key}. This is good for 10 minutes and for one phone.",
+            url=made[3],
+            key=made[1],
+        )
+        if made[0].startswith("https://"):
+            from dashboard.server import certificate_fingerprint
+
+            if known := certificate_fingerprint():
+                note += " " + _t(
+                    "The phone warns about the certificate once. Accept it only if its SHA-256 is {print}.",
+                    print=known,
+                )
+        picture = Setting(
+            "phone_code", "squares", _t("Code for the phone"), value="\n".join(rows)
+        )
+        return note, (picture,)
+
+    @staticmethod
+    def _safeguards() -> Group:
+        from memory import config_manager as c
+
+        now = c.get_computer_safety_settings()
+
+        def save(key: str):
+            return lambda value: c.save_computer_safety_settings({key: value})
+
+        return Group(
+            _t("Safeguards"),
+            (
+                _toggle(
+                    "quiet_microphone",
+                    "Close the microphone during screen actions",
+                    now["microphone_during_screen_actions"],
+                    save("microphone_during_screen_actions"),
+                ),
+                _toggle(
+                    "app_rules",
+                    "Rules for single programs",
+                    now["application_rules_enabled"],
+                    save("application_rules_enabled"),
+                    "Which programs JARVIS may look at and use.",
+                ),
+                _choice(
+                    "app_rules_mode",
+                    "What the list means",
+                    now["application_rule_mode"],
+                    [
+                        ("blocklist", "All programs except these"),
+                        ("allowlist", "Only these programs"),
+                    ],
+                    save("application_rule_mode"),
+                ),
+                _text(
+                    "app_rules_list",
+                    "Programs",
+                    ", ".join(now["applications"]),
+                    save("applications"),
+                    "Separated by commas, for example chrome.exe, discord.",
+                    limit=4000,
+                ),
+            ),
+            folded=True,
+        )
+
+    # ── schedules ────────────────────────────────────────────────────────────
+
+    def _schedules(self) -> tuple[Group, ...]:
+        from core.routines import rules
+        from core.routines.runtime import get_engine
+
+        engine = get_engine()
+        if engine is None:
+            return (Group("", (), _t("JARVIS is still starting.")),)
+
+        def quiet(text: str) -> None:
+            try:
+                engine.set_quiet_hours(text)
+            except (ValueError, TypeError):
+                raise Refused(_t("For example 23:00-07:00.")) from None
+
+        def change(work, *values: Any, **fields: Any):
+            def write(value: Any) -> str:
+                if isinstance(value, bool):
+                    fields["enabled"] = value
+                try:
+                    done = work(*values, **fields)
+                except ValueError:  # gone, or its only time has passed
+                    done = None
+                if not done:
+                    raise Refused(
+                        _t("This is no longer there, or its time has passed.")
+                    )
+                return ""
+
+            return write
+
+        groups = [
+            Group(
+                "",
+                (
+                    _text(
+                        "quiet_hours",
+                        "Quiet hours",
+                        engine.quiet_hours(),
+                        quiet,
+                        "Messages wait until they are over, for example 23:00-07:00.",
+                    ),
+                ),
+                _t("To add a schedule, tell JARVIS what to do and when."),
+            )
+        ]
+        for one in engine.list():
+            id = f"schedule:{one['id']}"
+            try:
+                when = rules.describe_rule(one.get("trigger") or {})
+            except (KeyError, TypeError, ValueError):
+                when = ""
+            settings = [
+                _toggle(
+                    id,
+                    "Switched on",
+                    one.get("enabled"),
+                    change(engine.update, one["id"]),
+                )
+            ]
+            if not one.get("system"):
+                settings.append(
+                    Setting(
+                        f"{id}!",
+                        "action",
+                        _t("Delete"),
+                        confirm=_t("Delete this schedule for good?"),
+                        write=change(engine.remove, one["id"]),
+                    )
+                )
+            text = str(one.get("text") or "")
+            groups.append(
+                Group(
+                    str(one.get("name") or id),
+                    tuple(settings),
+                    " · ".join(part for part in (when, text) if part),
+                    folded=True,
+                    headed=True,
+                )
+            )
+        return tuple(groups)
 
     @staticmethod
     def _computer_minutes(minutes: str) -> None:
