@@ -1,13 +1,14 @@
 """Windows reminder cancellation must not depend on the display language."""
 
 import json
+import subprocess
+import sys
 import time
 import types
 
 import pytest
 
 from actions import reminder
-from core.runtime_paths import _resolve_paths, migrate_legacy_user_data
 
 NOT_FOUND = 0x80070002
 PATH_NOT_FOUND = 0x80070003
@@ -128,33 +129,127 @@ def test_expired_reminder_is_not_retried_on_next_start(profile, schtasks):
     assert len(schtasks.calls) == first_start
 
 
-@pytest.mark.parametrize(
-    ("env", "inherits"),
-    [
-        ({"JARVIS_PROFILE_DIR": "{tmp}/other"}, False),
-        ({"JARVIS_DATA_DIR": "{tmp}/other"}, False),
-        ({"JARVIS_PROFILE": "test"}, False),
-        # Default and shared profiles still take over the user's reminders.
-        ({"JARVIS_PROFILE": "shared"}, True),
-        ({}, True),
-    ],
-)
-def test_separate_profile_does_not_inherit_real_reminders(tmp_path, env, inherits):
-    source = tmp_path / "source"
-    (source / "config").mkdir(parents=True)
-    index = source / "config" / "ui_reminders.json"
-    index.write_text('{"reminders": []}', encoding="utf-8")
-    (source / "config" / "other.json").write_text("{}", encoding="utf-8")
-    env = {key: value.format(tmp=tmp_path) for key, value in env.items()}
-    paths = _resolve_paths(
-        source_root=source,
-        frozen=False,
-        env={"LOCALAPPDATA": str(tmp_path / "local"), **env},
-        system="win32",
+GONE = (NOT_FOUND, RU_NOT_FOUND)
+DENIED = (ACCESS_DENIED, RU_DENIED)
+FOUND = (0, "")
+
+
+def assert_kept(profile, result):
+    """The reminder is still listed, with its script, and the user is told why."""
+    cancelled, message = result
+    assert not cancelled
+    assert message
+    assert [row["id"] for row in profile.rows()] == [TASK]
+    assert profile.script.exists()
+    return message
+
+
+def test_task_that_does_not_exist_is_confirmed_by_both_calls(profile, schtasks):
+    schtasks.answers.update({"/Delete": GONE, "/Query": GONE})
+
+    assert reminder.cancel_reminder(TASK)[0]
+    assert [call[1] for call in schtasks.calls] == ["/Delete", "/Query"]
+    assert all(TASK in call and "/HRESULT" in call for call in schtasks.calls)
+
+
+def test_access_denied_keeps_the_reminder(profile, schtasks):
+    schtasks.answers.update({"/Delete": DENIED, "/Query": FOUND})
+
+    assert_kept(profile, reminder.cancel_reminder(TASK))
+
+
+@pytest.mark.parametrize(("delete", "query"), [(DENIED, GONE), (GONE, DENIED)])
+def test_hidden_task_is_not_a_missing_one(profile, schtasks, delete, query):
+    """One call sees no task, the other is refused: the task is there."""
+    schtasks.answers.update({"/Delete": delete, "/Query": query})
+
+    message = assert_kept(profile, reminder.cancel_reminder(TASK))
+    assert "access denied" in message
+
+
+@pytest.mark.parametrize("query", [PATH_NOT_FOUND, NOT_FOUND, ACCESS_DENIED])
+def test_inaccessible_folder_is_not_a_missing_task(profile, schtasks, query):
+    """Windows 11 answers "path not found" for existing tasks in a folder that
+    this account may not open (seen with \\Microsoft\\Windows\\UpdateOrchestrator)."""
+    schtasks.answers.update(
+        {"/Delete": (PATH_NOT_FOUND, RU_NOT_FOUND), "/Query": (query, RU_NOT_FOUND)}
     )
 
-    migrate_legacy_user_data(paths, home=tmp_path / "home")
+    assert_kept(profile, reminder.cancel_reminder(TASK))
 
-    assert (paths.config_dir / "ui_reminders.json").exists() is inherits
-    assert (paths.config_dir / "other.json").exists()
-    assert index.exists()
+
+def test_query_that_still_finds_the_task_wins_over_delete(profile, schtasks):
+    schtasks.answers.update({"/Delete": GONE, "/Query": FOUND})
+
+    message = assert_kept(profile, reminder.cancel_reminder(TASK))
+    assert "still reports" in message
+
+
+@pytest.mark.parametrize("query", [1, 0x80070006, 0x800706BA, 0xC0000142])
+def test_unknown_query_failure_proves_nothing(profile, schtasks, query):
+    schtasks.answers.update({"/Delete": GONE, "/Query": (query, "")})
+
+    message = assert_kept(profile, reminder.cancel_reminder(TASK))
+    assert f"0x{query:08X}" in message
+
+
+@pytest.fixture
+def raw_output(monkeypatch):
+    """schtasks as a real child process, so that Python really decodes bytes."""
+    real_run = subprocess.run
+
+    def use(code, output):
+        script = (
+            f"import os, sys; os.write(2, {output!r}); sys.stderr.flush(); "
+            f"os._exit({code if sys.platform == 'win32' else 1})"
+        )
+
+        def run(args, **kwargs):
+            assert args[0] == "schtasks"
+            result = real_run([sys.executable, "-I", "-c", script], **kwargs)
+            result.returncode = code  # POSIX keeps only eight bits
+            return result
+
+        monkeypatch.setattr(reminder.subprocess, "run", run)
+
+    return use
+
+
+BYTES = {
+    "russian": RU_DENIED.encode("cp866"),
+    "german": "FEHLER: Zugriff verweigert für Aufgabe.\r\n".encode("cp850"),
+    "japanese": "エラー: アクセスが拒否されました。\r\n".encode("cp932"),
+    "invalid in every code page": bytes(range(0x80, 0x100)),
+    "cut in the middle of a character": "ошибка".encode()[:-1],
+    "utf-16": "ERROR: Access is denied.".encode("utf-16"),
+    "empty": b"",
+}
+
+
+@pytest.mark.parametrize("output", BYTES.values(), ids=BYTES)
+@pytest.mark.parametrize(
+    ("code", "cancelled"),
+    [(NOT_FOUND, True), (ACCESS_DENIED, False), (PATH_NOT_FOUND, False), (1, False)],
+)
+def test_only_the_code_decides_whatever_the_text_decodes_to(
+    profile, raw_output, code, cancelled, output
+):
+    raw_output(code, output)
+
+    result = reminder.cancel_reminder(TASK)
+
+    if cancelled:
+        assert result[0]
+        assert profile.rows() == []
+    else:
+        assert_kept(profile, result)
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
+def test_schtasks_that_cannot_run_keeps_the_reminder(profile, monkeypatch, error):
+    def run(*args, **kwargs):
+        raise error("schtasks")
+
+    monkeypatch.setattr(reminder.subprocess, "run", run)
+
+    assert_kept(profile, reminder.cancel_reminder(TASK))

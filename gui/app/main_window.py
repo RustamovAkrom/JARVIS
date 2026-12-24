@@ -18543,12 +18543,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._append_activity(f"SYS: Lecture recording started. Saved to {path}")
 
     def _show_lecture_library(self):
-        from core.lecture_recorder import recordings_dir
+        from core.lecture_recorder import recording_roots, recordings_dir
 
         root = recordings_dir()
         root.mkdir(parents=True, exist_ok=True)
-        legacy_root = Path.home() / "Documents" / "JARVIS" / "Lectures"
-        roots = [root] + ([legacy_root] if legacy_root != root else [])
+        roots = dict.fromkeys(recording_roots())
         sessions = sorted(
             (
                 folder

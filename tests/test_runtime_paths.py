@@ -150,7 +150,7 @@ class RuntimePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             source = root / "source"
-            destination = root / "profile"
+            destination = root / "local" / "JARVIS"
             (source / "config").mkdir(parents=True)
             (source / "memory").mkdir()
             (source / "config" / "api_keys.json").write_text('{"key":"old"}')
@@ -158,9 +158,13 @@ class RuntimePathTests(unittest.TestCase):
             paths = _resolve_paths(
                 source_root=source,
                 frozen=False,
-                env={"JARVIS_PROFILE_DIR": str(destination)},
+                env={
+                    "LOCALAPPDATA": str(root / "local"),
+                    "JARVIS_PROFILE": "shared",
+                },
                 system="win32",
             )
+            self.assertEqual(paths.user_data_root, destination)
             paths.config_dir.mkdir(parents=True)
             (paths.api_config_file).write_text('{"key":"new"}')
 

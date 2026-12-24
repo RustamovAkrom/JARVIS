@@ -26,13 +26,19 @@ def recordings_dir() -> Path:
     return PATHS.lectures_dir
 
 
+def recording_roots() -> list[Path]:
+    """Every folder with recordings; older releases saved into Documents."""
+    if PATHS.isolated:
+        return [recordings_dir()]
+    return [recordings_dir(), Path.home() / "Documents" / "JARVIS" / "Lectures"]
+
+
 def latest_recording_file() -> Path | None:
     """Find the last saved audio part, including recordings from earlier runs."""
-    roots = [recordings_dir(), Path.home() / "Documents" / "JARVIS" / "Lectures"]
     sessions = sorted(
         (
             p
-            for root in roots
+            for root in recording_roots()
             if root.is_dir()
             for p in root.glob("Lecture_*")
             if p.is_dir()

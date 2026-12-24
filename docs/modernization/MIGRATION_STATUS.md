@@ -40,6 +40,24 @@ Defects found and fixed in Phase 2:
 | B14 | A failure while reading the computer's state ended the conversation and forced a reconnect | `test_supervisor.py` |
 | B15 | The Telegram bridge could not open a connection (introduced in phase 1) | `test_tool_gateway.py` |
 | B16 | Telegram pictures, tools of connected apps and the flight search went past the central tool policy | `test_tool_gateway.py` |
+| B17 | A separate profile received copies of the real keys, connected accounts, chats, memory and browser logins | `test_profile_isolation.py` |
+| B18 | In a separate profile, code that asks `core/paths.py` and the background task engine still used the data beside the program | `test_profile_isolation.py` |
+| B19 | `JARVIS_PROFILE=<name>` did nothing when `DEBUG=true`: the run used the real data | `test_profile_isolation.py` |
+| B20 | `python -m providers._tests` rewrote the real `config/api_keys.json` | Now runs in its own temporary profile |
+
+**Which profiles take over older data**
+
+| Profile | Copies |
+| --- | --- |
+| Default: source with or without `DEBUG`, portable, installed | `config/`, `memory/`, and from the home folder old reminders, browser profiles and task history. Missing files only; originals stay |
+| `JARVIS_PROFILE=shared` | The same |
+| `JARVIS_PROFILE_DIR`, `JARVIS_DATA_DIR`, `JARVIS_PROFILE=<name>` | Nothing. The list of permitted files is empty: `api_keys.json` mixes settings with credentials, and every other file is private or names things outside the profile |
+
+**Changed on purpose:** a new separate profile no longer starts with the keys and settings of the default one. A separate profile that already exists keeps what it has, including copies made by older versions.
+
+**Known limits of a separate profile:** environment variables set by the person are used as given. The key that protects credentials on macOS and Linux belongs to the computer account, not to a profile. Window preferences kept by Qt are shared. Tools that work on the computer itself (files, scheduler, installed programs) see the real computer.
+
+**Not fixed:** in an installed build with the default profile, `core/paths.py` still answers with the program folder, so some plugins keep data where an update may replace it. Changing that needs a migration with a way back.
 
 No setting or data format changed. Way back: revert the commits; `.instance.lock` in the profile is an empty file and may be deleted.
 

@@ -14,6 +14,7 @@ from logging.handlers import RotatingFileHandler
 import shutil
 import sys
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from core.security_logging import redact_sensitive_text
 from pathlib import Path
@@ -66,11 +67,26 @@ def _mirror_console_to_log(logger: logging.Logger) -> None:
             setattr(sys, name, _LoggingStream(stream, logger, level))
 
 
+# The only names a separate profile accepts from the checkout's .env file.
+_PROFILE_SETTINGS = frozenset(
+    {"DEBUG", "JARVIS_PROFILE", "JARVIS_PROFILE_DIR", "JARVIS_DATA_DIR"}
+)
+
+
+def _is_separate_profile(env: Mapping[str, str]) -> bool:
+    """True when `env` selects a profile other than the default or shared one."""
+    if env.get("JARVIS_PROFILE_DIR") or env.get("JARVIS_DATA_DIR"):
+        return True
+    return env.get("JARVIS_PROFILE", "").strip().casefold() not in ("", "shared")
+
+
 def _load_dotenv(source_root: Path) -> None:
     """Load local development settings without overriding process environment.
 
     Source checkouts create a git-ignored DEBUG=true file on first run. Frozen
     builds deliberately ignore .env and always use external user-data storage.
+    A separate profile takes no other name from .env: the file belongs to the
+    default profile and may hold its real keys.
     """
     if getattr(sys, "frozen", False):
         return
@@ -103,6 +119,7 @@ def _load_dotenv(source_root: Path) -> None:
     except OSError:
         return
 
+    settings: dict[str, str] = {}
     for line in lines:
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -113,6 +130,14 @@ def _load_dotenv(source_root: Path) -> None:
             continue
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
+        settings.setdefault(key, value)
+
+    # Windows treats environment names as case-insensitive.
+    chosen = {key.upper(): value for key, value in settings.items()}
+    separate = _is_separate_profile({**chosen, **os.environ})
+    for key, value in settings.items():
+        if separate and key.upper() not in _PROFILE_SETTINGS:
+            continue
         if key.casefold() == "debug":
             # DEBUG is a boolean. Stale launcher values such as "release" are
             # invalid and must not mask the source checkout's .env setting.
@@ -271,10 +296,10 @@ def _resolve_paths(
             mode = "portable"
 
     explicit = env.get("JARVIS_PROFILE_DIR") or env.get("JARVIS_DATA_DIR")
-    isolated = bool(explicit)
+    isolated = _is_separate_profile(env)
     if explicit:
         user_data_root = Path(explicit).expanduser().resolve()
-    elif mode == "source" and debug:
+    elif mode == "source" and debug and not isolated:
         user_data_root = app_root
     else:
         base = _local_data_root(env, system) / APP_ID
@@ -289,7 +314,6 @@ def _resolve_paths(
             user_data_root = base
         elif profile:
             user_data_root = base / "profiles" / profile
-            isolated = True
         elif mode == "source":
             user_data_root = base / "profiles" / "development"
         elif mode == "portable":
@@ -350,11 +374,6 @@ def configure_logging(paths: RuntimePaths = PATHS) -> logging.Logger:
     return logger
 
 
-# This index names jobs in the machine-wide OS scheduler. A copy in a separate
-# profile would let that profile cancel another profile's real reminders.
-_SCHEDULER_INDEX = Path("config") / "ui_reminders.json"
-
-
 def migrate_legacy_user_data(
     paths: RuntimePaths = PATHS, *, home: Path | None = None
 ) -> list[Path]:
@@ -362,8 +381,14 @@ def migrate_legacy_user_data(
 
     The originals are deliberately retained. Existing destination files always
     win, which protects newer settings and credentials from older app copies.
-    A separately chosen profile does not inherit the scheduled-reminder index.
+
+    A separate profile (`paths.isolated`) receives nothing and starts empty.
+    No legacy file is safe to hand over: api_keys.json mixes settings with
+    credentials, ui_reminders.json names jobs in the machine-wide scheduler,
+    and the rest are conversations, memory, app connections and browser logins.
     """
+    if paths.isolated:
+        return []
     copied: list[Path] = []
     candidates = []
     if paths.debug and paths.mode == "source":
@@ -394,8 +419,6 @@ def migrate_legacy_user_data(
                     if not source.is_file() or source.is_symlink():
                         continue
                     relative = source.relative_to(origin)
-                    if paths.isolated and Path(directory, relative) == _SCHEDULER_INDEX:
-                        continue
                     target = target_root / relative
                     if target.exists():
                         continue

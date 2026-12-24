@@ -172,7 +172,8 @@ def _real_profile_dir(browser: str) -> str:
         }
         candidates = m.get(browser, [])
 
-    for p in candidates:
+    # A separate profile must not open the user's own signed-in browser.
+    for p in [] if PATHS.isolated else candidates:
         if p.exists():
             print(f"[Browser] ✅ Real profile found for {browser}: {p}")
             return str(p)
@@ -184,6 +185,8 @@ def _real_profile_dir(browser: str) -> str:
 
 
 def _firefox_profile_dir() -> Optional[str]:
+    if PATHS.isolated:
+        return None
     home = Path.home()
 
     if _OS == "Windows":

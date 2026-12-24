@@ -27,18 +27,31 @@ WHAT IT IS FOR
     and run the tasks the way main.py's TaskGroup runs them. A raise there fails
     a test here instead of quietly restarting an assistant.
 
-    It needs no network and no API key — every service is a local mock.
+    It needs no network and no API key — every service is a local mock. Some
+    checks save settings, so the run always uses a temporary profile of its own,
+    never the settings of the person running it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
+import shutil
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+
+if "core.runtime_paths" in sys.modules:
+    raise RuntimeError("Run this file on its own: python -m providers._tests")
+_PROFILE = Path(tempfile.mkdtemp(prefix="jarvis-providers-test-"))
+_SETTINGS = _PROFILE / "config" / "api_keys.json"
+_SETTINGS.parent.mkdir()
+_SETTINGS.write_text("{}", encoding="utf-8")
+os.environ["JARVIS_PROFILE_DIR"] = str(_PROFILE)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -667,7 +680,7 @@ def test_costs_nothing_when_unused():
     code = (
         "import sys, json, time;"
         "sys.path.insert(0, r'" + str(Path(__file__).resolve().parent.parent) + "');"
-        "p='config/api_keys.json';"
+        f"p={str(_SETTINGS)!r};"
         "d=json.load(open(p,encoding='utf-8'));"
         "d.pop('providers',None);"
         "open(p,'w',encoding='utf-8').write(json.dumps(d,indent=4));"
@@ -1241,11 +1254,7 @@ def test_panel_settings_survive():
         save_sidecar_provider,
     )
 
-    restore = json.loads(
-        (Path(__file__).resolve().parent.parent / "config" / "api_keys.json").read_text(
-            encoding="utf-8"
-        )
-    ).get("providers")
+    restore = json.loads(_SETTINGS.read_text(encoding="utf-8")).get("providers")
 
     try:
         # The legacy helper deliberately selects the Online profile. Clearing
@@ -1439,4 +1448,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    try:
+        sys.exit(asyncio.run(main()))
+    finally:
+        shutil.rmtree(_PROFILE, ignore_errors=True)

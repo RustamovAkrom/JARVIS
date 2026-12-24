@@ -442,9 +442,11 @@ A profile can contain:
 |---|---|
 | `DEBUG` | For source runs, `true` stores mutable data in the checkout; `false` uses the OS user-data directory. Frozen builds always use external user data. |
 | `JARVIS_PROFILE=shared` | Uses the shared JARVIS data root. |
-| `JARVIS_PROFILE=<name>` | Selects a named profile. |
-| `JARVIS_PROFILE_DIR=<path>` | Sets an explicit data directory. |
+| `JARVIS_PROFILE=<name>` | Selects a separate named profile, also when `DEBUG=true`. |
+| `JARVIS_PROFILE_DIR=<path>` | Sets an explicit data directory: a separate profile. |
 | `JARVIS_DATA_DIR=<path>` | Compatibility alias for an explicit data directory. |
+
+A separate profile starts empty. JARVIS copies nothing into it: no keys, connected accounts, chats, memory, reminders or browser logins. It also ignores keys in the checkout's `.env` and does not open your own browser profile. To reuse existing settings, copy the files yourself. The default and shared profiles still take over data from older versions.
 
 Back up the active profile to preserve settings, credentials, memory, conversations, task data and recordings.
 

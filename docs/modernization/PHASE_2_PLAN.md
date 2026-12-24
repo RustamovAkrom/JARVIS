@@ -126,9 +126,10 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | 4 Adapters, part 4: power, Wi-Fi, processes | 4346bec | 1010 passed, 0 failed, 7 skipped | [Run 51427755278](https://github.com/RustamovAkrom/JARVIS/actions/runs/51427755278): 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
 | 5 Divide `main.py`, part 1: monitors | 61b3c30 | 1037 passed, 0 failed, 7 skipped | Run 1644: 9 of 13 jobs passed, the 4 macOS jobs never got a machine |
 | 5, review of part 1: one recovery rule | 4dcc73a | 1062 passed, 0 failed, 7 skipped | Covered by the run for part 2 |
-| 5 Divide `main.py`, part 2: `ToolGateway` | the commit after it | 1124 passed, 0 failed, 7 skipped | Pending |
+| 5 Divide `main.py`, part 2: `ToolGateway` | e4e00ee | 1124 passed, 0 failed, 7 skipped | Run 1645: 10 of 13 jobs passed, among them the full suite on macOS with Python 3.13; 3 macOS jobs never got a machine |
+| Separate profiles receive no real data | the commit after it | 1190 passed, 0 failed, 7 skipped | Pending |
 
-**Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, which has not run since, so it is neither explained nor shown to be fixed.
+**Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
 ### Step 1: what the first run found
 
