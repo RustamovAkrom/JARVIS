@@ -52,6 +52,7 @@ Defects found and fixed in Phase 2:
 | B23 | A message typed in the first seconds of the start was lost | `test_headless_core.py` |
 | B24 | Started by the new window on Windows, the core hung when it ran a plugin that a person had added | `test_headless_core.py` |
 | B25 | A window title chosen by the model could run any PowerShell command | `test_computer_setting.py` |
+| B26 | The screen agent could not do a single step: every request to the model failed before it was sent | `test_screen_agent_requests.py` |
 
 **Which profiles take over older data**
 

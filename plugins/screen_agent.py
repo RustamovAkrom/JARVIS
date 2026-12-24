@@ -141,7 +141,7 @@ _DEFAULTS = {
     # request per click; the difference between the right control and its
     # neighbour on a high-resolution screen.
     "precise_aim": True,
-    # Reason before each decision (bounded, see THINK_EXTRA).
+    # Reason before each decision (bounded, see THINK_TOKENS).
     "think": True,
 }
 
@@ -400,29 +400,18 @@ def _make_open_app(player):
 #     measured failures were decisions made without thinking (alt+tab to go
 #     back a page, a table-of-contents entry taken for a link). Bounded so it
 #     can never stall a task:
-#       * a token cap for thinking and answer together, and a shorter timeout;
-#       * Qwen's own sampling for thinking — its authors warn that greedy
-#         decoding (temperature 0) in thinking mode can repeat itself forever;
+#       * a token cap for the thinking, and a shorter timeout;
 #       * nothing back in time (or a cut-off answer): the same request at once
 #         without thinking, so the worst case is a few lost seconds.
-#     Only the subscription's own server receives these fields (core/gemini);
-#     every other provider gets the request it always got.
 #     The bound was 1600 tokens and 25 s; measured (2026-10-12) a thought
 #     decision usually took 6-8 s but some ran to 14 and 25 s, with the
-#     answer itself now asked to be terse. 1100 tokens is ~12 s at the
-#     A40's pace; past it the plain retry decides.
-THINK_EXTRA = {
-    "chat_template_kwargs": {"enable_thinking": True},
-    "max_tokens": 1100,
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 20,
-}
+#     answer itself now asked to be terse. Past it the plain retry decides.
+THINK_TOKENS = 1100
 THINK_TIMEOUT_MS = 15_000
 # "light": the DONE check. Measured (2026-10-13, Blender) a full think there
 # ran into the cap and came back empty, then the plain retry - 17 s of a
 # 58 s task. A yes/no about one picture needs less room.
-THINK_LIGHT = dict(THINK_EXTRA, max_tokens=600)
+THINK_LIGHT_TOKENS = 600
 THINK_LIGHT_TIMEOUT_MS = 9_000
 PLAIN_TIMEOUT_MS = 45_000
 
@@ -447,20 +436,25 @@ def _make_ask(model: str, thinking: bool = True):
         )
         if think and thinking:
             light = think == "light"
+            thought = config.model_copy(
+                update={
+                    "thinking_config": gtypes.ThinkingConfig(
+                        thinking_budget=THINK_LIGHT_TOKENS if light else THINK_TOKENS
+                    )
+                }
+            )
             response = gemini.call(
                 parts,
                 tier=model,
-                config=config,
+                config=thought,
                 timeout_ms=THINK_LIGHT_TIMEOUT_MS if light else THINK_TIMEOUT_MS,
-                vision=True,
-                extra_body=THINK_LIGHT if light else THINK_EXTRA,
             )
             text = (getattr(response, "text", "") or "") if response is not None else ""
             if "{" in text:
                 return text
             # Thought too long, or answered without the object: decide now.
         response = gemini.call(
-            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS, vision=True
+            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS
         )
         if response is None:
             return None

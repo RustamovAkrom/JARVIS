@@ -2644,6 +2644,7 @@ def run(
                     )
                 except Exception as e:
                     reply, problem = None, f"the request failed: {e}"
+                    print(f"[ScreenAgent] a request failed ({type(e).__name__})")
                 if reply is None:
                     problem = problem or "no model answered"
                     continue

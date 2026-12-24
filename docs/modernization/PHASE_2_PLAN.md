@@ -132,10 +132,11 @@ Approved on 2026-12-23: this plan, ADR-009, ADR-011 and ADR-013. Open: ADR-007, 
 | Separate profiles receive no real data | 5c94e47 | 1190 passed, 0 failed, 7 skipped | Run 1646: 11 of 13 jobs finished without an error, all of Windows and Ubuntu and the full suite on macOS with Python 3.12 and 3.14; 2 macOS jobs never got a machine |
 | 5 Divide `main.py`, part 3: the session | see `git log` | 1212 passed, 0 failed, 7 skipped | Run 1647 **failed** on all systems, see below; repaired after step 9 |
 | 9 Connection for the Rust interface; repair of run 1647 | up to 8472357 | 1254 passed, 0 failed, 8 skipped | Run 1649: all Windows and Ubuntu jobs and PySide6 passed. The run counts as failed because 5 macOS jobs never got a machine |
-| 7, part 1: approving in the new window | 287383c | 1264 passed, 0 failed, 8 skipped | Not pushed yet |
-| 7, part 2: session trust | 62abcb8 | 1298 passed, 0 failed, 9 skipped | Not pushed yet |
+| 7, part 1: approving in the new window | 287383c | 1264 passed, 0 failed, 8 skipped | Pushed with 4e85ab5 |
+| 7, part 2: session trust | 62abcb8 | 1298 passed, 0 failed, 9 skipped | Pushed with 4e85ab5 |
 | 7, part 3: Stop everything | 4e85ab5 | 1322 passed, 0 failed, 9 skipped | Run 1650 **failed**: one test on Ubuntu with Python 3.12, two on macOS with Python 3.12; 4 macOS jobs never got a machine. See below |
-| 7, part 4: one setting for the computer | the commit with this line | 1390 passed, 0 failed, 9 skipped | Not pushed yet |
+| 7, part 4: one setting for the computer | f1f837b | 1390 passed, 0 failed, 9 skipped | Run 1651: all Windows and Ubuntu jobs and PySide6 passed. **Failed** on macOS with Python 3.13: `test_an_interface_that_returns_gets_the_state_again` and `test_busy_port_is_reported_and_can_be_retried`, both open; 4 macOS jobs never got a machine |
+| Repair of the screen agent (B26) | the commit with this line | 1395 passed, 0 failed, 9 skipped | Not run yet. A task with the real model has not been tried |
 
 **Steps 1 to 3 are not complete yet.** In run 51411276040 the full suite passed on Windows and Ubuntu with Python 3.12 to 3.14, and the core without Qt passed on Windows, Ubuntu and macOS. The three full macOS jobs were cancelled because GitHub supplied no machine. In run 51421349710 the full suite passed on macOS for the first time, with Python 3.12. The failure of run 1636 was on 3.13, where the full suite passed in run 1645. On macOS with Python 3.14 the full suite has not run yet.
 
