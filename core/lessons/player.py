@@ -16,7 +16,7 @@ Said = Literal["said", "stopped", "interrupted", "failed"]
 Control = Literal["previous", "next", "pause", "resume", "repeat"]
 CONTROLS: tuple[Control, ...] = ("previous", "next", "pause", "resume", "repeat")
 
-_PICTURE_WAIT = 6.0
+_PICTURE_WAIT = 9.0
 _MOST_PICTURES = 4
 
 
@@ -35,7 +35,7 @@ class Player:
         lesson: Lesson,
         show: Callable[[View], bool],
         voice: Voice,
-        find: Callable[[str], Picture | None],
+        find: Callable[[str, str], Picture | None],
     ) -> None:
         self.lesson = lesson
         self._show = show
@@ -156,11 +156,14 @@ class Player:
                 self._draw()
 
     def _collect(self) -> None:
-        wanted = dict.fromkeys(s.picture for s in self.lesson.steps if s.picture)
-        for number, query in enumerate(wanted):
+        wanted: dict[str, str] = {}
+        for step in self.lesson.steps:
+            if step.picture:
+                wanted.setdefault(step.picture, step.shows)
+        for number, (query, shows) in enumerate(wanted.items()):
             if self._closed:
                 return
-            found = self._find(query) if number < _MOST_PICTURES else None
+            found = self._find(query, shows) if number < _MOST_PICTURES else None
             with self._change:
                 self._pictures[query] = found
                 if found and self.step.picture == query:

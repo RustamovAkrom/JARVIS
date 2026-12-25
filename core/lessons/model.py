@@ -12,14 +12,23 @@ from typing import Literal
 
 WIDTH, HEIGHT = 1000.0, 600.0
 
-ShapeKind = Literal["box", "ellipse", "polygon", "line", "arrow", "text"]
+ShapeKind = Literal["box", "pill", "ellipse", "polygon", "line", "arrow", "text"]
 Tone = Literal["plain", "accent", "warm", "cool", "faint"]
+# Small pictures that every interface has. Another name is left out.
+ICONS = frozenset(
+    "zap flame droplet wind sun moon snowflake thermometer heart brain eye ear hand "
+    "user users leaf sprout dna microscope flask-conical atom magnet battery plug cpu "
+    "server database cloud wifi radio lock key shield mail file folder globe map-pin "
+    "car plane ship rocket cog wrench factory building house coins clock book music "
+    "camera bug fish egg mountain lightbulb recycle utensils pill bone "
+    "gauge fuel search arrow-up arrow-down".split()
+)
 Playing = Literal["preparing", "playing", "paused", "finished"]
 
 
 @dataclass(frozen=True)
 class Shape:
-    """`points` are x, y pairs. Box, ellipse and text have two: the upper left
+    """`points` are x, y pairs. Box, pill, ellipse and text have two: the upper left
     and the lower right corner."""
 
     id: str
@@ -28,6 +37,7 @@ class Shape:
     text: str = ""
     note: str = ""
     tone: Tone = "plain"
+    icon: str = ""  # one of ICONS, drawn with the name
 
 
 @dataclass(frozen=True)
@@ -48,6 +58,7 @@ class Step:
     shapes: tuple[Shape, ...] = ()
     focus: tuple[str, ...] = ()  # ids of the shapes it is about
     picture: str = ""  # what to look for
+    shows: str = ""  # what must be seen on it
 
 
 @dataclass(frozen=True)

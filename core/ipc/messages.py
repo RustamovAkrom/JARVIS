@@ -36,7 +36,7 @@ SettingKind = Literal[
     "squares",
     "swatches",
 ]
-ShapeKind = Literal["box", "ellipse", "polygon", "line", "arrow", "text"]
+ShapeKind = Literal["box", "pill", "ellipse", "polygon", "line", "arrow", "text"]
 Tone = Literal["plain", "accent", "warm", "cool", "faint"]
 Theme = Literal["system", "light", "dark", "contrast"]
 Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
@@ -351,7 +351,7 @@ class PanelShown(Message):
 
 class Shape(BaseModel):
     """Part of a drawing on a sheet of 1000 by 600. `points` are x, y pairs; box,
-    ellipse and text have two: the upper left and the lower right corner."""
+    pill, ellipse and text have two: the upper left and the lower right corner."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     id: Short
@@ -360,6 +360,7 @@ class Shape(BaseModel):
     text: Text
     note: Text
     tone: Tone
+    icon: Short  # the name of a small picture, or ""
 
 
 class Picture(BaseModel):

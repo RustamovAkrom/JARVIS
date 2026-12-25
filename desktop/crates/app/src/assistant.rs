@@ -983,6 +983,7 @@ mod tests {
             text: id.into(),
             note: String::new(),
             tone: jarvis_protocol::Tone::Plain,
+            icon: String::new(),
         };
         use jarvis_protocol::ShapeKind as Kind;
         Event::LessonShown {

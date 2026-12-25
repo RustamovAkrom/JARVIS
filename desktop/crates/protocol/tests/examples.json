@@ -275,7 +275,8 @@
             ],
             "text": "Привет, o‘zbek",
             "note": "Привет, o‘zbek",
-            "tone": "faint"
+            "tone": "faint",
+            "icon": "Привет, o‘zbek"
           }
         ],
         "focus": [

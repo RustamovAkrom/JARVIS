@@ -12,7 +12,7 @@ pub const HEIGHT: f32 = 600.0;
 const NAME: f32 = 25.0;
 const NOTE: f32 = 19.5;
 /// What the step is not about steps back.
-const ASIDE: f32 = 0.42;
+const ASIDE: f32 = 0.62;
 
 struct Ink {
     fill: Hsla,
@@ -52,7 +52,7 @@ fn ink(shape: &Shape, meant: bool, colors: &Colors) -> Ink {
         };
     }
     let fill = match shape.tone {
-        Tone::Plain => 0.09,
+        Tone::Plain => 0.1,
         // Rings lie inside each other; their fills would add up.
         Tone::Faint if shape.kind == ShapeKind::Ellipse => 0.0,
         Tone::Faint => 0.06,
@@ -78,7 +78,7 @@ fn part(shape: &Shape, meant: bool, scale: f32, colors: &Colors) -> Div {
     let (Some(&first), Some(&last)) = (at.first(), at.last()) else {
         return whole;
     };
-    let words = words(shape, scale, colors);
+    let words = words(shape, meant, scale, colors);
     let corners = || {
         div()
             .absolute()
@@ -90,6 +90,12 @@ fn part(shape: &Shape, meant: bool, scale: f32, colors: &Colors) -> Div {
     match shape.kind {
         ShapeKind::Box => corners()
             .rounded(px(14.0 * scale))
+            .bg(ink.fill)
+            .border(px(ink.thick))
+            .border_color(ink.line)
+            .child(words),
+        ShapeKind::Pill => corners()
+            .rounded_full()
             .bg(ink.fill)
             .border(px(ink.thick))
             .border_color(ink.line)
@@ -139,8 +145,9 @@ fn painted(paint: impl FnOnce(Bounds<Pixels>, &mut Window) + 'static) -> impl In
     .size_full()
 }
 
-/// Name and note in the middle.
-fn words(shape: &Shape, scale: f32, colors: &Colors) -> Div {
+/// Icon, name and note in the middle; the icon stands beside them where there is
+/// more width than height.
+fn words(shape: &Shape, meant: bool, scale: f32, colors: &Colors) -> Div {
     let line = |text: &str, height: f32| {
         div()
             .max_w_full()
@@ -158,17 +165,41 @@ fn words(shape: &Shape, scale: f32, colors: &Colors) -> Div {
             .text_color(colors.soft)
             .line_clamp(3)
     });
+    let length = |at: usize| (shape.points[at + 2] - shape.points[at]) as f32;
+    let (wide, high) = match shape.kind {
+        ShapeKind::Polygon | ShapeKind::Line | ShapeKind::Arrow => (200.0, 70.0),
+        _ => (length(0), length(1)),
+    };
+    let beside = high < 130.0;
+    // Not where the name would have no room left.
+    let icon = (!shape.icon.is_empty() && wide > 120.0).then(|| {
+        svg()
+            .flex_shrink_0()
+            .path(format!("icons/{}.svg", shape.icon))
+            .size(px(if beside { 34.0 } else { 44.0 } * scale))
+            .text_color(ink(shape, meant, colors).line)
+    });
     div()
         .size_full()
         .flex()
-        .flex_col()
+        .when(!beside, |all| all.flex_col())
         .items_center()
         .justify_center()
-        .gap(px(4.0 * scale))
+        .gap(px(if beside { 12.0 } else { 6.0 } * scale))
         .px(px(10.0 * scale))
         .overflow_hidden()
-        .child(name)
-        .children(note)
+        .children(icon)
+        .child(
+            div()
+                .min_w_0()
+                .max_w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(4.0 * scale))
+                .child(name)
+                .children(note),
+        )
 }
 
 fn oval(bounds: Bounds<Pixels>) -> Vec<Point<Pixels>> {

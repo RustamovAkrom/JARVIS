@@ -245,3 +245,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Not on the list.** Keys, models, connected apps, plugins, computer control and its rules, the microphone and push to talk (he could no longer hear the request to undo it), folders, custom instructions, what is stored, everything that deletes or asks first. A test names them.
 **Why no question.** Every one can be put back with one sentence and none widens what JARVIS may do. A page or a message could at worst change a colour; a name may hold only a name, because it stands in the instructions of the model.
 **Limit.** Only with the new window; the Qt window keeps its own settings page.
+
+## ADR-030: Lessons that explain, with the right picture. Accepted, extends ADR-023
+
+**Pictures.** The search knows only words and its first hit was often another thing (for "V8 engine cutaway" a car's engine bay, the cutaway third). Up to six candidates are now put on one numbered sheet, and a model looks at it and names the one that shows the thing, or none. That is one more request for each picture, three at most in a lesson. When nobody can look, only a picture whose name says exactly the words is shown.
+**Drawings.** New kinds: timeline, bars and comparison, besides flow, cycle, layers, tree, grid, orbits and free drawing. Parts have icons from a closed list and colours with a meaning; the places are still computed here. A step without a drawing keeps the last one instead of an empty sheet.
+**Words.** The model first writes down what the person wants to understand, the usual wrong idea and the chain of causes; the steps follow it, from something familiar to one real example with numbers.
+**Limit.** How good a lesson is depends on the model. Wikimedia's own search is often too busy; then only pictures of encyclopedia articles are found.

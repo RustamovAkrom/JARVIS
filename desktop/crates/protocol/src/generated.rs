@@ -125,6 +125,8 @@ pub enum SettingKind {
 pub enum ShapeKind {
     #[serde(rename = "box")]
     Box,
+    #[serde(rename = "pill")]
+    Pill,
     #[serde(rename = "ellipse")]
     Ellipse,
     #[serde(rename = "polygon")]
@@ -305,7 +307,7 @@ pub struct Row {
 }
 
 /// Part of a drawing on a sheet of 1000 by 600. `points` are x, y pairs; box,
-/// ellipse and text have two: the upper left and the lower right corner.
+/// pill, ellipse and text have two: the upper left and the lower right corner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Shape {
     pub id: String,
@@ -314,6 +316,7 @@ pub struct Shape {
     pub text: String,
     pub note: String,
     pub tone: Tone,
+    pub icon: String,
 }
 
 /// Somebody else's picture. Author, licence and page are always shown.
