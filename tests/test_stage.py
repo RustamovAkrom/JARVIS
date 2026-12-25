@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -168,3 +169,91 @@ def test_the_core_ends_without_ever_starting_qt(monkeypatch):
     guithread.serve()
     assert not guithread._ready.is_set()
     monkeypatch.setattr(guithread, "_serving", False)
+
+
+@pytest.fixture
+def chosen(monkeypatch):
+    """What the person has chosen for the look."""
+    from memory import config_manager
+
+    look = dict(config_manager.LOOK_DEFAULTS, theme="dark")
+    monkeypatch.setattr(config_manager, "get_look", lambda: look)
+    return look
+
+
+def test_the_window_looks_like_the_other_ones(chosen):
+    import re
+
+    from gui.stage_look import _ACCENTS, _DARK, _LIGHT
+
+    source = Path(__file__).parents[1] / "desktop/crates/app/src/look.rs"
+    numbers = {
+        int(one, 16) for one in re.findall(r"0x([0-9a-f]{6})", source.read_text())
+    }
+    assert {*_DARK, *_LIGHT, *(one for both in _ACCENTS.values() for one in both)} <= (
+        numbers
+    )
+
+
+def test_the_frame_moves_with_what_the_person_chose(qt, chosen):
+    from core.qt.QtCore import QPointF, Qt
+    from gui.stage import Stage
+
+    stage = Stage(lambda _: None, lambda _: None)
+    stage.setWindowTitle("A film")
+    assert stage.bar.title.text() == "A film"
+    dark = stage.styleSheet()
+    chosen.update(theme="light", accent="pink", scale=130)
+    stage._wear()
+    assert stage.styleSheet() != dark and "#ad2a62" in stage.styleSheet()
+    edges = Qt.Edge
+    assert stage._sides(QPointF(1, 100)) == edges.LeftEdge
+    corner = QPointF(stage.width() - 1, stage.height() - 1)
+    assert stage._sides(corner) == edges.RightEdge | edges.BottomEdge
+    assert not stage._sides(QPointF(100, 100))
+    stage.bar.pin.click()
+    above = Qt.WindowType.WindowStaysOnTopHint
+    assert stage.windowHandle().flags() & above
+    stage.show()
+    stage.turn_whole()
+    assert stage.isFullScreen() and not stage._sides(QPointF(1, 100))
+    stage.clear()
+    assert not stage.isFullScreen() and not stage.isVisible()
+    stage.deleteLater()
+
+
+def test_a_board_wears_the_window_and_the_old_window_stays_as_it_was(qt, chosen):
+    from core.qt.QtWidgets import QStackedWidget
+    from gui.stage import Stage
+    from plugins import _electricity_cost_panel as power
+    from plugins import _live_panels_core as boards
+
+    old = QStackedWidget()
+    old.addWidget(QWidget())
+    stage = Stage(lambda _: None, lambda _: None)
+
+    def open_in(place):
+        window = SimpleNamespace(_hud_cam_stack=place)
+        player = SimpleNamespace(_win=window, stop_video=lambda: None)
+        assert boards._open(player, "test", power.PowerCostBoard)
+        return boards._boards["test"]
+
+    try:
+        board = open_in(stage._hud_cam_stack)
+        assert boards.PLAIN and board.acc == stage.look.live
+        assert boards.BG == power.BG == stage.look.surface
+        board.resize(800, 500)
+        assert not board.grab().isNull()
+        assert open_in(stage._hud_cam_stack) is board
+        chosen.update(theme="light")
+        stage._wear()
+        assert open_in(stage._hud_cam_stack) is not board
+        boards._boards.pop("test").deleteLater()
+        first = open_in(old)
+        assert not boards.PLAIN and boards.BG == power.BG == (6, 10, 16)
+        assert first.acc == boards.accent()
+    finally:
+        boards.wear(None)
+        boards._boards.pop("test", None)
+        stage.deleteLater()
+        old.deleteLater()

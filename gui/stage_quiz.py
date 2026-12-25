@@ -70,7 +70,7 @@ class Quiz(QWidget):
                 old.deleteLater()
         question = self._questions[len(self._results)]
         self._label(f"{len(self._results) + 1} / {len(self._questions)}", "soft")
-        self._label(question.get("question", "")).setStyleSheet("font-size: 20px;")
+        self._label(question.get("question", ""), "question")
         self._answers: list[QWidget] = []
         for text in question.get("options") or []:
             button = QPushButton(text)
@@ -81,11 +81,19 @@ class Quiz(QWidget):
             line.setPlaceholderText(_t("Your answer"))
             line.returnPressed.connect(lambda: self.answer(line.text()))
             send = QPushButton(_t("Answer"))
+            send.setObjectName("main")
             send.clicked.connect(lambda: self.answer(line.text()))
             self._answers = [line, send]
         for one in self._answers:
             self._layout.addWidget(one)
         self._layout.addStretch(1)
+
+    @staticmethod
+    def _name(one: QWidget, name: str) -> None:
+        """Another name is another look, once the style is read again."""
+        one.setObjectName(name)
+        one.style().unpolish(one)
+        one.style().polish(one)
 
     def answer(self, given: str) -> None:
         question = self._questions[len(self._results)]
@@ -106,6 +114,12 @@ class Quiz(QWidget):
         )
         for one in self._answers:
             one.setEnabled(False)
+            text = one.text().strip().casefold()
+            if question.get("options") and correct is not None:
+                if text == str(question.get("answer", "")).strip().casefold():
+                    self._name(one, "right")
+                elif text == str(given or "").strip().casefold() and not correct:
+                    self._name(one, "wrong")
         told = {
             True: _t("Correct"),
             False: _t("The answer is: {answer}", answer=question.get("answer", "")),
@@ -114,6 +128,7 @@ class Quiz(QWidget):
         self._label("\n".join(filter(None, [told, question.get("note")])))
         last = len(self._results) == len(self._questions)
         forward = QPushButton(_t("Finish") if last else _t("Next"))
+        forward.setObjectName("main")
         forward.clicked.connect(self._finish if last else self._ask)
         self._layout.addWidget(forward)
         self._layout.addStretch(1)

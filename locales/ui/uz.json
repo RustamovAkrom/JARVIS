@@ -1079,6 +1079,12 @@
     "Listen for the clap while JARVIS is closed": "JARVIS yopiq paytda qarsakni tinglash",
     "The sound is looked at on this computer only and never recorded.": "Tovush faqat shu kompyuterda tahlil qilinadi va hech qachon yozib olinmaydi.",
     "Start listening when you sign in to the computer": "Kompyuterga kirganda tinglashni boshlash",
-    "The clap listener does not answer.": "Qarsakni tinglovchi dastur javob bermayapti."
+    "The clap listener does not answer.": "Qarsakni tinglovchi dastur javob bermayapti.",
+    "Keep above other windows": "Boshqa oynalar ustida ushlash",
+    "Full screen": "Toʻliq ekran",
+    "Close": "Yopish",
+    "10 seconds back": "10 soniya orqaga",
+    "10 seconds on": "10 soniya oldinga",
+    "Loading…": "Yuklanmoqda…"
   }
 }

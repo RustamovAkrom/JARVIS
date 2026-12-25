@@ -92,6 +92,42 @@ WARN = (255, 196, 64)
 HOT = (255, 84, 96)
 SUN = (255, 206, 84)
 
+# Inside the window of the new interface (gui.stage) a board wears its look: flat
+# surfaces, one accent, no grid and no glow. In the old window nothing changes.
+PLAIN = False
+_FIRST = {"BG": BG, "TEXT": TEXT, "DIM": DIM, "WARN": WARN, "HOT": HOT}
+_FIRST["OK"] = (64, 230, 130)
+# Boards that keep these colours under the same names.
+_WEARERS = (
+    "_disk_map_core",
+    "_network_radar_core",
+    "_electricity_cost_panel",
+)
+
+
+def wear(look) -> None:
+    """The look of the window that boards open in; None for the old one."""
+    import sys
+
+    global PLAIN
+    PLAIN = look is not None
+    colours = dict(_FIRST)
+    if look is not None:
+        colours = {
+            "BG": look.surface,
+            "TEXT": look.ink,
+            "DIM": look.soft,
+            "WARN": look.warn,
+            "HOT": look.bad,
+            "OK": look.live,
+        }
+    globals().update(colours)
+    for name in _WEARERS:
+        for module in (sys.modules.get(f"plugins.{name}"), sys.modules.get(name)):
+            if module is not None:
+                vars(module).update(colours)
+
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -230,11 +266,13 @@ class Board(QWidget):
                 "display": "Bahnschrift",
                 "mono": "Consolas",
                 "body": "Segoe UI",
-            }.get(kind, "Segoe UI")
+            }.get("body" if PLAIN else kind, "Segoe UI")
             f = QFont(fam)
             f.setPixelSize(max(6, int(size)))
-            if kind == "mono":
+            if kind == "mono" and not PLAIN:
                 f.setBold(True)
+            if kind == "display" and PLAIN:
+                f.setWeight(QFont.Weight.DemiBold)
             self._fonts[key] = f
         return f
 
@@ -253,6 +291,7 @@ class Board(QWidget):
     ) -> float:
         """Draw text from a cache of rendered pixmaps: a glowing label is nine
         drawText calls, and most labels are the same from one frame to the next."""
+        glow = glow and not PLAIN
         fm = self._metrics.get(id(font))
         if fm is None:
             fm = self._metrics[id(font)] = QFontMetricsF(font)
@@ -291,7 +330,8 @@ class Board(QWidget):
         elif align == "r":
             x -= w
         if valign == "top":
-            top = y
+            # The letters of the other font begin lower in their line.
+            top = y - font.pixelSize() * 0.14 if PLAIN else y
         elif valign == "mid":
             top = y + (asc - desc) / 2 - asc
         else:  # baseline
@@ -313,7 +353,7 @@ class Board(QWidget):
         cap=Qt.PenCapStyle.RoundCap,
     ) -> None:
         p.setBrush(Qt.BrushStyle.NoBrush)
-        if glow:
+        if glow and not PLAIN:
             for extra, a in ((width * 2.2 + 8, 22), (width + 4, 55)):
                 p.setPen(
                     QPen(
@@ -333,6 +373,11 @@ class Board(QWidget):
     def panel(
         self, p: QPainter, r: QRectF, alpha: float = 0.10, active: bool = False
     ) -> None:
+        if PLAIN:
+            p.setPen(QPen(_q(_mix(BG, self.acc, 0.6)), 1.5) if active else _q(BG, 0))
+            p.setBrush(_q(_mix(BG, self.acc if active else TEXT, 0.05 + alpha / 5)))
+            p.drawRoundedRect(r, 14, 14)
+            return
         p.setPen(
             QPen(_q(_mix(BG, self.acc, 0.6 if active else 0.35)), 1.5 if active else 1)
         )
@@ -476,6 +521,8 @@ class Board(QWidget):
         return self._bg
 
     def _backdrop(self, p: QPainter) -> None:
+        if PLAIN:
+            return  # the surface alone
         g = QRadialGradient(QPointF(W * 0.5, H * 0.35), W * 0.75)
         g.setColorAt(0.0, _q(_mix(BG, self.acc, 0.16)))
         g.setColorAt(1.0, _q(BG))
@@ -505,9 +552,23 @@ class Board(QWidget):
 
     def _header(self, p: QPainter, now: float) -> None:
         title, sub = self.title()
-        self.text(p, 70, 48, title.upper(), self.font("display", 54), TEXT, glow=True)
+        if PLAIN:  # the window has a frame, a name and a way to close
+            self.text(p, 70, 44, title, self.font("display", 50), TEXT, valign="top")
+            if sub:
+                self.text(p, 72, 112, sub, self.font("mono", 23), DIM, valign="top")
+            return
+        self.text(
+            p,
+            70,
+            48,
+            title.upper(),
+            self.font("display", 54),
+            TEXT,
+            valign="top",
+            glow=True,
+        )
         if sub:
-            self.text(p, 72, 116, sub, self.font("mono", 22), DIM)
+            self.text(p, 72, 116, sub, self.font("mono", 22), DIM, valign="top")
         p.setPen(QPen(_q(_mix(BG, self.acc, 0.45)), 2))
         p.drawLine(QPointF(70, 160), QPointF(W - 70, 160))
         p.fillRect(QRectF(70, 157, 260, 5), _q(self.acc))
@@ -1505,14 +1566,17 @@ def _open(
         except Exception:
             pass
         host.setCurrentIndex(0)  # now, before the board shows, whatever the UI queued
-    acc = accent()
+    look = getattr(host.window(), "look", None)
+    wear(look)
+    acc = accent() if look is None else look.live
     b = _boards.get(kind)
-    if b is not None and (sip.isdeleted(b) or b.acc != acc):
+    if b is not None and (sip.isdeleted(b) or b.worn != (look, acc)):
         if not sip.isdeleted(b):
             b.deleteLater()
         b = None
     if b is None:
         b = factory(acc, host)
+        b.worn = look, acc
         _boards[kind] = b
     if _watch is None or sip.isdeleted(_watch):
         _watch = _HostWatch(host)

@@ -1,9 +1,9 @@
 """The window for what the core draws itself: boards, camera, video, pictures.
 
 The new interface draws in its own process, but plugins with a board of their
-own and the video player need a Qt surface. This is that surface: an ordinary
-window that can be moved, appears when there is something in it, and hides when
-the last thing is gone.
+own and the video player need a Qt surface. This is that surface: a window that
+looks like the other ones (ADR-037), can be moved and pulled larger, appears when
+there is something in it, and hides when the last thing is gone.
 
 Plugins know the middle of the old window by the names `_hud_cam_stack`,
 `_cam_stream_sig`, `_cam_frame_sig` and so on. `Stage` has the same names, and
@@ -19,28 +19,18 @@ from typing import Any
 from core.qt.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from core.qt.QtGui import QPixmap
 from core.qt.QtWidgets import (
+    QHBoxLayout,
     QLabel,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
+from core.system.window_frame import soften
+from gui.stage_look import StageLook, Tool
+from jarvis_core.setting import _t
 
-STYLE = """
-QWidget { background: #1b1b1a; color: #efefec; font-size: 14px; }
-QLabel#soft { color: #a5a5a0; }
-QPushButton { background: #262625; border: 1px solid #333331; border-radius: 8px;
-              padding: 8px 14px; text-align: left; }
-QPushButton:hover { background: #333331; }
-QPushButton:focus { border-color: #3fd0ec; }
-QPushButton:disabled { color: #a5a5a0; }
-QLineEdit { background: #262625; border: 1px solid #333331; border-radius: 8px;
-            padding: 8px; }
-QSlider::groove:horizontal { height: 4px; background: #333331; border-radius: 2px; }
-QSlider::sub-page:horizontal { background: #3fd0ec; border-radius: 2px; }
-QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px;
-                             background: #efefec; }
-"""
+EDGE = 6  # px around the content, to pull the window larger or smaller
 
 
 class _Picture(QLabel):
@@ -103,6 +93,46 @@ class _Pages(QStackedWidget):
         return [one for one in found if one not in pages and one.isVisibleTo(self)]
 
 
+class _Bar(QWidget):
+    """The top: what is shown, and the window is moved by it."""
+
+    def __init__(self, stage: Stage, look: StageLook):
+        super().__init__()
+        self._stage = stage
+        self.title = QLabel("JARVIS")
+        self.title.setObjectName("title")
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
+        # A long title must not make the window wide.
+        self.title.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        self.pin = Tool("pin", _t("Keep above other windows"), look)
+        self.pin.setCheckable(True)
+        self.pin.toggled.connect(stage.keep_above)
+        self.whole = Tool("whole", _t("Full screen"), look)
+        self.whole.clicked.connect(stage.turn_whole)
+        self.shut = Tool("close", _t("Close"), look)
+        self.shut.clicked.connect(stage.clear)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 4, 4, 4)
+        row.setSpacing(2)
+        row.addWidget(self.title, 1)
+        for tool in (self.pin, self.whole, self.shut):
+            # Reached with Tab; the other keys belong to what is shown.
+            tool.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            row.addWidget(tool)
+
+    def mousePressEvent(self, event) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and not self._stage.isFullScreen()
+        ):
+            self._stage.windowHandle().startSystemMove()
+
+    def mouseDoubleClickEvent(self, _event) -> None:
+        self._stage.turn_whole()
+
+
 class Stage(QWidget):
     BOARDS, CAMERA, VIDEO, PICTURE, QUIZ = range(5)
 
@@ -114,10 +144,14 @@ class Stage(QWidget):
         from gui.stage_quiz import Quiz
 
         self.setWindowTitle("JARVIS")
-        self.setStyleSheet(STYLE)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)  # the pointer shows where it can be pulled
+        self.look = StageLook.now()
         # Somebody may be typing elsewhere.
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.resize(1100, 720)
+        self.setMinimumSize(420, 300)
+        self.resize(self.look.px(1100), self.look.px(720))
         self._cam_stop = threading.Event()
         self._cam_preview_dismissed = threading.Event()
         self._cam_thread: threading.Thread | None = None
@@ -127,14 +161,19 @@ class Stage(QWidget):
         self.video: Any = None  # QtMultimedia is loaded for the first video
         self._sound, self._video_place = sound, QVBoxLayout()
         self.quiz = Quiz(tell, self._page_done)
+        self.bar = _Bar(self, self.look)
+        self.windowTitleChanged.connect(self.bar.title.setText)
         video = QWidget()
         video.setLayout(self._video_place)
         self._video_place.setContentsMargins(0, 0, 0, 0)
         for page in (QWidget(), self._camera, video, self._still, self.quiz):
             self._hud_cam_stack.addWidget(page)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._hud_cam_stack)
+        layout.setContentsMargins(EDGE, EDGE, EDGE, EDGE)
+        layout.setSpacing(EDGE)
+        layout.addWidget(self.bar)
+        layout.addWidget(self._hud_cam_stack, 1)
+        self.setStyleSheet(self.look.sheet())
 
         self._hud_cam_stack.changed.connect(self._look_again)
         self._hud_cam_stack.currentChanged.connect(self._page_changed)
@@ -143,6 +182,72 @@ class Stage(QWidget):
         self._later = QTimer(self)
         self._later.setSingleShot(True)
         self._later.timeout.connect(self._show_or_hide)
+
+    # -- the window itself -----------------------------------------------------
+    def _wear(self) -> None:
+        """The look that the person has chosen, which may have changed."""
+        look = StageLook.now()
+        if look != self.look:
+            self.look = look
+            self.setStyleSheet(look.sheet())
+            for tool in self.findChildren(Tool):
+                tool.wears(look)
+        soften(int(self.winId()), look.rule)
+
+    def keep_above(self, on: bool) -> None:
+        self.winId()  # there is no handle before it was shown
+        self.windowHandle().setFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+
+    def turn_whole(self) -> None:
+        """All of the screen, or back."""
+        whole = not self.isFullScreen()
+        edge = 0 if whole else EDGE
+        self.layout().setContentsMargins(edge, edge, edge, edge)
+        self.showFullScreen() if whole else self.showNormal()
+
+    def _sides(self, point) -> Qt.Edge:
+        near, sides = EDGE + 2, Qt.Edge(0)
+        if not self.isFullScreen():
+            for close, side in (
+                (point.x() < near, Qt.Edge.LeftEdge),
+                (point.x() >= self.width() - near, Qt.Edge.RightEdge),
+                (point.y() < near, Qt.Edge.TopEdge),
+                (point.y() >= self.height() - near, Qt.Edge.BottomEdge),
+            ):
+                sides |= side if close else Qt.Edge(0)
+        return sides
+
+    def mouseMoveEvent(self, event) -> None:
+        shape, sides = Qt.CursorShape, self._sides(event.position())
+        level = bool(sides & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge))
+        upright = bool(sides & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge))
+        falling = sides in (
+            Qt.Edge.LeftEdge | Qt.Edge.TopEdge,
+            Qt.Edge.RightEdge | Qt.Edge.BottomEdge,
+        )
+        if level and upright:
+            self.setCursor(shape.SizeFDiagCursor if falling else shape.SizeBDiagCursor)
+        elif level or upright:
+            self.setCursor(shape.SizeHorCursor if level else shape.SizeVerCursor)
+        else:
+            self.unsetCursor()
+
+    def leaveEvent(self, _event) -> None:
+        self.unsetCursor()
+
+    def mousePressEvent(self, event) -> None:
+        sides = self._sides(event.position())
+        if sides and event.button() == Qt.MouseButton.LeftButton:
+            self.windowHandle().startSystemResize(sides)
+
+    def keyPressEvent(self, event) -> None:
+        key, video = event.key(), self.video
+        if key == Qt.Key.Key_Escape:
+            self.turn_whole() if self.isFullScreen() else self.clear()
+        elif key == Qt.Key.Key_F11:
+            self.turn_whole()
+        elif self._hud_cam_stack.currentIndex() == self.VIDEO and video is not None:
+            video.press(key)
 
     # -- there is something to see, or not -----------------------------------
     def _look_again(self) -> None:
@@ -153,6 +258,8 @@ class Stage(QWidget):
         if page == self.BOARDS and not self._hud_cam_stack.boards():
             self.hide()
         elif not self.isVisible():
+            self._wear()
+            self.setFocus()
             self.show()
             self.raise_()
 
@@ -189,6 +296,8 @@ class Stage(QWidget):
             getattr(board, "close_view", board.close)()
             board.hide()
         self._page_done()
+        if self.isFullScreen():
+            self.turn_whole()
         self.hide()
 
     def closeEvent(self, event) -> None:
@@ -207,7 +316,7 @@ class Stage(QWidget):
         if self.video is None:
             from gui.stage_video import Video
 
-            self.video = Video(self._sound, self._video_gone)
+            self.video = Video(self._sound, self._video_gone, self.look)
             self._video_place.addWidget(self.video)
         self.setWindowTitle(title or "JARVIS")
         self._hud_cam_stack.setCurrentIndex(self.VIDEO)

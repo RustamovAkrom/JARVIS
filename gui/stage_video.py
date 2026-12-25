@@ -12,15 +12,16 @@ from core.qt.QtMultimediaWidgets import QVideoWidget
 from core.qt.QtWidgets import (
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QSlider,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
+from gui.stage_look import StageLook, Tool
 from jarvis_core.setting import _t
 
 DRIFT = 300  # ms between picture and sound that can be heard
+STEP = 10_000  # ms that one press goes on or back
 PATIENCE = 8000  # ms for both to have something, then whatever is there starts
 
 
@@ -33,7 +34,12 @@ def clock(milliseconds: int) -> str:
 
 
 class Video(QWidget):
-    def __init__(self, sound: Callable[[bool], None], gone: Callable[[], None]):
+    def __init__(
+        self,
+        sound: Callable[[bool], None],
+        gone: Callable[[], None],
+        look: StageLook | None = None,
+    ):
         super().__init__()
         self._sound, self._gone = sound, gone
         self.on = False  # read by other threads
@@ -70,7 +76,13 @@ class Video(QWidget):
         self._look.setInterval(150)
         self._look.timeout.connect(self._ready)
 
-        self._pause, self._mute = QPushButton(), QPushButton()
+        look = look or StageLook.now()
+        self._pause = Tool("play", _t("Play"), look)
+        self._mute = Tool("silent", _t("Turn the sound on"), look)
+        back = Tool("back", _t("10 seconds back"), look)
+        on = Tool("on", _t("10 seconds on"), look)
+        back.clicked.connect(lambda: self._skip(-STEP))
+        on.clicked.connect(lambda: self._skip(STEP))
         self._pause.clicked.connect(self._press_pause)
         self._mute.clicked.connect(lambda: self.mute(self._heard))
         self._line = QSlider(Qt.Orientation.Horizontal)
@@ -78,10 +90,16 @@ class Video(QWidget):
         self._time = QLabel()
         self._time.setObjectName("soft")
         bar = QHBoxLayout()
-        bar.setContentsMargins(12, 8, 12, 12)
-        bar.setSpacing(10)
-        bar.addWidget(self._pause)
+        bar.setContentsMargins(6, 6, 6, 2)
+        bar.setSpacing(4)
+        for tool in (back, self._pause, on):
+            tool.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the keys go to the video
+            bar.addWidget(tool)
+        self._mute.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._line.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        bar.addSpacing(8)
         bar.addWidget(self._line, 1)
+        bar.addSpacing(8)
         bar.addWidget(self._time)
         bar.addWidget(self._mute)
         layout = QVBoxLayout(self)
@@ -179,10 +197,24 @@ class Video(QWidget):
             player.pause() if playing else player.play()
 
     def _label(self, *_state) -> None:
-        self._pause.setText(_t("Pause") if self._playing() else _t("Play"))
-        self._mute.setText(
-            _t("Turn the sound off") if self._heard else _t("Turn the sound on")
+        on, heard = self._playing(), self._heard
+        self._pause.shows("pause" if on else "play", _t("Pause") if on else _t("Play"))
+        self._mute.shows(
+            "sound" if heard else "silent",
+            _t("Turn the sound off") if heard else _t("Turn the sound on"),
         )
+
+    def _skip(self, by: int) -> None:
+        end = max(0, self._player.duration() - 1000)
+        self._go_to(min(end, max(0, self._player.position() + by)))
+
+    def press(self, key: int) -> None:
+        if key == Qt.Key.Key_Space:
+            self._press_pause()
+        elif key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self._skip(STEP if key == Qt.Key.Key_Right else -STEP)
+        elif key == Qt.Key.Key_M:
+            self.mute(self._heard)
 
     def _length(self, duration: int) -> None:
         self._line.setRange(0, max(0, duration))
@@ -190,7 +222,10 @@ class Video(QWidget):
     def _moved(self, position: int) -> None:
         if not self._line.isSliderDown():
             self._line.setValue(position)
-        self._time.setText(f"{clock(position)} / {clock(self._player.duration())}")
+        length = self._player.duration()
+        self._time.setText(
+            f"{clock(position)} / {clock(length)}" if length > 0 else _t("Loading…")
+        )
 
     def _go_to(self, position: int) -> None:
         going = self._playing() or self._waiting

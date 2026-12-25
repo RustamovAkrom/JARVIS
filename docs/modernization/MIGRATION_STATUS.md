@@ -70,6 +70,7 @@ Defects found and fixed in Phase 2:
 | B41 | JARVIS asked "do you want to close JARVIS?" as if about somebody else, and asked although it had been called by name. The identity text told it to call itself by its name | `test_a_goodbye_by_name_is_not_asked_about` |
 | B42 | The server body read `core/prompt.txt`, but the file is called `promt.txt`. It therefore ran without the rules about judgement, voice and foreign text, and the file was missing from the list of files to send | `test_the_server_has_the_same_character` |
 | B43 | Videos stuttered for the first seconds, stopped in the middle, or did not open at all | `tests/test_streamed.py` |
+| B44 | Electricity board: every text stood a line too low, so numbers covered each other and the buttons were cut | Looked at in both windows |
 
 **Which profiles take over older data**
 

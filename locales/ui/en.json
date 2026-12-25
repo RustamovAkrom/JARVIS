@@ -1079,6 +1079,12 @@
     "Listen for the clap while JARVIS is closed": "Listen for the clap while JARVIS is closed",
     "The sound is looked at on this computer only and never recorded.": "The sound is looked at on this computer only and never recorded.",
     "Start listening when you sign in to the computer": "Start listening when you sign in to the computer",
-    "The clap listener does not answer.": "The clap listener does not answer."
+    "The clap listener does not answer.": "The clap listener does not answer.",
+    "Keep above other windows": "Keep above other windows",
+    "Full screen": "Full screen",
+    "Close": "Close",
+    "10 seconds back": "10 seconds back",
+    "10 seconds on": "10 seconds on",
+    "Loading…": "Loading…"
   }
 }

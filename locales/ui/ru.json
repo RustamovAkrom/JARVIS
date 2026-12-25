@@ -1079,6 +1079,12 @@
     "Listen for the clap while JARVIS is closed": "Слушать хлопок, пока JARVIS закрыт",
     "The sound is looked at on this computer only and never recorded.": "Звук разбирается только на этом компьютере и никогда не записывается.",
     "Start listening when you sign in to the computer": "Начинать слушать при входе в компьютер",
-    "The clap listener does not answer.": "Программа, которая слушает хлопок, не отвечает."
+    "The clap listener does not answer.": "Программа, которая слушает хлопок, не отвечает.",
+    "Keep above other windows": "Держать поверх других окон",
+    "Full screen": "Во весь экран",
+    "Close": "Закрыть",
+    "10 seconds back": "На 10 секунд назад",
+    "10 seconds on": "На 10 секунд вперёд",
+    "Loading…": "Загружаю…"
   }
 }

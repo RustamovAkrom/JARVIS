@@ -294,3 +294,10 @@ Changes ADR-023, at the user's wish: the free drawings looked bad and cut their 
 
 **Decision.** The clap listener stays a program of its own, because it must hear while JARVIS is closed. It opens `jarvis-desktop` where that is built, otherwise the previous window, and leaves the microphone alone while either runs, also while JARVIS is hidden beside the clock. A clap that wakes a sleeping JARVIS brings a hidden window back; "show yourself" does it by voice. The listener is turned on in the new settings under General. It is asked without Qt now, so any part of the core may ask.
 **Limits.** While JARVIS is awake and hidden, a clap does nothing: his microphone is busy with the conversation, and claps in it would be guesses. Opening several windows from one clap was not asked for.
+
+## ADR-037: The window for videos and plugin boards looks like the others. Accepted
+
+Changes ADR-022, which left these boards as they were until the Rust window draws them.
+**Decision.** The window stays a Qt window, because the video player and the boards need one, but it has its own frame: name, pin, full screen, close, edges to pull, round corners on Windows 11. `gui/stage_look.py` takes theme, accent and size from the same setting as the other windows; a test compares its colours with `look.rs`. Boards that build on `Board` (computer, weather, battery, disk, network, electricity) wear that look there: flat surface, one accent, no grid and glow. In the old window they stay as they were.
+**Video.** Buttons with pictures, ten seconds back and on, keys: space, arrows, M, F11, Escape.
+**Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the boards are still English.
