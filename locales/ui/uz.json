@@ -1047,6 +1047,23 @@
     "Cancelled": "Bekor qilindi",
     "Started": "Boshlandi",
     "Not allowed": "Ruxsat berilmadi",
-    "Needs your answer": "Javobingiz kerak"
+    "Needs your answer": "Javobingiz kerak",
+    "Windows": "Oynalar",
+    "Through glass you see what lies behind, blurred. High contrast is always solid.": "Shisha orqali ortidagi narsa xiralashib koʻrinadi. Yuqori kontrastda oynalar doim yaxlit.",
+    "Density of the glass": "Shisha zichligi",
+    "Airy": "Yengil",
+    "Dense": "Zich",
+    "Shade of the windows": "Oynalar tusi",
+    "Neutral": "Neytral",
+    "As the accent": "Urgʻu rangidek",
+    "Warm": "Iliq",
+    "Cool": "Sovuq",
+    "Corners": "Burchaklar",
+    "Round": "Yumaloq",
+    "Soft": "Yumshoq",
+    "Square": "Toʻgʻri",
+    "Frosted glass": "Xira shisha",
+    "Opaque": "Shaffof emas",
+    "News of the day": "Kun yangiliklari"
   }
 }

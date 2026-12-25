@@ -31,6 +31,8 @@ pub enum Content {
     },
 }
 
+const MOST_TEXTS: usize = 6;
+
 /// A panel and a text with the same key are different windows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Name {
@@ -40,6 +42,8 @@ pub enum Name {
 
 struct Shown {
     sheet: Entity<Sheet>,
+    /// The later it was opened, the larger.
+    number: usize,
     /// Dropping it while the window is still being opened gives that up.
     _opening: Task<()>,
 }
@@ -49,6 +53,7 @@ pub struct Desk {
     places: SharedPlaces,
     language: Language,
     shown: BTreeMap<Name, Shown>,
+    opened: usize,
     /// Closed by the person. Older pictures of it may still arrive until the
     /// core confirms, and must not open it again.
     closing: BTreeSet<String>,
@@ -78,6 +83,7 @@ impl Desk {
             places,
             language: Language::English,
             shown: BTreeMap::new(),
+            opened: 0,
             closing: BTreeSet::new(),
             settings: None,
             book: None,
@@ -245,12 +251,34 @@ impl Desk {
                 eprintln!("a panel could not be opened: {error}");
             }
         });
+        self.opened += 1;
         let shown = Shown {
             sheet,
+            number: self.opened,
             _opening: opening,
         };
         self.shown.insert(name, shown);
+        self.leave_room(cx);
         cx.notify();
+    }
+
+    /// Texts are never closed by the core; too many would fill the screen. The
+    /// oldest goes, but none that the person pinned.
+    fn leave_room(&mut self, cx: &mut Context<Self>) {
+        let texts = |name: &Name| matches!(name, Name::Text(_));
+        if self.shown.keys().filter(|name| texts(name)).count() <= MOST_TEXTS {
+            return;
+        }
+        let oldest = self
+            .shown
+            .iter()
+            .filter(|(name, one)| texts(name) && !one.sheet.read(cx).pinned())
+            .min_by_key(|(_, one)| one.number)
+            .map(|(name, _)| name.clone());
+        // Not the new one, when all others are pinned.
+        if let Some(name) = oldest.filter(|name| self.shown[name].number < self.opened) {
+            self.close(&name, cx);
+        }
     }
 
     /// Whether there is anything to arrange.
@@ -349,7 +377,7 @@ impl Desk {
                     office.view = Some(view.clone());
                 }
             });
-            cx.new(|cx| base::Root::new(view, window, cx))
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
         });
         let opening = cx.spawn(async move |desk, cx| {
             if let Err(error) = opened.await {
@@ -394,7 +422,7 @@ impl Desk {
                     office.view = Some(view.clone());
                 }
             });
-            cx.new(|cx| base::Root::new(view, window, cx))
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
         });
         let opening = cx.spawn(async move |desk, cx| {
             if let Err(error) = opened.await {

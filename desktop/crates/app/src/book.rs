@@ -15,8 +15,9 @@ use crate::desk::Desk;
 use crate::link::Link;
 use crate::look::{self, Colors, dp};
 use crate::platform;
+use crate::prose::prose;
 use crate::settings::{NARROW, SIDE, SINGLE, line, pressed, small};
-use crate::style::{follow_theme, tool};
+use crate::style::{dress_frame, follow_theme, tool};
 use crate::words::{Language, Word};
 
 const PAGES: [RecordPage; 4] = [
@@ -37,6 +38,7 @@ pub struct Shown {
 }
 
 pub struct Book {
+    is_glass: Option<bool>,
     link: Link,
     language: Language,
     translated: Option<Language>,
@@ -101,6 +103,7 @@ impl Book {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let book = Book {
+            is_glass: None,
             link,
             language,
             translated: None,
@@ -585,7 +588,7 @@ impl Book {
             )))
             .children(self.asked(&record.id, colors, cx))
             .children(self.answer(colors))
-            .children(parts.map(|part| {
+            .children(parts.enumerate().map(|(i, part)| {
                 div()
                     .pt(dp(12.0))
                     .border_t_1()
@@ -594,7 +597,7 @@ impl Book {
                     .flex_col()
                     .gap_1()
                     .child(small(colors, &part.label))
-                    .child(part.text.clone())
+                    .child(prose(("part", i), &part.text))
             }))
     }
 }
@@ -608,6 +611,7 @@ fn heading(text: String) -> Div {
 
 impl Render for Book {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        dress_frame(&mut self.is_glass, window);
         let colors = Colors::of(window);
         let language = self.language;
         if self.translated.replace(language) != Some(language) {
@@ -634,7 +638,7 @@ impl Render for Book {
             .on_action(cx.listener(Self::escape))
             .size_full()
             .flex()
-            .bg(colors.surface)
+            .bg(colors.card)
             .text_color(colors.ink)
             .text_size(dp(15.0))
             .child(self.side(&colors, width < dp(NARROW), cx))

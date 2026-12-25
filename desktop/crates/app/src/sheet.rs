@@ -9,9 +9,10 @@ use crate::assistant::Escape;
 use crate::desk::{Content, Desk, Name};
 use crate::look::{Colors, dp};
 use crate::platform::Hold;
+use crate::prose::prose;
 use crate::style::{
-    MARGIN, MoveWindow, Placed, Placement, SharedPlaces, edges, follow_theme, pin, screen, tool,
-    width_on,
+    MoveWindow, Placed, Placement, SharedPlaces, card, edges, follow_theme, margin, pin, screen,
+    tool, width_on,
 };
 use crate::words::{Language, Word};
 
@@ -23,7 +24,7 @@ const CURVE_HEIGHT: f32 = 44.0;
 
 /// Before the first layout has been measured.
 pub fn first_size() -> Size<Pixels> {
-    size(dp(WIDTH + MARGIN * 2.0), dp(240.0))
+    size(dp(WIDTH) + margin() * 2.0, dp(240.0))
 }
 
 pub struct Sheet {
@@ -72,6 +73,9 @@ impl Sheet {
                 follow_theme(window, cx);
                 cx.notify();
             }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.placement.keep_glass(window, cx);
+            }),
             cx.observe_window_bounds(window, |this, window, cx| {
                 this.placement.moved(window, cx);
             }),
@@ -94,6 +98,10 @@ impl Sheet {
     pub fn settle(&mut self, cx: &mut Context<Self>) {
         self.placement.settle();
         cx.notify();
+    }
+
+    pub fn pinned(&self) -> bool {
+        self.placement.above()
     }
 
     /// Out of the way of the others, until it settles.
@@ -207,7 +215,14 @@ impl Sheet {
     fn body(&self, colors: &Colors) -> Vec<AnyElement> {
         match &self.content {
             Content::Text { text, .. } => {
-                vec![div().w_full().child(text.clone()).into_any_element()]
+                vec![
+                    div()
+                        .id("text")
+                        .w_full()
+                        .stays_put()
+                        .child(prose("prose", text))
+                        .into_any_element(),
+                ]
             }
             Content::Panel {
                 meters,
@@ -406,21 +421,16 @@ impl Render for Sheet {
         let this = cx.weak_entity();
         let screen = screen(window, cx);
         let chosen = self.placement.chosen();
-        let most = screen - size(dp(MARGIN * 2.0), dp(MARGIN * 2.0));
+        let most = screen - size(margin() * 2.0, margin() * 2.0);
         let width = chosen.map_or(width_on(screen, WIDTH), |(width, _)| width.min(most.width));
         let height = chosen.and_then(|(_, height)| height.map(|one| one.min(most.height)));
         let longest = dp(LONGEST).min(screen.height - dp(AROUND)).max(dp(80.0));
-        let card = div()
+        let card = card(&colors)
             .relative()
             .flex()
             .flex_col()
             .w(width)
             .when_some(height, |card, height| card.h(height))
-            .rounded(dp(18.0))
-            .bg(colors.surface)
-            .border_1()
-            .border_color(colors.rule)
-            .shadow_lg()
             .child(self.header(&colors, cx))
             .child(
                 div()
@@ -449,12 +459,12 @@ impl Render for Sheet {
             .flex()
             .flex_col()
             .items_center()
-            .pt(dp(MARGIN))
+            .pt(margin())
             .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
-                    let room = dp(MARGIN * 2.0);
+                    let room = margin() * 2.0;
                     let wanted = size(width + room, (card.size.height + room).ceil());
                     let _ = this.update(cx, |this, cx| this.placement.fit(wanted, window, cx));
                 }

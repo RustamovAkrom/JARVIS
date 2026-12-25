@@ -460,7 +460,8 @@ class RemoteUi(ConsoleUi):
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(
             m.Content(
-                key=str(key)[:200],
+                # Another subject is another window; the same one is renewed.
+                key=(str(key) or f"title {title}")[:200],
                 title=str(title)[:100_000],
                 text=str(text)[:100_000],
             )

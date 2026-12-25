@@ -18,7 +18,8 @@ use crate::link::Link;
 use crate::look::{Colors, dp};
 use crate::platform::Hold;
 use crate::style::{
-    MARGIN, MoveWindow, Placed, Placement, SharedPlaces, edges, follow_theme, pin, screen, tool,
+    MoveWindow, Placed, Placement, SharedPlaces, card, edges, follow_theme, margin, pin, screen,
+    tool,
 };
 use crate::words::{Language, Word};
 
@@ -52,7 +53,7 @@ impl Room {
     fn on(screen: Size<Pixels>, chosen: Option<Pixels>) -> Room {
         let usual = (screen.width * 0.62).max(dp(WIDTH)).min(dp(WIDEST));
         let wanted = chosen.map_or(usual, |width| width.max(dp(NARROWEST)));
-        let width = wanted.min(screen.width - dp(MARGIN * 2.0));
+        let width = wanted.min(screen.width - margin() * 2.0);
         let stage = (width * STAGE)
             .min(screen.height - dp(AROUND))
             .max(dp(160.0));
@@ -110,7 +111,7 @@ pub struct Lesson {
 }
 
 pub fn first_size() -> Size<Pixels> {
-    size(dp(WIDTH + MARGIN * 2.0), dp(640.0))
+    size(dp(WIDTH) + margin() * 2.0, dp(640.0))
 }
 
 impl Lesson {
@@ -138,6 +139,9 @@ impl Lesson {
             cx.observe_window_appearance(window, |_, window, cx| {
                 follow_theme(window, cx);
                 cx.notify();
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
                 this.placement.moved(window, cx);
@@ -531,14 +535,9 @@ impl Render for Lesson {
                     .child(shown.heading.clone()),
             )
             .child(div().mt(dp(4.0)).child(shown.text.clone()));
-        let card = div()
+        let card = card(&colors)
             .relative()
             .w(width)
-            .rounded(dp(18.0))
-            .bg(colors.surface)
-            .border_1()
-            .border_color(colors.rule)
-            .shadow_lg()
             .child(self.header(&colors, cx))
             .when(self.ready(), |card| {
                 card.child(
@@ -573,12 +572,12 @@ impl Render for Lesson {
             .flex()
             .flex_col()
             .items_center()
-            .pt(dp(MARGIN))
+            .pt(margin())
             .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
-                    let room = dp(MARGIN * 2.0);
+                    let room = margin() * 2.0;
                     let wanted = size(width + room, (card.size.height + room).ceil());
                     let _ = this.update(cx, |this, cx| this.placement.fit(wanted, window, cx));
                 }
@@ -604,7 +603,7 @@ mod tests {
             (3840.0, 2100.0),
         ] {
             let room = Room::on(size(px(width), px(height)), None);
-            assert!(room.width + dp(MARGIN * 2.0) <= px(width), "{width}");
+            assert!(room.width + margin() * 2.0 <= px(width), "{width}");
             assert!(room.stage + dp(AROUND) <= px(height), "{height}");
             for beside in [true, false] {
                 let taken = if beside {

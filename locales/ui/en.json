@@ -1047,6 +1047,23 @@
     "Cancelled": "Cancelled",
     "Started": "Started",
     "Not allowed": "Not allowed",
-    "Needs your answer": "Needs your answer"
+    "Needs your answer": "Needs your answer",
+    "Windows": "Windows",
+    "Through glass you see what lies behind, blurred. High contrast is always solid.": "Through glass you see what lies behind, blurred. High contrast is always solid.",
+    "Density of the glass": "Density of the glass",
+    "Dense": "Dense",
+    "Shade of the windows": "Shade of the windows",
+    "Neutral": "Neutral",
+    "As the accent": "As the accent",
+    "Warm": "Warm",
+    "Cool": "Cool",
+    "Corners": "Corners",
+    "Round": "Round",
+    "Soft": "Soft",
+    "Square": "Square",
+    "Airy": "Airy",
+    "Frosted glass": "Frosted glass",
+    "Opaque": "Opaque",
+    "News of the day": "News of the day"
   }
 }

@@ -78,7 +78,7 @@ A question, a problem and a stop are always shown, whatever the choice. A task n
 
 | Element | Direction |
 | --- | --- |
-| Surfaces | Two flat levels and thin dividers. No cards inside cards and no glass panels. Only the orb has a soft light |
+| Surfaces | Two flat levels and thin dividers. No cards inside cards. Glass behind a window is the default since ADR-027, at the wish of the owner; an opaque surface can be chosen. Only the orb has a soft light |
 | Colour | Neutral greys and one accent. Red only for destructive actions |
 | Type | The system font; four sizes; monospace only for code |
 | Spacing | 4 px grid; reading width limited to about 72 characters |

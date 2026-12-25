@@ -1047,6 +1047,23 @@
     "Cancelled": "Отменено",
     "Started": "Начато",
     "Not allowed": "Не разрешено",
-    "Needs your answer": "Нужен ваш ответ"
+    "Needs your answer": "Нужен ваш ответ",
+    "Windows": "Окна",
+    "Through glass you see what lies behind, blurred. High contrast is always solid.": "Сквозь стекло размыто видно то, что позади. При высоком контрасте окна всегда сплошные.",
+    "Density of the glass": "Плотность стекла",
+    "Dense": "Плотная",
+    "Shade of the windows": "Оттенок окон",
+    "Neutral": "Нейтральный",
+    "As the accent": "Как акцент",
+    "Warm": "Тёплый",
+    "Cool": "Холодный",
+    "Corners": "Углы",
+    "Round": "Круглые",
+    "Soft": "Мягкие",
+    "Square": "Прямые",
+    "Airy": "Лёгкая",
+    "Frosted glass": "Матовое стекло",
+    "Opaque": "Непрозрачные",
+    "News of the day": "Новости дня"
   }
 }

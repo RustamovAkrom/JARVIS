@@ -1,9 +1,8 @@
 # web_search.py
-import json
-import sys
+import re
 import threading
 import time
-from pathlib import Path
+from urllib.parse import urlsplit
 
 # ── Gemini grounding quota circuit breaker ────────────────────────────────────
 # The google_search grounding tool has its own small quota, separate from plain
@@ -202,39 +201,40 @@ def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     return results
 
 
+def _plain(text: object) -> str:
+    """Words of a stranger inside our Markdown: nothing in them is formatting."""
+    words = " ".join(str(text or "").split())
+    return re.sub(r"([\\`*_\[\]<>#|~])", r"\\\1", words)
+
+
+def _entry(number: int, result: dict, longest: int) -> str:
+    title = _plain(result.get("title")) or _plain(result.get("url"))
+    source = _plain(result.get("source"))
+    lines = [f"{number}. **{title}**" + (f" · {source}" if source else "")]
+    words = str(result.get("snippet") or "")
+    if len(words) > longest:
+        words = words[:longest].rsplit(" ", 1)[0] + "…"
+    if words:
+        lines.append(f"   {_plain(words)}")
+    url = str(result.get("url") or "")
+    host = urlsplit(url).hostname if re.match(r"https?://", url) else None
+    if host:
+        address = url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
+        lines.append(f"   [{_plain(host.removeprefix('www.'))}]({address})")
+    return "\n".join(lines)
+
+
 def _format_ddg(query: str, results: list[dict]) -> str:
     if not results:
         return f"No results found for: {query}"
-
-    lines = [f"Search results for: {query}\n"]
-    for i, r in enumerate(results, 1):
-        if r.get("title"):
-            lines.append(f"{i}. {r['title']}")
-        if r.get("snippet"):
-            lines.append(f"   {r['snippet']}")
-        if r.get("url"):
-            lines.append(f"   Source: {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
+    return "\n\n".join(_entry(i, r, 400) for i, r in enumerate(results, 1))
 
 
 def _format_news(query: str, results: list[dict]) -> str:
+    results = [one for one in results if one.get("title")]
     if not results:
         return f"No news found for: {query}"
-
-    lines = [f"Latest news: {query}\n"]
-    for i, r in enumerate(results, 1):
-        title = r.get("title", "")
-        if not title:
-            continue
-        src = f"  [{r['source']}]" if r.get("source") else ""
-        lines.append(f"{i}. {title}{src}")
-        if r.get("snippet"):
-            lines.append(f"   {r['snippet'][:140]}")
-        if r.get("url"):
-            lines.append(f"   {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
+    return "\n\n".join(_entry(i, r, 220) for i, r in enumerate(results, 1))
 
 
 # ── Briefing helper ────────────────────────────────────────────────────────────
@@ -246,7 +246,6 @@ def _gemini_headlines(n: int = 5) -> tuple[list[str], str]:
     Optimised for speed: minimal prompt + strict token cap.
     Returns (headline_list, raw_text_for_display).
     """
-    import re
     from core import gemini
 
     response = gemini.call(
@@ -371,15 +370,12 @@ def _compare(items: list[str], aspect: str) -> str:
         except Exception:
             all_results[item] = []
 
-    lines = [f"Comparison — {aspect.upper()}", "─" * 40]
+    lines = []
     for item in items:
-        lines.append(f"\n▸ {item}")
-        for r in all_results.get(item, [])[:2]:
-            if r.get("snippet"):
-                lines.append(f"  • {r['snippet']}")
-            if r.get("url"):
-                lines.append(f"    {r['url']}")
-    return "\n".join(lines)
+        lines.append(f"## {_plain(item)}")
+        found = [r for r in all_results.get(item, [])[:2] if r.get("snippet")]
+        lines.extend(_entry(i, r, 400) for i, r in enumerate(found, 1))
+    return "\n\n".join(lines)
 
 
 # ── Public entry point ─────────────────────────────────────────────────────────

@@ -313,8 +313,21 @@ LOOK_CHOICES = {
     "accent": ("cyan", "blue", "violet", "green", "orange", "pink"),
     "scale": (90, 100, 115, 130, 150),
     "folds": (False, True),
+    "surface": ("glass", "solid"),
+    "density": (60, 72, 85),
+    "corners": ("round", "soft", "square"),
+    "tint": ("neutral", "accent", "warm", "cool"),
 }
-LOOK_DEFAULTS = {"theme": "system", "accent": "cyan", "scale": 100, "folds": False}
+LOOK_DEFAULTS = {
+    "theme": "system",
+    "accent": "cyan",
+    "scale": 100,
+    "folds": False,
+    "surface": "glass",
+    "density": 72,
+    "corners": "round",
+    "tint": "neutral",
+}
 
 
 def get_look() -> dict:

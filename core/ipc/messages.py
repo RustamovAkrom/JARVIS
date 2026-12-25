@@ -40,6 +40,9 @@ ShapeKind = Literal["box", "ellipse", "polygon", "line", "arrow", "text"]
 Tone = Literal["plain", "accent", "warm", "cool", "faint"]
 Theme = Literal["system", "light", "dark", "contrast"]
 Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
+Surface = Literal["glass", "solid"]
+Corners = Literal["round", "soft", "square"]
+Tint = Literal["neutral", "accent", "warm", "cool"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
@@ -220,6 +223,10 @@ class Look(BaseModel):
     accent: Accent
     scale: int  # percent of the size the system asks for
     folds: bool  # into the orb when it has not been used for a while
+    surface: Surface
+    density: int  # of the glass, in percent
+    corners: Corners
+    tint: Tint
 
 
 class Snapshot(Message):

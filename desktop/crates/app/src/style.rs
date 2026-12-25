@@ -14,9 +14,35 @@ use crate::look::{self, Colors, dp};
 use crate::places::{Places, Spot};
 use crate::platform::{self, Hold, Wish};
 use crate::words::{Language, Word};
+use jarvis_protocol::Corners;
 
-/// Room for the shadow around a card.
-pub const MARGIN: f32 = 14.0;
+/// Room for the shadow around a card. Glass fills its window, and the system
+/// draws the shadow.
+const MARGIN: f32 = 14.0;
+
+/// Around the orb, which is never glass.
+pub fn bare_margin() -> Pixels {
+    dp(MARGIN)
+}
+
+pub fn margin() -> Pixels {
+    if look::now().glass() {
+        px(0.0)
+    } else {
+        dp(MARGIN)
+    }
+}
+
+/// The card that nearly everything of a floating window is on.
+pub fn card(colors: &Colors) -> Div {
+    let glass = look::now().glass();
+    div()
+        .rounded(look::now().corner())
+        .bg(colors.card)
+        .border_1()
+        .border_color(colors.edge)
+        .when(!glass, |card| card.shadow_lg())
+}
 /// A window that is being pulled has many places; only the last one counts.
 const AT_REST: Duration = Duration::from_millis(400);
 
@@ -36,6 +62,10 @@ pub fn follow_theme(window: &mut Window, cx: &mut App) {
         theme.foreground = colors.ink;
         theme.border = colors.rule;
         theme.muted_foreground = colors.soft;
+        theme.link = colors.live;
+        theme.link_hover = colors.live.opacity(0.8);
+        theme.muted = colors.rule;
+        theme.table_head_foreground = colors.soft;
         theme.popover = colors.surface;
         theme.popover_foreground = colors.ink;
         theme.primary = colors.live;
@@ -56,6 +86,20 @@ pub fn follow_theme(window: &mut Window, cx: &mut App) {
     });
 }
 
+/// An ordinary window with a title bar, of glass or not. The system itself
+/// makes it solid while another one is in use.
+pub fn dress_frame(is_glass: &mut Option<bool>, window: &mut Window) {
+    let glass = look::now().glass();
+    if is_glass.replace(glass) == Some(glass) {
+        return;
+    }
+    window.set_background_appearance(if glass {
+        WindowBackgroundAppearance::Blurred
+    } else {
+        WindowBackgroundAppearance::Opaque
+    });
+}
+
 /// The visible part of the screen that the window is on.
 pub fn screen(window: &Window, cx: &App) -> Size<Pixels> {
     let display = window.display(cx).or_else(|| cx.primary_display());
@@ -64,7 +108,7 @@ pub fn screen(window: &Window, cx: &App) -> Size<Pixels> {
 
 /// Not wider than the screen, with the room for the shadow.
 pub fn width_on(screen: Size<Pixels>, wanted: f32) -> Pixels {
-    dp(wanted).min(screen.width - dp(MARGIN * 2.0))
+    dp(wanted).min(screen.width - margin() * 2.0)
 }
 
 /// A hand is never quite still: a shorter way is a press, not a pull.
@@ -170,6 +214,9 @@ pub struct Placement {
     chosen: Option<(f32, Option<f32>)>,
     above: bool,
     fresh: bool,
+    bare: bool,
+    /// What the system was told last.
+    dress: Option<(bool, Corners)>,
     pull: Option<Pull>,
     saving: Option<Task<()>>,
 }
@@ -196,6 +243,8 @@ impl Placement {
             }),
             above,
             fresh: true,
+            bare: false,
+            dress: None,
             pull: None,
             saving: None,
         }
@@ -209,14 +258,43 @@ impl Placement {
 
     #[cfg(test)]
     pub fn height(&self) -> Pixels {
-        self.size.height - dp(MARGIN * 2.0)
+        self.size.height - margin() * 2.0
     }
 
     pub fn above(&self) -> bool {
         self.above
     }
 
+    /// Glass, or see-through around a card. The round orb is never glass.
+    fn dress(&mut self, window: &mut Window, cx: &App) {
+        let look = look::now();
+        let dress = (look.glass() && !self.bare, look.corners());
+        if self.dress != Some(dress) {
+            self.dress = Some(dress);
+            window.set_background_appearance(if dress.0 {
+                WindowBackgroundAppearance::Blurred
+            } else {
+                WindowBackgroundAppearance::Transparent
+            });
+            self.keep_glass(window, cx);
+        }
+    }
+
+    /// The system told the window that it is in use, or no longer.
+    pub fn keep_glass(&self, window: &Window, cx: &App) {
+        if let Some((on, corners)) = self.dress {
+            let shape = platform::glass(window, on, corners);
+            cx.spawn(async move |_| shape()).detach();
+        }
+    }
+
+    /// What is shown now has no card, and the desktop is seen around it.
+    pub fn bare(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
     pub fn fit(&mut self, wanted: Size<Pixels>, window: &mut Window, cx: &mut App) {
+        self.dress(window, cx);
         if wanted == self.size {
             return;
         }
@@ -228,6 +306,12 @@ impl Placement {
         let wish = Wish {
             hold: self.hold,
             home: self.home,
+            // Around a card that is not glass there is room for its shadow.
+            gap: if look::now().glass() {
+                dp(12.0)
+            } else {
+                px(0.0)
+            },
             clear_of: clear.then(|| self.places.borrow().others(self.number)),
         };
         let (area, move_it) = platform::resize(window, wanted, wish);
@@ -301,7 +385,7 @@ impl Placement {
     }
 
     fn begin(&mut self, from: Point<Pixels>, edges: Sides, window: &Window, cx: &App) {
-        let around = size(dp(MARGIN * 2.0), dp(MARGIN * 2.0));
+        let around = size(margin() * 2.0, margin() * 2.0);
         self.pull = Some(Pull {
             from,
             card: self.size - around,

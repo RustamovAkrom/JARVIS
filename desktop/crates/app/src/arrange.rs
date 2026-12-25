@@ -18,6 +18,16 @@ impl Area {
         }
     }
 
+    /// Larger by this much on every side, or smaller.
+    pub fn wider(self, by: i32) -> Area {
+        Area {
+            left: self.left - by,
+            top: self.top - by,
+            right: self.right + by,
+            bottom: self.bottom + by,
+        }
+    }
+
     /// How much of the two lies on each other.
     pub fn shared(&self, other: &Area) -> i64 {
         let width = self.right.min(other.right) - self.left.max(other.left);

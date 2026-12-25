@@ -20,7 +20,7 @@ use crate::desk::Desk;
 use crate::link::Link;
 use crate::look::{self, Colors, dp};
 use crate::platform;
-use crate::style::follow_theme;
+use crate::style::{dress_frame, follow_theme};
 use crate::words::{Language, Word};
 
 pub const SIDE: f32 = 236.0;
@@ -114,6 +114,7 @@ impl Field {
 }
 
 pub struct Settings {
+    is_glass: Option<bool>,
     link: Link,
     language: Language,
     /// What the title and the search field are in.
@@ -168,6 +169,7 @@ impl Settings {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         Settings {
+            is_glass: None,
             link,
             language,
             translated: None,
@@ -1028,6 +1030,7 @@ pub fn small(colors: &Colors, text: &str) -> Div {
 
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        dress_frame(&mut self.is_glass, window);
         let colors = Colors::of(window);
         let language = self.language;
         let query = self.query.read(cx).value().trim().to_lowercase();
@@ -1068,7 +1071,7 @@ impl Render for Settings {
             .on_action(cx.listener(Self::escape))
             .size_full()
             .flex()
-            .bg(colors.surface)
+            .bg(colors.card)
             .text_color(colors.ink)
             .text_size(dp(15.0))
             .child(self.side(&colors, !query.is_empty(), narrow, cx))

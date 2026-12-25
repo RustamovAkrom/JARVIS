@@ -221,3 +221,12 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Size.** The right edge, the lower edge and the corner can be pulled. The size is kept for each panel, one for all texts, one width for lessons. Pressed twice, a window fits its content again.
 **Above others.** Only the assistant stands above other programs from the start. The rest come to the front when they open and can then be covered; a pin in the title keeps one above. They are not in the taskbar, so "arrange" also brings covered ones back.
 **Limit.** Only on Windows are places known; elsewhere windows open at the upper right, without the pin's effect. The Qt window has no separate windows and says so.
+
+## ADR-027: Glass, and texts with formatting. Accepted
+
+**Decision.** Windows are frosted glass by default: Windows 11 blurs what is behind them. This replaces the earlier rule against glass, at the wish of the owner. In the settings one chooses glass or opaque, how dense it is, the shade and the corners, besides theme, accent and size (ADR-024).
+**Readable first.** The densities (60, 72, 85%) were chosen by measuring texts over bright stripes. At the default of 72% ordinary text has a contrast of at least 8.6 and secondary text 5.6. Coloured marks reach less, 3.5 for a warning in the light theme, so they never stand without words.
+**Where there is no glass.** Before Windows 11 22H2 and on other systems the surface is opaque.
+**Texts.** Answers, news, search results and longer texts are drawn as Markdown, can be marked and copied (`prose.rs`). Much of it comes from web pages: no picture is loaded, HTML is shown as text, only http and https links open, and a link shows its address under the pointer. What a page wrote is escaped before it goes into our list (`actions/web_search.py`).
+**Windows for texts.** A text without a key gets a window for its title, so a new subject no longer replaces the last one. Six at most; then the oldest that is not pinned closes.
+**Limit.** At the airiest density over a very bright background, secondary text falls to 4.3.

@@ -84,6 +84,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The person chooses theme, accent, size and folding when not in use; windows fit the screen, settings also narrow ones (ADR-024)
 - [x] Tasks, reminders, activity, list of chats, in one window with search (ADR-025)
 - [x] Panels, texts and lessons change size at their edges, stand above others only when pinned, and find free places by themselves; "arrange the windows" by button or voice (ADR-026)
+- [x] Glass windows with a choice of density, shade and corners; news, search and answers with headings, lists, tables and links (ADR-027)
 
 ## Phase 4: Redesigned interface
 

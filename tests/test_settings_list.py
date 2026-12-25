@@ -64,7 +64,13 @@ def test_the_look_is_kept_and_damage_does_no_harm():
     for id, value in (("theme", "dark"), ("accent", "pink"), ("scale", "130")):
         settings.find(id).write(value)
     settings.find("folds").write("on")
-    kept = {"theme": "dark", "accent": "pink", "scale": 130, "folds": True}
+    for id, value in (("surface", "solid"), ("density", "85"), ("tint", "warm")):
+        settings.find(id).write(value)
+    kept = {
+        **config.LOOK_DEFAULTS,
+        **{"theme": "dark", "accent": "pink", "scale": 130, "folds": True},
+        **{"surface": "solid", "density": 85, "tint": "warm"},
+    }
     assert config.get_look() == kept
     with pytest.raises(Refused):
         settings.find("accent").write("ultraviolet")
@@ -82,6 +88,9 @@ def test_the_look_offers_what_the_messages_allow():
 
     assert config.LOOK_CHOICES["theme"] == get_args(m.Theme)
     assert config.LOOK_CHOICES["accent"] == get_args(m.Accent)
+    assert config.LOOK_CHOICES["surface"] == get_args(m.Surface)
+    assert config.LOOK_CHOICES["corners"] == get_args(m.Corners)
+    assert config.LOOK_CHOICES["tint"] == get_args(m.Tint)
 
 
 class Assistant(SimpleNamespace):

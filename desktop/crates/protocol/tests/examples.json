@@ -138,7 +138,11 @@
           "theme": "contrast",
           "accent": "pink",
           "scale": 1,
-          "folds": true
+          "folds": true,
+          "surface": "solid",
+          "density": 1,
+          "corners": "square",
+          "tint": "cool"
         }
       }
     },
@@ -287,7 +291,11 @@
           "theme": "contrast",
           "accent": "pink",
           "scale": 1,
-          "folds": true
+          "folds": true,
+          "surface": "solid",
+          "density": 1,
+          "corners": "square",
+          "tint": "cool"
         }
       }
     },

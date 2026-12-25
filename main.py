@@ -174,6 +174,7 @@ from memory.config_manager import (
     get_wake_word_enabled,
     get_wake_word_threshold,
     get_typed_language_detection_enabled,
+    get_ui_language,
     save_wake_word_enabled,
     save_wake_word_threshold,
     get_input_device,
@@ -183,6 +184,7 @@ from memory.config_manager import (
 )
 from core.plugin_runtime import safe_discover_plugins, DisabledPluginRegistry
 from memory.config_manager import get_plugins_subsystem_enabled
+from memory.translations import translate
 from core import undo as undo_stack
 from core import confirm as confirm_gate
 from core import lessons, stop, tool_gateway, tool_policy, trust
@@ -2295,7 +2297,7 @@ class JarvisLive:
         ):
             _mode = args.get("mode", "search")
             _query = args.get("query") or ", ".join(args.get("items", []))
-            _label = f"{_mode.upper()} — {_query[:38]}" if _query else _mode.upper()
+            _label = _query[:1].upper() + _query[1:80] or _mode.capitalize()
             # unwrap: the untrusted markers are for the MODEL. Showing them to
             # the person who asked for the search is the machinery leaking into
             # the interface.
@@ -3280,7 +3282,9 @@ class JarvisLive:
                 if not failed:
                     # Show on UI content panel immediately
                     self.ui.show_content(
-                        "NEWS — top world news today", news_text, key="news-briefing"
+                        translate("News of the day", get_ui_language()),
+                        news_text,
+                        key="news-briefing",
                     )
 
                     p2 = (

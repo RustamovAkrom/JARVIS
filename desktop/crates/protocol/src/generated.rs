@@ -166,6 +166,36 @@ pub enum Accent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Surface {
+    #[serde(rename = "glass")]
+    Glass,
+    #[serde(rename = "solid")]
+    Solid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Corners {
+    #[serde(rename = "round")]
+    Round,
+    #[serde(rename = "soft")]
+    Soft,
+    #[serde(rename = "square")]
+    Square,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tint {
+    #[serde(rename = "neutral")]
+    Neutral,
+    #[serde(rename = "accent")]
+    Accent,
+    #[serde(rename = "warm")]
+    Warm,
+    #[serde(rename = "cool")]
+    Cool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Playing {
     #[serde(rename = "preparing")]
     Preparing,
@@ -289,6 +319,10 @@ pub struct Look {
     pub accent: Accent,
     pub scale: i64,
     pub folds: bool,
+    pub surface: Surface,
+    pub density: i64,
+    pub corners: Corners,
+    pub tint: Tint,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

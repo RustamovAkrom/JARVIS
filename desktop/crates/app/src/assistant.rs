@@ -15,8 +15,10 @@ use crate::look::{self, Colors, dp};
 use crate::orb::Orb;
 use crate::places::ASSISTANT;
 use crate::platform::{self, Hold};
+use crate::prose::prose;
 use crate::style::{
-    MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, screen, tool, width_on,
+    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen, tool,
+    width_on,
 };
 use crate::talk::{Answer, Body, Talk};
 use crate::words::{Language, Word};
@@ -43,7 +45,10 @@ const TOO_SOON: Duration = Duration::from_millis(700);
 pub const LONGEST_MESSAGE: usize = 100_000;
 
 pub fn first_size() -> Size<Pixels> {
-    size(dp(WIDTH + MARGIN * 2.0), dp(FIRST_HEIGHT + MARGIN * 2.0))
+    size(
+        dp(WIDTH) + margin() * 2.0,
+        dp(FIRST_HEIGHT) + margin() * 2.0,
+    )
 }
 
 type Quit = Box<dyn FnOnce(&mut App)>;
@@ -88,6 +93,9 @@ impl Assistant {
             cx.observe_window_appearance(window, |_, window, cx| {
                 follow_theme(window, cx);
                 cx.notify();
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
                 this.placement.moved(window, cx);
@@ -273,11 +281,17 @@ impl Assistant {
         }
     }
 
+    /// The orb keeps its own shadow, whatever the windows are made of.
+    fn around(&self) -> Pixels {
+        if self.folded { bare_margin() } else { margin() }
+    }
+
     /// Fits the window to what is in it.
     fn fit(&mut self, card: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let room = dp(MARGIN * 2.0);
+        let room = self.around() * 2.0;
         let width = self.width(screen(window, cx));
         let wanted = size(width + room, (card.size.height + room).ceil());
+        self.placement.bare(self.folded);
         self.placement.fit(wanted, window, cx);
     }
 
@@ -561,7 +575,7 @@ impl Assistant {
             None => vec![],
             Some(Body::Answer(answer)) => {
                 read.push(answer.clone());
-                vec![text(answer.clone())]
+                vec![div().w_full().stays_put().child(prose("prose", answer))]
             }
             Some(Body::Problem(problem)) => {
                 read.push(problem.clone());
@@ -666,13 +680,8 @@ impl Render for Assistant {
                 }
                 None => None,
             };
-            div()
+            card(&colors)
                 .w(self.width(screen))
-                .rounded(dp(22.0))
-                .bg(colors.surface)
-                .border_1()
-                .border_color(colors.rule)
-                .shadow_lg()
                 .child(bar)
                 .children(body)
         };
@@ -684,7 +693,7 @@ impl Render for Assistant {
             .flex_col()
             .justify_end()
             .items_center()
-            .pb(dp(MARGIN))
+            .pb(self.around())
             .text_size(dp(15.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
@@ -1142,6 +1151,20 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn the_oldest_text_makes_room(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        for key in "abcdefgh".chars() {
+            bench.tell(Event::Content {
+                key: key.into(),
+                title: "News".into(),
+                text: "One line".into(),
+            });
+        }
+        let left: Vec<_> = "cdefgh".chars().map(|key| Name::Text(key.into())).collect();
+        assert_eq!(bench.names(), left);
+    }
+
+    #[gpui_kit::test]
     fn the_windows_are_arranged_and_closed_by_request(cx: &mut TestAppContext) {
         let mut bench = open(cx);
         assert!(!bench.desk(|desk| desk.has_windows()));
@@ -1577,6 +1600,7 @@ mod tests {
                 accent,
                 scale,
                 folds,
+                ..crate::look::tests::plain()
             },
         }
     }

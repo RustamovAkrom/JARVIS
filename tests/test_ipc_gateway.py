@@ -16,6 +16,7 @@ from core.ipc.gateway import CommandError, Gateway
 from core.system import endpoint as transport
 from core.ui_port import all_members
 from jarvis_core.remote import RemoteUi, read_invitation
+from memory.config_manager import LOOK_DEFAULTS
 
 SECRET = secrets.token_hex(32)
 
@@ -82,7 +83,7 @@ class Handler:
             chat_id="c",
             lines=[],
             chats=[],
-            look=m.Look(theme="dark", accent="blue", scale=100, folds=False),
+            look=m.Look(**LOOK_DEFAULTS),
         )
 
     def command(self, message):
