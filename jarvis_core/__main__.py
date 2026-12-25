@@ -6,6 +6,9 @@
 With --connect the parent writes one line to stdin, see remote.read_invitation,
 and keeps stdin open: the core ends when it closes, so it never outlives the
 interface that started it.
+
+Exit codes: 0 ended, 2 not set up, 3 already running, 4 ended because the person
+asked JARVIS to go (the interface then closes too), 64 wrong call.
 """
 
 from __future__ import annotations
@@ -122,7 +125,7 @@ def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
         _beside_qt(jarvis)
     finally:
         ui.close()
-    return 0
+    return 4 if jarvis.left_on_request else 0
 
 
 def _beside_qt(jarvis) -> None:

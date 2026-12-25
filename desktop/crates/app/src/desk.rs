@@ -101,7 +101,7 @@ impl Desk {
                 let (id, text) = (id.clone(), problem.message.clone());
                 self.with_settings(cx, |view, cx| view.told(id, false, text, cx));
             }
-            Update::Starting | Update::Refused(..) => {}
+            Update::Starting | Update::Left | Update::Refused(..) => {}
         }
     }
 

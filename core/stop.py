@@ -36,6 +36,8 @@ _PHRASES = frozenset(
         "hamma narsani toxtat",
     }
 )
+# As speech recognition writes it; endings may follow ("Джарвису").
+_NAMES = "jarvis|jarviz|djarvis|джарвис|жарвис|ҷарвис"
 _EXTRA_WORDS = re.compile(r"^(jarvis|джарвис) | (jarvis|джарвис|please|пожалуйста)$")
 
 
@@ -59,10 +61,20 @@ def everything() -> list[str]:
     return failed
 
 
-def asked_for(text: str) -> bool:
-    """Whether the whole message is this request, in one of our languages."""
+def _plain(text: str) -> str:
     words = re.sub(r"[‘’ʻʼ'`]", "", str(text or "").casefold())
     words = unicodedata.normalize("NFC", words).replace("ё", "е")
-    words = " ".join(re.sub(r"[^\w\s]", " ", words).split())
+    return " ".join(re.sub(r"[^\w\s]", " ", words).split())
+
+
+def names_jarvis(text: str, name: str = "") -> bool:
+    """Whether the words are said to the assistant, by its name."""
+    names = "|".join(filter(None, [_NAMES, re.escape(_plain(name))]))
+    return re.search(rf"\b({names})", _plain(text)) is not None
+
+
+def asked_for(text: str) -> bool:
+    """Whether the whole message is this request, in one of our languages."""
+    words = _plain(text)
     words = _EXTRA_WORDS.sub("", _EXTRA_WORDS.sub("", words))
     return words in _PHRASES

@@ -391,7 +391,7 @@ def test_a_list_stays_up_to_date_until_it_is_closed(ui, endpoint, monkeypatch):
     ui.core_started()
     peer = Peer(endpoint)
     peer.event("snapshot")
-    assert peer.ask("records.open", page="activity", id="")["kind"] == "ok"
+    peer.send("records.open", page="activity", id="")  # the list may come first
     assert peer.event("records")["payload"]["records"] == []
     ui.write_log("ERR: no connection")
     shown = peer.event("records")["payload"]

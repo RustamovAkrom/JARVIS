@@ -581,8 +581,8 @@ TOOL_DECLARATIONS = [
             "Call this when the user expresses intent to end the conversation, "
             "close the assistant, say goodbye, or stop Jarvis. "
             "The user can say this in ANY language. Never because of background "
-            "speech or words you did not understand. A spoken request has to be "
-            "confirmed: the result tells you what to ask."
+            "speech or words you did not understand. Do not ask first whether they "
+            "are sure: call it, and the result says if a question is needed."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -1612,7 +1612,7 @@ class JarvisLive:
         identity_ctx = (
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
-            f"Always refer to yourself as {self._asst_name}.\n"
+            f"It is what others call you; about yourself you say 'I'.\n"
             f"{_addr}\n"
             f"PERSONALITY: {_personality_guidance}\n"
             f"RESPONSE STYLE: {_response_guidance}\n"
@@ -2154,19 +2154,26 @@ class JarvisLive:
         return "The settings window is opening. The user changes the settings there."
 
     _wrote = _asked_to_quit = 0.0  # when; the first is about a typed message
+    _heard = ""  # the person's last spoken words
+    _asst_name = "JARVIS"
+    left_on_request = False
 
     def _tool_shutdown(self, _args: dict) -> str:
         # A television in the room once said goodbye for the person.
         spoke = self._last_user_speech
         asked = self._asked_to_quit
         confirmed = spoke > asked > time.monotonic() - 60.0
-        if spoke > self._wrote and not confirmed:
+        # Called by name, the words were meant for JARVIS and need no question.
+        named = stop.names_jarvis(self._heard, self._asst_name)
+        if spoke > self._wrote and not (confirmed or named):
             self._asked_to_quit = time.monotonic()
             return (
-                "Not shut down yet. Ask the user in one short sentence whether to "
-                "shut JARVIS down, and wait. Call this again only when they clearly "
-                "say yes; if they say no or something else, go on normally."
+                "Not shut down yet. Ask the user in one short sentence, about "
+                "yourself in the first person, whether you should switch off now, "
+                "and wait. Call this again as soon as they agree in any words; if "
+                "they say no or something else, go on normally."
             )
+        self.left_on_request = True
         self._live.request_shutdown(after_goodbye=True)
         self.ui.write_log("SYS: JARVIS is shutting down after its goodbye.")
         # The tool response is the model's cue to say goodbye. Sending a second
@@ -2741,6 +2748,7 @@ class JarvisLive:
                                     self._stopped = False
                                     trust.begin_request()
                                 in_buf.append(txt)
+                                self._heard = " ".join(in_buf)
                                 if not self._stopped and stop.asked_for(
                                     " ".join(in_buf)
                                 ):

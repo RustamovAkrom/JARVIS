@@ -79,6 +79,7 @@ impl Talk {
     pub fn learn(&mut self, update: Update) {
         match update {
             Update::Starting => self.core = Core::Starting,
+            Update::Left => {} // the window closes
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
                 self.question = None;

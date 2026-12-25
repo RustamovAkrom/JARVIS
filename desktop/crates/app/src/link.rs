@@ -19,6 +19,8 @@ pub enum Update {
     Refused(Command, Problem),
     Starting,
     Stopped(Reason),
+    /// The person told JARVIS to go, and it went.
+    Left,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,10 @@ pub fn start() -> (Link, async_channel::Receiver<Update>, JoinHandle<()>) {
             let began = Instant::now();
             match serve(&updates, &sender, &inputs) {
                 End::Quit => return,
+                End::Left => {
+                    let _ = updates.send_blocking(Update::Left);
+                    return;
+                }
                 End::Stopped(Reason::Failed) => {
                     failures = if began.elapsed() > START_PATIENCE {
                         1
@@ -129,6 +135,7 @@ fn wait_for_restart(inputs: &Receiver<Input>) -> bool {
 
 enum End {
     Quit,
+    Left,
     Stopped(Reason),
 }
 
@@ -197,6 +204,10 @@ fn serve(
     let known = why_ended(&end, &mut core);
     core.stop(STOP_PATIENCE);
     let _ = reader.join();
+    // The connection ends a moment before the program: only now is it known.
+    if core.ended() == Some(LEFT) {
+        return End::Left;
+    }
     // The reader's last word belongs to this connection, not to the next one.
     let kept: Vec<_> = inputs.try_iter().collect();
     for input in kept {
@@ -213,12 +224,14 @@ fn serve(
 
 fn why_ended(end: &End, core: &mut CoreProcess) -> Option<Reason> {
     match end {
-        End::Quit => None,
+        End::Quit | End::Left => None,
         End::Stopped(_) => Some(why(core)),
     }
 }
 
 /// The exit codes are those of jarvis_core/__main__.py.
+const LEFT: i32 = 4;
+
 fn why(core: &mut CoreProcess) -> Reason {
     match core.ended() {
         Some(2) => Reason::NotSetUp,

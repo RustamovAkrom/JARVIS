@@ -132,6 +132,9 @@ impl Assistant {
     }
 
     fn learn(&mut self, update: Update, window: &mut Window, cx: &mut Context<Self>) {
+        if update == Update::Left {
+            return self.quit(window, cx);
+        }
         if let Update::Event(Event::Level { value }) = update {
             let rested = !self.orb.moves();
             self.orb.hear(value as f32);
@@ -895,6 +898,15 @@ mod tests {
         assert_eq!(trusted(&mut bench), 1);
         bench.learn(Update::Stopped(crate::link::Reason::Failed));
         assert_eq!(trusted(&mut bench), 0);
+    }
+
+    #[gpui_kit::test]
+    fn told_to_go_it_closes_with_the_core(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert_eq!(bench.cx.windows().len(), 1, "a failure stays to be read");
+        bench.learn(Update::Left);
+        assert_eq!(bench.cx.windows().len(), 0);
     }
 
     #[gpui_kit::test]

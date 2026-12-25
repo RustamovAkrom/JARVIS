@@ -287,6 +287,28 @@ def test_an_interface_in_another_process(profile, model):
     core.process.stdout.close()
     assert SECRET not in "\n".join(core.seen)
 
+    # Told to go, it says so: the interface must not start it again.
+    endpoint = f"jarvis-{os.urandom(8).hex()}"
+    core = _Core(profile, args=["--connect"])
+    try:
+        core.say(json.dumps({"endpoint": endpoint, "secret": SECRET}))
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                peer = Peer(endpoint)
+                break
+            except OSError:
+                assert time.monotonic() < deadline and core.process.poll() is None
+                time.sleep(0.1)
+        call = "CALL shutdown_jarvis {}"
+        while peer.ask("conversation.send", text=call)["kind"] == "error":
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        assert core.process.wait(timeout=60) == 4
+    finally:
+        core.process.kill()
+    core.process.stdout.close()
+
 
 def test_connect_needs_an_invitation(tmp_path):
     core = _Core(tmp_path, args=["--connect"])

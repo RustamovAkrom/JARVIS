@@ -280,6 +280,30 @@ def test_goodbye_heard_in_the_room_is_asked_about(core):
     assert ended == [True]
 
 
+def test_a_goodbye_by_name_is_not_asked_about(core):
+    live, ended = core.live, []
+    live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
+    live._last_user_speech = time.monotonic()
+    live._heard = "Хватит, Джарвис, на сегодня, закройся."
+    assert not live.left_on_request
+    live._tool_shutdown({})
+    assert ended == [True] and live.left_on_request, "the window closes with it"
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "named"),
+    [
+        ("Okay, Jarvis, that is all", "", True),
+        ("скажи Джарвису спокойной ночи", "", True),
+        ("Пятница, выключайся", "Пятница", True),
+        ("всем спасибо, до свидания", "", False),
+        ("", "", False),
+    ],
+)
+def test_who_is_spoken_to(text, name, named):
+    assert stop.names_jarvis(text, name) is named
+
+
 def test_a_written_goodbye_needs_no_second_word(core):
     ended = []
     core.live._live.request_shutdown = lambda after_goodbye: ended.append(1)

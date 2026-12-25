@@ -65,6 +65,9 @@ Defects found and fixed in Phase 2:
 | B36 | A thin line stood above every floating card on Windows | By hand on a hidden desktop |
 | B37 | Tasks started by the `background_tasks` tool are kept by a second engine that no window showed, so they could not be seen or stopped there. The new window shows both; the Qt window still shows one | `test_tasks_of_both_engines_are_shown_and_steered` |
 | B38 | The new core started with no chats when only the older chat files existed, and then they were never taken over | `test_the_older_chat_files_are_taken_over` |
+| B39 | Asked for the battery charge, JARVIS said nothing: the panel answered only that it was closed, and told the model to keep silent | `tests/test_battery_answer.py` |
+| B40 | Told to close, JARVIS said goodbye and was back two seconds later: the new window took the end of the core for a failure and started it again. The core now ends with a code of its own (4) and the window closes | `test_told_to_go_it_closes_with_the_core`, `test_an_interface_in_another_process` |
+| B41 | JARVIS asked "do you want to close JARVIS?" as if about somebody else, and asked although it had been called by name. The identity text told it to call itself by its name | `test_a_goodbye_by_name_is_not_asked_about` |
 
 **Which profiles take over older data**
 
