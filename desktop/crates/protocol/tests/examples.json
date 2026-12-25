@@ -461,7 +461,7 @@
     {
       "type": "windows.asked",
       "payload": {
-        "act": "close"
+        "act": "show"
       }
     },
     {

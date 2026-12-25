@@ -277,6 +277,41 @@ class Settings:
                 ),
             ),
             self._program(),
+            self._clap(),
+        )
+
+    @staticmethod
+    def _clap() -> Group:
+        """The listener is a program of its own: it has to hear the claps while
+        JARVIS is closed."""
+        from cli.commands import clap
+
+        def listen(on: bool) -> None:
+            done, _ = clap.start_listener() if on else clap.stop_listener()
+            if not done or not clap.wait_until(on):
+                raise Refused(_t("The clap listener does not answer."))
+
+        def at_sign_in(on: bool) -> None:
+            clap.set_autostart_enabled(on)
+
+        return Group(
+            _t("Open JARVIS with a double clap"),
+            (
+                _toggle(
+                    "clap_listener",
+                    "Listen for the clap while JARVIS is closed",
+                    clap.listener_status() is not None,
+                    listen,
+                    "The sound is looked at on this computer only and never recorded.",
+                    slow=True,
+                ),
+                _toggle(
+                    "clap_autostart",
+                    "Start listening when you sign in to the computer",
+                    clap.autostart_enabled(),
+                    at_sign_in,
+                ),
+            ),
         )
 
     @staticmethod

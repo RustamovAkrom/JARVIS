@@ -2,7 +2,8 @@
 
 This module runs as a background mode of the main JARVIS executable. It owns
 the microphone only while the main assistant is closed, exposes a per-user
-local IPC endpoint, and starts the normal JARVIS GUI after a clap pattern.
+local IPC endpoint, and opens JARVIS after a clap pattern: the new window where
+it is built, otherwise the previous one.
 
 Audio is analysed in memory in short blocks. It is never recorded, stored, or
 uploaded. The listener is managed from JARVIS Settings, the CLI, or its tray.
@@ -20,6 +21,7 @@ import time
 from pathlib import Path
 
 from core.runtime_paths import PATHS
+from core.system import window_program
 from core.system.process import HIDDEN
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -77,6 +79,12 @@ def python_exe() -> str:
     return str(executable)
 
 
+def start_command() -> list[str]:
+    if program := window_program.find(ROOT):
+        return [str(program)]
+    return [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
+
+
 def jarvis_running(exclude=()) -> bool:
     """Is the main JARVIS GUI from THIS folder running?
 
@@ -85,6 +93,8 @@ def jarvis_running(exclude=()) -> bool:
     """
     import psutil
 
+    if window_program.is_running(ROOT):
+        return True
     exclude = set(exclude)
     exclude.add(os.getpid())
     main = os.path.normcase(str(ROOT / "main.py"))
@@ -111,9 +121,8 @@ def jarvis_running(exclude=()) -> bool:
             if main in cmd:
                 return True
             if (
-                any(c.endswith("main.py") for c in cmd)
-                and os.path.normcase(p.cwd()) == root
-            ):
+                "jarvis_core" in cmd or any(c.endswith("main.py") for c in cmd)
+            ) and os.path.normcase(p.cwd()) == root:
                 return True
         except Exception:
             continue
@@ -585,9 +594,7 @@ def run_listener() -> int:
         close_mic("starting JARVIS")
         try:
             out = _open_jarvis_log(f"started by {source}")
-            command = (
-                [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
-            )
+            command = start_command()
             state["child"] = subprocess.Popen(
                 command,
                 cwd=str(ROOT),

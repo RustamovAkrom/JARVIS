@@ -133,6 +133,7 @@ impl Desk {
             Event::WindowsAsked { act } => match act {
                 WindowsAct::Arrange => self.arrange(cx),
                 WindowsAct::Close => self.close_windows(cx),
+                WindowsAct::Show => {} // the main window does it
             },
             Event::RecordsAsked { page } => self.open_book(Some(page), cx),
             Event::RecordsShown {

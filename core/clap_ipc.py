@@ -12,8 +12,6 @@ Commands (one line each, one reply line):
     status  -> JSON: {"listening", "paused", "jarvis", "pattern", "preloaded"}
     show    -> "ok"   (a second copy was opened: say so in a notification)
     quit    -> "ok"   (stop listening and exit)
-
-Needs a Q(Core)Application to exist in the calling process.
 """
 
 from __future__ import annotations
@@ -22,6 +20,8 @@ import getpass
 import json
 import re
 from typing import Optional
+
+from core.system import local_socket
 
 
 def server_name() -> str:
@@ -34,27 +34,9 @@ def server_name() -> str:
 
 
 def ask(command: str, timeout_ms: int = 700) -> Optional[str]:
-    """Send one command; the reply, or None when no launcher answered."""
-    try:
-        from PyQt6.QtNetwork import QLocalSocket
-    except Exception:
-        return None
-    sock = QLocalSocket()
-    sock.connectToServer(server_name())
-    if not sock.waitForConnected(timeout_ms):
-        return None
-    try:
-        sock.write((command.strip() + "\n").encode("utf-8"))
-        sock.flush()
-        sock.waitForBytesWritten(timeout_ms)
-        reply = b""
-        while sock.waitForReadyRead(timeout_ms):
-            reply += bytes(sock.readAll())
-            if reply.endswith(b"\n"):
-                break
-        return reply.decode("utf-8", "replace").strip()
-    finally:
-        sock.disconnectFromServer()
+    """Send one command; the reply, or None when no launcher answered. Needs no
+    Qt, so that the core can ask from any thread."""
+    return local_socket.ask(server_name(), command, timeout_ms / 1000)
 
 
 def status() -> Optional[dict]:

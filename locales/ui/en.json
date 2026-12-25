@@ -1074,6 +1074,11 @@
     "The model gave no answer. Try again in a moment.": "The model gave no answer. Try again in a moment.",
     "Three texts are being worked on.": "Three texts are being worked on.",
     "Quick actions for copied text": "Quick actions for copied text",
-    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes."
+    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.",
+    "Open JARVIS with a double clap": "Open JARVIS with a double clap",
+    "Listen for the clap while JARVIS is closed": "Listen for the clap while JARVIS is closed",
+    "The sound is looked at on this computer only and never recorded.": "The sound is looked at on this computer only and never recorded.",
+    "Start listening when you sign in to the computer": "Start listening when you sign in to the computer",
+    "The clap listener does not answer.": "The clap listener does not answer."
   }
 }

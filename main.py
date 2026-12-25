@@ -643,13 +643,14 @@ TOOL_DECLARATIONS = [
         "name": "arrange_my_windows",
         "description": (
             "Puts JARVIS's own open windows (panels, texts, lesson) in order on "
-            "the screen so that none covers another, or closes them all. Not for "
+            "the screen so that none covers another, closes them all, or shows "
+            "JARVIS again when its window was put away. Not for "
             "the windows of other programs: that is window_control."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "action": {"type": "STRING", "enum": ["arrange", "close"]}
+                "action": {"type": "STRING", "enum": ["arrange", "close", "show"]}
             },
             "required": ["action"],
         },
@@ -1053,6 +1054,8 @@ class JarvisLive:
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
         self.ui.write_log(f"SYS: Awake — {reason}.")
+        if reason == "double clap":  # nobody claps for a window they do not see
+            self.ui.restore_window()
 
     def sleep(self, reason: str = "timeout") -> None:
         if not self._awake:
@@ -2206,8 +2209,11 @@ class JarvisLive:
 
     def _tool_arrange_windows(self, args: dict) -> str:
         act = str(args.get("action") or "")
-        if act not in ("arrange", "close"):
-            return "Specify the action: arrange or close."
+        if act not in ("arrange", "close", "show"):
+            return "Specify the action: arrange, close or show."
+        if act == "show":
+            self.ui.restore_window()
+            return "The window is on the screen."
         if not self.ui.arrange_windows(act):
             return "Not done: there are no separate windows here to arrange."
         return "The windows were closed." if act == "close" else "The windows are in order."

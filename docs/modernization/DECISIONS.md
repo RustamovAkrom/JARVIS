@@ -289,3 +289,8 @@ Changes ADR-023, at the user's wish: the free drawings looked bad and cut their 
 **Speed.** The first step does not speak about its picture and starts without waiting for it.
 **New.** Key points, other pictures to choose, any step by a press, "Simpler" and "More" for a step, questions at the end that are checked in the window.
 **Limits.** Marks are placed by a model and can be a little off; doubtful ones are left out. "Simpler" and "More" cost one question each.
+
+## ADR-036: A double clap opens the new window. Accepted
+
+**Decision.** The clap listener stays a program of its own, because it must hear while JARVIS is closed. It opens `jarvis-desktop` where that is built, otherwise the previous window, and leaves the microphone alone while either runs, also while JARVIS is hidden beside the clock. A clap that wakes a sleeping JARVIS brings a hidden window back; "show yourself" does it by voice. The listener is turned on in the new settings under General. It is asked without Qt now, so any part of the core may ask.
+**Limits.** While JARVIS is awake and hidden, a clap does nothing: his microphone is busy with the conversation, and claps in it would be guesses. Opening several windows from one clap was not asked for.

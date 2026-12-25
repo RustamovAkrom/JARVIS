@@ -48,7 +48,7 @@ LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
-WindowsAct = Literal["arrange", "close"]
+WindowsAct = Literal["arrange", "close", "show"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]

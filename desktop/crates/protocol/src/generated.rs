@@ -25,6 +25,8 @@ pub enum WindowsAct {
     Arrange,
     #[serde(rename = "close")]
     Close,
+    #[serde(rename = "show")]
+    Show,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

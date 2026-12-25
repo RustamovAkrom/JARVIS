@@ -49,6 +49,21 @@ def own_files(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(autostart, "turn_off", lambda: entry.__setitem__(0, ""))
     monkeypatch.setattr(s.Settings, "_window_program", lambda self: "/jarvis-desktop")
+    # Nor is a listener started, or the real one stopped.
+    from cli.commands import clap
+
+    on = {"listener": False, "autostart": False}
+    turn = lambda what, to: (on.__setitem__(what, to), "")  # noqa: E731
+    state = lambda: {} if on["listener"] else None  # noqa: E731
+    monkeypatch.setattr(clap, "listener_status", state)
+    monkeypatch.setattr(
+        clap, "start_listener", lambda: (True, turn("listener", True)[1])
+    )
+    monkeypatch.setattr(
+        clap, "stop_listener", lambda: (True, turn("listener", False)[1])
+    )
+    monkeypatch.setattr(clap, "autostart_enabled", lambda: on["autostart"])
+    monkeypatch.setattr(clap, "set_autostart_enabled", lambda to: turn("autostart", to))
     monkeypatch.setattr(s, "check_gemini_key", lambda key: "")
     (tmp_path / "api_keys.json").write_text("{}")
     yield

@@ -1074,6 +1074,11 @@
     "The model gave no answer. Try again in a moment.": "Model javob bermadi. Birozdan keyin qayta urinib koʻring.",
     "Three texts are being worked on.": "Hozir uchta matn ustida ishlanmoqda.",
     "Quick actions for copied text": "Nusxalangan matn uchun tezkor amallar",
-    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Biror iborani nusxalang, kursor yonida tugmalar chiqadi: tuzatish, qisqartirish, tarjima, tushuntirish, javob. Matn modelga faqat tugmani bosganingizda yuboriladi. Ketma-ket uch marta ishlatilmasa, ular oʻn daqiqa dam oladi."
+    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Biror iborani nusxalang, kursor yonida tugmalar chiqadi: tuzatish, qisqartirish, tarjima, tushuntirish, javob. Matn modelga faqat tugmani bosganingizda yuboriladi. Ketma-ket uch marta ishlatilmasa, ular oʻn daqiqa dam oladi.",
+    "Open JARVIS with a double clap": "JARVISni ikki marta qarsak bilan ochish",
+    "Listen for the clap while JARVIS is closed": "JARVIS yopiq paytda qarsakni tinglash",
+    "The sound is looked at on this computer only and never recorded.": "Tovush faqat shu kompyuterda tahlil qilinadi va hech qachon yozib olinmaydi.",
+    "Start listening when you sign in to the computer": "Kompyuterga kirganda tinglashni boshlash",
+    "The clap listener does not answer.": "Qarsakni tinglovchi dastur javob bermayapti."
   }
 }

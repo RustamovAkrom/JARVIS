@@ -271,6 +271,12 @@ impl Assistant {
             }
             return;
         }
+        if let Update::Event(Event::WindowsAsked {
+            act: jarvis_protocol::WindowsAct::Show,
+        }) = update
+        {
+            return self.go(false, window, cx);
+        }
         if let Update::Event(Event::LookChanged { look } | Event::Snapshot { look, .. }) = &update
             && look::learn(look)
         {
@@ -941,6 +947,11 @@ mod tests {
             order,
             Order::Show(shown) if shown.tip == "JARVIS: Speaking" && shown.light == Light::On
         )));
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Show,
+        });
+        assert!(!view.read_with(bench.cx, |view, _| view.away));
+        view.update_in(bench.cx, |view, window, cx| view.go(true, window, cx));
         bench.learn(Update::Stopped(crate::link::Reason::Failed));
         assert!(!view.read_with(bench.cx, |view, _| view.away));
         view.update_in(bench.cx, |view, window, cx| {

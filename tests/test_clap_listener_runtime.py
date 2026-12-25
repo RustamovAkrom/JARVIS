@@ -152,3 +152,82 @@ def test_listener_commands_use_the_shared_entrypoint_on_all_platforms(
             expected = [str(executable.resolve()), "--clap-listener"]
             assert listener.Autostart.command() == expected
             assert service._listener_command() == expected
+
+
+def test_a_clap_opens_the_new_window_where_it_is_built(monkeypatch, tmp_path):
+    import cli.commands.clap_listener as listener
+    from core.system import window_program
+
+    monkeypatch.setattr(listener, "ROOT", tmp_path)
+    monkeypatch.setattr(listener, "FROZEN", False)
+    assert listener.start_command()[-1] == str(tmp_path / "main.py")
+    program = tmp_path / "desktop/target/release" / window_program._NAME
+    program.parent.mkdir(parents=True)
+    program.touch()
+    assert listener.start_command() == [str(program)]
+
+
+def test_the_microphone_stays_free_while_the_new_window_runs(monkeypatch, tmp_path):
+    import psutil
+
+    import cli.commands.clap_listener as listener
+    from core.system import window_program
+
+    program = tmp_path / window_program._NAME
+    program.touch()
+    monkeypatch.setattr(listener, "ROOT", tmp_path)
+    monkeypatch.setattr(listener, "FROZEN", False)
+    window = SimpleNamespace(
+        pid=os.getpid() + 1,
+        info={"name": program.name},
+        exe=lambda: str(program),
+        cmdline=lambda: [str(program)],
+        cwd=lambda: str(tmp_path),
+    )
+    monkeypatch.setattr(psutil, "process_iter", lambda *_: [window])
+    assert listener.jarvis_running()
+    window.exe = lambda: str(tmp_path / "other" / program.name)
+    assert not listener.jarvis_running(), "that is another copy"
+    # The core alone, while its window starts again.
+    window.info = {"name": "python.exe"}
+    window.cmdline = lambda: ["python.exe", "-m", "jarvis_core", "--connect"]
+    assert listener.jarvis_running()
+
+
+def test_the_listener_is_asked_without_qt(monkeypatch):
+    import pytest
+
+    pytest.importorskip("PyQt6.QtNetwork")
+    import threading
+
+    from PyQt6.QtNetwork import QLocalServer
+    from PyQt6.QtWidgets import QApplication
+
+    from core import clap_ipc
+
+    monkeypatch.setattr(clap_ipc, "server_name", lambda: f"jarvis-test-{os.getpid()}")
+    assert clap_ipc.ask("ping", 500) is None
+    global _app  # for the other tests too; Qt has only one
+    app = _app = QApplication.instance() or QApplication([])
+    server = QLocalServer()
+    assert server.listen(clap_ipc.server_name())
+
+    def connected():
+        line = server.nextPendingConnection()
+
+        def answer():
+            asked = bytes(line.readAll()).decode().strip()
+            line.write(b'{"listening": true}\n' if asked == "status" else b"?\n")
+            line.flush()
+            line.disconnectFromServer()
+
+        line.readyRead.connect(answer)
+
+    server.newConnection.connect(connected)
+    got = []
+    asking = threading.Thread(target=lambda: got.append(clap_ipc.status()))
+    asking.start()
+    while asking.is_alive():
+        app.processEvents()
+    server.close()
+    assert got == [{"listening": True}]
