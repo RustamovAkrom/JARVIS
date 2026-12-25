@@ -977,9 +977,9 @@ def computer_control(
             profile = _user_profile()
             value = profile.get(field, "")
             if not value:
-                value = _random_data(field)
-                print(
-                    "[ComputerControl] User data was unavailable; a generated value was used."
+                return (
+                    f"The user's {field} is not known. Ask them; never make it up. "
+                    "Use random_data only when they want made-up data."
                 )
             return value
 

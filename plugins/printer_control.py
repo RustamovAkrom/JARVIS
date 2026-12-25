@@ -668,11 +668,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     # model-controlled boolean argument.
     if action in _CRITICAL_PROMPTS:
         from core import confirm
+        from core.i18n import t
 
         return confirm.request(
             key=f"printer_control.{action}",
-            title="3D PRINTER — CONFIRM",
-            detail=_CRITICAL_PROMPTS[action],
+            title=t("Confirm for the 3D printer"),
+            detail=t(_CRITICAL_PROMPTS[action]),
             run=lambda: _critical_action(action, player),
             risk=confirm.Risk.DESTRUCTIVE,
             action=f"printer_control.{action}",

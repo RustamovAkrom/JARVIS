@@ -7,11 +7,11 @@ Extracts high-quality MP3 audio from any YouTube, reel, clip, or video URL
 
 from __future__ import annotations
 
-import ctypes
-import os
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+from plugins._media_link import found, wanted
 
 try:
     from core.user_dirs import folder as _user_folder
@@ -21,33 +21,6 @@ except Exception:
     _MUSIC_DIR = Path.home() / "Music"
 
 _MUSIC_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _get_clipboard_url() -> Optional[str]:
-    """Read URL from Windows clipboard using user32 ctypes."""
-    CF_UNICODETEXT = 13
-    u32 = ctypes.windll.user32
-    k32 = ctypes.windll.kernel32
-    if not u32.OpenClipboard(None):
-        return None
-    try:
-        h = u32.GetClipboardData(CF_UNICODETEXT)
-        if not h:
-            return None
-        p = k32.GlobalLock(h)
-        if not p:
-            return None
-        try:
-            text = ctypes.wstring_at(p).strip()
-            if text.startswith("http://") or text.startswith("https://"):
-                return text
-        finally:
-            k32.GlobalUnlock(h)
-    except Exception:
-        pass
-    finally:
-        u32.CloseClipboard()
-    return None
 
 
 PLUGIN = {
@@ -62,7 +35,7 @@ PLUGIN = {
         "properties": {
             "url": {
                 "type": "STRING",
-                "description": "Video or song URL to extract audio from. If omitted, checks the clipboard.",
+                "description": "Video or song link, or the name of the song and its singer. Of the video that is playing: its link or title. If omitted, the link in the clipboard.",
             },
             "bitrate": {
                 "type": "STRING",
@@ -95,13 +68,15 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
                 "preferredquality": bitrate,
             }
         ],
+        "noplaylist": True,  # only this one, not the list it is in
+        "noprogress": True,
         "quiet": True,
         "no_warnings": True,
     }
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+            info = found(ydl.extract_info(url, download=True))
             title = info.get("title", "Song")
             if player and hasattr(player, "request_say"):
                 player.request_say(
@@ -109,39 +84,43 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
                 )
             if player and hasattr(player, "write_log"):
                 player.write_log(f"Audio Ripper: Saved MP3 '{title}' to {out_dir}")
-    except Exception as e:
+    except Exception:
         # If ffmpeg is not available, try saving bestaudio directly
         try:
             fallback_opts = {
                 "format": "bestaudio/best",
                 "outtmpl": str(out_dir / "%(title).100s.%(ext)s"),
+                "noplaylist": True,  # only this one, not the list it is in
+                "noprogress": True,
                 "quiet": True,
             }
             with yt_dlp.YoutubeDL(fallback_opts) as fallback_ydl:
-                info = fallback_ydl.extract_info(url, download=True)
+                info = found(fallback_ydl.extract_info(url, download=True))
                 title = info.get("title", "Audio")
                 if player and hasattr(player, "request_say"):
                     player.request_say(
                         f"Audio downloaded: {title}. Saved to your Music folder."
                     )
         except Exception as e2:
+            if player and hasattr(player, "write_log"):
+                player.write_log(f"ERR: audio_ripper: {str(e2)[:200]}")
             if player and hasattr(player, "request_say"):
                 player.request_say(f"Audio extraction failed: {str(e2)[:100]}")
 
 
 def run(parameters: dict[str, Any], player=None) -> str:
-    url = (parameters.get("url") or "").strip()
+    url = wanted(parameters.get("url") or "")
     bitrate = str(parameters.get("bitrate") or "320").strip()
 
     if not url:
-        url = _get_clipboard_url() or ""
-
-    if not url:
-        return "Please provide a video link or copy a link to your clipboard first."
+        return (
+            "status=ask question=which video or song (a link or its name; "
+            "for the one that is playing, pass its title)"
+        )
 
     t = threading.Thread(
         target=_rip_task, args=(url, bitrate, _MUSIC_DIR, player), daemon=True
     )
     t.start()
 
-    return f"Extracting MP3 audio from {url} at {bitrate} kbps to your Music folder. I will alert you when it's ready."
+    return f"status=started Fetching the sound of {url.removeprefix('ytsearch1:')} at {bitrate} kbps to your Music folder. I will alert you when it's ready."

@@ -312,6 +312,7 @@ _BROWSER_SPECS: dict[str, dict] = {
         },
         "brave": {"engine": "chromium", "channel": None, "bins": ["brave.exe"]},
         "vivaldi": {"engine": "chromium", "channel": None, "bins": ["vivaldi.exe"]},
+        "yandex": {"engine": "chromium", "channel": None, "bins": []},
         "safari": None,
     },
     "Darwin": {
@@ -326,6 +327,7 @@ _BROWSER_SPECS: dict[str, dict] = {
             "bins": ["brave browser", "brave"],
         },
         "vivaldi": {"engine": "chromium", "channel": None, "bins": ["vivaldi"]},
+        "yandex": {"engine": "chromium", "channel": None, "bins": []},
         "safari": {"engine": "webkit", "channel": None, "bins": []},
     },
     "Linux": {
@@ -365,6 +367,11 @@ _BROWSER_SPECS: dict[str, dict] = {
             "channel": None,
             "bins": ["vivaldi-stable", "vivaldi"],
         },
+        "yandex": {
+            "engine": "chromium",
+            "channel": None,
+            "bins": ["yandex-browser", "yandex-browser-stable"],
+        },
         "safari": None,
     },
 }
@@ -378,6 +385,9 @@ _ALIASES: dict[str, str] = {
     "mozilla firefox": "firefox",
     "opera gx": "operagx",
     "opera_gx": "operagx",
+    "yandex browser": "yandex",
+    "яндекс": "yandex",
+    "яндекс браузер": "yandex",
 }
 
 
@@ -413,6 +423,7 @@ def _resolve_browser(name: str) -> dict | None:
             "opera": ["Opera.app", "Opera GX.app"],
             "brave": ["Brave Browser.app"],
             "vivaldi": ["Vivaldi.app"],
+            "yandex": ["Yandex.app"],
         }
         for app in app_names.get(name, []):
             app_dir = Path("/Applications") / app / "Contents" / "MacOS"
@@ -440,7 +451,15 @@ def _detect_default_browser() -> str:
             )
             prog_id = winreg.QueryValueEx(k, "ProgId")[0].lower()
             winreg.CloseKey(k)
-            for kw in ("edge", "firefox", "opera", "brave", "vivaldi", "chrome"):
+            for kw in (
+                "edge",
+                "firefox",
+                "opera",
+                "brave",
+                "vivaldi",
+                "yandex",
+                "chrome",
+            ):
                 if kw in prog_id:
                     return kw
         elif _OS == "Darwin":
@@ -462,6 +481,7 @@ def _detect_default_browser() -> str:
                 "opera",
                 "brave",
                 "vivaldi",
+                "yandex",
                 "safari",
                 "chrome",
                 "edge",
@@ -477,12 +497,39 @@ def _detect_default_browser() -> str:
                 errors="replace",
                 timeout=5,
             ).stdout.lower()
-            for kw in ("firefox", "opera", "brave", "vivaldi", "chrome", "edge"):
+            for kw in (
+                "firefox",
+                "opera",
+                "brave",
+                "vivaldi",
+                "yandex",
+                "chrome",
+                "edge",
+            ):
                 if kw in out:
                     return kw
     except Exception:
         pass
     return "chrome"
+
+
+def _is_installed(name: str) -> bool:
+    spec = _resolve_browser(name)
+    if spec is None:
+        return False
+    if spec["exe"] or spec["engine"] == "webkit":
+        return True
+    return _OS == "Windows" and bool(_find_exe_windows(_WIN_EXE_HINTS.get(name, name)))
+
+
+def _browser_to_control() -> str:
+    """The person's own browser, else one that is on this computer: "chrome"
+    was taken for granted, and without it no page could be read or clicked."""
+    usual = _detect_default_browser()
+    for name in (usual, "chrome", "edge", "brave", "firefox"):
+        if _is_installed(name):
+            return name
+    return usual
 
 
 _SEARCH_ENGINES: dict[str, str] = {
@@ -500,6 +547,7 @@ _MAC_APP_NAMES: dict[str, str] = {
     "operagx": "Opera GX",
     "brave": "Brave Browser",
     "vivaldi": "Vivaldi",
+    "yandex": "Yandex",
     "safari": "Safari",
 }
 
@@ -798,7 +846,9 @@ class _BrowserSession:
                     profile, **kwargs
                 )
                 self._page = await self._adopt_page()
-                self.profile_kind = "real"
+                # Without a profile of theirs this is JARVIS's own folder.
+                own = Path(profile).is_relative_to(PATHS.cache_dir)
+                self.profile_kind = "separate" if own else "real"
                 print(f"[Browser] ✅ Launched [{label}] profile={profile}")
                 return
             except Exception as e:
@@ -1129,7 +1179,7 @@ class _SessionRegistry:
 
     def get(self, browser_name: str | None = None) -> _BrowserSession:
         if not browser_name:
-            browser_name = self._active_browser or _detect_default_browser()
+            browser_name = self._active_browser or _browser_to_control()
         browser_name = _ALIASES.get(
             browser_name.lower().strip(), browser_name.lower().strip()
         )
@@ -1261,7 +1311,7 @@ def browser_control(
             nav_url = params.get("url", "").strip()
 
         result = _open_native(nav_url, browser)
-        if result.startswith("Opened") and nav_url:
+        if nav_url and not result.startswith("status=failed"):
             _registry.note_native_url(_normalize_url(nav_url))
         _log(player, action)
         return result
@@ -1414,7 +1464,7 @@ TOOL = {
             },
             "browser": {
                 "type": "STRING",
-                "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser.",
+                "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | yandex | safari. Omit to use the currently active browser.",
             },
             "url": {"type": "STRING", "description": "URL for go_to / new_tab action"},
             "query": {

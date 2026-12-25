@@ -533,7 +533,9 @@ def _await_approval(
         return "approved"
 
     title = t(
-        "confirm.screen_step_irreversible" if irreversible else "confirm.screen_step"
+        "A step on the screen that cannot be undone"
+        if irreversible
+        else "Next step on the screen"
     )
     chat = _state.get("phone_chat")
     if chat is not None:

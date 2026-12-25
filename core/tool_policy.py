@@ -35,6 +35,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from core.confirm import DESKTOP, Risk, clip, current_session, pending_title
+from core.i18n import t
 from core.trust import Scope
 from core.computer_permissions import (
     normalize_computer_action,
@@ -74,6 +75,30 @@ class Rule:
 
 
 _PLAIN = Rule()
+
+# What a question of the table below is called; without a line here it names the
+# tool and its action.
+_ASKED = {
+    "desktop_control.organize": "Sort the files on the desktop into folders",
+    "desktop_control.clean": "Sort the files on the desktop into folders",
+    "file_processor.run": "Run this file",
+    "recall_conversation.forget": "Delete saved conversations",
+    "recall_conversation.keep_days": "Change how long conversations are kept",
+    "recall_conversation.on": "Start keeping conversations",
+    "calendar_control.add": "Add an event to the calendar",
+    "calendar_control.create": "Add an event to the calendar",
+    "connected_apps.disconnect": "Disconnect this app",
+    "connected_apps.remove": "Remove this app",
+    "connected_apps.set_tool_permission": "Change what this app may do",
+    "game_updater.install": "Install this game",
+    "game_updater.update": "Update games",
+    "game_updater.schedule": "Update games on a schedule",
+    "github_sentinel.git_pull": "Bring remote changes into this repository",
+    "printer_control.set_nozzle_temp": "Change the nozzle temperature",
+    "printer_control.set_bed_temp": "Change the bed temperature",
+    "telegram_remote.pair": "Let a phone control JARVIS through Telegram",
+    "telegram_remote.approve": "Let a phone control JARVIS through Telegram",
+}
 
 # Reviewed against each tool's implementation. A new shipped tool has to be
 # added here (tests/test_tool_policy.py fails until it is).
@@ -413,7 +438,7 @@ def _chat_scope(args: Mapping) -> Scope | None:
         return None
     return Scope(
         f"chat:{platform}:{receiver.casefold()}",
-        f"messages to {receiver} ({platform.title()})",
+        t("messages to {who} ({app})", who=receiver, app=platform.title()),
     )
 
 
@@ -421,9 +446,8 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
     if name == "file_controller" and action == "delete":
         target = _clip(args.get("name") or args.get("path") or "selected file", 120)
         return (
-            f"Move {target} to Trash?",
-            "JARVIS will move the selected item to the system Trash. "
-            "Full access cannot skip this confirmation.",
+            t("Move {target} to Trash?", target=target),
+            t("JARVIS asks this every time, also with full access."),
         )
     if name == "send_message":
         recipient = _clip(args.get("receiver") or "the selected recipient", 80)
@@ -431,39 +455,33 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
         text = str(args.get("message_text") or "").strip()
         preview = " ".join(clip(text).split())
         return (
-            f"Send message to {recipient}?",
-            f"Platform: {platform}. Message: {preview}. "
-            "This sends content outside JARVIS and always requires approval.",
+            t("Send a message to {who}?", who=recipient),
+            t("In {app}: {text}", app=platform, text=preview),
         )
     if action == "close_app":
         target = _clip(
             args.get("app_name") or args.get("text") or "the requested application", 100
         )
         return (
-            f"Close {target}?",
-            "JARVIS will ask the application to close. "
-            "Unsaved work may be affected; the app will not be force-killed.",
+            t("Close {target}?", target=target),
+            t("JARVIS asks the program to close. Unsaved work may be lost."),
         )
     if name == "open_app":
         target = _clip(args.get("app_name") or "the requested application", 100)
         return (
-            f"Open {target}?",
-            "JARVIS will launch this application on your computer.",
+            t("Open {target}?", target=target),
+            t("JARVIS will start this program on your computer."),
         )
     if name == "browser_control":
         target = _clip(args.get("action") or "browser action", 60).replace("_", " ")
         address = _clip(args.get("url") or args.get("query"), 100)
         return (
-            f"Allow browser action: {target}?",
-            (
-                f"JARVIS will control the browser. Target: {address}"
-                if address
-                else "JARVIS will control the browser for this request."
-            ),
+            t("Allow in the browser: {target}?", target=target),
+            address or t("JARVIS will control the browser for this request."),
         )
     return (
-        f"Allow computer action: {(action or name).replace('_', ' ')}?",
-        "JARVIS will perform this requested computer action once you approve it.",
+        t("Allow on this computer: {what}?", what=(action or name).replace("_", " ")),
+        "",
     )
 
 
@@ -544,7 +562,7 @@ def _hands_scope(place: str, action: str, args: Mapping) -> Scope | None:
         return None
     return Scope(
         f"hands:{place.casefold()}",
-        f"the mouse and keyboard in {_program(place)}",
+        t("the mouse and keyboard in {program}", program=_program(place)),
         whole_request=True,
     )
 
@@ -555,14 +573,19 @@ def _program(place: str) -> str:
 
 def _hands_decision(name: str, action: str, args: Mapping) -> Decision:
     place = _place(name, action, args)
-    where = f"in {_program(place)}" if place else "in a program JARVIS cannot name"
+    title = (
+        t("Use the mouse and keyboard in {program}?", program=_program(place))
+        if place
+        else t("Use the mouse and keyboard in a program JARVIS cannot name?")
+    )
     scope = _hands_scope(place, action, args)
     # With a scope, core/confirm adds how far the answer goes.
-    limit = "" if scope else "\nThis allows only this one step."
+    limit = "" if scope else "\n" + t("This allows only this one step.")
+    first = t("First: {step}", step=action.replace("_", " "))
     return Decision(
         ASK,
-        title=f"Use the mouse and keyboard {where}?",
-        detail=f"First: {action.replace('_', ' ')}\n{_arguments(args)}".strip() + limit,
+        title=title,
+        detail=f"{first}\n{_arguments(args)}".strip() + limit,
         risk=Risk.HIGH,
         action=f"{name}.{action}",
         trust=scope,
@@ -711,11 +734,18 @@ def _chat_takeover_question(args: Mapping) -> tuple[str, str]:
         minutes = 120.0 if minutes > 120.0 else 1.0
     wish = _clip(args.get("query"), 150)
     return (
-        "Let JARVIS reply in your name?",
-        f"For up to {minutes:.0f} minutes JARVIS will answer the chat that has the "
-        "keyboard focus, without asking before each message."
-        + (f" Request: {wish}" if wish else ""),
+        t("Let JARVIS reply in your name?"),
+        t(
+            "For up to {minutes} minutes JARVIS will answer the chat that has the "
+            "keyboard focus, without asking before each message.",
+            minutes=f"{minutes:.0f}",
+        )
+        + (f"\n{wish}" if wish else ""),
     )
+
+
+def _spoken(label: str) -> str:
+    return label.replace(".", ": ").replace("_", " ")
 
 
 def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Decision:
@@ -729,12 +759,15 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
         if rule is None:
             return Decision(
                 ASK,
-                title=f"Run the '{_clip(name, 60)}' plugin?",
-                detail="This plugin was added to JARVIS and is not part of it, so "
-                "what it does has not been reviewed.\n" + _arguments(args),
+                title=t("Run the plugin {name}?", name=_clip(name, 60)),
+                detail=t(
+                    "This plugin was added to JARVIS and is not part of it, so "
+                    "what it does has not been reviewed."
+                )
+                + f"\n{_arguments(args)}",
                 risk=Risk.HIGH,
                 action=f"plugin.{_clip(name, 60)}",
-                trust=Scope(f"plugin:{name}", f"the plugin '{_clip(name, 60)}'"),
+                trust=Scope(f"plugin:{name}", t("the plugin {name}", name=_clip(name, 60))),
             )
         action = _action(name, args, rule)
         denial = _capability_denial(name, action, args)
@@ -743,10 +776,13 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
         if _asks_to_start(name, action):
             return Decision(
                 ASK,
-                title="Let JARVIS work on the screen for this task?",
-                detail="It will use the mouse and keyboard in the programs the task "
-                "needs. It asks again before a step that cannot be undone, and any "
-                f"stop ends it.\n{_arguments(args)}",
+                title=t("Let JARVIS work on the screen for this task?"),
+                detail=t(
+                    "It will use the mouse and keyboard in the programs the task "
+                    "needs. It asks again before a step that cannot be undone, and "
+                    "any stop ends it."
+                )
+                + f"\n{_arguments(args)}",
                 risk=Risk.HIGH,
                 action=f"{name}.{action}",
             )
@@ -771,9 +807,11 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
     ):
         return Decision(
             ASK,
-            title="Update games and then shut down?",
-            detail="When the downloads finish, JARVIS will turn this computer off. "
-            "Unsaved work will be lost.",
+            title=t("Update games and then shut down?"),
+            detail=t(
+                "When the downloads finish, JARVIS will turn this computer off. "
+                "Unsaved work will be lost."
+            ),
             risk=Risk.PRIVILEGED,
             action=label,
             privilege="shutdown",
@@ -786,8 +824,9 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
             if needed.outcome == ASK:
                 return Decision(
                     ASK,
-                    title=f"Allow {label.replace('.', ': ').replace('_', ' ')}?",
-                    detail=f"It uses {other.replace('_', ' ')}.\n{_arguments(args)}",
+                    title=t("Allow {what}?", what=_spoken(label)),
+                    detail=t("It uses {tool}.", tool=other.replace("_", " "))
+                    + f"\n{_arguments(args)}",
                     risk=needed.risk,
                     action=label,
                 )
@@ -795,9 +834,13 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
     target = next((_clip(args[key], 120) for key in rule.target if args.get(key)), "")
     return Decision(
         ASK,
-        title=f"Allow {label.replace('.', ': ').replace('_', ' ')}"
+        title=(
+            t(_ASKED[label])
+            if label in _ASKED
+            else t("Allow {what}", what=_spoken(label))
+        )
         + (f" — {target}?" if target else "?"),
-        detail=f"{rule.detail}\n{_arguments(args)}".strip(),
+        detail=f"{t(rule.detail)}\n{_arguments(args)}".strip(),
         risk=risk,
         action=label,
     )
@@ -827,14 +870,13 @@ def connected_decision(
         return Decision(ALLOW, action=f"connected_apps.{tool}")
     return Decision(
         ASK,
-        title=f"Connected App — {_clip(tool, 80)}",
-        detail=f"Execute tool {_clip(tool, 80)} with arguments:\n\n"
-        + clip(repr(args), 2000),
+        title=t("Connected app: {tool}", tool=_clip(tool, 80)),
+        detail=clip(repr(args), 2000),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
         trust=None
         if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
-        else Scope(f"connected:{connection}:{tool}", f"the tool {_clip(tool, 80)}"),
+        else Scope(f"connected:{connection}:{tool}", t("the tool {name}", name=_clip(tool, 80))),
     )
 
 

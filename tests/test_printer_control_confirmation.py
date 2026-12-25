@@ -42,7 +42,7 @@ class PrinterControlConfirmationTests(unittest.TestCase):
         ):
             result = printer_control.run({"action": "home"})
             self.assertEqual(result, "pending")
-            self.assertIn("CONFIRM", captured["title"])
+            self.assertIn("3D printer", captured["title"])
             self.assertIn("home", captured["key"])
             self.assertIn("Refused", captured["run"]())
             backend.home.assert_not_called()

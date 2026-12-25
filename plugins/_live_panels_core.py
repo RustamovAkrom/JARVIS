@@ -323,8 +323,8 @@ class Board(QWidget):
             qp.end()
             if len(self._text_cache) > 600:
                 self._text_cache.clear()
-            hit = self._text_cache[key] = (pix, w, pad, lw / sc, lh / sc)
-        pix, w, pad, cw, ch = hit
+            hit = self._text_cache[key] = (pix, w, pad)
+        pix, w, pad = hit
         if align == "c":
             x -= w / 2
         elif align == "r":
@@ -336,8 +336,19 @@ class Board(QWidget):
             top = y + (asc - desc) / 2 - asc
         else:  # baseline
             top = y - asc
+        # Onto whole pixels of the screen, one to one. Between two pixels a row
+        # of the picture is left out: at 125 % the bar of an H was missing.
+        at = QPointF(x - pad, top - pad)
+        real = p.deviceTransform()
+        place = real.map(at)
+        across, down = real.m11() or 1.0, real.m22() or 1.0
         p.drawPixmap(
-            QRectF(x - pad, top - pad, cw, ch),
+            QRectF(
+                at.x() + (round(place.x()) - place.x()) / across,
+                at.y() + (round(place.y()) - place.y()) / down,
+                pix.width() / across,
+                pix.height() / down,
+            ),
             pix,
             QRectF(0, 0, pix.width(), pix.height()),
         )
@@ -1425,7 +1436,7 @@ class WeatherBoard(Board):
                 lo,
                 hi,
                 self.acc,
-                lambda v: f"{v:.0f}°",
+                lambda v: f"{v:z.0f}°",
                 labels=labels,
                 bars=rain,
                 dots_every=3,

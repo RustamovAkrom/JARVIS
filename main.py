@@ -158,7 +158,7 @@ from core.action_loader import strip_meta
 from actions.system_monitor import SystemMonitor, get_system_status
 from actions.proactive import ProactiveEngine
 from core.monitors import Monitors
-from core.presence import Presence
+from core.presence import Presence, set_presence_runtime
 from core.supervisor import Step, Supervisor
 from actions import background_monitor
 from actions.background_monitor import add_monitor, list_monitors, remove_monitor
@@ -851,6 +851,7 @@ class JarvisLive:
         self._proactive = ProactiveEngine()
         self._presence = Presence()
         self._presence.apply(get_presence_settings())
+        set_presence_runtime(self._presence)
 
         # Routine engine is process-scoped and persists independently of Live reconnects.
         from core.routines.engine import RoutineEngine
@@ -1239,7 +1240,7 @@ class JarvisLive:
         session TaskGroup, so they can only be re-opened by rebuilding it —
         but the conversation is kept, which is the whole reason resumption
         landed before this feature did."""
-        self._live.request_reconnect(keep_context=True, reason="audio device")
+        self._live.request_reconnect(keep_context=True, reason="settings")
 
     def _make_remote_key(self):
         """Called from Qt main thread when user presses Remote Control."""
@@ -2154,16 +2155,23 @@ class JarvisLive:
         self._vision_last_time = now
         angle = str(args.get("angle") or "screen").lower()
         user_text = args.get("text", "What do you see?")
-        if angle == "camera":
-            image, mime = _capture_camera()
-            self.ui.start_camera_stream()
-            self._vision_cam_active = True
-            print(f"[Vision] 📷 Camera: {len(image):,} bytes")
-            seen = "Camera"
-        else:
-            image, mime = _capture_screen()
-            print(f"[Vision] 🖥️  Screen: {len(image):,} bytes")
-            seen = "Screen"
+        try:
+            if angle == "camera":
+                image, mime = _capture_camera()
+                self.ui.start_camera_stream()
+                self._vision_cam_active = True
+                print(f"[Vision] 📷 Camera: {len(image):,} bytes")
+                seen = "Camera"
+            else:
+                image, mime = _capture_screen()
+                print(f"[Vision] 🖥️  Screen: {len(image):,} bytes")
+                seen = "Screen"
+        except BaseException:
+            # Nothing will be sent, so nothing would ever end the wait: every
+            # later look would be refused as "still processing".
+            self._vision_busy = False
+            self._vision_last_time = 0.0
+            raise
         self._pending_vision = (image, mime, user_text, angle)
         # The image is attached to this same exchange, so there is nothing to
         # stall for and nothing to announce. Asking for an acknowledgement here
@@ -2205,6 +2213,7 @@ class JarvisLive:
 
     def _tool_change_setting(self, args: dict) -> str:
         setting = str(args.get("setting") or "")
+        self._live.answer_before_reconnect()
         return self.ui.change_own_setting(setting, str(args.get("value") or ""))
 
     def _tool_arrange_windows(self, args: dict) -> str:
@@ -2366,22 +2375,7 @@ class JarvisLive:
         if canonical_status:
             status = status_labels[canonical_status]
         else:
-            failed = any(
-                marker in result_lower
-                for marker in (
-                    " failed",
-                    "failure",
-                    "error:",
-                    "permission denied",
-                    "action cancelled",
-                    "unknown tool",
-                    "not available",
-                    "disabled",
-                    "could not",
-                    "traceback",
-                )
-            )
-            status = "FAILED" if failed else "COMPLETE"
+            status = "FAILED" if outcome.reads_as_failure(result_text) else "COMPLETE"
         event = f"[TOOL {status}] {name} · {elapsed:.2f}s"
         if status in {"FAILED", "UNVERIFIED", "AWAITING USER"} and result_text:
             event += f" · {result_text[:180]}"
@@ -2830,7 +2824,7 @@ class JarvisLive:
                             # A completed, possibly silent turn is not a stuck
                             # socket. The warning below records the empty reply;
                             # cancel the timeout armed by its input transcript.
-                            self._live.server_spoke()
+                            self._live.turn_ended()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -3913,6 +3907,10 @@ class JarvisLive:
                 await self._save_session_summary()
             else:
                 asyncio.create_task(self._save_session_summary())
+
+    def sound_waiting(self) -> bool:
+        waiting = self.audio_in_queue
+        return self._is_speaking or (waiting is not None and not waiting.empty())
 
     async def waiting_to_reconnect(self) -> None:
         self.set_speaking(False)

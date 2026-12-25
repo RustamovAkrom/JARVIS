@@ -1334,6 +1334,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     else:
         return _run_unconfirmed(parameters, player, session_memory)
     from core import confirm
+    from core.i18n import t
 
     title = (
         "Send a WhatsApp message to the caller?"
@@ -1345,7 +1346,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     )
     return confirm.request(
         key="whatsapp_guard",
-        title=title,
+        title=t(title),
         detail=confirm.clip(message),
         run=lambda: _run_unconfirmed(parameters, player, session_memory),
         risk=confirm.Risk.HIGH,

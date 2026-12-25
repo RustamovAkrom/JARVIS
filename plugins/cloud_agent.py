@@ -603,8 +603,12 @@ def _online_lines() -> tuple:
 
             name = get_assistant_name()
             _online_cache[0] = (
-                "SYS: " + t("ui.log.online", name=name),
-                "SYS: " + t("ui.log.online_sleeping", name=name, phrase=phrase()),
+                "SYS: " + t("{name} online.", name=name),
+                "SYS: " + t(
+                    "{name} online — sleeping. Say “{phrase}” to wake me.",
+                    name=name,
+                    phrase=phrase(),
+                ),
             )
         except Exception:
             pass

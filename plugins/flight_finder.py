@@ -177,7 +177,7 @@ def _build_google_flights_url(
             f"Flights+from+{origin}+to+{destination}+on+{date}+returning+{return_date}"
         )
     else:
-        trip = f"Flights+from+{origin}+to+{destination}+on+{date}"
+        trip = f"One+way+flights+from+{origin}+to+{destination}+on+{date}"
 
     # Only the trip in words: Google Flights reads it from `q`. (A fixed
     # `tfs` was left here once — an encoded IST->LHR search on one date in
@@ -232,8 +232,8 @@ def _parse_flights_with_gemini(
     origin: str,
     destination: str,
     date: str,
-) -> list[dict]:
-    from google import genai as _genai
+) -> list[dict] | None:
+    """The flights on the page, or None when no model could read it."""
     from google.genai import types
 
     prompt = (
@@ -265,7 +265,7 @@ def _parse_flights_with_gemini(
         return flights if isinstance(flights, list) else []
     except Exception as e:
         print(f"[FlightFinder] ⚠️ Gemini parse failed: {e}")
-        return []
+        return None
 
 
 def _format_spoken(
@@ -465,6 +465,8 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
             origin, destination, date, return_date, passengers, cabin
         )
 
+        if raw_text.startswith("status=failed"):
+            return raw_text
         if not raw_text:
             return "Could not retrieve flight data. The page may not have loaded."
 
@@ -472,6 +474,13 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
             speak("Analysing the results now.")
 
         flights = _parse_flights_with_gemini(raw_text, origin, destination, date)
+        if flights is None:
+            # "No flights" would be untrue: nobody has read the page yet.
+            return (
+                "status=done where=browser - the results are open in the browser. "
+                "Tell the user the best two or three from this page text, and "
+                "nothing that is not in it: " + raw_text[:5000]
+            )
         spoken = _format_spoken(flights, origin, destination, date)
 
         if speak:

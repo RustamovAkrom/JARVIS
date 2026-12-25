@@ -502,12 +502,16 @@ def write_file(
             return write()
         # The old contents would be gone for good, so a person decides.
         from core import confirm
+        from core.i18n import t
 
         return confirm.request(
             key=f"file_controller.overwrite:{target}",
-            title=f"Replace {target.name}?",
-            detail=f"{target}\nThe current contents are too large to keep a copy "
-            "of, so replacing them cannot be undone.",
+            title=t("Replace {name}?", name=target.name),
+            detail=f"{target}\n"
+            + t(
+                "The current contents are too large to keep a copy of, so "
+                "replacing them cannot be undone."
+            ),
             run=write,
             risk=confirm.Risk.DESTRUCTIVE,
             action="file_controller.write",

@@ -189,6 +189,9 @@ class ConsoleUi:
         self.show_content(title, "\n".join([summary, *lines]))
 
     def open_project(self, path: str, entry_file: str = "") -> None:
+        from memory.config_manager import add_project_to_history
+
+        add_project_to_history(path)
         self._print(f"SYS: Project: {path}")
 
     def start_camera_stream(self) -> None: ...

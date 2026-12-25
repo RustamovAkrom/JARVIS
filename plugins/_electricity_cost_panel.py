@@ -269,7 +269,7 @@ class PowerCostBoard(lb.Board):
         hist = data.get("history", [])
         if len(hist) > 2:
             self._draw_sparkline(
-                p, x + card_w + 160, y + 36, card_w - 180, 75, hist, self.acc
+                p, x + card_w + 160, y + 36, card_w - 180, 54, hist, self.acc
             )
 
         # Card 3: Monthly Projection Banner

@@ -190,7 +190,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
         return confirm.request(
             key="gmail_send",
-            title=t("confirm.send_email", to=to),
+            title=t("Send an email to {to}", to=to),
             detail=confirm.clip(f"{subject}\n\n{body}" if subject else body),
             run=lambda: _run_unconfirmed(parameters, player, session_memory),
             risk=confirm.Risk.HIGH,

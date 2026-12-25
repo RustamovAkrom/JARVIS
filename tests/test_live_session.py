@@ -190,6 +190,28 @@ def test_a_new_voice_starts_a_fresh_conversation(world, core):
     assert core.ui.handles["chat-1"] is None
 
 
+def test_what_a_tool_changed_is_said_before_the_reconnect(world, core):
+    """A changed voice needs a new session, which cut the answer off."""
+    order = []
+
+    def change(setting, value):
+        core._on_voice_change()
+        return "Changed"
+
+    core.ui.change_own_setting = change
+
+    async def says_it(session):
+        core._tool_change_setting({"setting": "voice", "value": "Kore"})
+        await asyncio.sleep(0.4)
+        order.append(len(world.connects))
+        core._live.turn_ended()
+        await forever()
+
+    world.script = [says_it]
+    run(core, lambda: len(world.sessions) == 2 and core.session)
+    assert order == [1]
+
+
 def test_a_chat_reset_clears_that_chat_only(world, core):
     core.ui.handles["chat-2"] = "handle-2"
 

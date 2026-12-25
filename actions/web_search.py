@@ -85,7 +85,7 @@ def _gemini_search(query: str) -> str:
         raise
 
     text = ""
-    for part in response.candidates[0].content.parts:
+    for part in response.candidates[0].content.parts or []:
         if hasattr(part, "text") and part.text:
             text += part.text
 
@@ -117,22 +117,39 @@ def _get_ddgs():
         return DDGS
 
 
-def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
+def _ddg_text(query: str, **options) -> list[dict]:
+    """The rows of ddgs. "auto" picks its sources by chance and waits for the
+    ones that do not answer: from Tashkent 4 to 15 seconds, and sometimes no
+    result at all, where Yahoo alone answered every time in three."""
     DDGS = _get_ddgs()
-    results = []
+    problem = None
+    for source in ("yahoo", "auto"):
+        try:
+            with DDGS(timeout=6) as ddgs:
+                rows = list(ddgs.text(query, backend=source, **options) or [])
+            if rows:
+                return rows
+        except Exception as e:
+            problem = e
+    if problem:
+        print(f"[WebSearch] ⚠️ DDG text() failed: {problem}")
+    return []
+
+
+def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
     try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results):
-                results.append(
-                    {
-                        "title": r.get("title", ""),
-                        "snippet": r.get("body", ""),
-                        "url": r.get("href", ""),
-                    }
-                )
+        rows = _ddg_text(query, max_results=max_results)
     except Exception as e:
         print(f"[WebSearch] ⚠️ DDG text() failed: {e}")
-    return results
+        rows = []
+    return [
+        {
+            "title": r.get("title", ""),
+            "snippet": r.get("body", ""),
+            "url": r.get("href", ""),
+        }
+        for r in rows
+    ]
 
 
 def search_results(
@@ -145,33 +162,25 @@ def search_results(
     This helper deliberately avoids the conversational model pipeline and
     returns bounded data rows for plugins such as shop_assistant.
     """
-    DDGS = _get_ddgs()
     limit = max(1, min(int(max_results), 25))
     selected_region = str(region or "").strip() or "wt-wt"
     try:
-        with DDGS() as ddgs:
-            supports_region = True
-            try:
-                rows = ddgs.text(query, region=selected_region, max_results=limit)
-            except TypeError:
-                supports_region = False
-                rows = ddgs.text(query, max_results=limit)
-            except Exception:
-                # Some localities are not represented by a DuckDuckGo region
-                # code (for example, the app's "uz-en" market). Fall back to
-                # worldwide search rather than returning no offers at all.
-                rows = ddgs.text(query, region="wt-wt", max_results=limit)
-            if supports_region and not rows and selected_region != "wt-wt":
-                rows = ddgs.text(query, region="wt-wt", max_results=limit)
-            return [
-                {
-                    "title": str(row.get("title") or ""),
-                    "snippet": str(row.get("body") or ""),
-                    "url": str(row.get("href") or ""),
-                }
-                for row in rows
-                if isinstance(row, dict) and row.get("href")
-            ]
+        # Some localities are not a DuckDuckGo region (the app's "uz-en" market):
+        # then worldwide, rather than no offers at all.
+        rows = []
+        for where in dict.fromkeys((selected_region, "wt-wt")):
+            rows = _ddg_text(query, region=where, max_results=limit)
+            if rows:
+                break
+        return [
+            {
+                "title": str(row.get("title") or ""),
+                "snippet": str(row.get("body") or ""),
+                "url": str(row.get("href") or ""),
+            }
+            for row in rows
+            if isinstance(row, dict) and row.get("href")
+        ]
     except Exception as exc:
         print(f"[WebSearch] Structured search failed: {type(exc).__name__}: {exc}")
         return []
@@ -180,20 +189,30 @@ def search_results(
 def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     """DDG news search — returns actual articles, not website homepages."""
     DDGS = _get_ddgs()
-    results = []
-    try:
-        with DDGS() as ddgs:
-            for r in ddgs.news(query, max_results=max_results):
-                results.append(
-                    {
-                        "title": r.get("title", ""),
-                        "snippet": r.get("body", ""),
-                        "url": r.get("url", ""),
-                        "source": r.get("source", ""),
-                    }
+    rows: list[dict] = []
+    # "auto" takes whichever source answers first, and that was now and then a
+    # single headline under "here is the full list".
+    for source in ("yahoo", "bing", "auto"):
+        try:
+            with DDGS(timeout=6) as ddgs:
+                more = list(
+                    ddgs.news(query, max_results=max_results, backend=source) or []
                 )
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ DDG news() failed ({e}) — falling back to text search")
+        except Exception as e:
+            print(f"[WebSearch] ⚠️ DDG news() failed at {source}: {e}")
+            continue
+        rows = max(rows, more, key=len)
+        if len(rows) >= min(3, max_results):
+            break
+    results = [
+        {
+            "title": r.get("title", ""),
+            "snippet": r.get("body", ""),
+            "url": r.get("url", ""),
+            "source": r.get("source", ""),
+        }
+        for r in rows
+    ]
     # Also covers the legacy-package case, where news() returns an empty list
     # instead of raising.
     if not results:
@@ -258,7 +277,7 @@ def _gemini_headlines(n: int = 5) -> tuple[list[str], str]:
         return [], ""
 
     raw = ""
-    for part in response.candidates[0].content.parts:
+    for part in response.candidates[0].content.parts or []:
         if hasattr(part, "text") and part.text:
             raw += part.text
 
@@ -302,8 +321,8 @@ def _news(query: str) -> str:
     then 429'd for everything else (research/compare), which are the modes that
     actually need a synthesised answer.
 
-    DDG news returns in well under a second and gives raw headlines, which is
-    exactly what the briefing wants, so it goes first and Gemini is only touched
+    DDG news takes two or three seconds, more on the first use (measured from
+    Tashkent: 5 s was too short), and gives raw headlines, which is exactly what the briefing wants, so it goes first and Gemini is only touched
     when DDG comes back empty.
     """
     gemini_query = f"latest news today: {query}" if query else "top world news today"
@@ -312,7 +331,7 @@ def _news(query: str) -> str:
     def _ddg_attempt() -> str:
         return _format_news(ddg_query, _ddg_news(ddg_query, max_results=8))
 
-    text = _run_bounded(_ddg_attempt, timeout=5.0, label="DDG news")
+    text = _run_bounded(_ddg_attempt, timeout=12.0, label="DDG news")
     if text and len(text) > 60 and not text.startswith("No news found"):
         return text
 
@@ -369,6 +388,8 @@ def _compare(items: list[str], aspect: str) -> str:
             all_results[item] = _ddg_search(f"{item} {aspect}", max_results=3)
         except Exception:
             all_results[item] = []
+    if not any(all_results.values()):
+        return f"No results found for: {', '.join(items)}"
 
     lines = []
     for item in items:

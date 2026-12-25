@@ -22,6 +22,7 @@ pyautogui = LazyModule("pyautogui", _configure_pyautogui)
 pyperclip = LazyModule("pyperclip")
 
 from core import confirm, outcome
+from core.i18n import t
 from core.system.network import toggle_wifi
 from core.system.power import lock_screen, restart, screen_off, shut_down
 from core.system.process import HIDDEN
@@ -930,8 +931,8 @@ def computer_settings(
             )
         return confirm.request(
             key=action,
-            title=title,
-            detail=detail,
+            title=t(title),
+            detail=t(detail),
             run=lambda f=func, a=action: (f(), f"{a} done.")[1],
             risk=confirm.Risk.PRIVILEGED,
             action=f"computer_settings.{action}",

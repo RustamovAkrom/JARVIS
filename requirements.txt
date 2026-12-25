@@ -84,11 +84,13 @@ paho-mqtt                    # printer_control — MQTT printers
 openpyxl                     # excel_writer — spreadsheet output
 youtube-transcript-api       # youtube_video — transcript fetch for summaries
 pygetwindow                  # game_updater, chat_takeover — window geometry
+sgp4                         # planet_watch — when the space station passes over
+tzfpy                        # weather, planet_watch — a place's own time zone
+plyer                        # reminder — the notification itself
 
 # ── Windows-only (pip skips these automatically on macOS / Linux) ─────────────
 comtypes;   sys_platform == "win32"
 pycaw;      sys_platform == "win32"
-win10toast; sys_platform == "win32"
 pywin32;    sys_platform == "win32"
 wmi;        sys_platform == "win32"
 winrt-Windows.UI.Notifications.Management>=4!10.0.28000.2705,<5!0; sys_platform == "win32"

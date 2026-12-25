@@ -228,8 +228,8 @@ def _weather_facts(fc: dict) -> str:
 
     now, daily = fc["current"], fc["daily"]
     facts = [
-        f"Now {now['temperature_2m']:.0f}°C, {sky(now['weather_code'])}, feels like "
-        f"{now['apparent_temperature']:.0f}°C, wind {now['wind_speed_10m']:.0f} km/h."
+        f"Now {now['temperature_2m']:z.0f}°C, {sky(now['weather_code'])}, feels like "
+        f"{now['apparent_temperature']:z.0f}°C, wind {now['wind_speed_10m']:.0f} km/h."
     ]
     for i, day in enumerate(daily["time"][:7]):
         low, high = daily["temperature_2m_min"][i], daily["temperature_2m_max"][i]
@@ -239,7 +239,7 @@ def _weather_facts(fc: dict) -> str:
             daily["precipitation_probability_max"][i], daily["precipitation_sum"][i]
         )
         facts.append(
-            f"{day}: {low:.0f} to {high:.0f}°C, {sky(daily['weather_code'][i])}, "
+            f"{day}: {low:z.0f} to {high:z.0f}°C, {sky(daily['weather_code'][i])}, "
             f"rain {rain}."
         )
     return " ".join(facts) + " Say briefly only what was asked about."
@@ -279,14 +279,7 @@ def _weather(player, lb, city: str, when: str) -> str:
         f"Weather for {place.get('name')}: {fc['current']['temperature_2m']}°C"
         + (f" (on the {cover})" if cover else ""),
     )
-    try:
-        from actions.weather_report import facts_for
-
-        facts = facts_for(city, when)  # the same numbers, cached a moment ago
-    except ImportError:  # a host whose weather tool only opens a page
-        facts = _weather_facts(fc)
-    except Exception as e:
-        facts = f"(the facts could not be written: {type(e).__name__})"
+    facts = _weather_facts(fc)
     return (
         f"A live weather panel is now {_where(cover)}. "
         if shown

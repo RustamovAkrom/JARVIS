@@ -22,7 +22,6 @@ TOOL = {
             "date_to": {"type": "STRING", "description": "Inclusive YYYY-MM-DD"},
             "days": {"type": "INTEGER"},
             "everything": {"type": "BOOLEAN"},
-            "confirmed": {"type": "BOOLEAN"},
         },
         "required": ["action"],
     },
@@ -67,8 +66,9 @@ def handle(parameters: dict) -> str:
                 f"Retention set to {cfg['days']} days. Deleted {deleted} older day(s)."
             )
         if action == "forget":
-            if not p.get("confirmed"):
-                return "Deletion not performed. Ask the user to confirm the date range or all history first."
+            # The person has just confirmed it on the screen (core/tool_policy).
+            if not (p.get("everything") or p.get("date_from") or p.get("date_to")):
+                return "Deletion not performed. Ask the user which dates, or whether everything."
             conv.flush()
             deleted = conv.forget(
                 p.get("date_from"),

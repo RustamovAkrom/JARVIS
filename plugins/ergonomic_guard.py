@@ -132,8 +132,10 @@ def _quick_webcam_posture() -> tuple[bool, str]:
     try:
         import cv2
 
-        cap = cv2.VideoCapture(0)
-        if not cap.isOpened():
+        from core import cameras
+
+        cap = cameras.open_live()
+        if cap is None:
             return False, "Camera is busy or unavailable"
 
         # Warmup frame

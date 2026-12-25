@@ -58,6 +58,9 @@ def _place_label(place: dict) -> str:
     )
 
 
+_last_city = ""  # what "refresh" means when no city is named
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     """Fetch weather using the shared MET Norway pipeline and open the HUD board."""
     params = parameters if isinstance(parameters, dict) else {}
@@ -78,7 +81,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action not in {"open", "refresh"}:
         return "Weather dashboard action must be open, refresh, or close."
 
+    global _last_city
     city = str(params.get("city") or "").strip()
+    if not city and action == "refresh":
+        city = _last_city
     if not city:
         return "Which city should I show in the weather dashboard?"
     if player is None:
@@ -114,6 +120,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             current.get("weather_code", 0), ("weather conditions", "cloud")
         )[0].lower()
         label = _place_label(place) or city
+        _last_city = city
         return f"Weather dashboard opened for {label}: {temperature}°C, {condition}."
     except Exception as exc:
         return f"I couldn't load the weather for {city}: {type(exc).__name__}: {exc}"

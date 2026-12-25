@@ -59,14 +59,6 @@ except Exception:
 
 if not notified:
     try:
-        from win10toast import ToastNotifier
-        ToastNotifier().show_toast("J.A.R.V.I.S Reminder", message, duration=15, threaded=False)
-        notified = True
-    except Exception:
-        pass
-
-if not notified:
-    try:
         import subprocess
         subprocess.run(["msg", "*", "/TIME:30", message], check=False)
     except Exception:

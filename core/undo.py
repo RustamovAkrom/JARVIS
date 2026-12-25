@@ -40,6 +40,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from core.i18n import t
+
 # How many reversible operations we keep. Ten is roughly "this conversation":
 # far enough back to catch a mistake you noticed a few commands later, short
 # enough that a closure holding a file's old contents cannot pile up in RAM.
@@ -126,9 +128,11 @@ def request_undo() -> str:
 
     return confirm.request(
         key="undo",
-        title=f"Undo: {entry.label}?",
-        detail="This removes the file that was made, or replaces its contents with "
-        "the earlier ones. Changes made to it since then are lost.",
+        title=t("Undo: {what}?", what=entry.label),
+        detail=t(
+            "This removes the file that was made, or replaces its contents with "
+            "the earlier ones. Changes made to it since then are lost."
+        ),
         run=run,
         risk=confirm.Risk.DESTRUCTIVE,
         action="undo",

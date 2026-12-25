@@ -66,13 +66,16 @@ def test_pointer_verification_fails_closed_when_position_cannot_be_read():
 
 def test_web_search_falls_back_when_market_region_is_unsupported():
     class FakeDDGS:
+        def __init__(self, timeout=None):
+            pass
+
         def __enter__(self):
             return self
 
         def __exit__(self, *_args):
             return False
 
-        def text(self, query, *, region, max_results):
+        def text(self, query, *, region, max_results, backend):
             if region == "uz-en":
                 raise ValueError("unsupported region")
             assert region == "wt-wt"
@@ -108,13 +111,16 @@ def test_shop_assistant_search_returns_empty_when_provider_fails():
 
 def test_web_search_structured_helper_returns_bounded_rows_and_region():
     class FakeDDGS:
+        def __init__(self, timeout=None):
+            pass
+
         def __enter__(self):
             return self
 
         def __exit__(self, *_args):
             return False
 
-        def text(self, query, *, region, max_results):
+        def text(self, query, *, region, max_results, backend):
             assert query == "desk chair"
             assert region == "uz-en"
             assert max_results == 3

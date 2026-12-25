@@ -67,6 +67,7 @@ from enum import IntEnum
 from typing import Any, Callable, Optional
 
 from core import approval_log, trust
+from core.i18n import t
 
 _trust = trust  # request() has an argument of that name
 
@@ -269,9 +270,9 @@ def request(
     )
     if trust and trust.whole_request:
         detail += (
-            f"\nThis allows {trust.label} until your next request."
+            "\n" + t("This allows {what} until your next request.", what=trust.label)
             if covers_request
-            else "\nThis allows only this one step."
+            else "\n" + t("This allows only this one step.")
         )
     # For the log only: a caller's key may contain a path or an address.
     action = action or re.split(r"[:\s]", str(key))[0]

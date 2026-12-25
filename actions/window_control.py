@@ -32,6 +32,7 @@ import subprocess
 import time
 
 from core import outcome
+from core.i18n import t
 
 _OS = platform.system()
 _ACTIONS = (
@@ -497,8 +498,8 @@ def _close_others(keep: list[str]) -> str:
 
     return confirm.request(
         key="close_others",
-        title=f"Close {len(apps)} apps",
-        detail=f"{listed} (kept: {', '.join(keep) or 'nothing'})",
+        title=t("Close these programs: {count}?", count=len(apps)),
+        detail=f"{listed}\n" + t("Stays open: {names}", names=", ".join(keep) or "-"),
         run=run,
         risk=confirm.Risk.DESTRUCTIVE,
         action="window_control.close_others",

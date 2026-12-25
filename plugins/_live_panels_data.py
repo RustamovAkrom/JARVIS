@@ -715,7 +715,7 @@ def weather_panel(place: dict, fc: dict):
         curves = (
             Curve(
                 w["day"],
-                f"{low:.0f}° … {high:.0f}°",
+                f"{low:z.0f}° … {high:z.0f}°",
                 tuple(hours),
                 low - 1,
                 high + 1,
@@ -733,17 +733,17 @@ def weather_panel(place: dict, fc: dict):
         days.append(
             Row(
                 name,
-                f"{low:.0f}° … {high:.0f}°",
+                f"{low:z.0f}° … {high:z.0f}°",
                 f"{sky(daily['weather_code'][i])}, {rain}",
             )
         )
     return Panel(
         key="weather",
         title=", ".join(filter(None, (place.get("name"), place.get("country")))),
-        subtitle=f"{now['temperature_2m']:.0f}°C, {sky(now['weather_code'])}",
+        subtitle=f"{now['temperature_2m']:z.0f}°C, {sky(now['weather_code'])}",
         curves=curves,
         rows=(
-            Row(w["feels"], f"{now['apparent_temperature']:.0f}°C"),
+            Row(w["feels"], f"{now['apparent_temperature']:z.0f}°C"),
             Row(w["wind"], f"{now['wind_speed_10m']:.0f} {w['kmh']}"),
             Row(w["humidity"], f"{now['relative_humidity_2m']}%"),
             *days,

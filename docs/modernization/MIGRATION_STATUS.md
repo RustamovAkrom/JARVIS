@@ -71,6 +71,21 @@ Defects found and fixed in Phase 2:
 | B42 | The server body read `core/prompt.txt`, but the file is called `promt.txt`. It therefore ran without the rules about judgement, voice and foreign text, and the file was missing from the list of files to send | `test_the_server_has_the_same_character` |
 | B43 | Videos stuttered for the first seconds, stopped in the middle, or did not open at all | `tests/test_streamed.py` |
 | B44 | Electricity board: every text stood a line too low, so numbers covered each other and the buttons were cut | Looked at in both windows |
+| B45 | Presence was always "not running" | `test_presence_action` |
+| B46 | News, search and prices: cut off at 5 s, empty, or a single headline, because the source was picked by chance. Yahoo first now | `tests/test_web_search.py` |
+| B47 | CSV files in another encoding, a project opened in the new window, the weather's "refresh", the tariff of the electricity board: each failed or was not kept | `tests/test_answers_of_tools.py` |
+| B48 | Answers such as "memory disabled" were marked as FAILED | `tests/test_answers_of_tools.py` |
+| B49 | The core did not end after the posture check: the camera was held | Run again, it ends |
+| B50 | Questions were in English, some showed only a key such as `confirm.run_code`, and "Run code" did not say which file | `test_questions_are_asked_in_the_language_of_the_person`, `test_code_without_a_file_is_not_asked_about` |
+| B51 | "Forget all conversations" deleted nothing after the approval | `test_a_confirmed_deletion_of_all_history_happens` |
+| B52 | A setting changed by voice that needs a new session cut the answer off | `test_what_a_tool_changed_is_said_before_the_reconnect` |
+| B53 | The weather opened a web page and told the model nothing | `test_the_weather_is_told_and_not_searched_for` |
+| B54 | A failed look at the screen blocked all later ones; a busy camera ended in an AttributeError | `test_a_camera_in_use_is_said_to_be_in_use` |
+| B55 | Speaker mute and unmute failed on some worker threads (COM) | `test_the_sound_switch_works_on_any_thread` |
+| B56 | Reading and clicking in the browser needed Chrome. Now the person's own browser, Yandex included, or another one that is installed | `test_a_browser_that_is_there_is_controlled` |
+| B57 | Flights: "none found" when no model had read the page; the price was for a return trip | `test_unread_flights_are_not_said_to_be_missing` |
+| B58 | Songs and videos could be fetched by link only, although people say a name; a link inside a playlist fetched the whole list | `test_a_song_can_be_fetched_by_its_name` |
+| B59 | Boards: at 125 % a row of pixels was missing in many texts, and letters lost their bars | Looked at on three boards |
 
 **Which profiles take over older data**
 

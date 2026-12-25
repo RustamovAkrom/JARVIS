@@ -453,9 +453,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if new_rate is not None:
                 try:
                     r_val = float(new_rate)
-                    from memory.config_manager import set_plugin_setting
+                    from memory.config_manager import save_plugin_config
 
-                    set_plugin_setting(_NS, "tariff_per_kwh", f"{r_val:.2f}")
+                    save_plugin_config(_NS, {"tariff_per_kwh": f"{r_val:.2f}"})
                     return f"Updated electricity tariff rate to {r_val:.2f} per unit (kWh), sir."
                 except Exception as e:
                     return f"Could not save tariff rate: {e}"

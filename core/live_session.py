@@ -34,6 +34,7 @@ STALL_LIMIT = 30.0
 _CHECK_EVERY = 2
 # Seconds the goodbye may take after a shutdown request.
 _GOODBYE_LIMIT = 20
+_ANSWER_FIRST_LIMIT = 15  # s, for the words and again for their sound
 _QUEUE_LIMIT = 20
 
 _NETWORK_ERRORS = (
@@ -84,6 +85,9 @@ class Host(Protocol):
     def input_paused(self) -> bool:
         """Nobody can speak now: muted, asleep, or the talk key is up."""
 
+    def sound_waiting(self) -> bool:
+        """An answer is being read aloud, or waits for the speakers."""
+
     def session_opening(self) -> None:
         """Before the first message: reset what belongs to one session."""
 
@@ -116,6 +120,8 @@ class LiveSession:
         self._reconnect_event: asyncio.Event | None = None
         self._reconnect = Reconnect()
         self._reconnect_reason = ""
+        # Set while an answer is to be heard before a reconnect cuts it off.
+        self._answer_first: float | None = None
         # Set while a sent message waits for the first sign of an answer.
         self._answer_due: float | None = None
         self._queued: list[tuple[str, str]] = []
@@ -232,6 +238,15 @@ class LiveSession:
     def server_spoke(self) -> None:
         self._answer_due = None
 
+    def turn_ended(self) -> None:
+        self._answer_due = self._answer_first = None
+
+    def answer_before_reconnect(self) -> None:
+        """A tool is about to change what only a new session takes over. What
+        the model says about it comes first: a reconnect now would swallow it,
+        and the person would hear nothing at all."""
+        self._answer_first = time.monotonic() + _ANSWER_FIRST_LIMIT
+
     async def watch_answers(self) -> None:
         """Rebuild the session when a message goes unanswered for too long."""
         while True:
@@ -266,6 +281,13 @@ class LiveSession:
             # A switch asked for while connecting may already be in effect.
             if reason != "chat switched" or self.open_chat_id != self.chat_id:
                 break
+        if reason in ("new voice", "settings"):
+            while time.monotonic() < (self._answer_first or 0):
+                await asyncio.sleep(0.1)
+            end = time.monotonic() + _ANSWER_FIRST_LIMIT
+            while self._host.sound_waiting() and time.monotonic() < end:
+                await asyncio.sleep(0.1)
+        self._answer_first = None
         self._ui.write_log(
             f"SYS: Applying {reason} — reconnecting"
             + ("..." if request.keep_context else " (starting a fresh conversation)...")

@@ -162,9 +162,16 @@ def _win_endpoint_volume():
     """
     from ctypes import POINTER, cast
 
+    import comtypes
     from comtypes import CLSCTX_ALL
     from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 
+    # Tools run on worker threads, and COM starts separately on each of them:
+    # "unmute" worked or not depending on which thread got it.
+    try:
+        comtypes.CoInitialize()
+    except OSError:
+        pass  # this thread has COM already, in its other mode
     speakers = AudioUtilities.GetSpeakers()
     endpoint = getattr(speakers, "EndpointVolume", None)
     if endpoint is not None:

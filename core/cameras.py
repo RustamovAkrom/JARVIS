@@ -592,6 +592,16 @@ class Camera:
                 time.sleep(0.5)
         return any(self._try(i) for i in self._order() if i != self.preferred)
 
+    @property
+    def last_error(self) -> str:
+        """Why no camera films, in words; "" while one does."""
+        if self.cap is not None:
+            return ""
+        holder = in_use_by()
+        if holder:
+            return f"{holder} is using the camera"
+        return "no camera on this computer shows a live picture"
+
     def read(self) -> np.ndarray | None:
         """The next frame; None while no camera films anything."""
         if not self.open():
