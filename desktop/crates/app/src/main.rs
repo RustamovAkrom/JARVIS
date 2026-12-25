@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod book;
 mod desk;
 mod drawing;
 mod lesson;
@@ -28,7 +29,9 @@ use std::rc::Rc;
 gpui_kit::assets::icon_assets!(
     MoreIcons,
     [
+        Activity,
         ArrowLeft,
+        Bell,
         Bot,
         Brain,
         CalendarClock,
@@ -36,6 +39,8 @@ gpui_kit::assets::icon_assets!(
         Cpu,
         ExternalLink,
         Link,
+        ListChecks,
+        MessagesSquare,
         MicOff,
         Minus,
         OctagonX,
@@ -73,6 +78,10 @@ impl AssetSource for Icons {
 fn every_icon_exists() {
     for name in [
         "mic",
+        "activity",
+        "bell",
+        "list-checks",
+        "messages-square",
         "mic-off",
         "octagon-x",
         "settings",
@@ -115,6 +124,7 @@ fn main() {
             KeyBinding::new("escape", Escape, Some("Assistant")),
             KeyBinding::new("escape", Escape, Some("Sheet")),
             KeyBinding::new("escape", Escape, Some("Settings")),
+            KeyBinding::new("escape", Escape, Some("Book")),
             KeyBinding::new("escape", Escape, Some("Lesson")),
             KeyBinding::new("left", lesson::Back, Some("Lesson")),
             KeyBinding::new("right", lesson::On, Some("Lesson")),

@@ -88,6 +88,27 @@
         "id": "Привет, o‘zbek",
         "value": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "records.open",
+      "payload": {
+        "page": "activity",
+        "id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "records.close",
+      "payload": {}
+    },
+    {
+      "type": "records.act",
+      "payload": {
+        "page": "activity",
+        "id": "Привет, o‘zbek",
+        "act": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek",
+        "when": "Привет, o‘zbek"
+      }
     }
   ],
   "events": [
@@ -323,6 +344,77 @@
     {
       "type": "settings.asked",
       "payload": {}
+    },
+    {
+      "type": "records",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "page": "activity",
+        "records": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "mark": "failed",
+            "buttons": [
+              {
+                "act": "Привет, o‘zbek",
+                "label": "Привет, o‘zbek",
+                "confirm": "Привет, o‘zbek",
+                "takes": "Привет, o‘zbek",
+                "when": "Привет, o‘zbek"
+              }
+            ],
+            "opens": true
+          }
+        ],
+        "buttons": [
+          {
+            "act": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek",
+            "confirm": "Привет, o‘zbek",
+            "takes": "Привет, o‘zbek",
+            "when": "Привет, o‘zbek"
+          }
+        ],
+        "opened": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "mark": "failed",
+            "buttons": [
+              {
+                "act": "Привет, o‘zbek",
+                "label": "Привет, o‘zbek",
+                "confirm": "Привет, o‘zbek",
+                "takes": "Привет, o‘zbek",
+                "when": "Привет, o‘zbek"
+              }
+            ],
+            "opens": true
+          }
+        ],
+        "parts": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "records.asked",
+      "payload": {
+        "page": "activity"
+      }
+    },
+    {
+      "type": "records.told",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
     },
     {
       "type": "question",

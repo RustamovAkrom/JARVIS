@@ -595,11 +595,18 @@ TOOL_DECLARATIONS = [
             "Opens JARVIS's own settings window: language, voice, microphone, "
             "computer control, memory, API key, plugins. Call it when the user "
             "wants to see or change a setting of the assistant itself, in any "
-            "language. It changes nothing. Not for the system settings."
+            "language. It changes nothing. Not for the system settings. With "
+            "`page` it shows a list instead: earlier chats, background tasks, "
+            "reminders, or activity, which is what JARVIS did."
         ),
         "parameters": {
             "type": "OBJECT",
-            "properties": {},
+            "properties": {
+                "page": {
+                    "type": "STRING",
+                    "enum": ["settings", "chats", "tasks", "reminders", "activity"],
+                }
+            },
         },
     },
     {
@@ -2138,7 +2145,11 @@ class JarvisLive:
             return "No topics are being monitored."
         return "Specify action (add/remove/list) and a topic."
 
-    def _tool_show_settings(self, _args: dict) -> str:
+    def _tool_show_settings(self, args: dict) -> str:
+        page = str(args.get("page") or "")
+        if page in ("chats", "tasks", "reminders", "activity"):
+            self.ui.show_records(page)
+            return f"The window with the {page} is opening. The user acts there."
         self.ui.show_settings()
         return "The settings window is opening. The user changes the settings there."
 

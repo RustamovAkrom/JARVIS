@@ -34,6 +34,8 @@ _ENUMS = {
     m.Accent: "Accent",
     m.Playing: "Playing",
     m.LessonAct: "LessonAct",
+    m.RecordPage: "RecordPage",
+    m.RecordMark: "RecordMark",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -115,6 +117,9 @@ def source() -> str:
         m.Setting,
         m.SettingGroup,
         m.SettingPage,
+        m.RecordButton,
+        m.Record,
+        m.RecordPart,
         m.Problem,
     ):
         out += _doc(model.__doc__)

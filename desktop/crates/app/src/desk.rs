@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::*;
-use jarvis_protocol::{Command, Curve, Event, LessonAct, Meter, Row, State};
+use jarvis_protocol::{Command, Curve, Event, LessonAct, Meter, RecordPage, Row, State};
 
+use crate::book::{self, Book};
 use crate::lesson::{self, Lesson};
 use crate::link::{Link, Update};
 use crate::settings::{self, Settings};
@@ -49,7 +50,8 @@ pub struct Desk {
     /// Closed by the person. Older pictures of it may still arrive until the
     /// core confirms, and must not open it again.
     closing: BTreeSet<String>,
-    settings: Option<Office>,
+    settings: Option<Office<Settings>>,
+    book: Option<Office<Book>>,
     lesson: Option<Class>,
     /// Closed by the person; older steps may still arrive until the core agrees.
     lesson_closing: bool,
@@ -62,8 +64,8 @@ struct Class {
     _opening: Task<()>,
 }
 
-struct Office {
-    view: Option<Entity<Settings>>,
+struct Office<V> {
+    view: Option<Entity<V>>,
     _opening: Task<()>,
 }
 
@@ -76,6 +78,7 @@ impl Desk {
             shown: BTreeMap::new(),
             closing: BTreeSet::new(),
             settings: None,
+            book: None,
             lesson: None,
             lesson_closing: false,
         }
@@ -88,6 +91,11 @@ impl Desk {
                 self.end_panels(cx);
                 self.end_lesson(cx);
                 self.close_settings(cx);
+                self.close_book(cx);
+            }
+            Update::Refused(Command::OpenRecords { .. } | Command::ActOnRecord { .. }, problem) => {
+                let text = problem.message.clone();
+                self.with_book(cx, |view, cx| view.told(false, text, cx));
             }
             Update::Refused(Command::ChangeSetting { id, .. }, problem) => {
                 let (id, text) = (id.clone(), problem.message.clone());
@@ -105,12 +113,37 @@ impl Desk {
                 self.end_panels(cx);
                 self.end_lesson(cx);
                 self.with_settings(cx, |view, _| view.connected_again());
+                self.with_book(cx, |view, _| view.connected_again());
             }
             Event::StateChanged {
                 state: State::Locked,
             } => {
                 self.close_settings(cx);
+                self.close_book(cx);
                 self.end_lesson(cx);
+            }
+            Event::RecordsAsked { page } => self.open_book(Some(page), cx),
+            Event::RecordsShown {
+                language,
+                page,
+                records,
+                buttons,
+                opened,
+                parts,
+            } => {
+                self.language = Language::from_code(&language);
+                let shown = book::Shown {
+                    page,
+                    records,
+                    buttons,
+                    opened: opened.into_iter().next(),
+                    parts,
+                };
+                let language = self.language;
+                self.with_book(cx, |view, cx| view.show(language, shown, cx));
+            }
+            Event::RecordTold { ok, text } => {
+                self.with_book(cx, |view, cx| view.told(ok, text, cx));
             }
             Event::SettingsAsked {} => self.open_settings(cx),
             Event::SettingsShown { language, pages } => {
@@ -276,6 +309,64 @@ impl Desk {
         });
     }
 
+    fn with_book(&self, cx: &mut Context<Self>, what: impl FnOnce(&mut Book, &mut Context<Book>)) {
+        if let Some(view) = self.book.as_ref().and_then(|one| one.view.as_ref()) {
+            view.update(cx, what);
+        }
+    }
+
+    /// Shows this page, or the one that is open already when none is named.
+    pub fn open_book(&mut self, page: Option<RecordPage>, cx: &mut Context<Self>) {
+        if self.book.is_some() {
+            let view = self.book.as_ref().and_then(|office| office.view.clone());
+            cx.defer(move |cx| {
+                let Some(view) = view else { return };
+                if let Some(page) = page {
+                    view.update(cx, |view, cx| view.turn_to(page, cx));
+                }
+                let window = view.read(cx).window;
+                let _ = window.update(cx, |_, window, _| window.activate_window());
+            });
+            return;
+        }
+        let (link, language) = (self.link.clone(), self.language);
+        let page = page.unwrap_or(RecordPage::Chats);
+        let desk = cx.weak_entity();
+        let options = settings::options(cx);
+        let opened = cx.open_window(options, move |window, cx| {
+            let view = cx.new(|cx| Book::new(page, link, language, desk.clone(), window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(office) = &mut desk.book {
+                    office.view = Some(view.clone());
+                }
+            });
+            cx.new(|cx| base::Root::new(view, window, cx))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the lists could not be opened: {error}");
+                let _ = desk.update(cx, |desk, _| desk.book_closed());
+            }
+        });
+        self.book = Some(Office {
+            view: None,
+            _opening: opening,
+        });
+    }
+
+    pub fn book_closed(&mut self) {
+        self.book = None;
+    }
+
+    fn close_book(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = self.book.take().and_then(|office| office.view) {
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+    }
+
     fn teach(&mut self, shown: lesson::Shown, cx: &mut Context<Self>) {
         if let Some(class) = &mut self.lesson {
             class.shown = shown.clone();
@@ -366,6 +457,12 @@ impl Desk {
         }
         self.end_lesson(cx);
         self.close_settings(cx);
+        self.close_book(cx);
+    }
+
+    #[cfg(test)]
+    pub fn book(&self) -> Option<Entity<Book>> {
+        self.book.as_ref()?.view.clone()
     }
 
     #[cfg(test)]

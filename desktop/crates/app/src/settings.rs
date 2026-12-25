@@ -23,12 +23,12 @@ use crate::platform;
 use crate::style::follow_theme;
 use crate::words::{Language, Word};
 
-const SIDE: f32 = 236.0;
+pub const SIDE: f32 = 236.0;
 const CONTROL: f32 = 270.0;
 /// Narrower than this the list of pages is only pictures.
-const NARROW: f32 = 820.0;
+pub const NARROW: f32 = 820.0;
 /// Narrower than this a control stands under its words.
-const SINGLE: f32 = 620.0;
+pub const SINGLE: f32 = 620.0;
 /// So many letters fit when the choices of a setting stand side by side.
 const SIDE_BY_SIDE: usize = 34;
 const ON: &str = "on";
@@ -982,12 +982,17 @@ fn squares(id: SharedString, label: String, value: &str) -> impl IntoElement + u
 }
 
 /// A row that is pressed, with its words on the left.
-fn line(id: String, label: String, icon: Option<&'static str>, colors: &Colors) -> Stateful<Div> {
+pub fn line(
+    id: String,
+    label: String,
+    icon: Option<&'static str>,
+    colors: &Colors,
+) -> Stateful<Div> {
     pressed(id, label.clone(), icon, colors).child(div().min_w_0().child(label))
 }
 
 /// The same with its words only read out.
-fn pressed(
+pub fn pressed(
     id: String,
     label: String,
     icon: Option<&'static str>,
@@ -1014,7 +1019,7 @@ fn pressed(
         .children(icon.map(|icon| Icon::empty().path(icon)))
 }
 
-fn small(colors: &Colors, text: &str) -> Div {
+pub fn small(colors: &Colors, text: &str) -> Div {
     div()
         .text_size(dp(13.0))
         .text_color(colors.soft)

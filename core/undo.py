@@ -92,6 +92,16 @@ def peek() -> str:
         return _stack[-1].label if _stack else ""
 
 
+def latest() -> tuple[str, str] | None:
+    """The same label with a name for this very change, so that a window can tell
+    whether it is still the last one."""
+    with _lock:
+        if not _stack:
+            return None
+        last = _stack[-1]
+        return f"{last.at}-{id(last)}", last.label
+
+
 def history() -> list[str]:
     """Most recent first — used by the UI panel and the `undo` tool's list mode."""
     with _lock:

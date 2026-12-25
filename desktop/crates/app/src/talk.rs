@@ -159,7 +159,13 @@ impl Talk {
             Event::SettingsShown { language, .. } => {
                 self.language = Language::from_code(&language);
             }
-            Event::SettingTold { .. } | Event::SettingsAsked {} => {}
+            Event::RecordsShown { language, .. } => {
+                self.language = Language::from_code(&language);
+            }
+            Event::SettingTold { .. }
+            | Event::SettingsAsked {}
+            | Event::RecordsAsked { .. }
+            | Event::RecordTold { .. } => {}
             Event::Question {
                 id,
                 nonce,

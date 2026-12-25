@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 6
+MINOR = 7
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -42,6 +42,8 @@ Theme = Literal["system", "light", "dark", "contrast"]
 Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
+RecordPage = Literal["chats", "tasks", "reminders", "activity"]
+RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -166,6 +168,31 @@ class ChangeSetting(Message):
     type = "settings.change"
     id: Short
     value: Text
+
+
+class OpenRecords(Message):
+    """Show one list, and in it all of one record unless `id` is "". It is sent
+    again whenever it changes, until `records.close`."""
+
+    type = "records.open"
+    page: RecordPage
+    id: Short
+
+
+class CloseRecords(Message):
+    type = "records.close"
+
+
+class ActOnRecord(Message):
+    """Press a button that the list has now, see jarvis_core/records.py. `id` is
+    the record, or "" for a button of the whole list."""
+
+    type = "records.act"
+    page: RecordPage
+    id: Short
+    act: Short
+    text: Annotated[str, StringConstraints(max_length=20_000)]
+    when: Short
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -410,6 +437,60 @@ class SettingTold(Message):
     text: Text
 
 
+class RecordButton(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    act: Short
+    label: Text
+    confirm: Text  # ask this first, or ""
+    takes: Text  # what to write for it, or "" when it needs no words
+    when: Text  # how to write the time it needs, or ""
+
+
+class Record(BaseModel):
+    """One chat, task, reminder or thing that happened."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    note: Text
+    mark: RecordMark
+    buttons: list[RecordButton]
+    opens: bool  # there is more to read, ask with `records.open`
+
+
+class RecordPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    label: Text
+    text: Text
+
+
+class RecordsShown(Message):
+    """One list as it is now, and all of the record that was opened in it."""
+
+    type = "records"
+    language: Short
+    page: RecordPage
+    records: list[Record]
+    buttons: list[RecordButton]
+    opened: list[Record]  # one or none
+    parts: list[RecordPart]
+
+
+class RecordsAsked(Message):
+    """The person asked, in words, to see this list."""
+
+    type = "records.asked"
+    page: RecordPage
+
+
+class RecordTold(Message):
+    """How the last button went. The new list came before this."""
+
+    type = "records.told"
+    ok: bool
+    text: Text
+
+
 class PanelHidden(Message):
     """A panel is closed, also after the person closed it."""
 
@@ -476,6 +557,9 @@ COMMANDS: tuple[type[Message], ...] = (
     ControlLesson,
     OpenSettings,
     ChangeSetting,
+    OpenRecords,
+    CloseRecords,
+    ActOnRecord,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -494,6 +578,9 @@ EVENTS: tuple[type[Message], ...] = (
     SettingsShown,
     SettingTold,
     SettingsAsked,
+    RecordsShown,
+    RecordsAsked,
+    RecordTold,
     Question,
     QuestionClosed,
     Trusted,

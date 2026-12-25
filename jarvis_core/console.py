@@ -34,7 +34,11 @@ class ConsoleUi:
         self._ready = ready
         self._name = assistant_name
         self._write_lock = threading.Lock()
-        self._chats = ChatStore(chat_file)
+        self._chats = ChatStore(
+            chat_file,
+            legacy_chat_path=chat_file.with_name("ui_chat.json"),
+            legacy_history_path=chat_file.with_name("ui_history.json"),
+        )
         self.active_chat_id = self._chats.start_new_chat()["id"]
         self.current_file: str | None = None
         self.muted = False
@@ -200,6 +204,9 @@ class ConsoleUi:
 
     def show_settings(self) -> None:
         self._needs_window("Changing the settings")
+
+    def show_records(self, page: str) -> None:
+        self._needs_window("Showing the lists")
 
     def restore_window(self) -> None: ...
 

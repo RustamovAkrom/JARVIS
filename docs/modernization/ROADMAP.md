@@ -82,7 +82,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [ ] Document review as more than a text
 - [x] Lessons that JARVIS draws himself: "explain how an engine works" shows labelled drawings and pictures with their sources, step by step with the voice (ADR-023). Not tried yet: with the real model and voice
 - [x] The person chooses theme, accent, size and folding when not in use; windows fit the screen, settings also narrow ones (ADR-024)
-- [ ] Tasks, reminders, activity, list of chats
+- [x] Tasks, reminders, activity, list of chats, in one window with search (ADR-025)
 
 ## Phase 4: Redesigned interface
 

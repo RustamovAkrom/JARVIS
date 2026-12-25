@@ -22,6 +22,7 @@ from core.lessons.model import View
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 from jarvis_core.display import Door
+from jarvis_core.records import Button, Record, Records, Sheet, Watch
 from jarvis_core.settings import Page, Refused, Setting, Settings, _t
 
 _STATES: dict[str, m.State] = {
@@ -86,6 +87,14 @@ def _page(page: Page) -> m.SettingPage:
     )
 
 
+def _record(one: Record) -> m.Record:
+    return m.Record(**vars(one) | {"buttons": _buttons(one.buttons)})
+
+
+def _buttons(buttons: tuple[Button, ...]) -> list[m.RecordButton]:
+    return [m.RecordButton(**vars(button)) for button in buttons]
+
+
 class RemoteUi(ConsoleUi):
     def __init__(
         self,
@@ -109,6 +118,15 @@ class RemoteUi(ConsoleUi):
         self._changes = ThreadPoolExecutor(1, "settings")
         self._slow_changes: set[str] = set()
         self._look: m.Look | None = None
+        self._records = Records(self)
+        self._watch = Watch(
+            self._records,
+            lambda: self.auth_locked,
+            self._show_sheet,
+            lambda ok, text: self._gateway.emit(
+                m.RecordTold(ok=ok, text=text[:10_000])
+            ),
+        )
         # What the core draws itself. Plugins look for the window under `_win`.
         self._win = Door(self._video_sound, self._quiz_done)
         self._muted_for_video = False
@@ -124,6 +142,7 @@ class RemoteUi(ConsoleUi):
     def close(self) -> None:
         self._gateway.emit(m.Closing())
         self._changes.shutdown(wait=False, cancel_futures=True)
+        self._watch.end()
         self._gateway.close()
 
     # ── commands ─────────────────────────────────────────────────────────────
@@ -135,11 +154,10 @@ class RemoteUi(ConsoleUi):
             case m.Send(text=text, chat_id=chat_id):
                 self._send(text, chat_id or self.active_chat_id)
             case m.NewChat():
-                self._open(self._chats.start_new_chat()["id"])
+                self.begin_chat()
             case m.OpenChat(chat_id=chat_id):
-                if self._chats.set_active(chat_id) is None:
+                if not self.choose_chat(chat_id):
                     raise CommandError("not_found", "This chat no longer exists.")
-                self._open(chat_id)
             case m.Interrupt():
                 self._call(self.on_interrupt)
             case m.StopEverything():
@@ -183,10 +201,69 @@ class RemoteUi(ConsoleUi):
             case m.ChangeSetting(id=setting, value=value):
                 self._not_locked()
                 self._changes.submit(self._change_setting, setting, value)
+            case m.OpenRecords(page=page, id=record):
+                self._not_locked()
+                self._watch.open(page, record)
+            case m.CloseRecords():
+                self._watch.leave()
+            case m.ActOnRecord():
+                self._not_locked()
+                self._watch.act(
+                    message.page, message.id, message.act, message.text, message.when
+                )
 
     def _not_locked(self) -> None:
         if self.auth_locked:
             raise CommandError("locked", "JARVIS is locked.")
+
+    # ── chats, tasks, reminders, activity: what jarvis_core.records needs ────
+
+    @property
+    def assistant_name(self) -> str:
+        return self._name
+
+    @property
+    def task_engine(self) -> Any:
+        return self._engine
+
+    def saved_chats(self) -> list[dict]:
+        return self._chats.list_chats()
+
+    def begin_chat(self) -> None:
+        self._open(self._chats.start_new_chat()["id"])
+
+    def choose_chat(self, chat_id: str) -> bool:
+        if self._chats.set_active(chat_id) is None:
+            return False
+        self._open(chat_id)
+        return True
+
+    def forget_chat(self, chat_id: str) -> bool:
+        if not self._chats.delete_chat(chat_id):
+            return False
+        if chat_id == self.active_chat_id:
+            self.begin_chat()
+        return True
+
+    def forget_chats(self) -> None:
+        self._open(self._chats.clear_all()["id"])
+
+    def show_records(self, page: str) -> None:
+        self._gateway.emit(m.RecordsAsked(page=page))
+
+    def _show_sheet(self, sheet: Sheet) -> None:
+        from memory.config_manager import get_ui_language
+
+        self._gateway.emit(
+            m.RecordsShown(
+                language=get_ui_language(),
+                page=sheet.page,
+                records=[_record(one) for one in sheet.records],
+                buttons=_buttons(sheet.buttons),
+                opened=[_record(sheet.opened)] if sheet.opened else [],
+                parts=[m.RecordPart(**vars(part)) for part in sheet.parts],
+            )
+        )
 
     # ── settings ─────────────────────────────────────────────────────────────
 
@@ -346,10 +423,12 @@ class RemoteUi(ConsoleUi):
         """Every line of the console that has no better form."""
         prefix, colon, rest = text.partition(":")
         known = bool(colon) and prefix in _PREFIXES
+        said = (rest if known else text).strip()
+        self._records.note(prefix if known else "", said)
         self._gateway.emit(
             m.Notice(
                 severity=_SEVERITIES.get(prefix, "info") if known else "info",
-                text=(rest if known else text).strip()[:100_000],
+                text=said[:100_000],
             )
         )
 
@@ -574,6 +653,7 @@ class RemoteUi(ConsoleUi):
         from core import confirm, lessons, panels, trust
 
         trust.end("the window went away")
+        self._watch.leave()
         panels.all_closed()
         lessons.close()
         self._on_stage(lambda stage: stage.clear())

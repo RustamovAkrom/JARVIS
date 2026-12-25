@@ -408,6 +408,13 @@ impl Assistant {
                 ),
             )
             .child(
+                tool("book", "icons/list-checks.svg", Word::Book.say(language)).on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.desk.update(cx, |desk, cx| desk.open_book(None, cx));
+                    }),
+                ),
+            )
+            .child(
                 tool(
                     "settings",
                     "icons/settings.svg",
@@ -1085,6 +1092,180 @@ mod tests {
         bench.tell(Event::PanelHidden { key });
         bench.tell(panel("system", "Computer"));
         assert_eq!(bench.names(), [system]);
+    }
+
+    use crate::book::Book;
+    use jarvis_protocol::{Record, RecordButton, RecordMark, RecordPage, RecordPart};
+
+    fn record_button(act: &str, confirm: &str, takes: &str) -> RecordButton {
+        RecordButton {
+            act: act.into(),
+            label: act.into(),
+            confirm: confirm.into(),
+            takes: takes.into(),
+            when: takes.into(),
+        }
+    }
+
+    fn record(id: &str, mark: RecordMark) -> Record {
+        Record {
+            id: id.into(),
+            title: format!("The {id}"),
+            note: "Yesterday".into(),
+            mark,
+            buttons: vec![record_button("delete", "Really?", "")],
+            opens: true,
+        }
+    }
+
+    fn records(page: RecordPage, records: Vec<Record>, opened: Option<Record>) -> Event {
+        let part = |_: &Record| RecordPart {
+            label: "You".into(),
+            text: "Hello".into(),
+        };
+        Event::RecordsShown {
+            language: "ru".into(),
+            page,
+            records,
+            buttons: vec![record_button("add", "", "What?")],
+            parts: opened.iter().map(part).collect(),
+            opened: opened.into_iter().collect(),
+        }
+    }
+
+    impl<S: Fn() -> Vec<Command>> Bench<'_, S> {
+        fn book(&mut self) -> Option<Entity<Book>> {
+            self.cx.run_until_parked();
+            let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
+            desk.read_with(self.cx, |desk, _| desk.book())
+        }
+
+        fn in_book<R>(
+            &mut self,
+            act: impl FnOnce(&mut Book, &mut Window, &mut Context<Book>) -> R,
+        ) -> R {
+            let view = self.book().unwrap();
+            let window = view.read_with(self.cx, |view, _| view.window);
+            let done = self.cx.update(|_, cx| {
+                window
+                    .update(cx, |_, window, cx| {
+                        view.update(cx, |view, cx| act(view, window, cx))
+                    })
+                    .unwrap()
+            });
+            self.cx.run_until_parked();
+            done
+        }
+    }
+
+    fn open_records(page: RecordPage, id: &str) -> Command {
+        let id = id.to_owned();
+        Command::OpenRecords { page, id }
+    }
+
+    fn act(page: RecordPage, id: &str, act: &str, text: &str, when: &str) -> Command {
+        let [id, act, text, when] = [id, act, text, when].map(str::to_owned);
+        Command::ActOnRecord {
+            page,
+            id,
+            act,
+            text,
+            when,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_lists_have_one_window_that_closes_when_locked(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let (tasks, chats) = (RecordPage::Tasks, RecordPage::Chats);
+        bench.tell(Event::RecordsAsked { page: tasks });
+        assert_eq!((bench.sent)(), [open_records(tasks, "")]);
+        bench.tell(Event::RecordsAsked { page: chats });
+        assert_eq!((bench.sent)(), [open_records(chats, "")]);
+        // The answer for the page before is not drawn on this one.
+        bench.tell(records(tasks, vec![record("a", RecordMark::Done)], None));
+        assert!(bench.in_book(|view, _, _| view.found("")).is_empty());
+        assert_eq!(bench.cx.windows().len(), 2);
+        bench.tell(Event::StateChanged {
+            state: State::Locked,
+        });
+        assert!(bench.book().is_none());
+        assert_eq!(bench.cx.windows().len(), 1);
+    }
+
+    #[gpui_kit::test]
+    fn deleting_is_asked_first_and_the_list_comes_back(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let page = RecordPage::Chats;
+        bench.tell(Event::RecordsAsked { page });
+        let one = record("a", RecordMark::None);
+        bench.tell(records(page, vec![one.clone()], None));
+        bench.in_book(|view, _, cx| view.read(Some("a".into()), cx));
+        assert_eq!(
+            (bench.sent)(),
+            [open_records(page, ""), open_records(page, "a")]
+        );
+        // The list of before is still on its way: it must not close the chat.
+        bench.tell(records(page, vec![one.clone()], None));
+        bench.tell(records(page, vec![one.clone()], Some(one.clone())));
+        assert!(bench.in_book(|view, _, _| view.is_reading()));
+        bench.in_book(|view, window, cx| view.press("a", &one.buttons[0], window, cx));
+        assert_eq!((bench.sent)(), []);
+        bench.in_book(|view, _, cx| {
+            view.confirm(cx);
+            view.confirm(cx);
+        });
+        assert_eq!((bench.sent)(), [act(page, "a", "delete", "", "")]);
+        bench.tell(records(page, vec![], None));
+        let (ok, text) = (true, String::new());
+        bench.tell(Event::RecordTold { ok, text });
+        assert!(!bench.in_book(|view, _, _| view.is_reading()));
+    }
+
+    #[gpui_kit::test]
+    fn what_was_typed_stays_until_it_is_taken(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let page = RecordPage::Reminders;
+        bench.tell(Event::RecordsAsked { page });
+        bench.tell(records(page, vec![], None));
+        (bench.sent)();
+        let add = record_button("add", "", "What?");
+        bench.in_book(|view, window, cx| {
+            view.press("", &add, window, cx);
+            view.write("tea", "soon", window, cx);
+            view.confirm(cx);
+        });
+        assert_eq!((bench.sent)(), [act(page, "", "add", "tea", "soon")]);
+        let (ok, text) = (false, "unclear".to_owned());
+        bench.tell(Event::RecordTold { ok, text });
+        bench.in_book(|view, _, cx| view.confirm(cx));
+        assert_eq!((bench.sent)(), [act(page, "", "add", "tea", "soon")]);
+        let (ok, text) = (true, String::new());
+        bench.tell(Event::RecordTold { ok, text });
+        bench.in_book(|view, _, cx| view.confirm(cx));
+        assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn activity_can_be_searched_and_shows_only_problems(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let page = RecordPage::Activity;
+        bench.tell(Event::RecordsAsked { page });
+        let rows = [
+            ("web", RecordMark::Done),
+            ("key", RecordMark::Failed),
+            ("disk", RecordMark::Warning),
+        ];
+        let rows = rows.map(|(id, mark)| record(id, mark)).to_vec();
+        bench.tell(records(page, rows, None));
+        bench.in_book(|view, _, _| {
+            assert_eq!(view.found("").len(), 3);
+            assert_eq!(view.found("yesterday").len(), 3);
+            assert_eq!(view.found("the web").len(), 1);
+            view.only_problems = true;
+            assert_eq!(view.found("").len(), 2);
+            assert!(view.found("web").is_empty());
+        });
     }
 
     use crate::settings::Settings;

@@ -63,6 +63,8 @@ Defects found and fixed in Phase 2:
 | B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once | `test_stop.py` |
 | B35 | Holo Desk claimed to show another 3D model but has only one without a file | `test_lessons.py` |
 | B36 | A thin line stood above every floating card on Windows | By hand on a hidden desktop |
+| B37 | Tasks started by the `background_tasks` tool are kept by a second engine that no window showed, so they could not be seen or stopped there. The new window shows both; the Qt window still shows one | `test_tasks_of_both_engines_are_shown_and_steered` |
+| B38 | The new core started with no chats when only the older chat files existed, and then they were never taken over | `test_the_older_chat_files_are_taken_over` |
 
 **Which profiles take over older data**
 

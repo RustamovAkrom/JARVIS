@@ -61,6 +61,21 @@ words! {
     Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
     Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
     Settings: "Settings", "Настройки", "Sozlamalar";
+    Book: "Chats and tasks", "Чаты и задачи", "Suhbatlar va vazifalar";
+    Chats: "Chats", "Чаты", "Suhbatlar";
+    Tasks: "Tasks", "Задачи", "Vazifalar";
+    Reminders: "Reminders", "Напоминания", "Eslatmalar";
+    Activity: "Activity", "Журнал", "Jurnal";
+    NoChats: "No chats yet.", "Чатов пока нет.", "Hozircha suhbatlar yoʻq.";
+    NoTasks: "No tasks yet. Give JARVIS something longer to do and carry on with your work.",
+        "Задач пока нет. Поручите JARVIS что-нибудь долгое и занимайтесь своим делом.",
+        "Hozircha vazifalar yoʻq. JARVISga uzoqroq ish topshiring va oʻz ishingizni davom ettiring.";
+    NoReminders: "Nothing to remind you about.", "Напоминать пока не о чем.", "Hozircha eslatadigan narsa yoʻq.";
+    NoActivity: "Nothing has happened since JARVIS started.",
+        "С запуска JARVIS пока ничего не произошло.",
+        "JARVIS ishga tushganidan beri hech narsa boʻlmadi.";
+    OnlyProblems: "Only problems", "Только сбои", "Faqat xatolar";
+    BackToList: "Back to the list", "Назад к списку", "Roʻyxatga qaytish";
     Search: "Search", "Поиск", "Qidirish";
     Found: "Found", "Найдено", "Topildi";
     NothingFound: "Nothing found.", "Ничего не найдено.", "Hech narsa topilmadi.";

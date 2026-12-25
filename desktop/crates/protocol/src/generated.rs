@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 6;
+pub const MINOR: i64 = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -185,6 +185,34 @@ pub enum LessonAct {
     Close,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RecordPage {
+    #[serde(rename = "chats")]
+    Chats,
+    #[serde(rename = "tasks")]
+    Tasks,
+    #[serde(rename = "reminders")]
+    Reminders,
+    #[serde(rename = "activity")]
+    Activity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RecordMark {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "warning")]
+    Warning,
+    #[serde(rename = "failed")]
+    Failed,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -291,6 +319,32 @@ pub struct SettingPage {
     pub groups: Vec<SettingGroup>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordButton {
+    pub act: String,
+    pub label: String,
+    pub confirm: String,
+    pub takes: String,
+    pub when: String,
+}
+
+/// One chat, task, reminder or thing that happened.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Record {
+    pub id: String,
+    pub title: String,
+    pub note: String,
+    pub mark: RecordMark,
+    pub buttons: Vec<RecordButton>,
+    pub opens: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordPart {
+    pub label: String,
+    pub text: String,
+}
+
 /// The payload of an "error".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
@@ -380,6 +434,26 @@ pub enum Command {
     ChangeSetting {
         id: String,
         value: String,
+    },
+    /// Show one list, and in it all of one record unless `id` is "". It is sent
+    /// again whenever it changes, until `records.close`.
+    #[serde(rename = "records.open")]
+    OpenRecords {
+        page: RecordPage,
+        id: String,
+    },
+    #[serde(rename = "records.close")]
+    CloseRecords {
+    },
+    /// Press a button that the list has now, see jarvis_core/records.py. `id` is
+    /// the record, or "" for a button of the whole list.
+    #[serde(rename = "records.act")]
+    ActOnRecord {
+        page: RecordPage,
+        id: String,
+        act: String,
+        text: String,
+        when: String,
     },
 }
 
@@ -490,6 +564,27 @@ pub enum Event {
     /// The person asked, in words, to see the settings.
     #[serde(rename = "settings.asked")]
     SettingsAsked {
+    },
+    /// One list as it is now, and all of the record that was opened in it.
+    #[serde(rename = "records")]
+    RecordsShown {
+        language: String,
+        page: RecordPage,
+        records: Vec<Record>,
+        buttons: Vec<RecordButton>,
+        opened: Vec<Record>,
+        parts: Vec<RecordPart>,
+    },
+    /// The person asked, in words, to see this list.
+    #[serde(rename = "records.asked")]
+    RecordsAsked {
+        page: RecordPage,
+    },
+    /// How the last button went. The new list came before this.
+    #[serde(rename = "records.told")]
+    RecordTold {
+        ok: bool,
+        text: String,
     },
     /// An action that waits for the person. Show all of it.
     #[serde(rename = "question")]

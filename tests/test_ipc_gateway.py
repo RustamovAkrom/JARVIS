@@ -207,6 +207,9 @@ def test_the_list_of_commands_is_closed():
         "lesson.control",
         "settings.open",
         "settings.change",
+        "records.open",
+        "records.close",
+        "records.act",  # only a button that the list has at that moment
     }
 
 
@@ -379,6 +382,65 @@ def test_a_panel_lives_as_long_as_the_window_shows_it(ui, endpoint):
     assert panels.show(ui, draw)
     ui.interface_left()
     assert not panels.is_open("system")
+
+
+def test_a_list_stays_up_to_date_until_it_is_closed(ui, endpoint, monkeypatch):
+    from jarvis_core import records
+
+    monkeypatch.setitem(records._AGAIN, "activity", 0.02)
+    ui.core_started()
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    assert peer.ask("records.open", page="activity", id="")["kind"] == "ok"
+    assert peer.event("records")["payload"]["records"] == []
+    ui.write_log("ERR: no connection")
+    shown = peer.event("records")["payload"]
+    assert [(one["title"], one["mark"]) for one in shown["records"]] == [
+        ("no connection", "failed")
+    ]
+    press = {"page": "activity", "id": "", "text": "", "when": ""}
+    peer.send("records.act", act="format the disk", **press)
+    told = peer.event("records.told")["payload"]
+    assert not told["ok"] and told["text"]
+    peer.send("records.act", act="clear", **press)
+    assert peer.event("records")["payload"]["records"] == []
+    assert peer.event("records.told")["payload"] == {"ok": True, "text": ""}
+    assert peer.ask("records.close")["kind"] == "ok"
+    ui.write_log("ERR: again")
+    time.sleep(0.2)
+    peer.ask("assistant.interrupt")
+    assert [one["type"] for one in peer.events] == ["notice"]
+
+
+def test_a_chat_that_is_open_can_be_deleted_from_the_list(ui, endpoint):
+    ui.core_started()
+    peer = Peer(endpoint)
+    chat = peer.event("snapshot")["payload"]["chat_id"]
+    ui.write_chat_log("You: hello", chat)
+    press = {"page": "chats", "id": chat, "act": "delete", "text": "", "when": ""}
+    peer.send("records.act", **press)
+    opened = peer.event("chat")["payload"]
+    assert opened["chat_id"] != chat and opened["lines"] == []
+    assert chat not in [one["id"] for one in opened["chats"]]
+    # The end of an answer that was on its way does not bring it back.
+    ui.write_chat_log("JARVIS: hello", chat)
+    assert ui._chats.get_chat(chat) is None
+
+
+def test_the_lists_are_closed_to_a_locked_jarvis(ui, endpoint):
+    ui.core_started()
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    peer.ask("records.open", page="chats", id="")
+    ui.show_auth_lock(None)
+    press = {"page": "chats", "id": "", "act": "clear", "text": "", "when": ""}
+    for command, payload in (
+        ("records.open", {"page": "chats", "id": ""}),
+        ("records.act", press),
+    ):
+        assert peer.ask(command, **payload)["payload"]["code"] == "locked"
+    ui.show_records("tasks")
+    assert peer.event("records.asked")["payload"] == {"page": "tasks"}
 
 
 def test_the_microphone_is_closed_while_a_video_can_be_heard(ui, endpoint):

@@ -420,4 +420,42 @@ class ChatStore:
         with self._lock:
             chat = self._new_chat_record()
             self._write({"active_chat_id": chat["id"], "chats": [chat]})
+            self._forget_copies(None)
             return dict(chat)
+
+    def delete_chat(self, chat_id: str) -> bool:
+        """Remove one chat for good. The next one to be opened is up to the caller."""
+        with self._lock:
+            data = self._read()
+            gone = next((c for c in data["chats"] if c["id"] == str(chat_id)), None)
+            if gone is None:
+                return False
+            data["chats"] = [c for c in data["chats"] if c is not gone]
+            if data.get("active_chat_id") == gone["id"]:
+                data["active_chat_id"] = ""
+            self._write(data)
+            self._forget_copies(gone["turns"])
+            return True
+
+    def _forget_copies(self, turns: list[dict[str, Any]] | None) -> None:
+        """The older files hold the same words; without this they would stay on
+        the disk. None means every turn."""
+
+        def name(turn: dict) -> Any:  # the oldest turns have no id
+            return turn.get("id") or (turn.get("request"), turn.get("result"))
+
+        gone = {name(turn) for turn in turns or []}
+
+        def drop(current: dict) -> None:
+            rows = current.get("turns")
+            if isinstance(rows, list):
+                current["turns"] = [
+                    row
+                    for row in rows
+                    if turns is not None
+                    and not (isinstance(row, dict) and name(row) in gone)
+                ]
+
+        for path in (self._legacy_chat_path, self._legacy_history_path):
+            if path is not None and path.is_file():
+                update_json(path, drop)

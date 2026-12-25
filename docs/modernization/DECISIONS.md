@@ -204,3 +204,13 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Sizes.** Every length in the Rust window is written as `dp(...)`, which applies the chosen size. The scaling of the system comes on top. Cards, panels and lessons are limited by the screen they are on; a lesson uses more of a large screen. The settings show only icons below 820 units of width and put a control under its words below 620.
 **Orb.** It is drawn 30 times a second while it moves, not as often as the screen can show.
 **Limit.** Panels that are open while the size is changed may overlap until they are moved or opened again.
+
+## ADR-025: Chats, tasks, reminders and activity are one kind of list. Accepted
+
+**Decision.** `jarvis_core/records.py` turns all four into records with a title, a note, a mark and buttons. One window draws any such list, with one search field (protocol 1.7). It sends the page, the record and the name of a button; the core looks the button up in the list it builds at that moment, as with settings (ADR-021). While a page is open, the core looks at it again every 1 to 15 seconds and sends it only when it changed.
+**Why.** Four windows with rules of their own would be four places for a mistake. A button that is not in the list cannot be pressed, so the connection gives no way to an arbitrary task, file or path.
+**Asked first.** Everything that deletes. The window asks; the model can only open the window (`page` of `show_jarvis_settings`, so there is no additional tool). Undoing a change that removes a file asks through `core/confirm`, as before.
+**Deleting a chat** also removes its lines from the two older files of the Qt window. Conversation memory, which is a separate choice in the settings, is not touched.
+**Activity** is kept in memory only, 500 lines, and ends with JARVIS. Conversations are not repeated in it.
+**Locked.** The window closes and the core sends and does nothing.
+**Limit.** A new task takes words only. Files, a time and a limit are given to JARVIS in words, or in the Qt window.

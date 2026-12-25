@@ -8358,6 +8358,7 @@ class MainWindow(QMainWindow):
     _state_sig = pyqtSignal(str)
     _content_sig = pyqtSignal(str, str, str)  # (title, text, stable update key)
     _settings_sig = pyqtSignal()  # open Settings from any thread
+    _records_sig = pyqtSignal(str)  # the same for chats, tasks, reminders, activity
     _reconfig_sig = pyqtSignal()  # trigger setup overlay from any thread
     _restore_sig = pyqtSignal()  # bring the window to the front from any thread
     _camera_sig = pyqtSignal(bytes)  # show camera frame preview (small overlay)
@@ -9070,6 +9071,7 @@ class MainWindow(QMainWindow):
         self._content_sig.connect(self._show_content)
         self._reconfig_sig.connect(self._show_reconfigure_setup)
         self._settings_sig.connect(self._open_settings_center)
+        self._records_sig.connect(self._show_records)
         self._restore_sig.connect(self._restore_from_tray)
         self._camera_sig.connect(self._show_camera_frame)
         self._confirm_sig.connect(self._show_confirm_banner)
@@ -16754,6 +16756,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._update_advanced_telemetry_visibility()
         self._refresh_workspace_settings_state()
 
+    def _show_records(self, page: str) -> None:
+        """Bring one of the lists to the front, asked for in words."""
+        if page == "chats":
+            self._toggle_chat_switcher(True)
+            return
+        activity = page == "activity"
+        panel = self._left_panel if activity else self._right_panel
+        if not panel.isVisible():
+            self._toggle_side_panel(0 if activity else 2)
+        if activity:
+            self._left_tabs.setCurrentWidget(self._activity_panel)
+            return
+        self._work_tabs.setCurrentIndex(2)
+        self._task_subtabs.setCurrentWidget(
+            self._reminders_panel if page == "reminders" else self._task_panel
+        )
+
     def _toggle_content_panel(self):
         if self._reading_mode:
             self._content_toggle_btn.setChecked(True)
@@ -19876,6 +19895,10 @@ class JarvisUI:
     def show_settings(self) -> None:
         """Thread-safe: open Settings."""
         self._win._settings_sig.emit()
+
+    def show_records(self, page: str) -> None:
+        """Thread-safe: show chats, tasks, reminders or activity."""
+        self._win._records_sig.emit(page)
 
     def restore_window(self) -> None:
         """Thread-safe: show the window again and bring it to the front."""
