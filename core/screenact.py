@@ -309,6 +309,83 @@ SELF_FOCUS = (
 )
 
 
+SELF_MOVED = (
+    "the assistant's own window was over that spot; it is behind the other "
+    "windows now, so look again and aim at what is there"
+)
+_put_behind: list[tuple[int, bool]] = []  # (window, was always on top)
+
+
+def _own_window_refusal(x: int, y: int) -> str:
+    """Why nothing may be done at this spot; "" when it is not ours.
+
+    Never the action itself: its spot was chosen from a picture with our window
+    in it. That window goes behind the others (the messenger a file was to be
+    sent with was under it, and the user was told to move it, 2026-12-26), but
+    not while it shows a question that a person has to answer.
+    """
+    if not _lands_on_self(x, y):
+        return ""
+    return SELF_MOVED if _move_behind(x, y) else SELF_POINT
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes as w
+
+    user32 = ctypes.WinDLL("user32")
+    user32.WindowFromPoint.restype = w.HWND
+    user32.WindowFromPoint.argtypes = (w.POINT,)
+    user32.GetAncestor.restype = w.HWND
+    user32.GetAncestor.argtypes = (w.HWND, w.UINT)
+    user32.SetWindowPos.argtypes = (w.HWND, w.HWND) + (ctypes.c_int,) * 4 + (w.UINT,)
+    user32.GetWindowLongW.argtypes = (w.HWND, ctypes.c_int)
+    return user32
+
+
+_ORDER_ONLY = 0x0001 | 0x0002 | 0x0010  # not its size, its place, the keyboard
+
+
+def _move_behind(x: int, y: int) -> bool:
+    if _OS != "windows":
+        return False
+    try:
+        from ctypes import wintypes
+
+        from core import confirm
+
+        if confirm.pending_title():
+            return False
+        user32 = _user32()
+        for _ in range(4):  # its cards are windows as well
+            window = user32.GetAncestor(
+                user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2
+            )
+            on_top = bool(user32.GetWindowLongW(window, -20) & 0x0008)
+            if not user32.SetWindowPos(window, 1, 0, 0, 0, 0, _ORDER_ONLY):
+                return False
+            if window not in [w for w, _ in _put_behind]:
+                _put_behind.append((window, on_top))
+            if not _lands_on_self(x, y):
+                return True
+    except Exception as e:
+        print(f"[ScreenAct] own window: {type(e).__name__}: {e}")
+    return False
+
+
+def bring_back() -> None:
+    """Our windows that were put behind stand where they stood: before a
+    question to the user, and when the task is over."""
+    if not _put_behind:
+        return
+    user32 = _user32()
+    for window, on_top in reversed(_put_behind):
+        user32.SetWindowPos(window, -1, 0, 0, 0, 0, _ORDER_ONLY)
+        if not on_top:
+            user32.SetWindowPos(window, -2, 0, 0, 0, 0, _ORDER_ONLY)
+    _put_behind.clear()
+
+
 def _lands_on_self(x: int, y: int) -> bool:
     try:
         from core import screenview
@@ -561,10 +638,10 @@ def click(
     try:
         _move_to(point)
 
-        if _lands_on_self(point.x, point.y):
+        if ours := _own_window_refusal(point.x, point.y):
             return _fail(
                 action,
-                SELF_POINT,
+                ours,
                 target=point.label,
                 origin=point.origin,
                 point=(point.x, point.y),
@@ -906,11 +983,11 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
     try:
         # The destination is checked before anything is pressed: a drag that
         # has started cannot be taken back halfway.
-        if _lands_on_self(b.x, b.y):
-            return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
+        if ours := _own_window_refusal(b.x, b.y):
+            return _fail("drag", ours, target=b.label, origin=b.origin)
         _place(a.x, a.y)
-        if _lands_on_self(a.x, a.y):
-            return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
+        if ours := _own_window_refusal(a.x, a.y):
+            return _fail("drag", ours, target=a.label, origin=a.origin)
         time.sleep(HOVER_S)
         # Pressed, carried through a few points, held still at the end, then
         # released. pyautogui.dragTo released the moment the cursor arrived,
@@ -1007,8 +1084,8 @@ def scroll(
             _place(point.x, point.y)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
-        if _lands_on_self(point.x, point.y):
-            return _fail("scroll", SELF_POINT, target=label, origin=origin)
+        if ours := _own_window_refusal(point.x, point.y):
+            return _fail("scroll", ours, target=label, origin=origin)
 
     clicks = max(1, min(20, int(amount or 3)))
     try:

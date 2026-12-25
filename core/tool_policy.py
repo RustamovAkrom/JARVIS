@@ -442,6 +442,17 @@ def _chat_scope(args: Mapping) -> Scope | None:
     )
 
 
+def _file_to_send(args: Mapping) -> str:
+    """The file send_message will send, as it finds it itself."""
+    said = str(args.get("file") or "").strip()
+    if not said:
+        return ""
+    from core import recent_files
+
+    meant, _ = recent_files.find(said)
+    return str(meant or said)
+
+
 def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]:
     if name == "file_controller" and action == "delete":
         target = _clip(args.get("name") or args.get("path") or "selected file", 120)
@@ -454,6 +465,12 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
         platform = _clip(args.get("platform") or "messaging app", 40)
         text = str(args.get("message_text") or "").strip()
         preview = " ".join(clip(text).split())
+        if file := _file_to_send(args):
+            detail = t("In {app}, the file {path}", app=platform, path=file)
+            return (
+                t("Send a file to {who}?", who=recipient),
+                f"{detail}. {preview}" if preview else detail,
+            )
         return (
             t("Send a message to {who}?", who=recipient),
             t("In {app}: {text}", app=platform, text=preview),
@@ -649,6 +666,12 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             "A confirmation is waiting on screen. The user has to answer or "
             "cancel it before the mouse and keyboard may be used.",
         )
+    if name == "send_message" and str(args.get("file") or "").strip():
+        # A question about a file nobody can send would only waste a click.
+        from core.messengers import file_problem
+
+        if problem := file_problem(args):
+            return Decision(DENY, problem)
     if missing:
         return Decision(
             DENY,
@@ -674,7 +697,13 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             detail=detail,
             risk=_computer_risk(name, action),
             action=f"{name}.{action}" if action else name,
-            trust=_chat_scope(args) if name == "send_message" else None,
+            # Allowed for longer are words to a chat, never a file.
+            trust=(
+                _chat_scope(args)
+                if name == "send_message" and not args.get("file")
+                else None
+            ),
+            place=_file_to_send(args) if name == "send_message" else "",
         )
     if (
         policy["access_level"] == "approve"

@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from plugins._media_link import found, wanted
+from plugins._media_link import found, saved_as, wanted
 
 try:
     from core.user_dirs import folder as _user_folder
@@ -83,9 +83,10 @@ def _download_task(url: str, quality: str, out_dir: Path, player=None) -> None:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = found(ydl.extract_info(url, download=True))
             title = info.get("title", "Video")
+            path = saved_as(info, ydl)
             if player and hasattr(player, "request_say"):
                 player.request_say(
-                    f"Download complete: {title}. Saved to your Videos folder."
+                    f"Download complete: {title}. Saved to your Videos folder. {path}"
                 )
             if player and hasattr(player, "write_log"):
                 player.write_log(f"Media Downloader: Saved '{title}' to {out_dir}")

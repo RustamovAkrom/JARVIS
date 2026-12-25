@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from core import recent_files
+
 
 def copied() -> str:
     """The link in the clipboard, or "". Any other text there is not read on."""
@@ -42,3 +44,13 @@ def found(info: dict | None) -> dict:
     if first is None:
         raise ValueError("nothing was found under this name")
     return first
+
+
+def saved_as(info: dict, downloader) -> str:
+    """Note the file for later ("send it to ..."); what to tell the model."""
+    done = info.get("requested_downloads") or [{}]
+    path = done[0].get("filepath") or downloader.prepare_filename(info)
+    path = recent_files.note(path)
+    if not path:
+        return ""
+    return f"(Its full path, for other tools and not to be read out: {path})"

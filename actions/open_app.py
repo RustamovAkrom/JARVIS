@@ -42,8 +42,9 @@ import subprocess
 import threading
 import time
 
-from core import appidentity, outcome
+from core import appidentity, outcome, recent_files
 from core.lazyimport import LazyModule, installed
+from core.system.opening import open_target
 
 _PYAUTOGUI = installed("pyautogui")
 pyautogui = LazyModule("pyautogui")
@@ -302,10 +303,43 @@ def _launch_and_verify(
 # ─────────────────────────────────────────────────────────────────────────────
 #  Entry point
 # ─────────────────────────────────────────────────────────────────────────────
+# Opened by the program the system has for them. Nothing that runs by itself.
+_FILES = frozenset(
+    ".mp3 .m4a .wav .flac .ogg .opus .aac .webm .mp4 .mkv .avi .mov "
+    ".jpg .jpeg .png .gif .webp .bmp .heic .pdf .txt .md .csv .rtf "
+    ".docx .xlsx .pptx .odt .ods .odp .epub".split()
+)
+
+
+def _open_file(player, said: str) -> str:
+    """"" when it is no file's name. "Play that file" was looked for among the
+    programs, and nothing happened (2026-12-26)."""
+    if os.path.splitext(said)[1].casefold() not in _FILES:
+        return ""
+    path, others = recent_files.find(said)
+    if others:
+        names = "; ".join(str(p) for p in others)
+        return outcome.failed("open_app", f"several files fit, ask which: {names}")
+    if path is None:
+        return outcome.failed("open_app", f"there is no file '{said}'; do not guess")
+    if path.suffix.casefold() not in _FILES:
+        return outcome.failed("open_app", "files of this kind are not opened")
+    try:
+        open_target(path)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return outcome.failed("open_app", f"it could not be opened: {error}")
+    _log(player, f"JARVIS: Opening {path.name}")
+    return outcome.unverified(
+        "open_app", "the system was asked to open it in its own program", file=str(path)
+    )
+
+
 def open_app(parameters=None, response=None, player=None, session_memory=None) -> str:
     spoken = ((parameters or {}).get("app_name") or "").strip()
     if not spoken:
         return outcome.failed("open_app", "no application name was given")
+    if answer := _open_file(player, spoken):
+        return answer
 
     if _SYSTEM not in _LAUNCHERS:
         return outcome.failed(
@@ -397,6 +431,9 @@ TOOL = {
         "Opens an application on this computer. Use whenever the user asks to "
         "open, launch or start any app or program. Put the application's name "
         "in 'app_name' exactly as the user said it. "
+        "Also opens or PLAYS one of the user's files (a song, video, picture, "
+        "document): put its real full path there if you know it, else its name "
+        "with the extension. "
         "This tool answers immediately and confirms the launch in the "
         "background: on status=started say only that it is opening, never that "
         "it is open. If it does not appear, you will be told separately - "

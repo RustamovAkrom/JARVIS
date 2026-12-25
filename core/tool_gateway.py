@@ -181,7 +181,11 @@ class ToolGateway:
                 now = self._decision(tool, args)
                 reason = now.message if now.outcome == DENY else ""
                 if not reason and decision.place and now.place != decision.place:
-                    reason = "another program is in front now."
+                    reason = (
+                        "the file is not the same any more."
+                        if name == "send_message"
+                        else "another program is in front now."
+                    )
             if reason:
                 _record("denied", tool, caller, args)
                 return f"Action cancelled: {reason}"

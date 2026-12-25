@@ -86,6 +86,12 @@ Defects found and fixed in Phase 2:
 | B57 | Flights: "none found" when no model had read the page; the price was for a return trip | `test_unread_flights_are_not_said_to_be_missing` |
 | B58 | Songs and videos could be fetched by link only, although people say a name; a link inside a playlist fetched the whole list | `test_a_song_can_be_fetched_by_its_name` |
 | B59 | Boards: at 125 % a row of pixels was missing in many texts, and letters lost their bars | Looked at on three boards |
+| B60 | A download said only "saved to your Music folder"; asked to send the song, the model made up a path in JARVIS's own folder | `core/recent_files.py` keeps the real paths and finds a file by its spoken name, also in another alphabet; tests, and the user's own case |
+| B61 | `send_message` could not send files: it typed the path as text. Telegram, not installed, was searched for in the Start menu, which opened the browser | Files go through Unigram's own controls (`actions/_unigram.py`); a messenger that is not installed is said to be so. Run on the real app up to the Send button, which was not pressed |
+| B62 | Unigram's search also offers strangers' channels with the contact's name | Only the user's own chats are taken, the open chat is compared before sending, and doubt is asked about; tests |
+| B63 | The screen agent gave up when JARVIS's own window covered the program | The window goes behind and comes back; the click itself is not done; tried on a real window |
+| B64 | "Play that file" was looked for among the programs | `open_app` opens documents and media, never programs; tests |
+| B65 | 170 Russian texts of the interface were question marks | Translated again; none left |
 
 **Which profiles take over older data**
 

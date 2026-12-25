@@ -1172,6 +1172,8 @@
     "JARVIS will bring remote changes into this local repository.": "JARVIS will bring remote changes into this local repository.",
     "JARVIS will record network traffic seen by this computer.": "JARVIS will record network traffic seen by this computer.",
     "JARVIS will change a heater on your 3D printer.": "JARVIS will change a heater on your 3D printer.",
-    "This lets another device control JARVIS on this computer.": "This lets another device control JARVIS on this computer."
+    "This lets another device control JARVIS on this computer.": "This lets another device control JARVIS on this computer.",
+    "Send a file to {who}?": "Send a file to {who}?",
+    "In {app}, the file {path}": "In {app}, the file {path}"
   }
 }

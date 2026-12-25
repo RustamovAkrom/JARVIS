@@ -879,8 +879,9 @@ class JarvisLive:
         )
 
         # Dynamic, bounded status context for each new Live session.
-        from core import situation
+        from core import recent_files, situation
 
+        situation.register("saved_files", recent_files.situation)
         situation.register("presence", self._presence_situation)
         situation.register("routines", self._routines_situation)
         situation.register("conversation_memory", self._conversation_situation)

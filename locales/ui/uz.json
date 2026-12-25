@@ -1172,6 +1172,8 @@
     "JARVIS will bring remote changes into this local repository.": "JARVIS serverdagi oʻzgarishlarni bu mahalliy repozitoriyga olib keladi.",
     "JARVIS will record network traffic seen by this computer.": "JARVIS bu kompyuter koʻradigan tarmoq trafigini yozib oladi.",
     "JARVIS will change a heater on your 3D printer.": "JARVIS 3D printeringiz isitgichini oʻzgartiradi.",
-    "This lets another device control JARVIS on this computer.": "Bu boshqa qurilmaga ushbu kompyuterdagi JARVISʼni boshqarishga ruxsat beradi."
+    "This lets another device control JARVIS on this computer.": "Bu boshqa qurilmaga ushbu kompyuterdagi JARVISʼni boshqarishga ruxsat beradi.",
+    "Send a file to {who}?": "Fayl yuborilsinmi: {who}?",
+    "In {app}, the file {path}": "{app}, fayl {path}"
   }
 }

@@ -825,7 +825,7 @@ def _screen_facts(view) -> str:
     "CalculatorApp.exe" and "SystemSettings.exe - Settings", which the desktop
     search sent to the web (2026-10-13). A store app's process is a frame
     host that names nothing, so the title is the one name that is right."""
-    from core import outcome
+    from core import outcome, recent_files
 
     minimised = _minimised_titles()
 
@@ -851,6 +851,8 @@ def _screen_facts(view) -> str:
             "Folders on this computer: "
             + "; ".join(f"{k} = {v}" for k, v in folders.items())
         )
+    if files := recent_files.situation():
+        lines.append(files)
     if view.source == "self":
         lines.append("The assistant's own window is in front and has the keyboard.")
     else:

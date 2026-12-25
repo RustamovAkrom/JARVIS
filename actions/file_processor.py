@@ -24,7 +24,12 @@ import tempfile
 from pathlib import Path
 
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
-from core import gemini
+from core import gemini, recent_files
+
+
+def _noted(path) -> str:
+    """The whole path, also for what is asked next ("send it to ...")."""
+    return recent_files.note(path) or str(path)
 
 
 def _gemini_client(tier: str = gemini.SMART):
@@ -204,7 +209,7 @@ def _process_image(path: Path, action: str, params: dict, speak=None) -> str:
                 return "Please specify width, height, or scale."
             out = _output_path(path, f"resized_{new_size[0]}x{new_size[1]}")
             img.resize(new_size, Image.LANCZOS).save(out)
-            return f"Resized from {w}x{h} to {new_size[0]}x{new_size[1]}. Saved: {out.name}"
+            return f"Resized from {w}x{h} to {new_size[0]}x{new_size[1]}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Resize failed: {e}"
 
@@ -223,7 +228,7 @@ def _process_image(path: Path, action: str, params: dict, speak=None) -> str:
             img = Image.open(path).convert("RGB") if fmt == "jpg" else Image.open(path)
             out = _output_path(path, "converted", f".{fmt}")
             img.save(out, pil_fmt)
-            return f"Converted to {fmt.upper()}. Saved: {out.name}"
+            return f"Converted to {fmt.upper()}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Convert failed: {e}"
 
@@ -235,7 +240,7 @@ def _process_image(path: Path, action: str, params: dict, speak=None) -> str:
             img.save(out, "JPEG", quality=quality, optimize=True)
             before = _file_size_str(path)
             after = _file_size_str(out)
-            return f"Compressed: {before} → {after}. Saved: {out.name}"
+            return f"Compressed: {before} → {after}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Compress failed: {e}"
 
@@ -283,7 +288,7 @@ def _process_pdf(path: Path, action: str, params: dict, speak=None) -> str:
         if action == "extract_text":
             out = _output_path(path, "text", ".txt")
             out.write_text(text, encoding="utf-8")
-            return f"Text extracted ({len(text)} chars). Saved: {out.name}"
+            return f"Text extracted ({len(text)} chars). Saved: {_noted(out)}"
 
         prompt_map = {
             "summarize": f"Summarize this PDF document concisely:\n\n{text}",
@@ -329,7 +334,7 @@ def _process_pdf(path: Path, action: str, params: dict, speak=None) -> str:
                     doc.add_paragraph(para.strip())
             out = _output_path(path, "converted", ".docx")
             doc.save(out)
-            return f"Converted to Word document. Saved: {out.name}"
+            return f"Converted to Word document. Saved: {_noted(out)}"
         except ImportError:
             return "python-docx not installed. Run: pip install python-docx"
 
@@ -371,7 +376,7 @@ def _process_text_doc(
         if file_type != "txt":
             out = _output_path(path, "extracted", ".txt")
             out.write_text(content, encoding="utf-8")
-            return f"Text extracted. Saved: {out.name}"
+            return f"Text extracted. Saved: {_noted(out)}"
         return content[:2000]
 
     instruction = params.get("instruction", "")
@@ -466,7 +471,7 @@ def _process_data(
             elif fmt == "json":
                 out = _output_path(path, "converted", ".json")
                 df.to_json(out, orient="records", force_ascii=False, indent=2)
-            return f"Converted to {fmt.upper()}. Saved: {out.name}"
+            return f"Converted to {fmt.upper()}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Convert failed: {e}"
 
@@ -489,7 +494,7 @@ def _process_data(
                 filtered = df[df[col] == value]
             out = _output_path(path, "filtered", ".csv")
             filtered.to_csv(out, index=False)
-            return f"Filtered: {len(filtered)} rows match. Saved: {out.name}"
+            return f"Filtered: {len(filtered)} rows match. Saved: {_noted(out)}"
         except Exception as e:
             return f"Filter failed: {e}"
 
@@ -500,7 +505,7 @@ def _process_data(
             sorted_df = df.sort_values(col, ascending=asc)
             out = _output_path(path, "sorted", path.suffix)
             sorted_df.to_csv(out, index=False)
-            return f"Sorted by '{col}'. Saved: {out.name}"
+            return f"Sorted by '{col}'. Saved: {_noted(out)}"
         except Exception as e:
             return f"Sort failed: {e}"
 
@@ -551,7 +556,7 @@ def _process_json(path: Path, action: str, params: dict, speak=None) -> str:
                 df = pd.DataFrame(data)
                 out = _output_path(path, "converted", ".csv")
                 df.to_csv(out, index=False)
-                return f"Converted to CSV. Saved: {out.name}"
+                return f"Converted to CSV. Saved: {_noted(out)}"
             return "JSON must be an array of objects to convert to CSV."
         except ImportError:
             return "pandas not installed."
@@ -616,7 +621,7 @@ def _process_code(path: Path, action: str, params: dict, speak=None) -> str:
             code_match = re.search(r"```(?:\w+)?\n(.*?)```", result, re.DOTALL)
             code_to_save = code_match.group(1) if code_match else result
             out.write_text(code_to_save, encoding="utf-8")
-            return f"{result[:400]}...\n\nSaved: {out.name}"
+            return f"{result[:400]}...\n\nSaved: {_noted(out)}"
         return result
     except Exception as e:
         return f"AI processing failed: {e}"
@@ -719,7 +724,7 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
             audio = AudioSegment.from_file(path)
             out = _output_path(path, "converted", f".{fmt}")
             audio.export(out, format=fmt)
-            return f"Converted to {fmt.upper()}. Saved: {out.name}"
+            return f"Converted to {fmt.upper()}. Saved: {_noted(out)}"
         except ImportError:
             return "pydub not installed. Run: pip install pydub"
         except Exception as e:
@@ -735,7 +740,7 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
             trimmed = audio[int(start * 1000) : end_ms]
             out = _output_path(path, f"trim_{int(start)}s_{int(end)}s")
             trimmed.export(out, format=path.suffix.lstrip("."))
-            return f"Trimmed audio ({int(start)}s–{int(end)}s). Saved: {out.name}"
+            return f"Trimmed audio ({int(start)}s–{int(end)}s). Saved: {_noted(out)}"
         except ImportError:
             return "pydub not installed."
         except Exception as e:
@@ -806,7 +811,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
                 capture_output=True,
                 timeout=300,
             )
-            return f"Audio extracted. Saved: {out.name}"
+            return f"Audio extracted. Saved: {_noted(out)}"
         except Exception as e:
             return f"Extract audio failed: {e}"
 
@@ -847,7 +852,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
                 capture_output=True,
                 timeout=30,
             )
-            return f"Frame extracted at {timestamp}. Saved: {out.name}"
+            return f"Frame extracted at {timestamp}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Extract frame failed: {e}"
 
@@ -878,7 +883,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             )
             before = _file_size_str(path)
             after = _file_size_str(out)
-            return f"Compressed: {before} → {after}. Saved: {out.name}"
+            return f"Compressed: {before} → {after}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Compress failed: {e}"
 
@@ -922,7 +927,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
                 capture_output=True,
                 timeout=1800,
             )
-            return f"Converted to {fmt.upper()}. Saved: {out.name}"
+            return f"Converted to {fmt.upper()}. Saved: {_noted(out)}"
         except Exception as e:
             return f"Convert failed: {e}"
 
@@ -987,7 +992,7 @@ def _process_pptx(path: Path, action: str, params: dict, speak=None) -> str:
         if action == "extract_text":
             out = _output_path(path, "text", ".txt")
             out.write_text(text, encoding="utf-8")
-            return f"Text extracted. Saved: {out.name}"
+            return f"Text extracted. Saved: {_noted(out)}"
         try:
             model = _gemini_client()
             prompt = f"{'Summarize' if action == 'summarize' else 'Analyze'} this presentation:\n{text[:30000]}"

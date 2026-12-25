@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from plugins._media_link import found, wanted
+from plugins._media_link import found, saved_as, wanted
 
 try:
     from core.user_dirs import folder as _user_folder
@@ -78,9 +78,10 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = found(ydl.extract_info(url, download=True))
             title = info.get("title", "Song")
+            path = saved_as(info, ydl)
             if player and hasattr(player, "request_say"):
                 player.request_say(
-                    f"Audio extracted: {title}. Saved to your Music folder."
+                    f"Audio extracted: {title}. Saved to your Music folder. {path}"
                 )
             if player and hasattr(player, "write_log"):
                 player.write_log(f"Audio Ripper: Saved MP3 '{title}' to {out_dir}")
@@ -97,9 +98,10 @@ def _rip_task(url: str, bitrate: str, out_dir: Path, player=None) -> None:
             with yt_dlp.YoutubeDL(fallback_opts) as fallback_ydl:
                 info = found(fallback_ydl.extract_info(url, download=True))
                 title = info.get("title", "Audio")
+                path = saved_as(info, fallback_ydl)
                 if player and hasattr(player, "request_say"):
                     player.request_say(
-                        f"Audio downloaded: {title}. Saved to your Music folder."
+                        f"Audio downloaded: {title}. Saved to your Music folder. {path}"
                     )
         except Exception as e2:
             if player and hasattr(player, "write_log"):

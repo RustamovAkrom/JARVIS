@@ -75,6 +75,8 @@ PLUGIN = {
         "make a presentation about X', 'ask Claude ...'): give 'assistant' and "
         "'prompt' instead of a goal. It finds the installed program or else the "
         "website, waits for it, sends the prompt and reports. "
+        "Sending a message or a FILE to a person in a messenger is "
+        "'send_message', not this. "
         "Not for anything another tool or feature does (inline or through "
         "use_feature), nor for a feature that is switched off. "
         "Do NOT use it for: a question about what is on screen (use "
@@ -505,6 +507,9 @@ def _await_approval(
     from core import confirm
     from core.i18n import t
 
+    from core import screenact
+
+    screenact.bring_back()  # the question is on our own window
     event = _state["confirm"]
     stop_event = _state.get("stop")
     # Clear the previous step's signal first, then check cancellation. If stop
@@ -744,7 +749,12 @@ def _worker(
         print(f"[ScreenAgent] {type(e).__name__}: {e}")
         _finish(player, f"Tell the user the screen task could not run: {e}", f"❌ {e}")
     finally:
-        task.end()
+        try:
+            from core import screenact
+
+            screenact.bring_back()
+        finally:
+            task.end()
 
 
 def _log_timing(line: str, last: dict) -> None:
@@ -949,7 +959,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         )
 
     # -- start --------------------------------------------------------------
-    from core import screenact, screenview
+    from core import recent_files, screenact, screenview
 
     missing = screenview.missing_packages()
     if missing:
@@ -970,6 +980,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     goal = str(
         params.get("goal") or params.get("task") or params.get("request") or ""
     ).strip()
+    goal = recent_files.correct(goal)
     errand = None
     if named := str(params.get("assistant") or "").strip():
         from core import assistants
