@@ -3,6 +3,7 @@
 
 use gpui_kit::{App, Pixels, Size, Window};
 
+use crate::arrange::Area;
 use crate::places::Spot;
 
 /// The part of a window that stays where it is when its size changes.
@@ -14,18 +15,71 @@ pub enum Hold {
     Corner,
 }
 
-/// Where the held part of the window is. Unknown outside Windows.
-pub fn spot(window: &Window, hold: Hold) -> Option<Spot> {
+impl Hold {
+    /// The held part of a window with these edges.
+    pub fn of(self, edges: &Area) -> Spot {
+        match self {
+            Hold::Bottom => ((edges.left + edges.right) / 2, edges.bottom),
+            Hold::Corner => (edges.left, edges.top),
+        }
+    }
+}
+
+/// Where a window should stand when its size changes.
+pub struct Wish {
+    pub hold: Hold,
+    /// Of the held part. None is where it is now.
+    pub home: Option<Spot>,
+    /// Look for a free place among these when `home` is taken or unknown.
+    pub clear_of: Option<Vec<Area>>,
+}
+
+/// The edges of the window. Unknown outside Windows.
+pub fn edges(window: &Window) -> Option<Area> {
     #[cfg(windows)]
-    return windows::spot(windows::handle(window)?, hold);
+    return windows::edges(windows::handle(window)?);
     #[cfg(not(windows))]
     {
-        let _ = (window, hold);
+        let _ = window;
         None
     }
 }
 
-/// Changes the size of the window with the held part at `home`, or where it is,
+/// From the upper left corner of the window to the end of its screen.
+pub fn space(window: &Window) -> Option<Size<Pixels>> {
+    #[cfg(windows)]
+    {
+        let handle = windows::handle(window)?;
+        let (now, screen) = (windows::edges(handle)?, windows::screen(handle)?);
+        let length = |pixels: i32| gpui_kit::px(pixels as f32 / window.scale_factor());
+        Some(gpui_kit::size(
+            length(screen.right - now.left),
+            length(screen.bottom - now.top),
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        None
+    }
+}
+
+/// Above all other windows, or an ordinary one. Either way it comes to the
+/// front now, without taking the focus. To be called like that of `resize`.
+pub fn raise(window: &Window, above: bool) -> impl FnOnce() + 'static {
+    #[cfg(windows)]
+    let handle = windows::handle(window);
+    #[cfg(not(windows))]
+    let _ = (window, above);
+    move || {
+        #[cfg(windows)]
+        if let Some(handle) = handle {
+            windows::raise(handle, above);
+        }
+    }
+}
+
+/// Changes the size of the window and puts it where it wishes to stand,
 /// without taking the focus. It moves in from an edge rather than leaving the
 /// screen, so the place it gets is returned too. The change happens when the
 /// returned function is called, which must not be while the window is in use:
@@ -33,26 +87,25 @@ pub fn spot(window: &Window, hold: Hold) -> Option<Spot> {
 pub fn resize(
     window: &mut Window,
     size: Size<Pixels>,
-    hold: Hold,
-    home: Option<Spot>,
-) -> (Option<Spot>, impl FnOnce() + 'static) {
+    wish: Wish,
+) -> (Option<Area>, impl FnOnce() + 'static) {
     #[cfg(windows)]
     {
         let scale = window.scale_factor();
         let pixels = |length: Pixels| (f32::from(length) * scale).ceil() as i32;
         let (width, height) = (pixels(size.width), pixels(size.height));
         let handle = windows::handle(window);
-        let place = handle.and_then(|handle| windows::fit(handle, width, height, hold, home));
+        let place = handle.and_then(|handle| windows::fit(handle, width, height, wish));
         let move_it = move || {
             if let (Some(handle), Some(place)) = (handle, place) {
                 windows::put(handle, place);
             }
         };
-        (place.map(|place| windows::held(&place, hold)), move_it)
+        (place, move_it)
     }
     #[cfg(not(windows))]
     {
-        let _ = (hold, home);
+        let _ = wish;
         window.resize(size);
         (None, || {})
     }
@@ -95,21 +148,23 @@ pub fn wants_stillness() -> bool {
 mod windows {
     use std::ptr::null_mut;
 
-    use super::Hold;
-    use crate::places::Spot;
+    use super::{Hold, Wish};
+    use crate::arrange::{Area, is_free, room};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute,
     };
     use windows_sys::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+        GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+        MonitorFromWindow,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HTCAPTION, PostMessageW,
-        SC_MOVE, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
-        SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_SYSCOMMAND, WS_CAPTION,
+        GWL_STYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HTCAPTION, HWND_NOTOPMOST,
+        HWND_TOPMOST, PostMessageW, SC_MOVE, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+        SystemParametersInfoW, WM_SYSCOMMAND, WS_CAPTION,
     };
 
     pub fn handle(window: &gpui_kit::Window) -> Option<isize> {
@@ -119,73 +174,87 @@ mod windows {
         }
     }
 
-    /// The held part of a window with these edges.
-    pub fn held(edges: &RECT, hold: Hold) -> Spot {
-        match hold {
-            Hold::Bottom => ((edges.left + edges.right) / 2, edges.bottom),
-            Hold::Corner => (edges.left, edges.top),
+    fn area(edges: &RECT) -> Area {
+        Area {
+            left: edges.left,
+            top: edges.top,
+            right: edges.right,
+            bottom: edges.bottom,
         }
     }
 
-    pub fn spot(handle: isize, hold: Hold) -> Option<Spot> {
+    pub fn edges(handle: isize) -> Option<Area> {
         let mut now = RECT::default();
         // SAFETY: a closed window makes the call fail; `now` outlives it.
         let known = unsafe { GetWindowRect(handle as HWND, &mut now) } != 0;
-        known.then(|| held(&now, hold))
+        known.then(|| area(&now))
     }
 
-    /// The edges of the window with this much inside, on the screen nearest to
-    /// its place.
-    pub fn fit(
-        handle: isize,
-        width: i32,
-        height: i32,
-        hold: Hold,
-        home: Option<Spot>,
-    ) -> Option<RECT> {
-        let handle = handle as HWND;
-        let (mut now, mut inside) = (RECT::default(), RECT::default());
+    /// Without the taskbar.
+    fn work_area(monitor: HMONITOR) -> Option<Area> {
         let mut screen = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
-        // SAFETY: the handle is a window of this thread; a closed one makes the
-        // calls fail, which is checked. The structures outlive the calls.
-        unsafe {
-            if GetWindowRect(handle, &mut now) == 0 || GetClientRect(handle, &mut inside) == 0 {
-                return None;
-            }
-            let (x, y) = home.unwrap_or_else(|| held(&now, hold));
-            let nearest = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
-            if GetMonitorInfoW(nearest, &mut screen) == 0 {
-                return None;
-            }
-            // The system keeps an invisible frame around the picture.
-            let width = width + (now.right - now.left) - inside.right;
-            let height = height + (now.bottom - now.top) - inside.bottom;
-            Some(within(&screen.rcWork, width, height, hold, (x, y)))
-        }
+        // SAFETY: a monitor that is gone makes the call fail; `screen` outlives it.
+        let known = unsafe { GetMonitorInfoW(monitor, &mut screen) } != 0;
+        known.then(|| area(&screen.rcWork))
     }
 
-    pub fn within(area: &RECT, width: i32, height: i32, hold: Hold, (x, y): Spot) -> RECT {
-        let (left, top) = match hold {
+    /// The screen that the window is on.
+    pub fn screen(handle: isize) -> Option<Area> {
+        // SAFETY: any handle is allowed; the nearest screen is the answer.
+        work_area(unsafe { MonitorFromWindow(handle as HWND, MONITOR_DEFAULTTONEAREST) })
+    }
+
+    /// The edges of the window with this much inside, on the screen nearest to
+    /// its place.
+    pub fn fit(handle: isize, width: i32, height: i32, wish: Wish) -> Option<Area> {
+        let now = edges(handle)?;
+        let mut inside = RECT::default();
+        // SAFETY: a closed window makes the call fail; `inside` outlives it.
+        if unsafe { GetClientRect(handle as HWND, &mut inside) } == 0 {
+            return None;
+        }
+        let (x, y) = wish.home.unwrap_or_else(|| wish.hold.of(&now));
+        // SAFETY: any point is allowed; the nearest screen is the answer.
+        let screen =
+            work_area(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) })?;
+        // The system keeps an invisible frame around the picture.
+        let width = width + (now.right - now.left) - inside.right;
+        let height = height + (now.bottom - now.top) - inside.bottom;
+        let left = match wish.hold {
             Hold::Bottom => (x - width / 2, y - height),
             Hold::Corner => (x, y),
         };
-        let left = left.min(area.right - width).max(area.left);
-        let top = top.min(area.bottom - height).max(area.top);
-        RECT {
-            left,
-            top,
-            right: left + width,
-            bottom: top + height,
+        let place = Area::sized(left, (width, height)).inside(&screen);
+        Some(match wish.clear_of {
+            Some(others) if wish.home.is_none() || !is_free(&place, &others) => {
+                Area::sized(room(&screen, (width, height), &others), (width, height))
+            }
+            _ => place,
+        })
+    }
+
+    pub fn raise(handle: isize, above: bool) {
+        // SAFETY: a window that was closed meanwhile makes the calls fail.
+        unsafe {
+            let order = |place| {
+                let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                SetWindowPos(handle as HWND, place, 0, 0, 0, 0, only_order);
+            };
+            // Also for an ordinary window: this is what brings it to the front.
+            order(HWND_TOPMOST);
+            if !above {
+                order(HWND_NOTOPMOST);
+            }
         }
     }
 
     /// The system draws no line around it.
     static NO_COLOR: u32 = 0xFFFF_FFFE;
 
-    pub fn put(handle: isize, edges: RECT) {
+    pub fn put(handle: isize, edges: Area) {
         // SAFETY: a window that was closed meanwhile makes the calls fail, and
         // the colour outlives the call. Older systems do not know it.
         unsafe {
@@ -241,29 +310,5 @@ mod windows {
             SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0);
         }
         on != 0
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn a_window_stays_on_the_screen() {
-            let area = RECT {
-                left: -1000,
-                top: 0,
-                right: 0,
-                bottom: 800,
-            };
-            let put = |hold, spot| {
-                let edges = within(&area, 200, 100, hold, spot);
-                (edges.left, edges.top, held(&edges, hold))
-            };
-            assert_eq!(put(Hold::Bottom, (-500, 800)), (-600, 700, (-500, 800)));
-            assert_eq!(put(Hold::Corner, (-500, 30)), (-500, 30, (-500, 30)));
-            // A screen that is gone, or an edge.
-            assert_eq!(put(Hold::Bottom, (3000, 20)), (-200, 0, (-100, 100)));
-            assert_eq!(put(Hold::Corner, (-3000, 5000)), (-1000, 700, (-1000, 700)));
-        }
     }
 }

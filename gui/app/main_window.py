@@ -19900,6 +19900,9 @@ class JarvisUI:
         """Thread-safe: show chats, tasks, reminders or activity."""
         self._win._records_sig.emit(page)
 
+    def arrange_windows(self, act: str) -> bool:
+        return False  # everything is inside this one window
+
     def restore_window(self) -> None:
         """Thread-safe: show the window again and bring it to the front."""
         self._win._restore_sig.emit()

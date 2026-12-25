@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::*;
-use jarvis_protocol::{Command, Curve, Event, LessonAct, Meter, RecordPage, Row, State};
+use jarvis_protocol::{
+    Command, Curve, Event, LessonAct, Meter, RecordPage, Row, State, WindowsAct,
+};
 
 use crate::book::{self, Book};
 use crate::lesson::{self, Lesson};
@@ -122,6 +124,10 @@ impl Desk {
                 self.close_book(cx);
                 self.end_lesson(cx);
             }
+            Event::WindowsAsked { act } => match act {
+                WindowsAct::Arrange => self.arrange(cx),
+                WindowsAct::Close => self.close_windows(cx),
+            },
             Event::RecordsAsked { page } => self.open_book(Some(page), cx),
             Event::RecordsShown {
                 language,
@@ -216,16 +222,20 @@ impl Desk {
     fn show(&mut self, name: Name, content: Content, cx: &mut Context<Self>) {
         let language = self.language;
         if let Some(shown) = self.shown.get(&name) {
-            shown
-                .sheet
-                .update(cx, |sheet, cx| sheet.show(content, language, cx));
+            shown.sheet.update(cx, |sheet, cx| {
+                // A panel changes by itself, a text because it was asked for.
+                if matches!(content, Content::Text { .. }) {
+                    sheet.raise(cx);
+                }
+                sheet.show(content, language, cx);
+            });
             return;
         }
         let desk = cx.weak_entity();
         let places = self.places.clone();
         let sheet = cx.new(|cx| Sheet::new(name.clone(), content, language, desk, places, cx));
         let root = sheet.clone();
-        let options = floating(free_place(self.shown.len(), sheet::first_size(), cx));
+        let options = floating(first_place(sheet::first_size(), cx));
         let opened = cx.open_window(options, move |window, cx| {
             root.update(cx, |sheet, cx| sheet.enter(window, cx));
             cx.new(|cx| base::Root::new(root, window, cx).bg(transparent_black()))
@@ -240,13 +250,56 @@ impl Desk {
             _opening: opening,
         };
         self.shown.insert(name, shown);
+        cx.notify();
+    }
+
+    /// Whether there is anything to arrange.
+    pub fn has_windows(&self) -> bool {
+        !self.shown.is_empty() || self.lesson.is_some()
+    }
+
+    /// All of them to the front, side by side. The largest one chooses first.
+    pub fn arrange(&mut self, cx: &mut Context<Self>) {
+        let lesson = self.lesson.as_ref().and_then(|class| class.view.clone());
+        if let Some(lesson) = &lesson {
+            lesson.read(cx).make_room();
+        }
+        for one in self.shown.values() {
+            one.sheet.read(cx).make_room();
+        }
+        if let Some(lesson) = lesson {
+            lesson.update(cx, |lesson, cx| lesson.settle(cx));
+        }
+        for one in self.shown.values() {
+            one.sheet.update(cx, |sheet, cx| sheet.settle(cx));
+        }
+    }
+
+    /// As if the person had closed each of them.
+    fn close_windows(&mut self, cx: &mut Context<Self>) {
+        for name in self.shown.keys().cloned().collect::<Vec<_>>() {
+            if let Name::Panel(key) = &name {
+                self.closing.insert(key.clone());
+                self.link.send(Command::ClosePanel { key: key.clone() });
+            }
+            self.close(&name, cx);
+        }
+        if let Some(view) = self.lesson.as_ref().and_then(|class| class.view.clone()) {
+            self.lesson_closed();
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+        cx.notify();
     }
 
     /// The person closed it; the window goes by itself.
-    pub fn closed(&mut self, name: &Name) {
+    pub fn closed(&mut self, name: &Name, cx: &mut Context<Self>) {
         if self.shown.remove(name).is_none() {
             return;
         }
+        cx.notify();
         if let Name::Panel(key) = name {
             self.closing.insert(key.clone());
             self.link.send(Command::ClosePanel { key: key.clone() });
@@ -255,6 +308,7 @@ impl Desk {
 
     fn close(&mut self, name: &Name, cx: &mut Context<Self>) {
         if let Some(shown) = self.shown.remove(name) {
+            cx.notify();
             let window = shown.sheet.read(cx).window;
             // Not now: the window that brought the news may be this one.
             cx.defer(move |cx| {
@@ -377,12 +431,7 @@ impl Desk {
         }
         let (link, language, places) = (self.link.clone(), self.language, self.places.clone());
         let desk = cx.weak_entity();
-        let bounds = cx.primary_display().map(|display| {
-            let screen = display.visible_bounds();
-            let size = lesson::first_size();
-            let left = screen.center().x - size.width / 2.0;
-            Bounds::new(point(left, screen.top() + px(24.0)), size)
-        });
+        let bounds = first_place(lesson::first_size(), cx);
         let first = shown.clone();
         let opened = cx.open_window(floating(bounds), move |window, cx| {
             let known = desk.read_with(cx, |desk, _| desk.lesson.as_ref().map(|c| c.shown.clone()));
@@ -407,6 +456,7 @@ impl Desk {
             shown,
             _opening: opening,
         });
+        cx.notify();
     }
 
     /// The person closed it; the window goes by itself.
@@ -486,15 +536,9 @@ impl Desk {
     }
 }
 
-/// Side by side from the upper right corner of the screen.
-fn free_place(number: usize, size: Size<Pixels>, cx: &App) -> Option<Bounds<Pixels>> {
+/// Until its size is known; then it finds a free place by itself.
+fn first_place(size: Size<Pixels>, cx: &App) -> Option<Bounds<Pixels>> {
     let screen = cx.primary_display()?.visible_bounds();
-    let columns = ((screen.size.width / size.width) as usize).max(1);
-    let column = (number % columns) as f32;
-    let down = (number / columns) as f32 * 40.0;
-    let corner = point(
-        screen.right() - size.width * (column + 1.0),
-        screen.top() + px(down),
-    );
+    let corner = point(screen.right() - size.width, screen.top());
     Some(Bounds::new(corner, size))
 }

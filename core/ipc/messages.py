@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 7
+MINOR = 8
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -43,6 +43,7 @@ Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
+WindowsAct = Literal["arrange", "close"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
@@ -483,6 +484,14 @@ class RecordsAsked(Message):
     page: RecordPage
 
 
+class WindowsAsked(Message):
+    """The person asked, in words, to have JARVIS's own windows put in order, or
+    all of them closed."""
+
+    type = "windows.asked"
+    act: WindowsAct
+
+
 class RecordTold(Message):
     """How the last button went. The new list came before this."""
 
@@ -580,6 +589,7 @@ EVENTS: tuple[type[Message], ...] = (
     SettingsAsked,
     RecordsShown,
     RecordsAsked,
+    WindowsAsked,
     RecordTold,
     Question,
     QuestionClosed,

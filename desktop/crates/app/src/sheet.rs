@@ -10,7 +10,8 @@ use crate::desk::{Content, Desk, Name};
 use crate::look::{Colors, dp};
 use crate::platform::Hold;
 use crate::style::{
-    MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, screen, tool, width_on,
+    MARGIN, MoveWindow, Placed, Placement, SharedPlaces, edges, follow_theme, pin, screen, tool,
+    width_on,
 };
 use crate::words::{Language, Word};
 
@@ -89,9 +90,32 @@ impl Sheet {
         }
     }
 
+    /// To a free place, in front. All of them `leave` before the first one moves.
+    pub fn settle(&mut self, cx: &mut Context<Self>) {
+        self.placement.settle();
+        cx.notify();
+    }
+
+    /// Out of the way of the others, until it settles.
+    pub fn make_room(&self) {
+        self.placement.leave();
+    }
+
+    pub fn raise(&self, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        let window = self.window;
+        cx.defer(move |cx| {
+            if let Some(window) = window {
+                let _ = window.update(cx, |_, window, cx| {
+                    this.update(cx, |this, cx| this.placement.raise(window, cx))
+                });
+            }
+        });
+    }
+
     fn leave(&mut self, cx: &mut Context<Self>) {
         let name = self.name.clone();
-        let _ = self.desk.update(cx, |desk, _| desk.closed(&name));
+        let _ = self.desk.update(cx, |desk, cx| desk.closed(&name, cx));
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -173,6 +197,7 @@ impl Sheet {
                     .children(subtitle.map(|text| small(colors, text))),
             )
             .children(copy)
+            .child(pin(self.placement.above(), self.language, cx))
             .child(
                 tool("close", "icons/close.svg", Word::Close.say(self.language))
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
@@ -369,15 +394,28 @@ fn row_view(row: &Row, colors: &Colors) -> impl IntoElement + use<> {
     named(row.label.clone(), note, row.text.clone()).text_size(dp(14.0))
 }
 
+impl Placed for Sheet {
+    fn placement(&mut self) -> &mut Placement {
+        &mut self.placement
+    }
+}
+
 impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
         let this = cx.weak_entity();
         let screen = screen(window, cx);
-        let width = width_on(screen, WIDTH);
+        let chosen = self.placement.chosen();
+        let most = screen - size(dp(MARGIN * 2.0), dp(MARGIN * 2.0));
+        let width = chosen.map_or(width_on(screen, WIDTH), |(width, _)| width.min(most.width));
+        let height = chosen.and_then(|(_, height)| height.map(|one| one.min(most.height)));
         let longest = dp(LONGEST).min(screen.height - dp(AROUND)).max(dp(80.0));
         let card = div()
+            .relative()
+            .flex()
+            .flex_col()
             .w(width)
+            .when_some(height, |card, height| card.h(height))
             .rounded(dp(18.0))
             .bg(colors.surface)
             .border_1()
@@ -395,10 +433,14 @@ impl Render for Sheet {
                     .flex()
                     .flex_col()
                     .gap(dp(12.0))
-                    .max_h(longest)
+                    .map(|content| match height {
+                        Some(_) => content.flex_1().min_h_0(),
+                        None => content.max_h(longest),
+                    })
                     .overflow_y_scroll()
                     .children(self.body(&colors)),
-            );
+            )
+            .child(edges(true, &colors, cx));
         div()
             .key_context("Sheet")
             .track_focus(&self.focus)

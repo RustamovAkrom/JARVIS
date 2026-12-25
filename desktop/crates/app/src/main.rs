@@ -3,6 +3,7 @@
 // A console window beside the assistant would be in the way.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod arrange;
 mod assistant;
 mod book;
 mod desk;
@@ -39,12 +40,15 @@ gpui_kit::assets::icon_assets!(
         Cpu,
         ExternalLink,
         Link,
+        LayoutGrid,
         ListChecks,
         MessagesSquare,
         MicOff,
         Minus,
         OctagonX,
         Pause,
+        Pin,
+        PinOff,
         Play,
         Plus,
         Puzzle,
@@ -101,7 +105,10 @@ fn every_icon_exists() {
         "shield",
         "sliders-horizontal",
         "external-link",
+        "layout-grid",
         "minus",
+        "pin",
+        "pin-off",
         "pause",
         "play",
         "plus",

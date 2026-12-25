@@ -18,7 +18,7 @@ use crate::link::Link;
 use crate::look::{Colors, dp};
 use crate::platform::Hold;
 use crate::style::{
-    MARGIN, MoveWindow, Placement, SharedPlaces, follow_theme, screen, tool, width_on,
+    MARGIN, MoveWindow, Placed, Placement, SharedPlaces, edges, follow_theme, pin, screen, tool,
 };
 use crate::words::{Language, Word};
 
@@ -28,6 +28,8 @@ const WIDTH: f32 = 1040.0;
 const EDGE: f32 = 20.0;
 /// On a large screen a lesson uses more of it.
 const WIDEST: f32 = 1400.0;
+/// The buttons still stand in one row.
+const NARROWEST: f32 = 640.0;
 /// Of the width.
 const STAGE: f32 = 0.392;
 const SIDE: f32 = 0.279;
@@ -47,9 +49,10 @@ struct Room {
 }
 
 impl Room {
-    fn on(screen: Size<Pixels>) -> Room {
-        let wanted = (screen.width * 0.62).max(dp(WIDTH)).min(dp(WIDEST));
-        let width = wanted.min(width_on(screen, WIDEST));
+    fn on(screen: Size<Pixels>, chosen: Option<Pixels>) -> Room {
+        let usual = (screen.width * 0.62).max(dp(WIDTH)).min(dp(WIDEST));
+        let wanted = chosen.map_or(usual, |width| width.max(dp(NARROWEST)));
+        let width = wanted.min(screen.width - dp(MARGIN * 2.0));
         let stage = (width * STAGE)
             .min(screen.height - dp(AROUND))
             .max(dp(160.0));
@@ -155,7 +158,7 @@ impl Lesson {
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             zoom: 0,
-            room: Room::on(screen(window, cx)),
+            room: Room::on(screen(window, cx), None),
             large: false,
             window: window.window_handle(),
             _subscriptions: subscriptions,
@@ -169,6 +172,15 @@ impl Lesson {
             self.large = false;
         }
         self.shown = shown;
+        cx.notify();
+    }
+
+    pub fn make_room(&self) {
+        self.placement.leave();
+    }
+
+    pub fn settle(&mut self, cx: &mut Context<Self>) {
+        self.placement.settle();
         cx.notify();
     }
 
@@ -252,6 +264,7 @@ impl Lesson {
                             .child(under.join("  ·  ")),
                     ),
             )
+            .child(pin(self.placement.above(), self.language, cx))
             .child(
                 tool("close", "icons/close.svg", Word::Close.say(self.language))
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
@@ -491,11 +504,18 @@ impl Lesson {
     }
 }
 
+impl Placed for Lesson {
+    fn placement(&mut self) -> &mut Placement {
+        &mut self.placement
+    }
+}
+
 impl Render for Lesson {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
         let this = cx.weak_entity();
-        self.room = Room::on(screen(window, cx));
+        let chosen = self.placement.chosen().map(|(width, _)| width);
+        self.room = Room::on(screen(window, cx), chosen);
         let width = self.room.width;
         let shown = &self.shown;
         let words = div()
@@ -512,6 +532,7 @@ impl Render for Lesson {
             )
             .child(div().mt(dp(4.0)).child(shown.text.clone()));
         let card = div()
+            .relative()
             .w(width)
             .rounded(dp(18.0))
             .bg(colors.surface)
@@ -540,7 +561,8 @@ impl Render for Lesson {
                         .child(self.buttons(&colors, cx)),
                 )
             })
-            .when(!self.ready(), |card| card.pb(dp(16.0)));
+            .when(!self.ready(), |card| card.pb(dp(16.0)))
+            .child(edges(false, &colors, cx));
         div()
             .key_context("Lesson")
             .track_focus(&self.focus)
@@ -581,7 +603,7 @@ mod tests {
             (1920.0, 1040.0),
             (3840.0, 2100.0),
         ] {
-            let room = Room::on(size(px(width), px(height)));
+            let room = Room::on(size(px(width), px(height)), None);
             assert!(room.width + dp(MARGIN * 2.0) <= px(width), "{width}");
             assert!(room.stage + dp(AROUND) <= px(height), "{height}");
             for beside in [true, false] {
@@ -594,7 +616,7 @@ mod tests {
                 assert!(drawn + taken <= room.inner() + px(0.1), "{width}");
             }
         }
-        let on = |width| Room::on(size(px(width), px(2000.0))).width;
+        let on = |width| Room::on(size(px(width), px(2000.0)), None).width;
         assert!(on(2560.0) > on(1536.0));
     }
 }

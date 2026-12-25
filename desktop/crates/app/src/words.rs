@@ -59,6 +59,9 @@ words! {
     Fold: "Fold to the orb", "Свернуть в шар", "Sharga yigʻish";
     Open: "Open JARVIS", "Развернуть JARVIS", "JARVISni ochish";
     Quit: "Quit JARVIS", "Закрыть JARVIS", "JARVISni yopish";
+    Pin: "Keep above other windows", "Держать поверх других окон", "Boshqa oynalar ustida ushlash";
+    Unpin: "Let other windows cover it", "Не держать поверх других окон", "Boshqa oynalar ustida ushlamaslik";
+    Arrange: "Arrange the windows", "Разложить окна по местам", "Oynalarni joy-joyiga qoʻyish";
     Close: "Close this window", "Закрыть это окно", "Bu oynani yopish";
     Settings: "Settings", "Настройки", "Sozlamalar";
     Book: "Chats and tasks", "Чаты и задачи", "Suhbatlar va vazifalar";

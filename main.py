@@ -610,6 +610,21 @@ TOOL_DECLARATIONS = [
         },
     },
     {
+        "name": "arrange_my_windows",
+        "description": (
+            "Puts JARVIS's own open windows (panels, texts, lesson) in order on "
+            "the screen so that none covers another, or closes them all. Not for "
+            "the windows of other programs: that is window_control."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "action": {"type": "STRING", "enum": ["arrange", "close"]}
+            },
+            "required": ["action"],
+        },
+    },
+    {
         "name": "save_memory",
         "description": (
             "Save an important personal fact about the user to long-term memory. "
@@ -1990,6 +2005,7 @@ class JarvisLive:
             "manage_monitor": self._tool_manage_monitor,
             "shutdown_jarvis": self._tool_shutdown,
             "show_jarvis_settings": self._tool_show_settings,
+            "arrange_my_windows": self._tool_arrange_windows,
         }.get(name)
         if built_in is not None:
             schema = next(
@@ -2152,6 +2168,14 @@ class JarvisLive:
             return f"The window with the {page} is opening. The user acts there."
         self.ui.show_settings()
         return "The settings window is opening. The user changes the settings there."
+
+    def _tool_arrange_windows(self, args: dict) -> str:
+        act = str(args.get("action") or "")
+        if act not in ("arrange", "close"):
+            return "Specify the action: arrange or close."
+        if not self.ui.arrange_windows(act):
+            return "Not done: there are no separate windows here to arrange."
+        return "The windows were closed." if act == "close" else "The windows are in order."
 
     _wrote = _asked_to_quit = 0.0  # when; the first is about a typed message
     _heard = ""  # the person's last spoken words

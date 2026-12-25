@@ -410,6 +410,12 @@
       }
     },
     {
+      "type": "windows.asked",
+      "payload": {
+        "act": "close"
+      }
+    },
+    {
       "type": "records.told",
       "payload": {
         "ok": true,

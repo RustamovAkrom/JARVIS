@@ -1,8 +1,11 @@
-//! Where the person put the windows. Only positions, nothing of the person's.
+//! Where the person put the windows, how large, and whether above others.
+//! Nothing of what is in them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::{env, fs, io};
+
+use crate::arrange::Area;
 
 /// Screen pixels: the middle of the lower edge of the assistant, the upper
 /// left corner of every other window.
@@ -11,21 +14,18 @@ pub type Spot = (i32, i32);
 /// The name of the assistant's own place.
 pub const ASSISTANT: &str = "assistant";
 
+/// One small file: a pair of numbers and a name in every line.
 #[derive(Debug, Default)]
-pub struct Places {
+struct Notes {
     file: Option<PathBuf>,
-    spots: BTreeMap<String, Spot>,
+    pairs: BTreeMap<String, (i32, i32)>,
 }
 
-impl Places {
-    pub fn load() -> Places {
-        Places::of(folder().map(|folder| folder.join("window-places.txt")))
-    }
-
-    /// A file that is missing or damaged is the same as no places.
-    pub fn of(file: Option<PathBuf>) -> Places {
+impl Notes {
+    /// A file that is missing or damaged is the same as none.
+    fn load(file: Option<PathBuf>) -> Notes {
         let text = file.as_ref().and_then(|file| fs::read_to_string(file).ok());
-        let spots = text
+        let pairs = text
             .iter()
             .flat_map(|text| text.lines())
             .filter_map(|line| {
@@ -34,21 +34,21 @@ impl Places {
                 let y = parts.next()?.parse().ok()?;
                 Some((parts.next()?.to_owned(), (x, y)))
             });
-        Places {
-            spots: spots.collect(),
+        Notes {
+            pairs: pairs.collect(),
             file,
         }
     }
 
-    pub fn get(&self, name: &str) -> Option<Spot> {
-        self.spots.get(name).copied()
-    }
-
-    pub fn put(&mut self, name: &str, spot: Spot) {
+    fn put(&mut self, name: &str, pair: Option<(i32, i32)>) {
         if name.is_empty() || name.contains(['\n', '\r']) {
             return;
         }
-        if self.spots.insert(name.to_owned(), spot) == Some(spot) {
+        let before = match pair {
+            Some(pair) => self.pairs.insert(name.to_owned(), pair),
+            None => self.pairs.remove(name),
+        };
+        if before == pair {
             return;
         }
         // Not worth interrupting anyone for: the window merely opens elsewhere.
@@ -65,10 +65,82 @@ impl Places {
             fs::create_dir_all(folder)?;
         }
         let lines = self
-            .spots
+            .pairs
             .iter()
             .map(|(name, (x, y))| format!("{x} {y} {name}\n"));
         fs::write(file, lines.collect::<String>())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Places {
+    spots: Notes,
+    /// Of the card, in the units of `look::dp`; height 0 follows the content.
+    sizes: Notes,
+    /// 1 0 for a window that stays above others, 0 0 for one that does not.
+    pins: Notes,
+    /// The windows that are on the screen now.
+    standing: BTreeMap<u32, Area>,
+    last: u32,
+}
+
+impl Places {
+    pub fn load() -> Places {
+        Places::of(folder())
+    }
+
+    pub fn of(folder: Option<PathBuf>) -> Places {
+        let notes = |name| Notes::load(folder.as_ref().map(|folder| folder.join(name)));
+        Places {
+            spots: notes("window-places.txt"),
+            sizes: notes("window-sizes.txt"),
+            pins: notes("window-pins.txt"),
+            ..Default::default()
+        }
+    }
+
+    pub fn spot(&self, name: &str) -> Option<Spot> {
+        self.spots.pairs.get(name).copied()
+    }
+
+    pub fn put_spot(&mut self, name: &str, spot: Option<Spot>) {
+        self.spots.put(name, spot);
+    }
+
+    pub fn size(&self, name: &str) -> Option<(i32, i32)> {
+        let size = self.sizes.pairs.get(name).copied();
+        size.filter(|(width, height)| *width > 0 && *height >= 0)
+    }
+
+    pub fn put_size(&mut self, name: &str, size: Option<(i32, i32)>) {
+        self.sizes.put(name, size);
+    }
+
+    pub fn pinned(&self, name: &str) -> Option<bool> {
+        self.pins.pairs.get(name).map(|(on, _)| *on != 0)
+    }
+
+    pub fn pin(&mut self, name: &str, on: bool) {
+        self.pins.put(name, Some((i32::from(on), 0)));
+    }
+
+    /// A number for a window that will stand on the screen.
+    pub fn enter(&mut self) -> u32 {
+        self.last += 1;
+        self.last
+    }
+
+    pub fn stands(&mut self, number: u32, area: Area) {
+        self.standing.insert(number, area);
+    }
+
+    pub fn gone(&mut self, number: u32) {
+        self.standing.remove(&number);
+    }
+
+    pub fn others(&self, number: u32) -> Vec<Area> {
+        let others = self.standing.iter().filter(|(one, _)| **one != number);
+        others.map(|(_, area)| *area).collect()
     }
 }
 
@@ -98,22 +170,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_window_knows_the_others() {
+        let mut places = Places::default();
+        let (one, two) = (places.enter(), places.enter());
+        places.stands(one, Area::sized((0, 0), (5, 5)));
+        places.stands(two, Area::sized((9, 0), (5, 5)));
+        assert_eq!(places.others(one), [Area::sized((9, 0), (5, 5))]);
+        places.gone(two);
+        assert_eq!(places.others(one), []);
+    }
+
+    #[test]
     fn places_are_kept_and_a_damaged_file_does_no_harm() {
         let folder = env::temp_dir().join(format!("jarvis-places-{}", std::process::id()));
-        let file = folder.join("places.txt");
-        let mut places = Places::of(Some(file.clone()));
-        assert_eq!(places.get(ASSISTANT), None);
-        places.put(ASSISTANT, (-1200, 40));
-        places.put("weather in town", (3, 4));
-        places.put("two\nlines", (5, 6));
-        let again = Places::of(Some(file.clone()));
-        assert_eq!(again.get(ASSISTANT), Some((-1200, 40)));
-        assert_eq!(again.get("weather in town"), Some((3, 4)));
-        assert_eq!(again.spots.len(), 2);
+        let file = folder.join("window-places.txt");
+        let mut places = Places::of(Some(folder.clone()));
+        assert_eq!(places.spot(ASSISTANT), None);
+        places.put_spot(ASSISTANT, Some((-1200, 40)));
+        places.put_spot("weather in town", Some((3, 4)));
+        places.put_spot("two\nlines", Some((5, 6)));
+        places.put_size("text", Some((500, 300)));
+        places.put_size("lesson", Some((900, 0)));
+        places.pin("text", true);
+        let mut again = Places::of(Some(folder.clone()));
+        assert_eq!(again.spot(ASSISTANT), Some((-1200, 40)));
+        assert_eq!(again.spot("weather in town"), Some((3, 4)));
+        assert_eq!(again.spots.pairs.len(), 2);
+        assert_eq!(
+            (again.size("text"), again.size("lesson")),
+            (Some((500, 300)), Some((900, 0)))
+        );
+        assert_eq!(
+            (again.pinned("text"), again.pinned("x")),
+            (Some(true), None)
+        );
+        again.put_spot(ASSISTANT, None);
+        assert_eq!(Places::of(Some(folder.clone())).spots.pairs.len(), 1);
         fs::write(&file, "x 1 a\n\n7 8 good\n9").unwrap();
-        let damaged = Places::of(Some(file));
-        assert_eq!(damaged.spots.len(), 1);
-        assert_eq!(damaged.get("good"), Some((7, 8)));
+        let damaged = Places::of(Some(folder.clone()));
+        assert_eq!(damaged.spots.pairs.len(), 1);
+        assert_eq!(damaged.spot("good"), Some((7, 8)));
         fs::remove_dir_all(folder).unwrap();
     }
 }

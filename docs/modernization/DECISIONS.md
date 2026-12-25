@@ -214,3 +214,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Activity** is kept in memory only, 500 lines, and ends with JARVIS. Conversations are not repeated in it.
 **Locked.** The window closes and the core sends and does nothing.
 **Limit.** A new task takes words only. Files, a time and a limit are given to JARVIS in words, or in the Qt window.
+
+## ADR-026: Windows find their own places. Accepted
+
+**Decision.** Every window of JARVIS tells `places.rs` where it stands. A new one takes the first free place, in columns from the upper right (`arrange.rs`), by its real size and clear of the assistant. A window that grows over another moves on; one that the person has moved stays. "Arrange" puts all of them in order again, by a button that is there while windows are open, or by voice (`arrange_my_windows`, event `windows.asked`, protocol 1.8).
+**Size.** The right edge, the lower edge and the corner can be pulled. The size is kept for each panel, one for all texts, one width for lessons. Pressed twice, a window fits its content again.
+**Above others.** Only the assistant stands above other programs from the start. The rest come to the front when they open and can then be covered; a pin in the title keeps one above. They are not in the taskbar, so "arrange" also brings covered ones back.
+**Limit.** Only on Windows are places known; elsewhere windows open at the upper right, without the pin's effect. The Qt window has no separate windows and says so.

@@ -251,6 +251,9 @@ class RemoteUi(ConsoleUi):
     def show_records(self, page: str) -> None:
         self._gateway.emit(m.RecordsAsked(page=page))
 
+    def arrange_windows(self, act: str) -> bool:
+        return self._gateway.emit(m.WindowsAsked(act=act))
+
     def _show_sheet(self, sheet: Sheet) -> None:
         from memory.config_manager import get_ui_language
 

@@ -208,6 +208,9 @@ class ConsoleUi:
     def show_records(self, page: str) -> None:
         self._needs_window("Showing the lists")
 
+    def arrange_windows(self, act: str) -> bool:
+        return False  # there are none
+
     def restore_window(self) -> None: ...
 
     def bind_task_engine(self, engine: Any) -> None:

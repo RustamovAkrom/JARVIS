@@ -441,6 +441,8 @@ def test_the_lists_are_closed_to_a_locked_jarvis(ui, endpoint):
         assert peer.ask(command, **payload)["payload"]["code"] == "locked"
     ui.show_records("tasks")
     assert peer.event("records.asked")["payload"] == {"page": "tasks"}
+    assert ui.arrange_windows("arrange")
+    assert peer.event("windows.asked")["payload"] == {"act": "arrange"}
 
 
 def test_the_microphone_is_closed_while_a_video_can_be_heard(ui, endpoint):

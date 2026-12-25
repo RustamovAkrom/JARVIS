@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 7;
+pub const MINOR: i64 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -17,6 +17,14 @@ pub enum State {
     Speaking,
     #[serde(rename = "locked")]
     Locked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WindowsAct {
+    #[serde(rename = "arrange")]
+    Arrange,
+    #[serde(rename = "close")]
+    Close,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -579,6 +587,12 @@ pub enum Event {
     #[serde(rename = "records.asked")]
     RecordsAsked {
         page: RecordPage,
+    },
+    /// The person asked, in words, to have JARVIS's own windows put in order, or
+    /// all of them closed.
+    #[serde(rename = "windows.asked")]
+    WindowsAsked {
+        act: WindowsAct,
     },
     /// How the last button went. The new list came before this.
     #[serde(rename = "records.told")]

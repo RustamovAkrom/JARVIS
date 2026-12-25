@@ -1,6 +1,7 @@
 """Chats, tasks, reminders and activity as the new window gets them."""
 
 import ast
+import importlib
 import io
 import json
 import re
@@ -199,14 +200,15 @@ def test_reminders_are_listed_set_and_removed(records, monkeypatch):
         {"id": "b", "due": "x"},
     ]
     asked = []
-    monkeypatch.setattr("actions.reminder.list_reminders", lambda: rows)
+    # Not by its path: another test may have loaded the module anew.
+    reminder = importlib.import_module("actions.reminder")
+    monkeypatch.setattr(reminder, "list_reminders", lambda: rows)
     monkeypatch.setattr(
-        "actions.reminder.reminder",
+        reminder,
+        "reminder",
         lambda given: asked.append(given) or "Reminder set for later.",
     )
-    monkeypatch.setattr(
-        "actions.reminder.cancel_reminder", lambda id: (False, "still there")
-    )
+    monkeypatch.setattr(reminder, "cancel_reminder", lambda id: (False, "still there"))
     assert [one.title for one in records.sheet("reminders").records] == ["tea"]
     told = records.act("reminders", "add", "", "call\n mum", "31.12.2099 08:05")
     assert asked == [{"message": "call mum", "date": "2099-12-31", "time": "08:05"}]

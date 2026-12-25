@@ -166,6 +166,7 @@ impl Talk {
             Event::SettingTold { .. }
             | Event::SettingsAsked {}
             | Event::RecordsAsked { .. }
+            | Event::WindowsAsked { .. }
             | Event::RecordTold { .. } => {}
             Event::Question {
                 id,

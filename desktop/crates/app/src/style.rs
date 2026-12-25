@@ -12,7 +12,8 @@ use gpui_kit::*;
 
 use crate::look::{self, Colors, dp};
 use crate::places::{Places, Spot};
-use crate::platform::{self, Hold};
+use crate::platform::{self, Hold, Wish};
+use crate::words::{Language, Word};
 
 /// Room for the shadow around a card.
 pub const MARGIN: f32 = 14.0;
@@ -130,32 +131,89 @@ pub fn tool(id: &'static str, icon: &'static str, label: impl Into<SharedString>
 
 pub type SharedPlaces = Rc<RefCell<Places>>;
 
-/// Fits a window to its content and keeps it where the person put it.
+/// Smaller than this a window cannot be read.
+const LEAST: (f32, f32) = (260.0, 140.0);
+
+/// The card is being pulled larger or smaller by an edge.
+struct Pull {
+    from: Point<Pixels>,
+    card: Size<Pixels>,
+    most: Size<Pixels>,
+    edges: Sides,
+}
+
+/// Which of the two lengths an edge changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sides {
+    pub wide: bool,
+    pub high: bool,
+}
+
+/// Fits a window to its content or to the size that the person gave it, keeps
+/// it where the person put it, and otherwise clear of the other windows.
 pub struct Placement {
     name: String,
     hold: Hold,
     places: SharedPlaces,
+    number: u32,
     /// Where it belongs. Near an edge it may have to stand elsewhere for a
     /// while, and must come back afterwards.
     home: Option<Spot>,
-    /// Where it was put by this program; any other place is the person's.
-    settled: Option<Spot>,
+    /// Moved by the person since it was opened: it stays there, whatever it covers.
+    by_person: bool,
+    /// Where it was put by this program, the newest last; any other place is
+    /// the person's. More than one, because the system tells of it later.
+    settled: Vec<Spot>,
     size: Size<Pixels>,
+    /// The width and height of the card that the person chose, in the units of
+    /// `dp`. Without a height it follows the content.
+    chosen: Option<(f32, Option<f32>)>,
+    above: bool,
+    fresh: bool,
+    pull: Option<Pull>,
     saving: Option<Task<()>>,
 }
 
 impl Placement {
     pub fn new(name: &str, hold: Hold, places: SharedPlaces) -> Placement {
-        let home = places.borrow().get(name);
+        let (number, home, size, above) = {
+            let mut known = places.borrow_mut();
+            let above = known.pinned(name).unwrap_or(hold == Hold::Bottom);
+            (known.enter(), known.spot(name), known.size(name), above)
+        };
         Placement {
             name: name.to_owned(),
             hold,
             places,
+            number,
             home,
-            settled: None,
+            by_person: false,
+            settled: vec![],
             size: Size::default(),
+            chosen: size.map(|(width, height)| {
+                let height = (height > 0).then_some(height as f32);
+                (width as f32, height)
+            }),
+            above,
+            fresh: true,
+            pull: None,
             saving: None,
         }
+    }
+
+    /// The size of the card that the person chose.
+    pub fn chosen(&self) -> Option<(Pixels, Option<Pixels>)> {
+        self.chosen
+            .map(|(width, height)| (dp(width), height.map(dp)))
+    }
+
+    #[cfg(test)]
+    pub fn height(&self) -> Pixels {
+        self.size.height - dp(MARGIN * 2.0)
+    }
+
+    pub fn above(&self) -> bool {
+        self.above
     }
 
     pub fn fit(&mut self, wanted: Size<Pixels>, window: &mut Window, cx: &mut App) {
@@ -163,23 +221,259 @@ impl Placement {
             return;
         }
         self.size = wanted;
-        self.home = self.home.or_else(|| platform::spot(window, self.hold));
-        let (settled, move_it) = platform::resize(window, wanted, self.hold, self.home);
-        self.settled = settled;
-        cx.spawn(async move |_| move_it()).detach();
+        let clear = self.hold == Hold::Corner && !self.by_person;
+        if !clear && self.home.is_none() {
+            self.home = platform::edges(window).map(|edges| self.hold.of(&edges));
+        }
+        let wish = Wish {
+            hold: self.hold,
+            home: self.home,
+            clear_of: clear.then(|| self.places.borrow().others(self.number)),
+        };
+        let (area, move_it) = platform::resize(window, wanted, wish);
+        if let Some(area) = area {
+            let spot = self.hold.of(&area);
+            self.places.borrow_mut().stands(self.number, area);
+            if clear {
+                self.home = Some(spot);
+            }
+            if self.settled.len() > 8 {
+                self.settled.remove(0);
+            }
+            self.settled.push(spot);
+        }
+        let raise = std::mem::take(&mut self.fresh).then(|| platform::raise(window, self.above));
+        cx.spawn(async move |_| {
+            move_it();
+            if let Some(raise) = raise {
+                raise();
+            }
+        })
+        .detach();
     }
 
     /// The window is somewhere, perhaps somewhere new.
     pub fn moved(&mut self, window: &Window, cx: &mut App) {
-        let now = platform::spot(window, self.hold);
-        let Some(spot) = now.filter(|_| self.settled.is_some() && now != self.settled) else {
+        let Some(area) = platform::edges(window) else {
             return;
         };
-        (self.home, self.settled) = (now, now);
+        let spot = self.hold.of(&area);
+        if self.settled.is_empty() || self.settled.contains(&spot) {
+            return;
+        }
+        self.places.borrow_mut().stands(self.number, area);
+        self.home = Some(spot);
+        self.settled = vec![spot];
+        self.by_person = true;
         let (name, places) = (self.name.clone(), self.places.clone());
         self.saving = Some(cx.spawn(async move |cx| {
             cx.background_executor().timer(AT_REST).await;
-            places.borrow_mut().put(&name, spot);
+            places.borrow_mut().put_spot(&name, Some(spot));
         }));
     }
+
+    /// Forget where it was put; the next `fit` finds a free place and brings
+    /// it to the front. The others that move too should `leave` first.
+    pub fn settle(&mut self) {
+        self.saving = None;
+        self.places.borrow_mut().put_spot(&self.name, None);
+        self.home = None;
+        self.by_person = false;
+        self.settled.clear();
+        self.size = Size::default();
+        self.fresh = true;
+    }
+
+    pub fn leave(&self) {
+        self.places.borrow_mut().gone(self.number);
+    }
+
+    /// In front of the others again, where it stands.
+    pub fn raise(&self, window: &Window, cx: &App) {
+        let raise = platform::raise(window, self.above);
+        cx.spawn(async move |_| raise()).detach();
+    }
+
+    pub fn turn_pin(&mut self, window: &Window, cx: &App) {
+        self.above = !self.above;
+        self.places.borrow_mut().pin(&self.name, self.above);
+        self.raise(window, cx);
+    }
+
+    fn begin(&mut self, from: Point<Pixels>, edges: Sides, window: &Window, cx: &App) {
+        let around = size(dp(MARGIN * 2.0), dp(MARGIN * 2.0));
+        self.pull = Some(Pull {
+            from,
+            card: self.size - around,
+            most: platform::space(window).unwrap_or_else(|| screen(window, cx)) - around,
+            edges,
+        });
+        // It must not jump away while it is being held.
+        self.by_person = true;
+    }
+
+    /// The pointer went on. False when nothing is being pulled.
+    fn pull(&mut self, to: Point<Pixels>) -> bool {
+        let Some(pull) = &self.pull else {
+            return false;
+        };
+        let within = |length: Pixels, least: f32, most: Pixels| {
+            let length = length.min(most).max(dp(least));
+            f32::from(length) / look::scale()
+        };
+        let by = to - pull.from;
+        let before = self.chosen.and_then(|(_, height)| height);
+        let width = if pull.edges.wide { by.x } else { px(0.0) };
+        self.chosen = Some((
+            within(pull.card.width + width, LEAST.0, pull.most.width),
+            if pull.edges.high {
+                Some(within(pull.card.height + by.y, LEAST.1, pull.most.height))
+            } else {
+                before
+            },
+        ));
+        true
+    }
+
+    fn end(&mut self) {
+        if self.pull.take().is_some() {
+            self.keep_size();
+        }
+    }
+
+    /// Fits the content again.
+    fn natural(&mut self) {
+        self.pull = None;
+        self.chosen = None;
+        self.keep_size();
+    }
+
+    fn keep_size(&self) {
+        let whole = |length: f32| length.round() as i32;
+        let size = self
+            .chosen
+            .map(|(width, height)| (whole(width), height.map_or(0, whole)));
+        self.places.borrow_mut().put_size(&self.name, size);
+    }
+}
+
+impl Drop for Placement {
+    fn drop(&mut self) {
+        if let Ok(mut places) = self.places.try_borrow_mut() {
+            places.gone(self.number);
+        }
+    }
+}
+
+/// A window with a card whose size the person can change.
+pub trait Placed: Render {
+    fn placement(&mut self) -> &mut Placement;
+}
+
+/// The right edge, the lower edge if the height can be chosen, and the corner
+/// between them, over a card that is `relative`. Pressed twice, the card fits
+/// its content again.
+pub fn edges<V: Placed>(tall: bool, colors: &Colors, cx: &Context<V>) -> impl IntoElement + use<V> {
+    let grip = |id: &'static str, wide: bool, high: bool| {
+        let edges = Sides { wide, high };
+        div().id(id).absolute().occlude().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                let placement = this.placement();
+                if event.click_count > 1 {
+                    placement.natural();
+                } else {
+                    placement.begin(event.position, edges, window, cx);
+                }
+                cx.notify();
+            }),
+        )
+    };
+    let line = |right: f32, bottom: f32| {
+        div()
+            .absolute()
+            .size(dp(3.0))
+            .rounded_full()
+            .right(dp(right))
+            .bottom(dp(bottom))
+            .bg(colors.soft)
+    };
+    let this = cx.weak_entity();
+    div()
+        .absolute()
+        .inset_0()
+        // The pointer may be ahead of the edge, even outside the window.
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let moving = this.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Bubble {
+                            let _ = moving.update(cx, |this, cx| {
+                                if event.pressed_button != Some(MouseButton::Left) {
+                                    this.placement().end();
+                                } else if this.placement().pull(event.position) {
+                                    cx.notify();
+                                }
+                            });
+                        }
+                    });
+                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Bubble {
+                            let _ = this.update(cx, |this, _| this.placement().end());
+                        }
+                    });
+                },
+            )
+            .size_0(),
+        )
+        .child(
+            grip("right edge", true, false)
+                .top(dp(48.0))
+                .bottom(dp(20.0))
+                .right_0()
+                .w(dp(7.0))
+                .cursor_ew_resize(),
+        )
+        .when(tall, |all| {
+            all.child(
+                grip("lower edge", false, true)
+                    .left(dp(20.0))
+                    .right(dp(20.0))
+                    .bottom_0()
+                    .h(dp(7.0))
+                    .cursor_ns_resize(),
+            )
+        })
+        .child(
+            grip("corner", true, tall)
+                .right_0()
+                .bottom_0()
+                .size(dp(20.0))
+                .map(|corner| {
+                    if tall {
+                        corner.cursor_nwse_resize()
+                    } else {
+                        corner.cursor_ew_resize()
+                    }
+                })
+                .child(line(6.0, 6.0))
+                .child(line(11.0, 6.0))
+                .child(line(6.0, 11.0)),
+        )
+}
+
+/// Keeps the window above all others, or lets others cover it.
+pub fn pin<V: Placed>(above: bool, language: Language, cx: &Context<V>) -> Button {
+    let (icon, word) = if above {
+        ("icons/pin-off.svg", Word::Unpin)
+    } else {
+        ("icons/pin.svg", Word::Pin)
+    };
+    tool("pin", icon, word.say(language)).on_click(cx.listener(|this, _, window, cx| {
+        this.placement().turn_pin(window, cx);
+        cx.notify();
+    }))
 }

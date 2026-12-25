@@ -89,6 +89,7 @@ RULES: dict[str, Rule] = {
     "manage_monitor": _PLAIN,
     "shutdown_jarvis": _PLAIN,
     "show_jarvis_settings": _PLAIN,
+    "arrange_my_windows": _PLAIN,
     # -- actions/ (the computer tools are in _computer_decision) --------------
     "background_tasks": _PLAIN,
     "task_engine": _PLAIN,
@@ -261,6 +262,7 @@ QUIET = frozenset(
         "reminder",
         "save_memory",
         "send_message",
+        "arrange_my_windows",
         "show_jarvis_settings",
         "shutdown_jarvis",
         "system_status",

@@ -103,6 +103,9 @@ impl Assistant {
             }
         })
         .detach();
+        let desk = cx.new(|_| Desk::new(link.clone(), places.clone()));
+        // The button to arrange the windows is there while there are any.
+        cx.observe(&desk, |_, _, cx| cx.notify()).detach();
         let mut this = Assistant {
             talk: Talk::new(Language::English),
             orb: Orb::new(),
@@ -114,8 +117,8 @@ impl Assistant {
             asked: None,
             still: platform::wants_stillness(),
             scroll: ScrollHandle::new(),
-            placement: Placement::new(ASSISTANT, Hold::Bottom, places.clone()),
-            desk: cx.new(|_| Desk::new(link.clone(), places)),
+            placement: Placement::new(ASSISTANT, Hold::Bottom, places),
+            desk,
             quit: Some(Box::new(quit)),
             link,
             _subscriptions: subscriptions,
@@ -410,6 +413,18 @@ impl Assistant {
                     }),
                 ),
             )
+            .when(self.desk.read(cx).has_windows(), |bar| {
+                bar.child(
+                    tool(
+                        "arrange",
+                        "icons/layout-grid.svg",
+                        Word::Arrange.say(language),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.desk.update(cx, |desk, cx| desk.arrange(cx));
+                    })),
+                )
+            })
             .child(
                 tool("book", "icons/list-checks.svg", Word::Book.say(language)).on_click(
                     cx.listener(|this, _, _, cx| {
@@ -690,8 +705,9 @@ mod tests {
     use super::*;
     // `gpui_kit::*` has a `test` of its own, which expands to this one.
     use crate::desk::Name;
+    use crate::style::Placed as _;
     use core::prelude::v1::test;
-    use jarvis_protocol::{Accent, Look, Theme};
+    use jarvis_protocol::{Accent, Look, Theme, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
 
     struct Bench<'a, S> {
@@ -1042,6 +1058,11 @@ mod tests {
             names
         }
 
+        fn desk<R>(&mut self, read: impl FnOnce(&Desk) -> R) -> R {
+            let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
+            desk.read_with(self.cx, |desk, _| read(desk))
+        }
+
         fn close_by_hand(&mut self, name: &Name) {
             let desk = self.view.read_with(self.cx, |view, _| view.desk.clone());
             let sheet = desk.read_with(self.cx, |desk, _| desk.sheet(name));
@@ -1087,6 +1108,61 @@ mod tests {
         bench.close_by_hand(&text);
         assert_eq!(bench.names(), []);
         assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn a_text_can_be_pulled_larger_and_fits_its_content_again(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let text = Name::Text("t".into());
+        bench.tell(Event::Content {
+            key: "t".into(),
+            title: "News".into(),
+            text: "One line".into(),
+        });
+        let sheet = bench.desk(|desk| desk.sheet(&text));
+        let window = sheet.read_with(bench.cx, |sheet, _| sheet.window.unwrap());
+        let chosen =
+            |bench: &mut Bench<_>| sheet.update(bench.cx, |sheet, _| sheet.placement().chosen());
+        assert_eq!(chosen(&mut bench), None);
+        let mut inside = VisualTestContext::from_window(window, bench.cx);
+        inside.run_until_parked();
+        let edge = size(px(380.0 + 14.0), px(14.0));
+        let height = sheet.update(&mut inside, |sheet, _| sheet.placement().height());
+        let corner = point(edge.width - px(3.0), height + edge.height - px(3.0));
+        inside.simulate_mouse_down(corner, MouseButton::Left, Modifiers::default());
+        let to = corner + point(px(100.0), px(160.0));
+        inside.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        inside.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        let now = sheet.update(&mut inside, |sheet, _| sheet.placement().chosen());
+        assert_eq!(now, Some((px(480.0), Some(height + px(160.0)))));
+        // Let go, the pointer no longer changes anything.
+        inside.simulate_mouse_move(corner, None, Modifiers::default());
+        let now = sheet.update(&mut inside, |sheet, _| sheet.placement().chosen());
+        assert_eq!(now.unwrap().0, px(480.0));
+    }
+
+    #[gpui_kit::test]
+    fn the_windows_are_arranged_and_closed_by_request(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        assert!(!bench.desk(|desk| desk.has_windows()));
+        bench.tell(panel("system", "Computer"));
+        bench.tell(Event::Content {
+            key: "t".into(),
+            title: "News".into(),
+            text: "One line".into(),
+        });
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Arrange,
+        });
+        assert_eq!(bench.names().len(), 2);
+        assert_eq!((bench.sent)(), []);
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Close,
+        });
+        assert_eq!(bench.names(), []);
+        let key = "system".to_owned();
+        assert_eq!((bench.sent)(), [Command::ClosePanel { key }]);
+        assert_eq!(bench.cx.windows().len(), 1);
     }
 
     #[gpui_kit::test]
