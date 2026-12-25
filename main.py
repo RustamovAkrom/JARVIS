@@ -3210,7 +3210,7 @@ class JarvisLive:
     async def _send_first_hello(self) -> None:
         """The first words ever, instead of the news: the window shows at this
         moment what JARVIS can do, and nothing may talk over it."""
-        if self.ui.auth_locked or not self.session:
+        if self.ui.auth_locked or not self.session or self._wrote:
             return
         from memory.config_manager import get_ui_language
 
@@ -3264,7 +3264,7 @@ class JarvisLive:
         )
 
         await asyncio.sleep(0.3)
-        if not self.session:
+        if not self.session or self._wrote:
             return
 
         #  Phase 1: instant greeting ─
@@ -3928,6 +3928,7 @@ class JarvisLive:
         # would mean talking while "asleep".
         if (
             not self._briefing_sent
+            and not self._wrote  # who has written already wants an answer to that
             and getattr(self.ui, "first_meeting", False)
             and self._awake
         ):
@@ -3935,6 +3936,7 @@ class JarvisLive:
             tasks.create_task(jobs.once("First hello", self._send_first_hello))
         elif (
             not self._briefing_sent
+            and not self._wrote
             and get_brief_enabled()
             and (not self._clap_launch or self._clap_welcome)
             and self._awake

@@ -224,7 +224,8 @@ def test_an_unconfigured_profile_is_explained(tmp_path):
         core.process.kill()
 
 
-def test_the_first_start_is_led_by_the_interface(tmp_path, model):
+@pytest.mark.parametrize("hurried", [True, False])
+def test_the_first_start_is_led_by_the_interface(tmp_path, model, hurried):
     """From an empty profile to an answer, in one process and without a restart."""
     from tests.test_ipc_gateway import SECRET, Peer
 
@@ -270,21 +271,26 @@ def test_the_first_start_is_led_by_the_interface(tmp_path, model):
         started = peer.event("snapshot", 60)["payload"]
         assert started["configured"] is True and started["language"] == "uz"
 
+        def answer():
+            while True:
+                line = peer.event("said", 60)["payload"]["line"]
+                if line["role"] == "assistant":
+                    return line["text"]
+
+        if not hurried:
+            hello = answer()
+            assert "very first conversation" in hello and "news" not in hello
+        # Written before JARVIS is connected, it must not be lost to the hello.
         assert peer.ask("conversation.send", text="good morning")["kind"] == "ok"
-        # The first hello is answered too, before or after this.
-        answers = []
-        while not any("good morning" in text for text in answers):
-            line = peer.event("said", 60)["payload"]["line"]
-            if line["role"] == "assistant":
-                answers.append(line["text"])
-        assert not any("news" in text for text in answers), answers
+        while "good morning" not in answer():
+            assert hurried
         core.process.stdin.close()
         assert core.process.wait(timeout=60) == 0
     finally:
         core.process.kill()
     printed = core.everything()
     core.process.stdout.close()
-    assert "First hello sent" in printed
+    assert hurried or "First hello sent" in printed
     assert choice["key"] not in printed
     stored = (tmp_path / "config" / "api_keys.json").read_text("utf-8")
     assert "dummy-key" not in stored or not secretstore.available()

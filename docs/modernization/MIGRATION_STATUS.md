@@ -102,6 +102,7 @@ Defects found and fixed in Phase 2:
 | B73 | Gemini could be chosen in the settings without a key, and the core failed again and again | Refused with the reason; test |
 | B74 | After the setup the introduction opened in the upper right corner, behind other windows, while JARVIS read the news: it was not noticed | It comes out of the orb in the middle, above the others; the setup stays until JARVIS has started; the first words are a short hello instead of the news; test |
 | B75 | The setup offered two of the three choices for the computer and did not say what each allows | All three, with a table that a test holds against `core/tool_policy`; "Allow everything" has to be ticked and ends after an hour; tests |
+| B76 | What was typed while JARVIS was still connecting got no answer: the greeting or the news was sent after it, and only the last is answered | No greeting to who has written already; test |
 
 **Which profiles take over older data**
 
