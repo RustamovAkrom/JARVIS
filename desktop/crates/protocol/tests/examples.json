@@ -109,6 +109,13 @@
         "text": "Привет, o‘zbek",
         "when": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "copied.work",
+      "payload": {
+        "act": "reply",
+        "text": "Привет, o‘zbek"
+      }
     }
   ],
   "events": [
@@ -142,7 +149,8 @@
           "surface": "solid",
           "density": 1,
           "corners": "square",
-          "tint": "cool"
+          "tint": "cool",
+          "offers": true
         }
       }
     },
@@ -295,7 +303,8 @@
           "surface": "solid",
           "density": 1,
           "corners": "square",
-          "tint": "cool"
+          "tint": "cool",
+          "offers": true
         }
       }
     },

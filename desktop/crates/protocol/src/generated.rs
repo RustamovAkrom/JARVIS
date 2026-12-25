@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 8;
+pub const MINOR: i64 = 9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -25,6 +25,20 @@ pub enum WindowsAct {
     Arrange,
     #[serde(rename = "close")]
     Close,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CopiedAct {
+    #[serde(rename = "fix")]
+    Fix,
+    #[serde(rename = "shorten")]
+    Shorten,
+    #[serde(rename = "translate")]
+    Translate,
+    #[serde(rename = "explain")]
+    Explain,
+    #[serde(rename = "reply")]
+    Reply,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,6 +337,7 @@ pub struct Look {
     pub density: i64,
     pub corners: Corners,
     pub tint: Tint,
+    pub offers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -496,6 +511,12 @@ pub enum Command {
         act: String,
         text: String,
         when: String,
+    },
+    /// Do this with a text that the person copied. The answer is a `content`.
+    #[serde(rename = "copied.work")]
+    WorkOnCopied {
+        act: CopiedAct,
+        text: String,
     },
 }
 

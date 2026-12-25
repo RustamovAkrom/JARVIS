@@ -23,6 +23,7 @@ FOLDER = Path(__file__).resolve().parents[2] / "desktop" / "crates" / "protocol"
 _ENUMS = {
     m.State: "State",
     m.WindowsAct: "WindowsAct",
+    m.CopiedAct: "CopiedAct",
     m.Role: "Role",
     m.Severity: "Severity",
     m.ErrorCode: "ErrorCode",

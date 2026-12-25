@@ -85,6 +85,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Tasks, reminders, activity, list of chats, in one window with search (ADR-025)
 - [x] Panels, texts and lessons change size at their edges, stand above others only when pinned, and find free places by themselves; "arrange the windows" by button or voice (ADR-026)
 - [x] Glass windows with a choice of density, shade and corners; news, search and answers with headings, lists, tables and links (ADR-027)
+- [x] Quick actions for copied text: fix, shorten, translate, explain, reply; can be switched off in the window itself (ADR-028)
 
 ## Phase 4: Redesigned interface
 

@@ -317,6 +317,7 @@ LOOK_CHOICES = {
     "density": (60, 72, 85),
     "corners": ("round", "soft", "square"),
     "tint": ("neutral", "accent", "warm", "cool"),
+    "offers": (False, True),
 }
 LOOK_DEFAULTS = {
     "theme": "system",
@@ -327,6 +328,7 @@ LOOK_DEFAULTS = {
     "density": 72,
     "corners": "round",
     "tint": "neutral",
+    "offers": True,
 }
 
 

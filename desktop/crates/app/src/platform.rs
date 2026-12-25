@@ -27,6 +27,7 @@ impl Hold {
 }
 
 /// Where a window should stand when its size changes.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Wish {
     pub hold: Hold,
     /// Of the held part. None is where it is now.
@@ -154,6 +155,41 @@ pub fn glass(window: &Window, on: bool, corners: Corners) -> impl FnOnce() + 'st
     }
 }
 
+/// Changes whenever something is copied, in any program. None where this
+/// cannot be watched.
+pub fn copies() -> Option<u32> {
+    #[cfg(windows)]
+    return Some(windows::copies());
+    #[cfg(not(windows))]
+    None
+}
+
+/// Whether what was copied is nobody's business: a password manager marked it,
+/// this program copied it, or a film, a game or a presentation fills the screen.
+pub fn copied_quietly() -> bool {
+    #[cfg(windows)]
+    return windows::copied_quietly();
+    #[cfg(not(windows))]
+    true
+}
+
+/// Where the pointer is, in pixels of the screen.
+pub fn pointer() -> Option<Spot> {
+    #[cfg(windows)]
+    return windows::pointer();
+    #[cfg(not(windows))]
+    None
+}
+
+/// The person went on with something else: pasted, pressed Escape, or pressed
+/// the mouse. Only these keys are looked at, and only when this is called.
+pub fn went_on() -> bool {
+    #[cfg(windows)]
+    return windows::went_on();
+    #[cfg(not(windows))]
+    false
+}
+
 /// The title bar of an ordinary window, which the system draws.
 pub fn dark_frame(window: &Window, dark: bool) {
     #[cfg(windows)]
@@ -179,6 +215,7 @@ mod windows {
 
     use super::{Hold, Wish};
     use crate::arrange::{Area, is_free, room};
+    use crate::places::Spot;
     use jarvis_protocol::Corners;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
@@ -190,14 +227,70 @@ mod windows {
         GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
         MonitorFromWindow,
     };
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect, HTCAPTION, HWND_NOTOPMOST,
-        HWND_TOPMOST, PostMessageW, SC_MOVE, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-        SystemParametersInfoW, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION, WS_EX_WINDOWEDGE,
-        WS_POPUP,
+    use windows_sys::Win32::System::DataExchange::{
+        GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
+        RegisterClipboardFormatW,
     };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, ReleaseCapture, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_V,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+        SHQueryUserNotificationState,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
+        GetWindowThreadProcessId, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST, PostMessageW, SC_MOVE,
+        SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE,
+        WM_SYSCOMMAND, WS_CAPTION, WS_EX_WINDOWEDGE, WS_POPUP,
+    };
+
+    pub fn copies() -> u32 {
+        // SAFETY: it takes nothing and only reads a number.
+        unsafe { GetClipboardSequenceNumber() }
+    }
+
+    pub fn copied_quietly() -> bool {
+        /// Set by password managers and by the system for what must not be kept.
+        const MARKS: [&str; 3] = [
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "Clipboard Viewer Ignore",
+            "CanIncludeInClipboardHistory",
+        ];
+        let marked = MARKS.iter().any(|name| {
+            let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            // SAFETY: the name ends with a zero and outlives the call.
+            unsafe { IsClipboardFormatAvailable(RegisterClipboardFormatW(name.as_ptr())) != 0 }
+        });
+        let mut process = 0;
+        let mut state = 0;
+        // SAFETY: both numbers outlive the calls; no owner is no window.
+        unsafe {
+            GetWindowThreadProcessId(GetClipboardOwner(), &mut process);
+            SHQueryUserNotificationState(&mut state);
+        }
+        let filled = [
+            QUNS_BUSY,
+            QUNS_RUNNING_D3D_FULL_SCREEN,
+            QUNS_PRESENTATION_MODE,
+        ];
+        marked || process == std::process::id() || filled.contains(&state)
+    }
+
+    pub fn pointer() -> Option<Spot> {
+        let mut at = POINT::default();
+        // SAFETY: `at` outlives the call.
+        let known = unsafe { GetCursorPos(&mut at) } != 0;
+        known.then_some((at.x, at.y))
+    }
+
+    pub fn went_on() -> bool {
+        // SAFETY: any key may be asked about.
+        let down = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+        let pasted = down(VK_V) && down(VK_CONTROL);
+        pasted || down(VK_ESCAPE) || down(VK_LBUTTON) || down(VK_RBUTTON)
+    }
 
     pub fn handle(window: &gpui_kit::Window) -> Option<isize> {
         match HasWindowHandle::window_handle(window).ok()?.as_raw() {

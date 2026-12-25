@@ -219,6 +219,13 @@ class Settings:
                 _t("Everyday"),
                 (
                     _toggle(
+                        "offers",
+                        "Quick actions for copied text",
+                        look["offers"],
+                        lambda on: c.save_look(offers=on),
+                        "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.",
+                    ),
+                    _toggle(
                         "brief",
                         "Morning brief",
                         c.get_brief_enabled(),

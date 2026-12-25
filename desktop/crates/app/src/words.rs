@@ -93,6 +93,16 @@ words! {
         "Saqlangani olib tashlansinmi? Uni qaytarib boʻlmaydi.";
     Cancel: "Cancel", "Отмена", "Bekor qilish";
     Continue: "Continue", "Продолжить", "Davom etish";
+    Fix: "Fix", "Исправить", "Tuzatish";
+    Shorten: "Shorten", "Коротко", "Qisqacha";
+    Translate: "Translate", "Перевести", "Tarjima";
+    Explain: "Explain", "Объяснить", "Tushuntirish";
+    Reply: "Reply", "Ответить", "Javob";
+    NeverOffer: "Don't show again", "Больше не показывать", "Boshqa koʻrsatilmasin";
+    OfferedNoMore: "Quick actions are off", "Быстрые действия выключены", "Tezkor amallar oʻchirildi";
+    OfferAgain: "To have them back, open Settings, “Quick actions for copied text”.",
+        "Вернуть можно в настройках: «Быстрые действия при копировании».",
+        "Qaytarish uchun sozlamalarni oching: “Nusxalangan matn uchun tezkor amallar”.";
     Copy: "Copy the text", "Скопировать текст", "Matnni nusxalash";
     LessonComing: "Preparing the lesson…", "Готовлю урок…", "Darsni tayyorlayapman…";
     LessonPaused: "Paused", "Пауза", "Toʻxtatib turildi";

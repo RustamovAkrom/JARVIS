@@ -1064,6 +1064,16 @@
     "Airy": "Airy",
     "Frosted glass": "Frosted glass",
     "Opaque": "Opaque",
-    "News of the day": "News of the day"
+    "News of the day": "News of the day",
+    "Corrected text": "Corrected text",
+    "In short": "In short",
+    "Translation": "Translation",
+    "Explanation": "Explanation",
+    "Draft of a reply": "Draft of a reply",
+    "One moment…": "One moment…",
+    "The model gave no answer. Try again in a moment.": "The model gave no answer. Try again in a moment.",
+    "Three texts are being worked on.": "Three texts are being worked on.",
+    "Quick actions for copied text": "Quick actions for copied text",
+    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes."
   }
 }

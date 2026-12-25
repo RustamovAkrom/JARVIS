@@ -22,6 +22,7 @@ from core.lessons.model import View
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 from jarvis_core.display import Door
+from jarvis_core.copied import Copied
 from jarvis_core.records import Button, Record, Records, Sheet, Watch
 from jarvis_core.settings import Page, Refused, Setting, Settings, _t
 
@@ -119,6 +120,7 @@ class RemoteUi(ConsoleUi):
         self._slow_changes: set[str] = set()
         self._look: m.Look | None = None
         self._records = Records(self)
+        self._copied = Copied(self.show_content, lambda: self.auth_locked)
         self._watch = Watch(
             self._records,
             lambda: self.auth_locked,
@@ -211,6 +213,11 @@ class RemoteUi(ConsoleUi):
                 self._watch.act(
                     message.page, message.id, message.act, message.text, message.when
                 )
+
+            case m.WorkOnCopied(act=act, text=text):
+                self._not_locked()
+                if not self._copied.work(act, text):
+                    raise CommandError("failed", _t("Three texts are being worked on."))
 
     def _not_locked(self) -> None:
         if self.auth_locked:

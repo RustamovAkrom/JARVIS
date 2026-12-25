@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 8
+MINOR = 9
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -47,6 +47,7 @@ Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close"]
+CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
@@ -199,6 +200,14 @@ class ActOnRecord(Message):
     when: Short
 
 
+class WorkOnCopied(Message):
+    """Do this with a text that the person copied. The answer is a `content`."""
+
+    type = "copied.work"
+    act: CopiedAct
+    text: Annotated[str, StringConstraints(min_length=1, max_length=20_000)]
+
+
 # ── events: core to interface ────────────────────────────────────────────────
 
 
@@ -227,6 +236,7 @@ class Look(BaseModel):
     density: int  # of the glass, in percent
     corners: Corners
     tint: Tint
+    offers: bool  # what can be done with a text that was just copied
 
 
 class Snapshot(Message):
@@ -576,6 +586,7 @@ COMMANDS: tuple[type[Message], ...] = (
     OpenRecords,
     CloseRecords,
     ActOnRecord,
+    WorkOnCopied,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,

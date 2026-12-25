@@ -1064,6 +1064,16 @@
     "Square": "Toʻgʻri",
     "Frosted glass": "Xira shisha",
     "Opaque": "Shaffof emas",
-    "News of the day": "Kun yangiliklari"
+    "News of the day": "Kun yangiliklari",
+    "Corrected text": "Tuzatilgan matn",
+    "In short": "Qisqacha",
+    "Translation": "Tarjima",
+    "Explanation": "Tushuntirish",
+    "Draft of a reply": "Javob qoralamasi",
+    "One moment…": "Bir lahza…",
+    "The model gave no answer. Try again in a moment.": "Model javob bermadi. Birozdan keyin qayta urinib koʻring.",
+    "Three texts are being worked on.": "Hozir uchta matn ustida ishlanmoqda.",
+    "Quick actions for copied text": "Nusxalangan matn uchun tezkor amallar",
+    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Biror iborani nusxalang, kursor yonida tugmalar chiqadi: tuzatish, qisqartirish, tarjima, tushuntirish, javob. Matn modelga faqat tugmani bosganingizda yuboriladi. Ketma-ket uch marta ishlatilmasa, ular oʻn daqiqa dam oladi."
   }
 }

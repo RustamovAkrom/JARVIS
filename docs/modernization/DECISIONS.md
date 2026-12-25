@@ -230,3 +230,11 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Texts.** Answers, news, search results and longer texts are drawn as Markdown, can be marked and copied (`prose.rs`). Much of it comes from web pages: no picture is loaded, HTML is shown as text, only http and https links open, and a link shows its address under the pointer. What a page wrote is escaped before it goes into our list (`actions/web_search.py`).
 **Windows for texts.** A text without a key gets a window for its title, so a new subject no longer replaces the last one. Six at most; then the oldest that is not pinned closes.
 **Limit.** At the airiest density over a very bright background, secondary text falls to 4.3.
+
+## ADR-028: Quick actions for copied text. Accepted
+
+**Decision.** When a phrase is copied anywhere, a small window at the pointer offers to fix, shorten, translate, explain or answer it. The window watches the clipboard itself (`copied.rs`); the core gets the text only with a pressed button (`copied.work`, protocol 1.9) and shows the answer in an ordinary text window (`jarvis_core/copied.py`).
+**Private.** Nothing is sent, written or logged before a button is pressed. What a password manager marks is not even read. Nothing appears while JARVIS is locked, or over a game, a film or a presentation.
+**Not in the way.** Only a phrase of two words or more counts, not a word, number, path, address or password. The window takes no focus and goes at once with Ctrl+V, Escape or a click elsewhere, otherwise after six seconds. After three times unused it rests for ten minutes. "Don't show again" is in the window itself; the switch is in the settings.
+**Data, not orders.** The model that works on the text has no tools and is told that the text is data. A person decides what to do with the answer.
+**Limit.** Only on Windows. The answer is copied by hand; nothing is typed into the other program.

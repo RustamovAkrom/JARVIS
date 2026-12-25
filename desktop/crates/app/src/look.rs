@@ -326,6 +326,7 @@ pub mod tests {
             density: 60,
             corners: Corners::Round,
             tint: Tint::Neutral,
+            offers: true,
         }
     }
 

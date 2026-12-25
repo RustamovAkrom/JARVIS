@@ -211,6 +211,7 @@ def test_the_list_of_commands_is_closed():
         "records.open",
         "records.close",
         "records.act",  # only a button that the list has at that moment
+        "copied.work",  # five fixed tasks for a model without tools
     }
 
 

@@ -250,6 +250,15 @@ impl Placement {
         }
     }
 
+    /// Once, at this place, above everything. Nothing of it is remembered.
+    pub fn beside(spot: Spot, places: SharedPlaces) -> Placement {
+        let mut placement = Placement::new("copied", Hold::Corner, places);
+        placement.home = Some(spot);
+        placement.by_person = true;
+        placement.above = true;
+        placement
+    }
+
     /// The size of the card that the person chose.
     pub fn chosen(&self) -> Option<(Pixels, Option<Pixels>)> {
         self.chosen

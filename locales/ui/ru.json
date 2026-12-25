@@ -1064,6 +1064,16 @@
     "Airy": "Лёгкая",
     "Frosted glass": "Матовое стекло",
     "Opaque": "Непрозрачные",
-    "News of the day": "Новости дня"
+    "News of the day": "Новости дня",
+    "Corrected text": "Исправленный текст",
+    "In short": "Коротко",
+    "Translation": "Перевод",
+    "Explanation": "Объяснение",
+    "Draft of a reply": "Черновик ответа",
+    "One moment…": "Одну секунду…",
+    "The model gave no answer. Try again in a moment.": "Модель не ответила. Попробуйте ещё раз чуть позже.",
+    "Three texts are being worked on.": "Уже обрабатываются три текста.",
+    "Quick actions for copied text": "Быстрые действия при копировании",
+    "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.": "Скопируйте фразу, и у курсора появятся кнопки: исправить, сократить, перевести, объяснить, ответить. Текст уходит модели, только когда вы нажмёте кнопку. Если трижды подряд ими не пользоваться, они отдыхают десять минут."
   }
 }

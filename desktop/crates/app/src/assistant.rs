@@ -9,6 +9,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
+use crate::copied::Copied;
 use crate::desk::Desk;
 use crate::link::{Link, Update};
 use crate::look::{self, Colors, dp};
@@ -69,6 +70,7 @@ pub struct Assistant {
     scroll: ScrollHandle,
     placement: Placement,
     desk: Entity<Desk>,
+    copied: Entity<Copied>,
     quit: Option<Quit>,
     _subscriptions: Vec<Subscription>,
 }
@@ -112,6 +114,7 @@ impl Assistant {
         })
         .detach();
         let desk = cx.new(|_| Desk::new(link.clone(), places.clone()));
+        let copied = cx.new(|_| Copied::new(link.clone(), places.clone()));
         // The button to arrange the windows is there while there are any.
         cx.observe(&desk, |_, _, cx| cx.notify()).detach();
         let mut this = Assistant {
@@ -127,12 +130,18 @@ impl Assistant {
             scroll: ScrollHandle::new(),
             placement: Placement::new(ASSISTANT, Hold::Bottom, places),
             desk,
+            copied,
             quit: Some(Box::new(quit)),
             link,
             _subscriptions: subscriptions,
         };
         this.translate(window, cx);
         this
+    }
+
+    /// Not in tests: it looks at the real clipboard.
+    pub fn watch_copies(&self, cx: &mut Context<Self>) {
+        self.copied.update(cx, |copied, cx| copied.watch(cx));
     }
 
     fn translate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,6 +170,8 @@ impl Assistant {
             follow_theme(window, cx);
         }
         self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
+        self.copied
+            .update(cx, |copied, cx| copied.learn(&update, cx));
         let language = self.talk.language;
         if let Update::Refused(Command::Send { text, .. }, _) = &update {
             let text = text.clone();
@@ -276,6 +287,7 @@ impl Assistant {
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(quit) = self.quit.take() {
             self.desk.update(cx, |desk, cx| desk.close_all(cx));
+            self.copied.update(cx, |copied, cx| copied.end(cx));
             window.remove_window();
             cx.defer(quit);
         }
@@ -716,7 +728,7 @@ mod tests {
     use crate::desk::Name;
     use crate::style::Placed as _;
     use core::prelude::v1::test;
-    use jarvis_protocol::{Accent, Look, Theme, WindowsAct};
+    use jarvis_protocol::{Accent, CopiedAct, Look, Theme, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
 
     struct Bench<'a, S> {
@@ -1148,6 +1160,39 @@ mod tests {
         inside.simulate_mouse_move(corner, None, Modifiers::default());
         let now = sheet.update(&mut inside, |sheet, _| sheet.placement().chosen());
         assert_eq!(now.unwrap().0, px(480.0));
+    }
+
+    #[gpui_kit::test]
+    fn a_copied_text_is_worked_on_when_asked(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let copied = bench
+            .view
+            .read_with(bench.cx, |view, _| view.copied.clone());
+        let offer = |bench: &mut Bench<'_, _>, text: &str| {
+            copied.update(bench.cx, |copied, cx| {
+                copied.take(text.into(), (50, 50), cx)
+            });
+            bench.cx.run_until_parked();
+            copied.read_with(bench.cx, |copied, _| copied.offer())
+        };
+        let shown = offer(&mut bench, " helo wrld ").expect("the buttons");
+        shown.update(bench.cx, |offer, cx| offer.press(CopiedAct::Fix, cx));
+        assert_eq!((bench.sent)(), [], "too soon to be meant");
+        std::thread::sleep(Duration::from_millis(400));
+        shown.update(bench.cx, |offer, cx| offer.press(CopiedAct::Fix, cx));
+        let text = "helo wrld".to_owned();
+        let act = CopiedAct::Fix;
+        assert_eq!((bench.sent)(), [Command::WorkOnCopied { act, text }]);
+        assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_none()));
+
+        let shown = offer(&mut bench, "three more words").expect("again");
+        shown.update(bench.cx, |offer, cx| offer.never_again(cx));
+        let (id, value) = ("offers".to_owned(), "off".to_owned());
+        assert_eq!((bench.sent)(), [Command::ChangeSetting { id, value }]);
+        bench.tell(Event::StateChanged {
+            state: State::Locked,
+        });
+        assert!(copied.read_with(bench.cx, |copied, _| copied.offer().is_none()));
     }
 
     #[gpui_kit::test]

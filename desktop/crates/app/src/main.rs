@@ -3,9 +3,12 @@
 // A console window beside the assistant would be in the way.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Places of windows are known on Windows only, for now.
+#[cfg_attr(not(windows), allow(dead_code))]
 mod arrange;
 mod assistant;
 mod book;
+mod copied;
 mod desk;
 mod drawing;
 mod lesson;
@@ -40,7 +43,10 @@ gpui_kit::assets::icon_assets!(
         Copy,
         Cpu,
         ExternalLink,
+        Languages,
+        Lightbulb,
         Link,
+        ListCollapse,
         LayoutGrid,
         ListChecks,
         MessagesSquare,
@@ -53,13 +59,15 @@ gpui_kit::assets::icon_assets!(
         Play,
         Plus,
         Puzzle,
+        Reply,
         RotateCcw,
         Settings,
         Shield,
         ShieldCheck,
         SkipBack,
         SkipForward,
-        SlidersHorizontal
+        SlidersHorizontal,
+        SpellCheck
     ]
 );
 
@@ -116,6 +124,11 @@ fn every_icon_exists() {
         "rotate-ccw",
         "skip-back",
         "skip-forward",
+        "spell-check",
+        "list-collapse",
+        "languages",
+        "lightbulb",
+        "reply",
     ] {
         let found = Icons.load(&format!("icons/{name}.svg")).unwrap();
         assert!(found.is_some(), "{name}");
@@ -154,6 +167,7 @@ fn main() {
         };
         let opened = cx.open_window(options(cx), |window, cx| {
             let view = cx.new(|cx| Assistant::new(link, updates, places, quit, window, cx));
+            view.update(cx, |view, cx| view.watch_copies(cx));
             let closing = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 let _ = closing.update(cx, |view, cx| view.quit(window, cx));
