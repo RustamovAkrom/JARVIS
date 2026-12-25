@@ -128,6 +128,11 @@ def get_system_status() -> dict:
     temp = _get_cpu_temp()
     gpu = _get_gpu_usage()
 
+    try:
+        battery = psutil.sensors_battery()
+    except (AttributeError, OSError, RuntimeError):
+        battery = None
+
     boot_time = psutil.boot_time()
     uptime_secs = time.time() - boot_time
     uptime_h = int(uptime_secs // 3600)
@@ -142,6 +147,8 @@ def get_system_status() -> dict:
         "gpu_percent": round(gpu, 1) if gpu >= 0 else None,
         "uptime": f"{uptime_h}h {uptime_m}m",
         "process_count": len(psutil.pids()),
+        "battery_percent": round(battery.percent) if battery else None,
+        "battery_charging": bool(battery.power_plugged) if battery else None,
     }
 
 

@@ -47,8 +47,6 @@ PLUGIN = {
         },
         "required": [],
     },
-    "behavior": "NON_BLOCKING",
-    "scheduling": "SILENT",
 }
 
 

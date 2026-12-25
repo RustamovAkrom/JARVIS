@@ -16,7 +16,9 @@ PLUGIN = {
         "Open a live battery dashboard in the JARVIS HUD. "
         "Use this when the user asks to see, show, open or visualize "
         "battery level, charge, remaining time, power status, "
-        "laptop battery or charging status."
+        "laptop battery or charging status. The answer has the numbers. For a "
+        "plain question such as how much charge is left use action status, "
+        "which opens nothing, and say the number."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -24,13 +26,11 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "enum": ["open", "close", "status"],
-                "description": "open (default), close, or status.",
+                "description": "open (default), close, or status (numbers only).",
             },
         },
         "required": [],
     },
-    "behavior": "NON_BLOCKING",
-    "scheduling": "SILENT",
 }
 
 
@@ -139,6 +139,22 @@ class _BatterySampler:
             return dict(self.data), list(self.hist)
 
 
+def _numbers() -> str:
+    """The charge in words for the model, which says it to the person."""
+    battery = psutil.sensors_battery()
+    if battery is None:
+        return "This computer has no battery, or the system does not report one."
+    text = f"Battery: {battery.percent:.0f}%, " + (
+        "plugged in." if battery.power_plugged else "running on battery."
+    )
+    seconds = battery.secsleft
+    if not battery.power_plugged and isinstance(seconds, (int, float)):
+        if 0 < seconds < 7 * 24 * 3600:
+            hours, minutes = divmod(int(seconds) // 60, 60)
+            text += f" About {hours} h {minutes} min left."
+    return text
+
+
 def _show_panel(player) -> bool:
     from core import panels
 
@@ -170,11 +186,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             )
         except Exception as exc:
             return f"I couldn't check the battery dashboard: {exc}"
-        return (
-            "Battery dashboard is currently open."
-            if open_now
-            else "Battery dashboard is closed."
-        )
+        window = "open" if open_now else "closed"
+        return f"{_numbers()} The dashboard window is {window}."
 
     if action == "close":
         try:
@@ -216,6 +229,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             ok = _boards().open_panel(player, "battery", BatteryBoard)
         if not ok:
             return "I couldn't open the battery dashboard."
-        return "Battery dashboard opened."
+        return f"Battery dashboard opened. {_numbers()}"
     except Exception as exc:
         return f"I couldn't open the battery dashboard: {exc}"
