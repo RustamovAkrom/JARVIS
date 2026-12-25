@@ -68,6 +68,7 @@ Defects found and fixed in Phase 2:
 | B39 | Asked for the battery charge, JARVIS said nothing: the panel answered only that it was closed, and told the model to keep silent | `tests/test_battery_answer.py` |
 | B40 | Told to close, JARVIS said goodbye and was back two seconds later: the new window took the end of the core for a failure and started it again. The core now ends with a code of its own (4) and the window closes | `test_told_to_go_it_closes_with_the_core`, `test_an_interface_in_another_process` |
 | B41 | JARVIS asked "do you want to close JARVIS?" as if about somebody else, and asked although it had been called by name. The identity text told it to call itself by its name | `test_a_goodbye_by_name_is_not_asked_about` |
+| B42 | The server body read `core/prompt.txt`, but the file is called `promt.txt`. It therefore ran without the rules about judgement, voice and foreign text, and the file was missing from the list of files to send | `test_the_server_has_the_same_character` |
 
 **Which profiles take over older data**
 

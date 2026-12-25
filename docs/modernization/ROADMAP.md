@@ -88,6 +88,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Quick actions for copied text: fix, shorten, translate, explain, reply; can be switched off in the window itself (ADR-028)
 - [x] JARVIS changes his own harmless settings when asked; everything that touches safety stays with the person (ADR-029)
 - [x] Lessons with more kinds of drawings, icons, and pictures that a model has looked at (ADR-030). Not tried yet: with the real model
+- [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 
 ## Phase 4: Redesigned interface
 

@@ -22,7 +22,7 @@ ONE FILE, TWO SIDES
         python -m core.cloud                             (the service itself)
 
 WHAT THE CLOUD BODY IS
-    The same assistant — core/prompt.txt, the same name, the same memory — in a
+    The same assistant — core/promt.txt, the same name, the same memory — in a
     body with no face, no microphone and no screen, awake all the time. It
     answers Telegram while the computer is off (plugins/telegram_remote.py,
     unchanged), runs long tasks in the background and reports while they run,
@@ -128,7 +128,7 @@ MANIFEST = (
     "core/outcome.py",
     "core/paths.py",
     "core/plugin_loader.py",
-    "core/prompt.txt",
+    "core/promt.txt",
     "core/secretstore.py",
     "core/undo.py",
     # the engines both bodies run
@@ -1213,7 +1213,7 @@ def build_system_prompt(decls: list) -> str:
     name = (cfg.get("assistant_name") or "JARVIS").strip() or "JARVIS"
     user = (cfg.get("user_name") or "").strip()
     try:
-        template = (BASE_DIR / "core" / "prompt.txt").read_text(encoding="utf-8")
+        template = (BASE_DIR / "core" / "promt.txt").read_text(encoding="utf-8")
     except Exception:
         template = "{capabilities}\n\n{limits}"
     swapped, n = re.subn(
@@ -1261,7 +1261,7 @@ def build_system_prompt(decls: list) -> str:
         f"[CURRENT DATE & TIME]\nRight now it is: "
         f"{user_now().strftime('%A, %B %d, %Y — %H:%M')} (the user's local time — use it "
         f"for every reminder and schedule)\n",
-        f"[IDENTITY]\nYour name is {name}. Always refer to yourself as {name}.\n{addr}\n",
+        f"[IDENTITY]\nYour name is {name}. It is what others call you; about yourself you say 'I'.\n{addr}\n",
     ]
     mem = format_memory_for_prompt(load_memory())
     if mem:

@@ -252,3 +252,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Drawings.** New kinds: timeline, bars and comparison, besides flow, cycle, layers, tree, grid, orbits and free drawing. Parts have icons from a closed list and colours with a meaning; the places are still computed here. A step without a drawing keeps the last one instead of an empty sheet.
 **Words.** The model first writes down what the person wants to understand, the usual wrong idea and the chain of causes; the steps follow it, from something familiar to one real example with numbers.
 **Limit.** How good a lesson is depends on the model. Wikimedia's own search is often too busy; then only pictures of encyclopedia articles are found.
+
+## ADR-031: A character in the spirit of the film's JARVIS, in our own words. Accepted
+
+**Decision.** `[VOICE]` in `core/promt.txt` describes how he behaves: courteous and never servile, exact figures first, one step ahead, one reasoned objection and then the person's decision, calmer as things get worse, dry wit at most once and never when something is serious. The four choices of "Personality" shade this character instead of replacing it. The server body uses the same text.
+**Why own words.** Lines from the films are protected, and a recited line sounds false after the second time. The prompt forbids reciting them.
+**Sources.** Public pages describe his role and that he offers more than was asked (Wikipedia, UXmatters). Three of five pages about the voice could not be opened, so tone, wit and warnings rest on what is generally known of the character, not on a source.
+**Unchanged.** Confirmations, limits and the rule about foreign text. An objection never replaces a confirmation, and insisting never gives one.

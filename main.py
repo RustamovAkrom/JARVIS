@@ -465,7 +465,7 @@ def _load_system_prompt() -> str:
         return PROMPT_PATH.read_text(encoding="utf-8")
     except Exception:
         return (
-            "You are JARVIS, Tony Stark's AI assistant. "
+            "You are the voice assistant of this computer: composed, exact, dryly courteous. "
             "Be concise, direct, and always use the provided tools to complete tasks. "
             "Never simulate or guess results — always call the appropriate tool."
         )
@@ -1617,7 +1617,7 @@ class JarvisLive:
             f"Use this to calculate exact times for reminders.\n\n"
         )
 
-        # Identity injection — overrides any hardcoded name in prompt.txt
+        # Identity injection — overrides any hardcoded name in promt.txt
         # Address form is a property of the language being spoken, so it is
         # stated as a principle rather than a two-language lookup — the model
         # already knows the respectful register of whatever language it is in.
@@ -1638,11 +1638,11 @@ class JarvisLive:
             _cfg.get("assistant_response_style", "balanced") or "balanced"
         )
         _personality_guidance = {
-            "professional": "Maintain a calm, capable, professional manner.",
-            "friendly": "Be approachable and conversational without excessive enthusiasm.",
-            "technical": "Prioritize technical accuracy, clear reasoning, and practical engineering detail.",
-            "minimal": "Use direct, compact wording and avoid unnecessary elaboration.",
-        }.get(_personality, "Maintain a calm, capable, professional manner.")
+            "professional": "Exactly as [VOICE] describes: composed, exact, dryly courteous.",
+            "friendly": "[VOICE], a little warmer and more conversational, without gushing.",
+            "technical": "[VOICE], with more engineering detail: causes, figures, trade-offs.",
+            "minimal": "[VOICE], in as few words as will do; almost no humour.",
+        }.get(_personality, "Exactly as [VOICE] describes: composed, exact, dryly courteous.")
         _response_guidance = {
             "concise": "Prefer concise answers; expand when the task requires it or the user asks.",
             "balanced": "Give enough context to be useful while avoiding unnecessary detail.",
@@ -1687,7 +1687,7 @@ class JarvisLive:
         )
 
         # Everything the model is told about *itself* is derived here, not
-        # written into prompt.txt: the name comes from config, the platform from
+        # written into promt.txt: the name comes from config, the platform from
         # the host, the capability list from the registries that were just
         # discovered. Rename the assistant, add a plugin or move to another OS
         # and this follows without anyone editing a prompt.
