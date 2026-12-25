@@ -18,7 +18,7 @@ from typing import Any, Callable, NamedTuple
 
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
-from core.lessons.model import View
+from core.lessons.model import Picture, View
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 from jarvis_core.display import Door
@@ -198,6 +198,11 @@ class RemoteUi(ConsoleUi):
                     self.hide_lesson()
                 elif not lessons.control(act):
                     raise CommandError("not_found", "This lesson is over.")
+            case m.GoToStep(number=number):
+                from core import lessons
+
+                if not lessons.go(number):
+                    raise CommandError("not_found", "There is no such step.")
             case m.OpenSettings():
                 self._not_locked()
                 self._changes.submit(self._show_settings)
@@ -635,9 +640,23 @@ class RemoteUi(ConsoleUi):
                     for one in view.shapes
                 ],
                 focus=list(view.focus),
-                picture=[m.Picture(**vars(view.picture))] if view.picture else [],
+                pictures=[self._picture(one) for one in view.pictures],
+                searching=view.searching,
+                points=list(view.points),
+                quiz=[
+                    m.QuizQuestion(**vars(one) | {"options": list(one.options)})
+                    for one in view.quiz
+                ],
             )
         )
+
+    @staticmethod
+    def _picture(one: Picture) -> m.Picture:
+        sides = ("left", "top", "right", "bottom")
+        marks = [
+            m.Mark(name=mark.name, **dict(zip(sides, mark.box))) for mark in one.marks
+        ]
+        return m.Picture(**vars(one) | {"marks": marks})
 
     def hide_lesson(self) -> None:
         self._gateway.emit(m.LessonHidden())

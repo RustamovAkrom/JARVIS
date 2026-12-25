@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 9;
+pub const MINOR: i64 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -235,6 +235,10 @@ pub enum LessonAct {
     Resume,
     #[serde(rename = "repeat")]
     Repeat,
+    #[serde(rename = "simpler")]
+    Simpler,
+    #[serde(rename = "deeper")]
+    Deeper,
     #[serde(rename = "close")]
     Close,
 }
@@ -319,6 +323,16 @@ pub struct Shape {
     pub icon: String,
 }
 
+/// A part of a picture, in thousandths of its width and height.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    pub name: String,
+    pub left: i64,
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+}
+
 /// Somebody else's picture. Author, licence and page are always shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Picture {
@@ -327,6 +341,18 @@ pub struct Picture {
     pub author: String,
     pub license: String,
     pub link: String,
+    pub width: i64,
+    pub height: i64,
+    pub marks: Vec<Mark>,
+}
+
+/// To check oneself. The window tells what was right by itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuizQuestion {
+    pub text: String,
+    pub options: Vec<String>,
+    pub right: i64,
+    pub why: String,
 }
 
 /// How the person wants the windows to look.
@@ -482,6 +508,11 @@ pub enum Command {
     ControlLesson {
         act: LessonAct,
     },
+    /// The person chose a step of the lesson, from 1.
+    #[serde(rename = "lesson.go")]
+    GoToStep {
+        number: i64,
+    },
     /// Ask for the list of settings.
     #[serde(rename = "settings.open")]
     OpenSettings {
@@ -604,7 +635,10 @@ pub enum Event {
         text: String,
         shapes: Vec<Shape>,
         focus: Vec<String>,
-        picture: Vec<Picture>,
+        pictures: Vec<Picture>,
+        searching: bool,
+        points: Vec<String>,
+        quiz: Vec<QuizQuestion>,
     },
     #[serde(rename = "look")]
     LookChanged {

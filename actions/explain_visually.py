@@ -7,6 +7,8 @@ from core.lessons.drawing import words
 
 _CONTROLS = {"continue": "resume"} | {name: name for name in lessons.CONTROLS}
 
+_DONE = "Done; the window shows it. Say nothing now: the lesson speaks itself."
+
 
 def explain_visually(parameters: dict, player=None, **_) -> str:
     wanted = parameters or {}
@@ -14,12 +16,20 @@ def explain_visually(parameters: dict, player=None, **_) -> str:
     if action == "close":
         closed = lessons.close()
         return "The lesson is closed." if closed else "No lesson is open."
+    if action == "go":
+        try:
+            there = lessons.go(int(wanted.get("steps") or 0))
+        except (TypeError, ValueError):
+            there = False
+        if not there:
+            return outcome.failed("explain_visually", "there is no such step")
+        return _DONE
     if action != "start":
         if action not in _CONTROLS:
             return outcome.failed("explain_visually", f"there is no action {action!r}")
         if not lessons.control(_CONTROLS[action]):
             return outcome.failed("explain_visually", "no lesson is open")
-        return "Done; the window shows it. Say nothing now: the lesson speaks itself."
+        return _DONE
     topic = words(wanted.get("topic"), 300)
     if not topic:
         return outcome.failed("explain_visually", "no topic was given")
@@ -46,13 +56,14 @@ def explain_visually(parameters: dict, player=None, **_) -> str:
 TOOL = {
     "name": "explain_visually",
     "description": (
-        "Teaches a topic visually: a window with drawings, highlighted parts and "
-        "real pictures with their sources, read aloud step by step. Use it when the "
+        "Teaches a topic visually: a window with real pictures and their "
+        "sources, parts pointed at, read aloud step by step, and questions at the end. Use it when the "
         "user wants to understand how something works or is built (an engine, the "
         "heart, the solar system, CPU registers) or asks to be shown or taught it. "
         "Not for a quick fact. While a lesson is open it is also its remote control: "
-        "next, previous, pause, continue, repeat (this step again), close. Questions "
-        "about the lesson you answer yourself."
+        "next, previous, pause, continue, repeat (this step again), go (to a step), "
+        "simpler (they did not understand this step), deeper (more about this step), "
+        "close. Other questions about the lesson you answer yourself."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -60,7 +71,7 @@ TOOL = {
             "action": {
                 "type": "STRING",
                 "description": "start (default) | next | previous | pause | continue "
-                "| repeat | close",
+                "| repeat | go | simpler | deeper | close",
             },
             "topic": {
                 "type": "STRING",
@@ -73,7 +84,8 @@ TOOL = {
             },
             "steps": {
                 "type": "INTEGER",
-                "description": "start: 3 (brief) to 10 (thorough), usually 6",
+                "description": "start: 3 (brief) to 10 (thorough), usually 6. "
+                "go: the number of the step",
             },
         },
     },

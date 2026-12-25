@@ -2,7 +2,7 @@
 
 A model is good at saying what belongs together and bad at placing it, so for
 the usual diagrams it only names the parts and the places are computed here.
-Only `drawing` (a cross-section, an organ) has places of its own.
+What a thing looks like is shown by a real picture instead.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from typing import Any, get_args
 from core.lessons.model import HEIGHT, ICONS, WIDTH, Shape, ShapeKind, Tone
 
 MOST_PARTS = 12
-MOST_SHAPES = 40
 _GAP = 46.0
 _EDGE = 20.0
 
@@ -34,8 +33,6 @@ def draw(description: Any) -> tuple[Shape, ...]:
     if not isinstance(description, dict):
         return ()
     kind = description.get("kind")
-    if kind == "drawing":
-        return _free(description.get("shapes"))
     if kind == "compare":
         return _compare(description)
     place = _KINDS.get(kind) if isinstance(kind, str) else None
@@ -344,45 +341,4 @@ _KINDS: dict[str, Callable[[list[Part]], list[Shape]]] = {
     "timeline": _timeline,
     "bars": _bars,
 }
-KINDS = (*_KINDS, "compare", "drawing")
-
-
-def _free(raw: Any) -> tuple[Shape, ...]:
-    shapes = []
-    for i, one in enumerate(raw[:MOST_SHAPES] if isinstance(raw, list) else ()):
-        if not isinstance(one, dict) or one.get("kind") not in get_args(ShapeKind):
-            continue
-        kind, points = one["kind"], one.get("points")
-        if not isinstance(points, list) or not all(
-            isinstance(p, (int, float)) and math.isfinite(p) for p in points
-        ):
-            continue
-        least, most = (6, 60) if kind == "polygon" else (4, 4)
-        if kind == "line":
-            most = 60
-        if len(points) % 2 or not least <= len(points) <= most:
-            continue
-        points = [
-            min(HEIGHT if at % 2 else WIDTH, max(0.0, float(p)))
-            for at, p in enumerate(points)
-        ]
-        text = words(one.get("name"), 60)
-        if kind in ("box", "pill", "ellipse", "text"):
-            (x1, x2), (y1, y2) = sorted(points[::2]), sorted(points[1::2])
-            points = [x1, y1, x2, y2]
-            if x2 - x1 < 4 or y2 - y1 < 4:
-                continue
-        if kind == "text" and not text:
-            continue
-        shapes.append(
-            Shape(
-                words(one.get("id"), 40) or f"shape {i}",
-                kind,
-                tuple(points),
-                text,
-                words(one.get("note"), 90),
-                _tone(one),
-                _icon(one),
-            )
-        )
-    return tuple(shapes)
+KINDS = (*_KINDS, "compare")

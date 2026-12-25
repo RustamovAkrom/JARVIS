@@ -200,7 +200,10 @@ impl Desk {
                 text,
                 shapes,
                 focus,
-                picture,
+                pictures,
+                searching,
+                points,
+                quiz,
             } => {
                 if !self.lesson_closing {
                     let shown = lesson::Shown {
@@ -212,7 +215,10 @@ impl Desk {
                         text,
                         shapes,
                         focus,
-                        picture: picture.into_iter().next(),
+                        pictures,
+                        searching,
+                        points,
+                        quiz,
                     };
                     self.teach(shown, cx);
                 }

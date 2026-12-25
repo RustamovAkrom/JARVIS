@@ -1164,7 +1164,10 @@ mod tests {
                 shape("e", Kind::Line, &[1.0]),
             ],
             focus: vec!["b".into()],
-            picture: vec![],
+            pictures: vec![],
+            searching: false,
+            points: vec!["Up and down".into()],
+            quiz: vec![],
         }
     }
 

@@ -1,5 +1,5 @@
-"""Visual lessons: JARVIS explains something step by step, with drawings of its
-own, pictures from the internet and its voice (ADR-023).
+"""Visual lessons: JARVIS explains something step by step, with pictures
+from the internet, a few drawings of its own and its voice (ADR-023, ADR-035).
 
 One lesson at a time. The interface draws `View`s; everything is decided here.
 """
@@ -70,7 +70,9 @@ def _prepare(mine: int, topic: str, language: str, steps: int) -> None:
     with _lock:
         if mine != _round or _voice is None:
             return
-        _open = Player(written, _screen.show_lesson, _voice, pictures.find)
+        _open = Player(
+            written, _screen.show_lesson, _voice, pictures.find, writer.retell
+        )
         _open.start()
 
 
@@ -89,6 +91,11 @@ def control(what: Control) -> bool:
         return False
     lesson.control(what)
     return True
+
+
+def go(number: int) -> bool:
+    lesson = _open
+    return lesson is not None and lesson.go(number)
 
 
 def question() -> None:

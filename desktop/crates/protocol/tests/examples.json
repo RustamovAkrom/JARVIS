@@ -79,6 +79,12 @@
       }
     },
     {
+      "type": "lesson.go",
+      "payload": {
+        "number": 1
+      }
+    },
+    {
       "type": "settings.open",
       "payload": {}
     },
@@ -282,13 +288,38 @@
         "focus": [
           "Привет, o‘zbek"
         ],
-        "picture": [
+        "pictures": [
           {
             "path": "Привет, o‘zbek",
             "title": "Привет, o‘zbek",
             "author": "Привет, o‘zbek",
             "license": "Привет, o‘zbek",
-            "link": "Привет, o‘zbek"
+            "link": "Привет, o‘zbek",
+            "width": 1,
+            "height": 1,
+            "marks": [
+              {
+                "name": "Привет, o‘zbek",
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
+              }
+            ]
+          }
+        ],
+        "searching": true,
+        "points": [
+          "Привет, o‘zbek"
+        ],
+        "quiz": [
+          {
+            "text": "Привет, o‘zbek",
+            "options": [
+              "Привет, o‘zbek"
+            ],
+            "right": 1,
+            "why": "Привет, o‘zbek"
           }
         ]
       }

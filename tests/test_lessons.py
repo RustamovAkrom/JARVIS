@@ -3,6 +3,7 @@
 import io
 import threading
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -10,13 +11,22 @@ import pytest
 from core import lessons
 from core.lessons import pictures, voice, writer
 from core.lessons.drawing import KINDS, draw
-from core.lessons.model import HEIGHT, WIDTH, Lesson, Picture, Step, View
+from core.lessons.model import (
+    HEIGHT,
+    WIDTH,
+    Lesson,
+    Mark,
+    Picture,
+    Step,
+    View,
+    Wanted,
+)
 from core.lessons.player import Player
 
 PARTS = [{"id": str(i), "name": f"Part {i}", "parent": "0"} for i in range(9)]
 
 
-@pytest.mark.parametrize("kind", KINDS[:-2])
+@pytest.mark.parametrize("kind", KINDS[:-1])
 @pytest.mark.parametrize("count", [1, 2, 3, 5, 9])
 def test_every_drawing_stays_on_the_sheet_and_no_box_covers_another(kind, count):
     shapes = draw({"kind": kind, "parts": PARTS[:count]})
@@ -63,17 +73,8 @@ def test_only_known_icons_and_tones():
 def test_a_drawing_that_makes_no_sense_is_left_out():
     for wrong in (None, [], {}, {"kind": "flow"}, {"kind": []}, {"kind": "3d"}):
         assert draw(wrong) == ()
-    good = {"id": "a", "kind": "box", "points": [900, 10, 20, 9000], "tone": "loud"}
-    bad = [
-        {"kind": "box", "points": [1, 2, 3]},
-        {"kind": "box", "points": [1, 2, 3, float("nan")]},
-        {"kind": "box", "points": [1, 2, "3", 4]},
-        {"kind": "script", "points": [1, 2, 3, 4]},
-        {"kind": "text", "points": [1, 2, 300, 400]},
-        "box",
-    ]
-    (shape,) = draw({"kind": "drawing", "shapes": [*bad, good]})
-    assert shape.points == (20, 10, 900, 600) and shape.tone == "plain"
+    # What it draws freely looks bad; a real picture shows it instead.
+    assert draw({"kind": "drawing", "shapes": [{"kind": "box"}]}) == ()
 
 
 def test_parts_that_are_their_own_parents_end():
@@ -84,28 +85,66 @@ def test_parts_that_are_their_own_parents_end():
 
 ANSWER = {
     "title": "Engine",
+    "pictures": {
+        "p1": {
+            "query": "engine cutaway",
+            "shows": "an engine cut open",
+            "parts": [{"name": "Поршень", "is": "piston"}, {"name": ""}, "x"],
+        },
+        "p2": {"shows": "no query"},
+    },
     "drawings": {"d1": {"kind": "flow", "parts": PARTS[:3]}},
     "steps": [
-        {"title": "One", "say": "First.", "drawing": "d1", "focus": ["1", "gone"]},
-        {"title": "Two", "say": "Second.", "drawing": "missing", "focus": "1"},
+        {
+            "title": "One",
+            "say": "First.",
+            "picture": "p1",
+            "focus": ["Поршень", "gone"],
+            "points": ["short", "", 5, "more", "too many"],
+        },
+        {"title": "Two", "say": "Second.", "picture": "p2", "focus": "1"},
+        {"title": "Three", "say": "Third.", "drawing": "d1", "focus": ["1"]},
         {"title": "Nothing to say", "say": ""},
+    ],
+    "quiz": [
+        {"question": "Why?", "options": ["a", "b"], "right": 1, "why": "So."},
+        {"question": "Out?", "options": ["a", "b"], "right": 2},
+        {"question": "Same?", "options": ["a", "a"], "right": 0},
+        {"question": "Yes?", "options": ["a", "b"], "right": True},
     ],
 }
 
 
 def test_only_what_fits_is_taken_from_the_model(monkeypatch):
     lesson = writer.read(ANSWER, "engine", "English")
-    assert [step.title for step in lesson.steps] == ["One", "Two"]
-    assert (
-        lesson.steps[0].focus == ("1",)
-        and lesson.steps[1].shapes == lesson.steps[0].shapes
-    )
+    one, two, three = lesson.steps
+    engine = Wanted("engine cutaway", "an engine cut open", (("Поршень", "piston"),))
+    assert one.picture == two.picture == engine, "what was there stays"
+    assert (one.focus, one.points) == (("Поршень",), ("short", "5", "more"))
+    assert three.picture is None and three.shapes and three.focus == ("1",)
+    assert [(q.text, q.right) for q in lesson.quiz] == [("Why?", 1)]
     for wrong in (None, [], {}, {"steps": "x"}, {"steps": ANSWER["steps"][:1]}):
         with pytest.raises(writer.LessonError):
             writer.read(wrong, "engine", "English")
     answers = [{"steps": []}, ANSWER]
     monkeypatch.setattr(writer, "_request", lambda *_: answers.pop(0))
     assert writer.write("engine", "English").title == "Engine"
+
+
+def test_a_step_is_told_in_other_words(monkeypatch):
+    lesson = writer.read(ANSWER, "engine", "English")
+    asked = []
+    answer = {"say": "Like a pump.", "points": ["pump"]}
+    monkeypatch.setattr(
+        "core.gemini.as_json", lambda prompt, **_: asked.append(prompt) or answer
+    )
+    told = writer.retell(lesson, lesson.steps[0], "simpler")
+    assert (told.title, told.say, told.points) == ("One", "Like a pump.", ("pump",))
+    assert told.picture == lesson.steps[0].picture
+    assert "First." in asked[0] and "child of ten" in asked[0]
+    monkeypatch.setattr("core.gemini.as_json", lambda *_, **__: None)
+    with pytest.raises(writer.LessonError):
+        writer.retell(lesson, lesson.steps[0], "deeper")
 
 
 # ── playing ──────────────────────────────────────────────────────────────────
@@ -147,10 +186,10 @@ def play():
     steps = tuple(Step(str(i), f"words {i}") for i in range(3))
     players = []
 
-    def start(steps=steps, find=lambda *_: None):
+    def start(steps=steps, find=lambda *_: None, retell=None, quiz=()):
         views, reader = [], Reader()
         show = lambda view: views.append(view) or True  # noqa: E731
-        player = Player(Lesson("L", "en", steps), show, reader, find)
+        player = Player(Lesson("L", "en", steps, quiz), show, reader, find, retell)
         players.append(player)
         player.start()
         return SimpleNamespace(player=player, views=views, reader=reader)
@@ -202,29 +241,94 @@ def test_a_question_or_a_lost_voice_waits_instead_of_running_on(play):
         assert on.views[-1].number == 1
 
 
-def test_the_words_wait_for_their_picture(play):
+PISTON, VALVE = Wanted("piston"), Wanted("valve")
+SHOWN = Picture("a.png", "Piston", "Anna", "CC0", "https://x")
+
+
+def test_the_words_wait_for_their_picture_but_not_the_first(play):
     arrived = threading.Event()
-    picture = Picture("a.png", "Piston", "Anna", "CC0", "https://x")
 
-    def find(query, _shows):
-        assert query == "piston"
+    def find(wanted, give, going):
+        assert wanted == [PISTON, VALVE] and going()
         arrived.wait(5)
-        return picture
+        give(PISTON, (SHOWN,))
+        give(VALVE, (SHOWN,))
 
-    on = play((Step("1", "one", picture="piston"), Step("2", "two")), find)
-    wait(lambda: on.views)
+    steps = [Step("1", "one", picture=PISTON), Step("2", "two", picture=VALVE)]
+    on = play((*steps, Step("3", "three", picture=PISTON)), find)
+    wait(lambda: on.reader.read == ["one"])
+    assert on.views[-1].searching and not on.views[-1].pictures
+    on.reader.end()
+    wait(lambda: on.views[-1].number == 2)
     time.sleep(0.05)
-    assert on.reader.read == []
+    assert on.reader.read == ["one"], "it speaks about its picture"
     arrived.set()
-    wait(lambda: on.reader.read)
-    assert on.views[-1].picture == picture
+    wait(lambda: on.reader.read == ["one", "two"])
+    assert on.views[-1].pictures == (SHOWN,) and not on.views[-1].searching
+
+
+def test_a_step_without_its_picture_shows_another_or_its_drawing(play):
+    marked = replace(SHOWN, marks=(Mark("Head", (1, 2, 30, 40)),))
+
+    def find(_, give, __):
+        give(PISTON, (marked,))
+        give(VALVE, ())
+
+    shapes = draw({"kind": "flow", "parts": PARTS[:2]})
+    steps = (
+        Step("1", "one", picture=PISTON),
+        Step("2", "two", picture=VALVE),
+        Step("3", "three", shapes=shapes),
+    )
+    on = play(steps, find)
+    wait(lambda: on.views and on.views[-1].pictures == (marked,))
+    on.player.control("next")
+    # Somebody else's marks would point at the wrong things.
+    assert on.views[-1].pictures == (SHOWN,)
+    on.player.control("next")
+    assert on.views[-1].shapes == shapes and not on.views[-1].pictures
+
+
+def test_one_goes_to_any_step_and_the_questions_come_at_the_end(play):
+    on = play(quiz=("question",))
+    assert on.player.go(3) and on.views[-1].number == 3 and not on.views[-1].quiz
+    assert not on.player.go(0) and not on.player.go(4)
+    on.player.control("next")
+    assert on.views[-1].playing == "finished" and on.views[-1].quiz == ("question",)
+
+
+def test_a_step_is_told_simpler_or_deeper(play):
+    answers = {"simpler": Step("a", "easy"), "deeper": Step("b", "more")}
+    on = play(retell=lambda _lesson, _step, how: answers[how])
+    wait(lambda: on.reader.read == ["words 0"])
+    on.player.control("simpler")
+    wait(lambda: on.reader.read[-1] == "easy")
+    assert (on.views[-1].number, on.views[-1].count) == (1, 3)
+    on.player.control("deeper")
+    wait(lambda: on.reader.read[-1] == "more")
+    assert (on.views[-1].number, on.views[-1].count) == (2, 4)
+    answers.clear()
+    on.player.control("deeper")
+    wait(lambda: on.views[-1].playing == "paused")
+    assert on.views[-1].text == "more", "nothing is lost when nobody answers"
+
+
+def test_who_goes_on_does_not_wait_for_other_words(play):
+    ready = threading.Event()
+    on = play(retell=lambda *_: ready.wait(5) and Step("a", "easy"))
+    on.player.control("simpler")
+    assert on.views[-1].playing == "preparing"
+    on.player.control("pause")
+    ready.set()
+    time.sleep(0.1)
+    assert on.views[-1].playing == "paused" and on.views[-1].text == "words 0"
 
 
 def test_a_window_that_is_gone_ends_it():
     find = lambda *_: None  # noqa: E731
     reader = Reader()
     player = Player(
-        Lesson("L", "en", (Step("1", "one"),)), lambda _: False, reader, find
+        Lesson("L", "en", (Step("1", "one"),)), lambda _: False, reader, find, None
     )
     player.start()
     wait(lambda: player._closed)
@@ -321,6 +425,9 @@ def screen(monkeypatch):
     views, log, hidden, reader = [], [], [], Reader()
     lessons.use_voice(reader)
     monkeypatch.setattr(writer, "_request", lambda *_: ANSWER)
+    monkeypatch.setattr(
+        pictures, "find", lambda wanted, give, _: [give(one, ()) for one in wanted]
+    )
     yield SimpleNamespace(
         show_lesson=lambda view: views.append(view) or True,
         hide_lesson=lambda: hidden.append(1),
@@ -349,6 +456,9 @@ def test_the_tool_starts_and_steers_a_lesson(screen):
     assert screen.views[-1].playing == "paused" and not lessons.is_playing()
     tool({"action": "continue"}, screen)
     assert lessons.is_playing()
+    assert "no such step" in tool({"action": "go", "steps": 9}, screen)
+    assert "Done" in tool({"action": "go", "steps": "1"}, screen)
+    assert screen.views[-1].number == 1
     assert "closed" in tool({"action": "close"}, screen)
     assert screen.hidden and lessons.open_lesson() is None
 
@@ -391,7 +501,7 @@ def page(**changes):
 
 
 def test_a_picture_keeps_its_source():
-    picture, source = pictures._described(page(), "engine piston")
+    picture, source = pictures._described(page())
     assert picture.author == "Anna & Co" and picture.license == "CC BY-SA 4.0"
     assert picture.link.endswith("File:Piston.png") and picture.title == "Piston"
 
@@ -411,58 +521,144 @@ def test_a_picture_keeps_its_source():
     ],
 )
 def test_a_picture_without_a_clear_source_is_not_shown(wrong):
-    assert pictures._described(wrong, "engine piston") is None
+    assert pictures._described(wrong) is None
 
 
-def test_a_picture_is_written_anew_and_a_bad_one_is_left_out(tmp_path, monkeypatch):
+def picture_of(size=(40, 30), color=(0, 0, 0, 0)):
     from PIL import Image
 
     data = io.BytesIO()
-    Image.new("RGBA", (40, 30), (0, 0, 0, 0)).save(data, "PNG")
-    good, asked = data.getvalue() + b"<script>", []
+    Image.new("RGBA", size, color).save(data, "PNG")
+    return data.getvalue()
+
+
+@pytest.fixture
+def commons(monkeypatch, tmp_path):
+    """Four pictures of a piston; `answers` is what the models say in turn."""
     place = "https://upload.wikimedia.org/960px-{}.png"
-    pages = [page(thumburl=place.format(name)) for name in "abc"]
-    monkeypatch.setattr(pictures, "_on_commons", lambda _: pages)
-    monkeypatch.setattr(pictures, "_of_articles", lambda _: pages[:1])
+    link = "https://commons.wikimedia.org/wiki/File:{}.png"
+    pages = []
+    for name in "abcd":
+        one = page(thumburl=place.format(name), descriptionurl=link.format(name))
+        pages.append(one | {"title": f"File:Piston {name}.png"})
+    at = SimpleNamespace(pages=pages, answers=[], asked=[], files={}, folder=tmp_path)
+    monkeypatch.setattr(pictures, "_of_openverse", lambda _: ["File:Piston a.png"])
+    monkeypatch.setattr(pictures, "_of_articles", lambda _: ["File:Piston_a.png"])
+    monkeypatch.setattr(pictures, "_ask", lambda *_, **__: at.pages)
 
     def fetch(source):
-        asked.append(source.rsplit("/", 1)[1])
-        return b"not a picture" if "-a" in source else good
+        name = source.rsplit("/", 1)[1]
+        at.asked.append(name)
+        return at.files.get(name[6], picture_of() + b"<script>" + name[6].encode())
+
+    def answer(parts, **_):
+        at.prompt = parts[-1]
+        return at.answers.pop(0) if at.answers else None
 
     monkeypatch.setattr(pictures, "_fetch", fetch)
-    monkeypatch.setattr(pictures, "_look", lambda *_: 3)
-    found = pictures.find("engine piston", "the piston", tmp_path)
-    assert asked == ["330px-a.png", "330px-b.png", "330px-c.png", "960px-c.png"]
-    kept = open(found.path, "rb").read()
-    assert kept.startswith(b"\x89PNG") and b"<script>" not in kept
-    with Image.open(found.path) as image:
-        assert image.getpixel((0, 0)) == (255, 255, 255)
+    monkeypatch.setattr("core.gemini.as_json", answer)
+
+    def find(*wanted):
+        given = []
+        give = lambda one, found: given.append((one.query, found))  # noqa: E731
+        pictures.find(list(wanted), give, folder=tmp_path)
+        return given
+
+    at.find = find
+    return at
 
 
-@pytest.mark.parametrize("answer,shown", [(1, True), (0, False), (7, False)])
-def test_a_picture_of_something_else_is_not_shown(answer, shown, tmp_path, monkeypatch):
+def test_a_picture_is_written_anew_and_a_bad_one_is_left_out(commons):
     from PIL import Image
 
-    data = io.BytesIO()
-    Image.new("RGB", (40, 30)).save(data, "PNG")
-    monkeypatch.setattr(pictures, "_on_commons", lambda _: [page()])
-    monkeypatch.setattr(pictures, "_of_articles", lambda _: [])
-    monkeypatch.setattr(pictures, "_fetch", lambda _: data.getvalue())
-    monkeypatch.setattr("core.gemini.as_json", lambda *_, **__: {"best": answer})
-    assert bool(pictures.find("engine piston", "", tmp_path)) is shown
-    # Nobody could look: only a name that says exactly this will do.
-    monkeypatch.setattr("core.gemini.as_json", lambda *_, **__: None)
-    assert pictures.find("engine piston", "", tmp_path) is None
-    assert pictures.find("piston", "", tmp_path)
+    commons.files["a"] = b"not a picture"
+    commons.answers = [{"sheets": [{"sheet": 1, "best": [1, 3, 9, 2, 4]}]}]
+    given = commons.find(Wanted("engine piston", "the piston"))
+    assert sorted(commons.asked[:4]) == [f"330px-{name}.png" for name in "abcd"]
+    assert [[one.title for one in found] for _, found in given] == [
+        ["Piston c"],
+        ["Piston c", "Piston b", "Piston d"],
+    ]
+    kept = open(given[0][1][0].path, "rb").read()
+    assert kept.startswith(b"\x89PNG") and b"<script>" not in kept
+    with Image.open(given[0][1][0].path) as image:
+        assert image.getpixel((0, 0)) == (255, 255, 255)
+    assert (given[0][1][0].width, given[0][1][0].height) == (40, 30)
 
 
-def test_no_connection_is_no_picture(monkeypatch):
+@pytest.mark.parametrize("best", [[], [0], [7], ["1"], 1, None])
+def test_a_picture_of_something_else_is_not_shown(best, commons):
+    commons.answers = [{"sheets": [{"sheet": 1, "best": best}]}]
+    assert commons.find(Wanted("engine piston")) == [("engine piston", ())]
+
+
+def test_nobody_could_look(commons):
+    # Only a name that says exactly this will do.
+    assert commons.find(Wanted("engine piston")) == [("engine piston", ())]
+    ((_, found),) = commons.find(Wanted("piston"))
+    assert found[0].title == "Piston a"
+
+
+def test_one_question_is_enough_for_all_and_one_for_the_parts(commons):
+    parts = (("Поршень", "piston"), ("Кольцо", "ring"), ("Палец", "pin"))
+    commons.answers = [
+        {"sheets": [{"sheet": 2, "best": [2]}, {"sheet": 1, "best": [1]}]},
+        {
+            "parts": [
+                {"picture": 1, "part": 1, "box_2d": [100, 200, 300, 400]},
+                {"picture": 1, "part": 2, "box_2d": [0, 0, 1000, 1000]},
+                {"picture": 1, "part": 3, "box_2d": [5, 5, 4, 400]},
+                {"picture": 2, "part": 1, "box_2d": [1, 2, 300, 400]},
+                {"picture": 1, "part": 9, "box_2d": [100, 200, 300, 400]},
+                "x",
+            ]
+        },
+    ]
+    given = commons.find(Wanted("one", "", parts), Wanted("two"))
+    assert commons.answers == [] and len(given) == 3
+    assert "1 = piston; 2 = ring" in commons.prompt
+    assert given[2][1][0].marks == (Mark("Поршень", (200, 100, 400, 300)),)
+    assert given[2][1][0].title == "Piston a" and given[1][1][0].title == "Piston b"
+
+
+def test_a_series_of_the_same_does_not_take_every_place(commons):
+    commons.pages = [
+        one | {"title": f"File:Piston in a museum of cars, {n}.jpg"}
+        for n, one in enumerate(commons.pages)
+    ] + [page(thumburl="https://upload.wikimedia.org/960px-e.png")]
+    names = [one.title for one, _ in pictures._candidates("piston")]
+    assert names == ["Piston in a museum of cars, 0", "Piston"]
+
+
+def test_no_connection_is_no_picture_and_everybody_gets_an_answer(monkeypatch):
     def broken(_):
         raise ConnectionError
 
-    monkeypatch.setattr(pictures, "_on_commons", broken)
-    monkeypatch.setattr(pictures, "_of_articles", broken)
-    assert pictures.find("engine") is None and pictures.find("") is None
+    given = []
+    monkeypatch.setattr(pictures, "_candidates", broken)
+    wanted = [Wanted("engine"), Wanted("piston")]
+    pictures.find(wanted, lambda *one: given.append(one))
+    assert given == [(wanted[0], ()), (wanted[1], ())]
+
+
+def test_a_busy_place_is_left_alone(monkeypatch):
+    import requests
+
+    asked = []
+
+    def get(url, **_):
+        asked.append(url)
+        busy = SimpleNamespace(status_code=429, headers={"Retry-After": "30"})
+        busy.close = lambda: None
+        return busy
+
+    monkeypatch.setattr(pictures, "_next", {})
+    monkeypatch.setattr(requests, "get", get)
+    started = time.monotonic()
+    for _ in range(2):
+        with pytest.raises(requests.HTTPError):
+            pictures._get("https://en.wikipedia.org/w/api.php")
+    assert len(asked) == 1 and time.monotonic() - started < 2
 
 
 def test_the_holo_desk_does_not_claim_a_model_it_has_not(tmp_path, monkeypatch):

@@ -280,3 +280,12 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Decision.** `core/streamed.py` fetches pieces of 1 MB ahead of the player, gives up connections that only trickle, and gets a new address when one is refused. The address is checked in the middle and at the end before the video is shown. Picture and sound start together, also after a jump. The player reads from an address of this computer (127.0.0.1) with a random name; the port is open only while such a video plays.
 **Not taken.** YouTube's HLS streams (one player, but slower to start and with gaps) and a Qt device in Python (jumps ended at the wrong place).
 **Limits.** Only for streams of YouTube; files and other addresses are played directly. The Qt window of the old interface still plays the old way, with checked addresses.
+
+## ADR-035: In a lesson the real picture is the main thing. Accepted
+
+Changes ADR-023, at the user's wish: the free drawings looked bad and cut their names off, and the good picture stood small beside them.
+**Decision.** Every step has a picture from Wikimedia Commons that fills the window, with title, author, licence and page. The parts that the step speaks about get a frame and a name. JARVIS draws only what no picture shows (amounts, dates, stages, comparisons); the free kind "drawing" is gone. Without a fitting picture the nearest other one of the lesson stays, without marks.
+**Search.** The search of Commons answered "too busy" every time in the log, so pictures come from Openverse (only those that lie on Commons) and from the pictures of encyclopedia articles, all at once. Author and licence are still read from Commons. A site that asks to wait is left alone instead of holding the lesson. A model gets one question for all pictures and one for all marks, because the free plan counts questions.
+**Speed.** The first step does not speak about its picture and starts without waiting for it.
+**New.** Key points, other pictures to choose, any step by a press, "Simpler" and "More" for a step, questions at the end that are checked in the window.
+**Limits.** Marks are placed by a model and can be a little off; doubtful ones are left out. "Simpler" and "More" cost one question each.

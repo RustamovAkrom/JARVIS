@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 9
+MINOR = 10
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -44,7 +44,9 @@ Surface = Literal["glass", "solid"]
 Corners = Literal["round", "soft", "square"]
 Tint = Literal["neutral", "accent", "warm", "cool"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
-LessonAct = Literal["previous", "next", "pause", "resume", "repeat", "close"]
+LessonAct = Literal[
+    "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
+]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
@@ -155,6 +157,13 @@ class ControlLesson(Message):
 
     type = "lesson.control"
     act: LessonAct
+
+
+class GoToStep(Message):
+    """The person chose a step of the lesson, from 1."""
+
+    type = "lesson.go"
+    number: int
 
 
 class OpenSettings(Message):
@@ -363,6 +372,17 @@ class Shape(BaseModel):
     icon: Short  # the name of a small picture, or ""
 
 
+class Mark(BaseModel):
+    """A part of a picture, in thousandths of its width and height."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    name: Text
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+
 class Picture(BaseModel):
     """Somebody else's picture. Author, licence and page are always shown."""
 
@@ -372,6 +392,19 @@ class Picture(BaseModel):
     author: Text
     license: Text
     link: Text
+    width: int
+    height: int
+    marks: list[Mark]
+
+
+class QuizQuestion(BaseModel):
+    """To check oneself. The window tells what was right by itself."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    text: Text
+    options: list[Text]
+    right: int  # its place in the options, from 0
+    why: Text
 
 
 class LessonShown(Message):
@@ -385,8 +418,11 @@ class LessonShown(Message):
     heading: Text
     text: Text
     shapes: Annotated[list[Shape], Field(max_length=200)]
-    focus: list[Short]  # ids of the shapes it is about
-    picture: list[Picture]  # one or none
+    focus: list[Text]  # ids of shapes, or names of marks, that it is about
+    pictures: list[Picture]  # to choose from, the best first
+    searching: bool  # its picture is still being looked for
+    points: list[Text]  # the same in a few words
+    quiz: list[QuizQuestion]  # when the lesson is over
 
 
 class LessonHidden(Message):
@@ -582,6 +618,7 @@ COMMANDS: tuple[type[Message], ...] = (
     EndTrust,
     ClosePanel,
     ControlLesson,
+    GoToStep,
     OpenSettings,
     ChangeSetting,
     OpenRecords,

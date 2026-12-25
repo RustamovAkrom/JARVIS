@@ -1,15 +1,17 @@
-//! The window of a lesson: the drawing, a real picture with its source, the
-//! words that are being spoken, and the buttons. What comes next is decided in
+//! The window of a lesson: a real picture with its source and the parts that the
+//! words are about, or a drawing, then the words and the buttons, and questions
+//! at the end. What comes next is decided in
 //! the core, which waits for the voice.
 
 use std::path::PathBuf;
 
 use gpui_kit::base::input::InputEvent;
 use gpui_kit::component::Disableable;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use jarvis_protocol::{Command, LessonAct, Picture, Playing, Shape};
+use jarvis_protocol::{Command, LessonAct, Mark, Picture, Playing, QuizQuestion, Shape};
 
 use crate::assistant::{Escape, LONGEST_MESSAGE};
 use crate::desk::Desk;
@@ -32,12 +34,10 @@ const WIDEST: f32 = 1400.0;
 /// The buttons still stand in one row.
 const NARROWEST: f32 = 640.0;
 /// Of the width.
-const STAGE: f32 = 0.392;
-const SIDE: f32 = 0.279;
+const STAGE: f32 = 0.44;
+const SIDE: f32 = 0.24;
 /// Everything over and under the stage.
-const AROUND: f32 = 330.0;
-/// Under a picture beside the drawing.
-const CREDIT: f32 = 64.0;
+const AROUND: f32 = 340.0;
 const ZOOMS: [f32; 5] = [1.0, 1.35, 1.8, 2.4, 3.2];
 const COMMONS: &str = "https://commons.wikimedia.org/";
 
@@ -68,15 +68,20 @@ impl Room {
         self.width - dp(EDGE * 2.0)
     }
 
-    /// How large the drawing is, with or without a picture beside it.
-    fn drawing(&self, beside: bool) -> f32 {
+    /// What is looked at gets this, with or without notes beside it.
+    fn sheet(&self, beside: bool) -> Size<Pixels> {
         let taken = if beside {
             self.side + dp(EDGE)
         } else {
             px(0.0)
         };
-        (self.stage / px(drawing::HEIGHT)).min((self.inner() - taken) / px(drawing::WIDTH))
+        size(self.inner() - taken, self.stage)
     }
+}
+
+/// How much larger something becomes that shall fill a place and keep its shape.
+fn fit(what: (f32, f32), place: Size<Pixels>) -> f32 {
+    (place.width / px(what.0.max(1.0))).min(place.height / px(what.1.max(1.0)))
 }
 
 /// The step that is on, as the core told it.
@@ -90,7 +95,10 @@ pub struct Shown {
     pub text: String,
     pub shapes: Vec<Shape>,
     pub focus: Vec<String>,
-    pub picture: Option<Picture>,
+    pub pictures: Vec<Picture>,
+    pub searching: bool,
+    pub points: Vec<String>,
+    pub quiz: Vec<QuizQuestion>,
 }
 
 pub struct Lesson {
@@ -104,8 +112,12 @@ pub struct Lesson {
     scroll: ScrollHandle,
     zoom: usize,
     room: Room,
-    /// Only the picture, on the whole stage.
-    large: bool,
+    /// Which of the pictures is on the stage.
+    picked: usize,
+    /// What the person chose, one for every question so far.
+    answers: Vec<usize>,
+    /// The answer is being shown, not yet the next question.
+    told: bool,
     pub window: AnyWindowHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -163,7 +175,9 @@ impl Lesson {
             scroll: ScrollHandle::new(),
             zoom: 0,
             room: Room::on(screen(window, cx), None),
-            large: false,
+            picked: 0,
+            answers: Vec::new(),
+            told: false,
             window: window.window_handle(),
             _subscriptions: subscriptions,
         }
@@ -173,7 +187,11 @@ impl Lesson {
         // Another step starts with all of it to be seen.
         if shown.number != self.shown.number || shown.title != self.shown.title {
             self.whole();
-            self.large = false;
+            self.picked = 0;
+        }
+        if shown.quiz.is_empty() {
+            self.answers.clear();
+            self.told = false;
         }
         self.shown = shown;
         cx.notify();
@@ -221,6 +239,7 @@ impl Lesson {
 
     fn status(&self) -> Option<Word> {
         match self.shown.playing {
+            Playing::Preparing if self.ready() => Some(Word::ThinkingAgain),
             Playing::Preparing => Some(Word::LessonComing),
             Playing::Paused => Some(Word::LessonPaused),
             Playing::Finished => Some(Word::LessonOver),
@@ -275,70 +294,132 @@ impl Lesson {
             )
     }
 
+    fn picture(&self) -> Option<&Picture> {
+        let pictures = &self.shown.pictures;
+        pictures.get(self.picked).or(pictures.first())
+    }
+
+    fn beside(&self) -> bool {
+        !self.shown.points.is_empty() || self.shown.pictures.len() > 1
+    }
+
     /// The part that can be made larger, and moved with the wheel then.
     fn stage(&self, colors: &Colors) -> impl IntoElement + use<> {
+        let sheet = self.room.sheet(self.beside());
         let zoom = ZOOMS[self.zoom];
-        let content = match &self.shown.picture {
-            Some(picture) if self.large || self.shown.shapes.is_empty() => {
-                painting(picture, self.room.inner() * zoom, self.room.stage * zoom)
-                    .into_any_element()
-            }
-            _ => {
-                let scale = self.room.drawing(self.shown.picture.is_some()) * zoom;
-                drawing::view(&self.shown.shapes, &self.shown.focus, scale, colors)
-                    .into_any_element()
-            }
+        let (wide, content) = if let Some(picture) = self.picture() {
+            let own = (picture.width as f32, picture.height as f32);
+            let scale = fit(own, sheet) * zoom;
+            let at = size(px(own.0 * scale), px(own.1 * scale));
+            let content = painting(picture, &self.shown.focus, at, colors);
+            (at.width, content.into_any_element())
+        } else if !self.shown.shapes.is_empty() {
+            let scale = fit((drawing::WIDTH, drawing::HEIGHT), sheet) * zoom;
+            let content = drawing::view(&self.shown.shapes, &self.shown.focus, scale, colors);
+            (px(drawing::WIDTH * scale), content.into_any_element())
+        } else {
+            let word = self.shown.searching.then_some(Word::LookingForPicture);
+            let content = div()
+                .h(sheet.height)
+                .flex()
+                .items_center()
+                .text_color(colors.soft)
+                .children(word.map(|word| word.say(self.language)));
+            (sheet.width, content.into_any_element())
         };
         div()
             .id("stage")
             .flex_1()
             .min_w_0()
-            .h(self.room.stage)
+            .h(sheet.height)
+            .rounded(dp(12.0))
             .overflow_scroll()
             .track_scroll(&self.scroll)
             .child(
                 div()
                     .flex()
                     .min_w_full()
-                    .w(content_width(self, zoom))
+                    .min_h_full()
+                    .w(wide)
                     .justify_center()
+                    .items_center()
                     .child(content),
             )
     }
 
+    /// The step in a few words, and other pictures of the same.
     fn side(&self, colors: &Colors, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        let picture = self.shown.picture.as_ref()?;
-        if self.large || self.shown.shapes.is_empty() {
+        if !self.beside() {
             return None;
         }
+        let points = self.shown.points.iter().map(|point| {
+            div()
+                .flex()
+                .gap(dp(10.0))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .mt(dp(7.0))
+                        .size(dp(7.0))
+                        .rounded_full()
+                        .bg(colors.live),
+                )
+                .child(div().min_w_0().child(point.clone()))
+        });
+        let pictures = &self.shown.pictures;
+        let several = pictures.len() > 1;
+        let others = pictures.iter().enumerate().filter(|_| several);
+        let others = others.map(|(at, picture)| {
+            let chosen = at == self.picked;
+            div()
+                .id(("picture", at))
+                .role(Role::Button)
+                .aria_label(format!(
+                    "{}: {}",
+                    Word::OtherPicture.say(self.language),
+                    picture.title
+                ))
+                .flex_1()
+                .min_w_0()
+                .h(dp(58.0))
+                .rounded(dp(8.0))
+                .overflow_hidden()
+                .border(dp(2.0))
+                .border_color(if chosen { colors.live } else { colors.rule })
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.picked = at;
+                    this.whole();
+                    cx.notify();
+                }))
+                .child(
+                    img(PathBuf::from(&picture.path))
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                )
+        });
         Some(
             div()
                 .w(self.room.side)
+                .h(self.room.stage)
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
-                .justify_center()
-                .gap(dp(8.0))
+                .justify_between()
+                .gap(dp(12.0))
                 .child(
                     div()
-                        .id("picture")
-                        .h(self.room.stage - dp(CREDIT))
-                        .flex_shrink_0()
-                        .role(Role::Button)
-                        .aria_label(Word::PictureLarger.say(self.language))
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.large = true;
-                            this.whole();
-                            cx.notify();
-                        }))
-                        .child(painting(
-                            picture,
-                            self.room.side,
-                            self.room.stage - dp(CREDIT),
-                        )),
+                        .id("points")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .gap(dp(12.0))
+                        .text_size(dp(16.0))
+                        .children(points),
                 )
-                .child(self.credit(picture, colors)),
+                .child(div().flex().gap(dp(8.0)).children(others)),
         )
     }
 
@@ -371,15 +452,16 @@ impl Lesson {
 
     /// Under the stage: where it comes from, and its size.
     fn caption(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let own = !self.shown.shapes.is_empty() && !self.large;
-        let whose = match &self.shown.picture {
-            Some(picture) if !own => self.credit(picture, colors).into_any_element(),
-            _ if own => div()
+        let whose = if let Some(picture) = self.picture() {
+            self.credit(picture, colors).into_any_element()
+        } else if !self.shown.shapes.is_empty() {
+            div()
                 .text_size(dp(12.0))
                 .text_color(colors.soft)
                 .child(Word::OwnDrawing.say(self.language))
-                .into_any_element(),
-            _ => div().into_any_element(),
+                .into_any_element()
+        } else {
+            div().into_any_element()
         };
         let say = |word: Word| word.say(self.language);
         div()
@@ -388,17 +470,6 @@ impl Lesson {
             .gap_1()
             .h(dp(34.0))
             .child(div().flex_1().min_w_0().child(whose))
-            .when(self.large && !self.shown.shapes.is_empty(), |row| {
-                row.child(
-                    tool("back", "icons/arrow-left.svg", say(Word::BackToDrawing)).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.large = false;
-                            this.whole();
-                            cx.notify();
-                        }),
-                    ),
-                )
-            })
             .child(
                 tool("smaller", "icons/minus.svg", say(Word::ZoomOut))
                     .disabled(self.zoom == 0)
@@ -425,27 +496,210 @@ impl Lesson {
     }
 }
 
-fn content_width(lesson: &Lesson, zoom: f32) -> Pixels {
-    let picture = lesson.large || lesson.shown.shapes.is_empty();
-    if picture {
-        lesson.room.inner() * zoom
-    } else {
-        let beside = lesson.shown.picture.is_some();
-        px(lesson.room.drawing(beside) * drawing::WIDTH * zoom)
-    }
+/// The picture, with a frame and a name around the parts that are meant.
+fn painting(
+    picture: &Picture,
+    focus: &[String],
+    at: Size<Pixels>,
+    colors: &Colors,
+) -> impl IntoElement + use<> {
+    let meant = picture.marks.iter().filter(|one| focus.contains(&one.name));
+    let marks: Vec<_> = meant.map(|one| mark(one, at, colors)).collect();
+    div()
+        .relative()
+        .flex_shrink_0()
+        .w(at.width)
+        .h(at.height)
+        .child(
+            img(PathBuf::from(&picture.path))
+                .size_full()
+                .rounded(dp(10.0))
+                .object_fit(ObjectFit::Contain),
+        )
+        .children(marks)
 }
 
-fn painting(picture: &Picture, width: Pixels, height: Pixels) -> impl IntoElement + use<> {
-    img(PathBuf::from(&picture.path))
-        .w(width)
-        .h(height)
-        // Or its own proportions would make it taller than this.
-        .max_h(height)
-        .flex_shrink_0()
-        .object_fit(ObjectFit::Contain)
+fn mark(mark: &Mark, at: Size<Pixels>, colors: &Colors) -> impl IntoElement + use<> {
+    let place = |of: i64, whole: Pixels| whole * (of as f32 / 1000.0);
+    let (left, top) = (place(mark.left, at.width), place(mark.top, at.height));
+    let (right, bottom) = (place(mark.right, at.width), place(mark.bottom, at.height));
+    let high = dp(26.0);
+    // Its name stands above it, or below where the picture ends.
+    let above = top >= high;
+    // On the side that has more room, so that the name is never cut.
+    let from_left = left < at.width - right;
+    let name = div()
+        .absolute()
+        .map(|name| match above {
+            true => name.bottom(at.height - top + dp(3.0)),
+            false => name.top((bottom + dp(3.0)).min(at.height - high)),
+        })
+        .map(|name| match from_left {
+            true => name.left(left),
+            false => name.right(at.width - right),
+        })
+        .px(dp(8.0))
+        .py(dp(2.0))
+        .rounded(dp(7.0))
+        .bg(colors.live)
+        .text_color(colors.surface)
+        .text_size(dp(13.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+        .child(mark.name.clone());
+    let frame = div()
+        .absolute()
+        .left(left)
+        .top(top)
+        .w(right - left)
+        .h(bottom - top)
+        .rounded(dp(8.0))
+        .border(dp(2.5))
+        .border_color(colors.live);
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(frame)
+        .child(name)
 }
 
 impl Lesson {
+    /// The steps in a row; each can be chosen.
+    fn steps(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let word = Word::GoToStep.say(self.language);
+        div()
+            .flex()
+            .gap(dp(4.0))
+            .children((1..=self.shown.count).map(|number| {
+                let color = match number.cmp(&self.shown.number) {
+                    std::cmp::Ordering::Less => colors.live.opacity(0.45),
+                    std::cmp::Ordering::Equal => colors.live,
+                    std::cmp::Ordering::Greater => colors.ink.opacity(0.14),
+                };
+                div()
+                    .id(("step", number as usize))
+                    .role(Role::Button)
+                    .aria_label(format!("{word} {number}"))
+                    .flex_1()
+                    .py(dp(6.0))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, _| {
+                        this.link.send(Command::GoToStep { number });
+                    }))
+                    .child(div().h(dp(4.0)).rounded_full().bg(color))
+            }))
+    }
+
+    /// The questions at the end, one at a time. Nothing of it leaves the window.
+    fn quiz(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let say = |word: Word| word.say(self.language);
+        let quiz = &self.shown.quiz;
+        let at = self.answers.len() - usize::from(self.told);
+        let all = div()
+            .id("quiz")
+            .min_h(self.room.stage)
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(dp(12.0))
+            .px(self.room.width * 0.1);
+        let Some(question) = quiz.get(at) else {
+            let right = quiz.iter().zip(&self.answers);
+            let right = right.filter(|(one, chosen)| one.right == **chosen as i64);
+            let score = format!("{}: {} / {}", say(Word::Score), right.count(), quiz.len());
+            return all.items_center().text_size(dp(24.0)).child(score);
+        };
+        let chosen = self.answers.get(at).copied();
+        let options = question.options.iter().enumerate().map(|(place, text)| {
+            let right = self.told && question.right == place as i64;
+            let wrong = chosen == Some(place) && !right;
+            let color = match (right, wrong) {
+                (true, _) => colors.live,
+                (_, true) => colors.bad,
+                _ => colors.rule,
+            };
+            let icon = match (right, wrong) {
+                (true, _) => Some("icons/check.svg"),
+                (_, true) => Some("icons/close.svg"),
+                _ => None,
+            };
+            div()
+                .id(("option", place))
+                .role(Role::Button)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .gap(dp(10.0))
+                .px(dp(16.0))
+                .py(dp(11.0))
+                .rounded(dp(12.0))
+                .border(dp(1.5))
+                .border_color(color)
+                .when(right || wrong, |row| row.bg(color.opacity(0.12)))
+                .when(!self.told, |row| {
+                    row.cursor_pointer()
+                        .hover(|row| row.bg(colors.ink.opacity(0.06)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.answers.push(place);
+                            this.told = true;
+                            cx.notify();
+                        }))
+                })
+                .child(div().flex_1().min_w_0().child(text.clone()))
+                .children(icon.map(|icon| svg().path(icon).size(dp(18.0)).text_color(color)))
+        });
+        let number = format!(
+            "{}  ·  {} / {}",
+            say(Word::CheckYourself),
+            at + 1,
+            quiz.len()
+        );
+        let after = self.told.then(|| {
+            let good = chosen == Some(question.right as usize);
+            let verdict = say(if good {
+                Word::RightAnswer
+            } else {
+                Word::NotThis
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap(dp(16.0))
+                .child(
+                    div()
+                        .id("why")
+                        .role(Role::Status)
+                        .flex_1()
+                        .min_w_0()
+                        .child(format!("{verdict}. {}", question.why)),
+                )
+                .child(
+                    Button::new("next-question")
+                        .primary()
+                        .label(say(if at + 1 == quiz.len() {
+                            Word::Score
+                        } else {
+                            Word::NextQuestion
+                        }))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.told = false;
+                            cx.notify();
+                        })),
+                )
+        });
+        all.child(div().text_color(colors.soft).child(number))
+            .child(
+                div()
+                    .text_size(dp(20.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(question.text.clone()),
+            )
+            .children(options)
+            .children(after)
+    }
+
     fn buttons(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (ready, say) = (self.ready(), |word: Word| word.say(self.language));
         let (icon, word, act) = match self.shown.playing {
@@ -489,6 +743,19 @@ impl Lesson {
                 ready,
                 cx,
             ))
+            .children(
+                [
+                    ("simpler", Word::Simpler, LessonAct::Simpler),
+                    ("deeper", Word::Deeper, LessonAct::Deeper),
+                ]
+                .map(|(id, word, act)| {
+                    Button::new(id)
+                        .ghost()
+                        .label(say(word))
+                        .disabled(!ready || self.shown.playing == Playing::Preparing)
+                        .on_click(cx.listener(move |this, _, _, _| this.act(act)))
+                }),
+            )
             .child(
                 div()
                     .flex_1()
@@ -540,14 +807,15 @@ impl Render for Lesson {
             .w(width)
             .child(self.header(&colors, cx))
             .when(self.ready(), |card| {
-                card.child(
-                    div()
-                        .px(dp(EDGE))
-                        .pt(dp(10.0))
-                        .pb(dp(16.0))
-                        .flex()
-                        .flex_col()
-                        .gap(dp(8.0))
+                let inside = div()
+                    .px(dp(EDGE))
+                    .pt(dp(10.0))
+                    .pb(dp(16.0))
+                    .flex()
+                    .flex_col()
+                    .gap(dp(8.0));
+                let inside = if self.shown.quiz.is_empty() {
+                    inside
                         .child(
                             div()
                                 .flex()
@@ -556,9 +824,14 @@ impl Render for Lesson {
                                 .children(self.side(&colors, cx)),
                         )
                         .child(self.caption(&colors, cx))
+                        .child(self.steps(&colors, cx))
                         .child(words)
-                        .child(self.buttons(&colors, cx)),
-                )
+                } else {
+                    inside
+                        .child(self.quiz(&colors, cx))
+                        .child(self.steps(&colors, cx))
+                };
+                card.child(inside.child(self.buttons(&colors, cx)))
             })
             .when(!self.ready(), |card| card.pb(dp(16.0)))
             .child(edges(false, &colors, cx));
@@ -606,13 +879,16 @@ mod tests {
             assert!(room.width + margin() * 2.0 <= px(width), "{width}");
             assert!(room.stage + dp(AROUND) <= px(height), "{height}");
             for beside in [true, false] {
-                let taken = if beside {
-                    room.side + dp(EDGE)
-                } else {
-                    px(0.0)
-                };
-                let drawn = px(room.drawing(beside) * drawing::WIDTH);
-                assert!(drawn + taken <= room.inner() + px(0.1), "{width}");
+                let sheet = room.sheet(beside);
+                assert!(
+                    sheet.width > room.inner() * 0.6,
+                    "the picture is the main thing"
+                );
+                for what in [(1400.0, 300.0), (300.0, 1400.0), (0.0, 0.0)] {
+                    let scale = fit(what, sheet);
+                    assert!(px(what.0 * scale) <= sheet.width + px(0.1));
+                    assert!(px(what.1 * scale) <= sheet.height + px(0.1));
+                }
             }
         }
         let on = |width| Room::on(size(px(width), px(2000.0)), None).width;

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -206,6 +207,7 @@ def test_the_list_of_commands_is_closed():
         "trust.end",
         "panel.close",
         "lesson.control",
+        "lesson.go",
         "settings.open",
         "settings.change",
         "records.open",
@@ -699,23 +701,32 @@ def test_a_lesson_reaches_the_window_and_its_buttons_the_core(
     ui, endpoint, monkeypatch
 ):
     from core import lessons
-    from core.lessons.model import Picture, Shape, View
+    from core.lessons.model import Mark, Picture, Question, Shape, View
 
     peer = Peer(endpoint)
     peer.event("snapshot")
     shape = Shape("a", "box", (1.0, 2.0, 3.0, 4.0), "Piston")
-    picture = Picture("a.png", "Piston", "Anna", "CC0", "https://x")
-    view = View("Engine", "playing", 1, 2, "One", "Words", (shape,), ("a",), picture)
+    picture = Picture("a.png", "Piston", "Anna", "CC0", "https://x", 40, 30)
+    picture = replace(picture, marks=(Mark("Head", (1, 2, 30, 40)),))
+    view = View("Engine", "playing", 1, 2, "One", "Words", (shape,), ("a",))
+    quiz = (Question("Why?", ("a", "b"), 1, "So."),)
+    view = replace(view, pictures=(picture,), points=("short",), quiz=quiz)
     assert ui.show_lesson(view)
     shown = peer.event("lesson")["payload"]
     assert shown["shapes"][0]["points"] == [1, 2, 3, 4] and shown["focus"] == ["a"]
-    assert shown["picture"][0]["author"] == "Anna"
+    assert shown["pictures"][0]["author"] == "Anna"
+    mark = {"name": "Head", "left": 1, "top": 2, "right": 30, "bottom": 40}
+    assert shown["pictures"][0]["marks"] == [mark]
+    assert shown["quiz"][0]["options"] == ["a", "b"] and shown["points"] == ["short"]
     ui.core_started()
     acts = []
     monkeypatch.setattr(lessons, "control", lambda act: acts.append(act) or True)
     peer.ask("lesson.control", act="next")
     assert acts == ["next"]
     assert peer.ask("lesson.control", act="run")["payload"]["code"] == "bad_message"
+    monkeypatch.setattr(lessons, "go", lambda number: acts.append(number) or False)
+    assert peer.ask("lesson.go", number=7)["payload"]["code"] == "not_found"
+    assert acts[-1] == 7
     peer.ask("lesson.control", act="close")
     ui.auth_locked = True
     assert not ui.show_lesson(view)
