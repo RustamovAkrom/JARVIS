@@ -71,6 +71,10 @@ PLUGIN = {
         "bulk on social media. It opens and focuses programs "
         "itself, so never combine it with open_app or browser_control for the "
         "same task, and never split one task into several calls. "
+        "ALSO FOR HANDING WORK TO ANOTHER AI the user names ('tell ChatGPT to "
+        "make a presentation about X', 'ask Claude ...'): give 'assistant' and "
+        "'prompt' instead of a goal. It finds the installed program or else the "
+        "website, waits for it, sends the prompt and reports. "
         "Not for anything another tool or feature does (inline or through "
         "use_feature), nor for a feature that is switched off. "
         "Do NOT use it for: a question about what is on screen (use "
@@ -111,6 +115,29 @@ PLUGIN = {
                     "If the user said to go ahead without asking (to pay, send, "
                     "delete), keep that in the goal in their words; never add it "
                     "yourself."
+                ),
+            },
+            "assistant": {
+                "type": "STRING",
+                "description": (
+                    "Only for handing work to another AI: its name as the user "
+                    "said it (ChatGPT, Claude, Gemini, Copilot...)."
+                ),
+            },
+            "prompt": {
+                "type": "STRING",
+                "description": (
+                    "With 'assistant': the message to send it, in the user's "
+                    "language, as a clear complete request that keeps their "
+                    "topic, names and numbers VERBATIM. Nothing private that "
+                    "the user did not ask to send."
+                ),
+            },
+            "wait_for_answer": {
+                "type": "BOOLEAN",
+                "description": (
+                    "With 'assistant': true only when the user wants to HEAR "
+                    "the answer. Otherwise leave it out."
                 ),
             },
         },
@@ -619,7 +646,23 @@ def _stop_from_window() -> None:
 stop.register("screen agent", _stop_from_window)
 
 
-def _worker(player, goal: str, cfg: dict, show_me: bool, task) -> None:
+def _open_place(there, hooks) -> bool:
+    """The first step without a look at the screen: it saves two or three requests."""
+    if there.program:
+        from core import outcome
+
+        said = hooks.open_app(there.program)
+        return bool(said) and not outcome.is_problem(said)
+    if there.address:
+        import webbrowser
+
+        return bool(webbrowser.open(there.address))
+    return False
+
+
+def _worker(
+    player, goal: str, cfg: dict, show_me: bool, task, errand: Optional[dict] = None
+) -> None:
     # The whole worker lifecycle is guarded. Imports, optional sensor hooks,
     # model setup and the actual loop can all fail; every failure must release
     # the running state and HUD busy indicator.
@@ -671,6 +714,18 @@ def _worker(player, goal: str, cfg: dict, show_me: bool, task) -> None:
         )
 
         screenview.forget_slow_windows()
+        if errand:
+            from core import assistants
+
+            # Asked about each step: then opening is a step like any other.
+            opened = (
+                not confirm_raw.startswith("every")
+                and not stop.is_set()
+                and _open_place(errand["there"], hooks)
+            )
+            goal = assistants.goal(
+                errand["there"], errand["prompt"], errand["wait"], opened
+            )
         _panel(player, "👀 looking at the screen...")
         result = loop.run(
             goal,
@@ -913,6 +968,22 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     goal = str(
         params.get("goal") or params.get("task") or params.get("request") or ""
     ).strip()
+    errand = None
+    if named := str(params.get("assistant") or "").strip():
+        from core import assistants
+
+        prompt = assistants.one_line(params.get("prompt") or goal)
+        if not prompt:
+            return f"Ask the user what {named} should be told."
+        if len(prompt) > assistants.MOST:
+            return (
+                f"The prompt is longer than {assistants.MOST} characters. Shorten "
+                "it without losing what the user asked for, and call again."
+            )
+        there = assistants.place(named)
+        wait = params.get("wait_for_answer") in (True, "true", "True", 1, "1")
+        errand = {"there": there, "prompt": prompt, "wait": wait}
+        goal = f"{there.name}: {prompt}"
     if not goal:
         return (
             "Ask the user what exactly they want done on screen — I need a "
@@ -963,7 +1034,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     thread = threading.Thread(
         target=_worker,
         name="screen-agent",
-        args=(player, goal, cfg, show_me, task),
+        args=(player, goal, cfg, show_me, task, errand),
         daemon=True,
     )
     with _lock:

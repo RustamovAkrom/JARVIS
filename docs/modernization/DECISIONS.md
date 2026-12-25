@@ -259,3 +259,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Why own words.** Lines from the films are protected, and a recited line sounds false after the second time. The prompt forbids reciting them.
 **Sources.** Public pages describe his role and that he offers more than was asked (Wikipedia, UXmatters). Three of five pages about the voice could not be opened, so tone, wit and warnings rest on what is generally known of the character, not on a source.
 **Unchanged.** Confirmations, limits and the rule about foreign text. An objection never replaces a confirmation, and insisting never gives one.
+
+## ADR-032: Work handed to another assistant is a task of the screen agent. Accepted, reopens part of ADR-020
+
+**Decision.** "Tell ChatGPT to make a presentation" is the tool `screen_agent` with `assistant` and `prompt`. `core/assistants.py` finds the installed program by its exact name, otherwise the known page in the person's own browser, opens it without spending a request, and writes the task. The agent looks, waits for loading, types, sends once, checks on the picture that the message stands there, and says so. It waits for the answer only when the person wants to hear it.
+**What is reopened.** The owner asked for control of other programs again. The present agent is extended; the fast control of ADR-017 stays set aside.
+**Permission.** Nothing new is allowed. "Off", "Ask" and "On" apply as before, the question shows the assistant and the whole text, and a step that cannot be undone is judged as before. With a question about every step nothing is opened beforehand.
+**Limits.** Line breaks become spaces, because Enter sends in a chat. Signing in, paying and proving to be human stay with the person. Assistants that live in a terminal are not covered.
