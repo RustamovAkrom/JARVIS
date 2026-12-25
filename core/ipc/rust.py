@@ -42,6 +42,7 @@ _ENUMS = {
     m.RecordPage: "RecordPage",
     m.RecordMark: "RecordMark",
     m.KeyUse: "KeyUse",
+    m.Access: "Access",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 
@@ -130,6 +131,7 @@ def source() -> str:
         m.RecordPart,
         m.SetupModel,
         m.SetupTerm,
+        m.SetupRight,
         m.SetupControl,
         m.Problem,
     ):

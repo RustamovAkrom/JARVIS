@@ -293,9 +293,9 @@ JARVIS can interact with local files, applications, devices and external service
 One setting, **Computer control**, in Security & Permissions:
 
 - **Off**: JARVIS answers and reads, and changes nothing on the computer.
-- **Ask**: it asks before it uses the mouse and keyboard and names the program. One answer holds until your next request.
-- **On**: it does not ask for those, for an hour at most. Then it is Ask again.
-- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. **On** does not change that, and remote clients cannot approve them.
+- **Ask first**: it asks before it uses the mouse and keyboard and names the program. One answer holds until your next request.
+- **Allow everything**: it does not ask for those, for an hour at most. Then it asks first again. The setup shows for each choice what is allowed, asked about and refused.
+- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. **Allow everything** does not change that, and remote clients cannot approve them.
 - Any other approval covers one run with exactly the arguments shown, unless you allow it until you lock or quit.
 - Permissions are checked again when a pending action is approved.
 - Plan mode is intended for analysis without normal state-changing tools.

@@ -372,7 +372,7 @@ _HARMLESS: dict[str, frozenset[str]] = {
 
 _TURN_ON = (
     "Only the user can change that: Settings → Security & Permissions → "
-    "Computer control, Ask or On."
+    "Computer control, anything but Off."
 )
 _NO_LOOKING = f"Looking at the screen and through the camera is disabled. {_TURN_ON}"
 

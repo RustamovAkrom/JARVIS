@@ -265,6 +265,11 @@ impl Placement {
         }
     }
 
+    /// Above everything until it is closed. It is not remembered.
+    pub fn stay_above(&mut self) {
+        self.above = true;
+    }
+
     /// Once, at this place, above everything. Nothing of it is remembered.
     pub fn beside(spot: Spot, places: SharedPlaces) -> Placement {
         let mut placement = Placement::new("copied", Hold::Corner, places);

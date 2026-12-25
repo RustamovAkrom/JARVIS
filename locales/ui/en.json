@@ -1246,6 +1246,21 @@
     "Choose another model step by step": "Choose another model step by step",
     "ChatGPT, Claude, Grok, DeepSeek, Ollama and others, with instructions and a check.": "ChatGPT, Claude, Grok, DeepSeek, Ollama and others, with instructions and a check.",
     "Get a model that suits the memory of this computer: type “ollama pull {model}” in a terminal and wait until it is there. It is a few gigabytes.": "Get a model that suits the memory of this computer: type “ollama pull {model}” in a terminal and wait until it is there. It is a few gigabytes.",
-    "Anthropic (Claude)": "Anthropic (Claude)"
+    "Anthropic (Claude)": "Anthropic (Claude)",
+    "Look and find out": "Look and find out",
+    "Search the internet, read files you name, look at the screen when you ask.": "Search the internet, read files you name, look at the screen when you ask.",
+    "Open programs and sites": "Open programs and sites",
+    "Also volume, brightness, play and pause.": "Also volume, brightness, play and pause.",
+    "Create and change files": "Create and change files",
+    "Write documents, rename and move files. The last change can be undone.": "Write documents, rename and move files. The last change can be undone.",
+    "Mouse, keyboard and clipboard": "Mouse, keyboard and clipboard",
+    "Click, type and paste in your programs, as if you did it.": "Click, type and paste in your programs, as if you did it.",
+    "Send, delete, close, shut down": "Send, delete, close, shut down",
+    "Messages to people, deleting files, closing programs, turning the computer off.": "Messages to people, deleting files, closing programs, turning the computer off.",
+    "JARVIS works for you, and asks before it takes the mouse and keyboard.": "JARVIS works for you, and asks before it takes the mouse and keyboard.",
+    "Allow everything": "Allow everything",
+    "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.",
+    "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.",
+    "Confirm first that JARVIS may work without asking.": "Confirm first that JARVIS may work without asking."
   }
 }

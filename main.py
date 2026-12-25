@@ -3207,6 +3207,34 @@ class JarvisLive:
         except Exception as exc:
             print(f"[JARVIS] Clap-launch greeting failed: {type(exc).__name__}: {exc}")
 
+    async def _send_first_hello(self) -> None:
+        """The first words ever, instead of the news: the window shows at this
+        moment what JARVIS can do, and nothing may talk over it."""
+        if self.ui.auth_locked or not self.session:
+            return
+        from memory.config_manager import get_ui_language
+
+        languages = {"ru": "Russian", "uz": "Uzbek"}
+        language = languages.get(get_ui_language(), "English")
+        await self.session.send_client_content(
+            turns={
+                "role": "user",
+                "parts": [
+                    {
+                        "text": "This is your very first conversation with this "
+                        "person: JARVIS was set up a moment ago. Say in one or two "
+                        "short, warm sentences that you are glad to meet them, and "
+                        "that the window in the middle of the screen shows what you "
+                        "can do; they can press an example or simply talk to you. "
+                        f"Do not call any tools. Speak {language}, and follow the "
+                        "person's own language from their first reply onward."
+                    }
+                ],
+            },
+            turn_complete=True,
+        )
+        print("[JARVIS] First hello sent.")
+
     async def _send_startup_briefing(self) -> None:
         """
         Two-phase briefing optimized for speed:
@@ -3899,6 +3927,13 @@ class JarvisLive:
         # Skipped in wake-word mode: it comes up asleep, and a briefing
         # would mean talking while "asleep".
         if (
+            not self._briefing_sent
+            and getattr(self.ui, "first_meeting", False)
+            and self._awake
+        ):
+            self._briefing_sent = True
+            tasks.create_task(jobs.once("First hello", self._send_first_hello))
+        elif (
             not self._briefing_sent
             and get_brief_enabled()
             and (not self._clap_launch or self._clap_welcome)

@@ -1501,11 +1501,18 @@ mod tests {
                 text: "Be good".into(),
             }],
             agree: "I agree".into(),
-            controls: ["ask", "off"]
+            controls: ["ask", "on", "off"]
                 .map(|value| jarvis_protocol::SetupControl {
                     value: value.into(),
                     label: value.into(),
                     help: String::new(),
+                    rights: vec![jarvis_protocol::SetupRight {
+                        icon: "eye".into(),
+                        title: "Look".into(),
+                        text: String::new(),
+                        access: jarvis_protocol::Access::Yes,
+                    }],
+                    confirm: if value == "on" { "I know" } else { "" }.into(),
                 })
                 .into(),
         }
@@ -1591,7 +1598,18 @@ mod tests {
             on(&mut inside);
             assert_eq!(first.read_with(bench.cx, |first, _| first.step()), step);
         }
+        // Everything is allowed only to who has ticked that they know it.
+        first.update(bench.cx, |first, cx| first.allow("on", cx));
+        on(&mut inside);
         assert_eq!((bench.sent)(), []);
+        first.update(bench.cx, |first, cx| {
+            first.confirm();
+            first.allow("ask", cx);
+            first.allow("on", cx);
+        });
+        on(&mut inside);
+        assert_eq!((bench.sent)(), [], "ticked for another choice");
+        first.update(bench.cx, |first, _| first.confirm());
         on(&mut inside);
         let expected = Command::FinishSetup {
             model: "cloud".into(),
@@ -1601,15 +1619,20 @@ mod tests {
             language: "ru".into(),
             country: "UZ".into(),
             system: "windows".into(),
-            control: "ask".into(),
+            control: "on".into(),
             agreed: true,
             consent: true,
+            confirmed: true,
         };
         assert_eq!((bench.sent)(), [expected]);
         bench.tell(Event::SetupKept {
             ok: true,
             text: String::new(),
         });
+        // It stays until JARVIS has started, however long that takes.
+        bench.cx.executor().advance_clock(Duration::from_secs(9));
+        bench.cx.run_until_parked();
+        assert!(bench.desk(|desk| desk.first()).is_some());
         bench.tell(new_here(true));
         assert!(
             bench.desk(|desk| desk.tour()).is_none(),

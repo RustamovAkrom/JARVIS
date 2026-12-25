@@ -156,6 +156,11 @@ class RemoteUi(ConsoleUi):
         self._gateway = Gateway(endpoint, secret, self)
         self._gateway.start()
 
+    @property
+    def first_meeting(self) -> bool:
+        """The setup was done just now, and the window shows what JARVIS can do."""
+        return self._new
+
     def core_started(self) -> None:
         from core import trust
 
@@ -421,6 +426,7 @@ class RemoteUi(ConsoleUi):
                     control=asked.control,
                     agreed=asked.agreed,
                     consent=asked.consent,
+                    confirmed=asked.confirmed,
                 )
             self._setup = None  # it held the key
         except Refused as exc:

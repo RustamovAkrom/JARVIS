@@ -1246,6 +1246,21 @@
     "Choose another model step by step": "Выбрать другую модель по шагам",
     "ChatGPT, Claude, Grok, DeepSeek, Ollama and others, with instructions and a check.": "ChatGPT, Claude, Grok, DeepSeek, Ollama и другие, с инструкцией и проверкой.",
     "Get a model that suits the memory of this computer: type “ollama pull {model}” in a terminal and wait until it is there. It is a few gigabytes.": "Скачайте модель, которая подходит под память этого компьютера: наберите в терминале «ollama pull {model}» и дождитесь конца. Это несколько гигабайт.",
-    "Anthropic (Claude)": "Anthropic (Claude)"
+    "Anthropic (Claude)": "Anthropic (Claude)",
+    "Look and find out": "Смотреть и узнавать",
+    "Search the internet, read files you name, look at the screen when you ask.": "Искать в интернете, читать названные вами файлы, смотреть на экран, когда вы просите.",
+    "Open programs and sites": "Открывать программы и сайты",
+    "Also volume, brightness, play and pause.": "А также громкость, яркость, пауза и воспроизведение.",
+    "Create and change files": "Создавать и менять файлы",
+    "Write documents, rename and move files. The last change can be undone.": "Писать документы, переименовывать и переносить файлы. Последнее изменение можно отменить.",
+    "Mouse, keyboard and clipboard": "Мышь, клавиатура и буфер обмена",
+    "Click, type and paste in your programs, as if you did it.": "Нажимать, печатать и вставлять в ваших программах, как будто это делаете вы.",
+    "Send, delete, close, shut down": "Отправлять, удалять, закрывать, выключать",
+    "Messages to people, deleting files, closing programs, turning the computer off.": "Сообщения людям, удаление файлов, закрытие программ, выключение компьютера.",
+    "JARVIS works for you, and asks before it takes the mouse and keyboard.": "JARVIS работает за вас и спрашивает, прежде чем взять мышь и клавиатуру.",
+    "Allow everything": "Разрешить всё",
+    "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "Один час JARVIS не спрашивает про мышь и клавиатуру, потом снова начинает спрашивать. Ещё час можно разрешить в настройках.",
+    "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Я понимаю: час JARVIS будет нажимать, печатать и вставлять в моих программах без вопросов.",
+    "Confirm first that JARVIS may work without asking.": "Сначала подтвердите, что JARVIS может работать без вопросов."
   }
 }

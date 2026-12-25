@@ -11,14 +11,76 @@ from jarvis_core.model_guides import GUIDES, Guide
 from jarvis_core.setup import SYSTEMS, running, this_system
 from memory.translations import LANGUAGES
 
+# What each choice means, row by row. tests/test_first_setup.py holds every row
+# against core/tool_policy, so that nothing is promised here that is not so.
+# Icon, title, text, and the access with "off", "ask" and "on".
+RIGHTS = (
+    (
+        "eye",
+        "Look and find out",
+        "Search the internet, read files you name, look at the screen when you ask.",
+        ("yes", "yes", "yes"),
+    ),
+    (
+        "monitor",
+        "Open programs and sites",
+        "Also volume, brightness, play and pause.",
+        ("no", "yes", "yes"),
+    ),
+    (
+        "file",
+        "Create and change files",
+        "Write documents, rename and move files. The last change can be undone.",
+        ("no", "yes", "yes"),
+    ),
+    (
+        "hand",
+        "Mouse, keyboard and clipboard",
+        "Click, type and paste in your programs, as if you did it.",
+        ("no", "asks", "yes"),
+    ),
+    (
+        "shield",
+        "Send, delete, close, shut down",
+        "Messages to people, deleting files, closing programs, turning the computer off.",
+        ("no", "asks", "asks"),
+    ),
+)
 _CONTROLS = (
     (
         "ask",
         "Ask first",
-        "JARVIS may control the computer and asks before it uses the mouse and keyboard.",
+        "JARVIS works for you, and asks before it takes the mouse and keyboard.",
+        "",
     ),
-    ("off", "Off", "JARVIS answers and reads, and changes nothing."),
+    (
+        "on",
+        "Allow everything",
+        "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.",
+        "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.",
+    ),
+    ("off", "Off", "JARVIS answers and reads, and changes nothing.", ""),
 )
+_ORDER = ("off", "ask", "on")
+
+
+def _control(t: Callable[..., str], one: tuple[str, str, str, str]) -> m.SetupControl:
+    value, label, help, confirm = one
+    return m.SetupControl(
+        value=value,
+        label=t(label),
+        help=t(help),
+        rights=[
+            m.SetupRight(
+                icon=icon,
+                title=t(title),
+                text=t(text),
+                access=access[_ORDER.index(value)],
+            )
+            for icon, title, text, access in RIGHTS
+        ],
+        confirm=t(confirm) if confirm else "",
+    )
 
 
 def fitting_model() -> str:
@@ -44,10 +106,7 @@ def offer(t: Callable[..., str], language: str, *, only_model: bool) -> m.SetupS
             for title, text in agreement.SECTIONS
         ],
         agree=t("I have read and agree to these terms."),
-        controls=[
-            m.SetupControl(value=value, label=t(label), help=t(help))
-            for value, label, help in _CONTROLS
-        ],
+        controls=[_control(t, one) for one in _CONTROLS],
     )
 
 

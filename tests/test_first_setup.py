@@ -10,7 +10,7 @@ from core import secretstore
 from jarvis_core import setup
 from jarvis_core.model_guides import GUIDES
 from jarvis_core.setup import Choice, Setup
-from jarvis_core.setup_view import offer
+from jarvis_core.setup_view import RIGHTS, offer
 from memory import config_manager as config
 from memory.translations import translate
 
@@ -147,6 +147,7 @@ def test_a_cloud_key_is_protected_and_the_next_model_is_tried(
     [
         ({"agreed": False}, "Agree"),
         ({"consent": False}, "Agree"),
+        ({"control": "on"}, "without asking"),
         ({"system": "beos"}, "not known"),
         ({"country": "Uzbekistan"}, "Two letters"),
     ],
@@ -255,3 +256,69 @@ def test_a_choice_does_not_show_its_key():
     assert KEY not in repr(Choice("gemini", KEY))
     asked = m.CheckModel(model="gemini", key=KEY, address="", name="")
     assert KEY not in repr(asked)
+
+
+# What stands in the setup beside each choice, and calls that belong to it.
+PROMISED = {
+    "Look and find out": [
+        ("web_search", {"query": "news"}),
+        ("file_controller", {"action": "read", "path": "a.txt"}),
+        ("screen_process", {}),
+    ],
+    "Open programs and sites": [
+        ("open_app", {"app_name": "notepad"}),
+        ("browser_control", {"action": "go_to", "url": "https://example.com"}),
+        ("computer_settings", {"action": "volume_up"}),
+        ("computer_settings", {"action": "play_pause"}),
+    ],
+    "Create and change files": [
+        ("file_controller", {"action": "write", "path": "a.txt", "content": "x"}),
+        ("file_controller", {"action": "move", "path": "a.txt"}),
+        ("workspace_files", {"action": "write"}),
+    ],
+    "Mouse, keyboard and clipboard": [
+        ("computer_control", {"action": "click", "x": 1, "y": 1}),
+        ("computer_control", {"action": "type", "text": "hi"}),
+        ("computer_control", {"action": "paste", "text": "hi"}),
+    ],
+    "Send, delete, close, shut down": [
+        ("send_message", {"receiver": "Dana", "message_text": "hi"}),
+        ("file_controller", {"action": "delete", "path": "a.txt"}),
+        ("computer_control", {"action": "close_app", "app_name": "notepad"}),
+    ],
+}
+
+
+def test_the_setup_promises_what_the_rules_do(profile):
+    from core import tool_policy
+
+    outcome = {"yes": "allow", "asks": "ask", "no": "deny"}
+    assert list(PROMISED) == [title for _, title, _, _ in RIGHTS]
+    for number, control in enumerate(("off", "ask", "on")):
+        config.save_computer_control(control)
+        for _, title, _, access in RIGHTS:
+            for name, args in PROMISED[title]:
+                decision = tool_policy.evaluate(name, args)
+                assert decision.outcome == outcome[access[number]], (
+                    control,
+                    name,
+                    args,
+                )
+        # The tool itself asks before it turns the computer off (core/confirm).
+        off = tool_policy.evaluate("computer_settings", {"action": "shutdown"})
+        assert off.outcome == ("deny" if control == "off" else "allow")
+
+
+def test_everything_is_allowed_for_an_hour_and_only_when_confirmed(profile):
+    one = make()
+    one.check(Choice("gemini", KEY))
+    one.finish(Choice("gemini", KEY), **{**REST, "control": "on"}, confirmed=True)
+    now = config.get_computer_control()
+    assert now["choice"] == "on"
+    assert 3500 < now["remaining_seconds"] <= 3600
+
+
+def test_only_everything_has_to_be_confirmed():
+    controls = offer(translate_en, "en", only_model=False).controls
+    assert [one.value for one in controls] == ["ask", "on", "off"]
+    assert [bool(one.confirm) for one in controls] == [False, True, False]

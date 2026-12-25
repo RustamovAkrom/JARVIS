@@ -235,6 +235,7 @@ class Setup:
         control: str,
         agreed: bool,
         consent: bool,
+        confirmed: bool = False,
     ) -> None:
         from memory import config_manager as c
         from memory.translations import LANGUAGES
@@ -242,6 +243,8 @@ class Setup:
         chosen = self._checked(choice)
         if not (agreed and (consent or chosen.local)):
             raise Refused(self._t("Agree to the terms first."))
+        if control == "on" and not confirmed:
+            raise Refused(self._t("Confirm first that JARVIS may work without asking."))
         if language not in LANGUAGES or system not in dict(SYSTEMS):
             raise Refused(self._t("This choice is not known."))
         if country and not re.fullmatch(r"[A-Z]{2}", country):

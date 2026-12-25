@@ -100,6 +100,8 @@ Defects found and fixed in Phase 2:
 | B71 | `docs/plugins.md` described plugins that are gone (discussion 104) | Rewritten from the code; a test compares the two |
 | B72 | After the greeting the window no longer heard the core | The toolkit forgot the window of the assistant together with that of the greeting; the window is now named (`in_window`); test |
 | B73 | Gemini could be chosen in the settings without a key, and the core failed again and again | Refused with the reason; test |
+| B74 | After the setup the introduction opened in the upper right corner, behind other windows, while JARVIS read the news: it was not noticed | It comes out of the orb in the middle, above the others; the setup stays until JARVIS has started; the first words are a short hello instead of the news; test |
+| B75 | The setup offered two of the three choices for the computer and did not say what each allows | All three, with a table that a test holds against `core/tool_policy`; "Allow everything" has to be ticked and ends after an hour; tests |
 
 **Which profiles take over older data**
 

@@ -184,6 +184,10 @@ words! {
         "Misollar JARVIS ishga tushishi bilan ishlaydi:";
     TourBack: "Back", "Назад", "Orqaga";
     TourOn: "Next", "Дальше", "Keyingi";
+    TourLater: "Later", "Позже", "Keyinroq";
+    TourWelcome: "Everything is set up. Look around for two minutes: each page has examples that really work.",
+        "Всё настроено. Осмотритесь пару минут: на каждой странице есть примеры, и они работают по-настоящему.",
+        "Hammasi sozlandi. Ikki daqiqa koʻrib chiqing: har sahifada haqiqatan ishlaydigan misollar bor.";
     TourDone: "Done", "Готово", "Tayyor";
     TourTalk: "Just talk to me", "Просто говорите со мной", "Men bilan shunchaki gaplashing";
     TourTalkText: "Say what you need in your own words, or type it into the line. My face shows what I am doing now:",
@@ -298,10 +302,13 @@ words! {
         "Bu oynalar uchun. Ovozda boshqa tillarni ham tushunaman.";
     SetupCountry: "Country, two letters", "Страна, две буквы", "Mamlakat, ikki harf";
     SetupCountryHint: "For shops, prices and the weather.", "Для магазинов, цен и погоды.", "Doʻkonlar, narxlar va ob-havo uchun.";
-    SetupRights: "May I use the mouse and keyboard?", "Можно мне мышь и клавиатуру?", "Sichqoncha va klaviaturadan foydalansam maylimi?";
+    SetupRights: "What may I do?", "Что мне можно?", "Menga nima mumkin?";
     SetupRightsText: "Whatever you choose, I always ask before something risky. Ctrl+Alt+F9 stops everything.",
         "Что бы вы ни выбрали, перед рискованным я всегда спрошу. Ctrl+Alt+F9 останавливает всё.",
         "Nimani tanlasangiz ham, xavfli ishdan oldin doim soʻrayman. Ctrl+Alt+F9 hammasini toʻxtatadi.";
+    RightYes: "Allowed", "Можно", "Mumkin";
+    RightAsks: "I will ask", "Спрошу", "Soʻrayman";
+    RightNo: "Not allowed", "Нельзя", "Mumkin emas";
     SetupStart: "Start", "Начать", "Boshlash";
     SetupUse: "Use this model", "Взять эту модель", "Shu modelni olish";
     SetupSaving: "Saving", "Сохраняю", "Saqlayapman";

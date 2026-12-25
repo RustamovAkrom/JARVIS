@@ -150,7 +150,8 @@
         "system": "Привет, o‘zbek",
         "control": "Привет, o‘zbek",
         "agreed": true,
-        "consent": true
+        "consent": true,
+        "confirmed": true
       }
     }
   ],
@@ -586,7 +587,16 @@
           {
             "value": "Привет, o‘zbek",
             "label": "Привет, o‘zbek",
-            "help": "Привет, o‘zbek"
+            "help": "Привет, o‘zbek",
+            "rights": [
+              {
+                "icon": "Привет, o‘zbek",
+                "title": "Привет, o‘zbek",
+                "text": "Привет, o‘zbek",
+                "access": "no"
+              }
+            ],
+            "confirm": "Привет, o‘zbek"
           }
         ]
       }

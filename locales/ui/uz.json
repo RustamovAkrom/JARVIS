@@ -1246,6 +1246,21 @@
     "Choose another model step by step": "Boshqa modelni qadamma-qadam tanlash",
     "ChatGPT, Claude, Grok, DeepSeek, Ollama and others, with instructions and a check.": "ChatGPT, Claude, Grok, DeepSeek, Ollama va boshqalar, yo‘riqnoma va tekshiruv bilan.",
     "Get a model that suits the memory of this computer: type “ollama pull {model}” in a terminal and wait until it is there. It is a few gigabytes.": "Shu kompyuter xotirasiga mos modelni yuklab oling: terminalda «ollama pull {model}» deb yozing va tugashini kuting. U bir necha gigabayt.",
-    "Anthropic (Claude)": "Anthropic (Claude)"
+    "Anthropic (Claude)": "Anthropic (Claude)",
+    "Look and find out": "Ko‘rish va bilish",
+    "Search the internet, read files you name, look at the screen when you ask.": "Internetdan qidirish, siz aytgan fayllarni o‘qish, so‘raganingizda ekranga qarash.",
+    "Open programs and sites": "Dastur va saytlarni ochish",
+    "Also volume, brightness, play and pause.": "Shuningdek ovoz, yorqinlik, pauza va ijro.",
+    "Create and change files": "Fayllarni yaratish va o‘zgartirish",
+    "Write documents, rename and move files. The last change can be undone.": "Hujjat yozish, fayllarni qayta nomlash va ko‘chirish. Oxirgi o‘zgarishni bekor qilish mumkin.",
+    "Mouse, keyboard and clipboard": "Sichqoncha, klaviatura va almashish buferi",
+    "Click, type and paste in your programs, as if you did it.": "Dasturlaringizda xuddi o‘zingizdek bosish, yozish va qo‘yish.",
+    "Send, delete, close, shut down": "Yuborish, o‘chirish, yopish, kompyuterni o‘chirish",
+    "Messages to people, deleting files, closing programs, turning the computer off.": "Odamlarga xabar, fayllarni o‘chirish, dasturlarni yopish, kompyuterni o‘chirish.",
+    "JARVIS works for you, and asks before it takes the mouse and keyboard.": "JARVIS siz uchun ishlaydi va sichqoncha bilan klaviaturani olishdan oldin so‘raydi.",
+    "Allow everything": "Hammasiga ruxsat",
+    "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "Bir soat davomida JARVIS sichqoncha va klaviatura haqida so‘ramaydi, keyin yana so‘raydi. Yana bir soatga sozlamalarda ruxsat berish mumkin.",
+    "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Tushunaman: bir soat davomida JARVIS dasturlarimda so‘ramasdan bosadi, yozadi va qo‘yadi.",
+    "Confirm first that JARVIS may work without asking.": "Avval JARVIS so‘ramasdan ishlashi mumkinligini tasdiqlang."
   }
 }

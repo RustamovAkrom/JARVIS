@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -12,9 +13,10 @@ use jarvis_protocol::State;
 
 use crate::assistant::Escape;
 use crate::desk::Desk;
+use crate::drop::OPENING;
 use crate::look::{Colors, dp};
 use crate::orb::{Look, Orb};
-use crate::platform::Hold;
+use crate::platform::{self, Hold};
 use crate::style::{
     MoveWindow, Placed, Placement, SharedPlaces, card, edges, follow_theme, margin, pin, screen,
     tool, width_on,
@@ -27,6 +29,9 @@ const WIDTH: f32 = 460.0;
 const AROUND: f32 = 190.0;
 const LONGEST: f32 = 560.0;
 const SMALL_ORB: f32 = 72.0;
+/// The parts of a page come one after another, in seconds.
+const COME: f32 = 0.36;
+const AFTER: f32 = 0.07;
 
 pub fn first_size() -> Size<Pixels> {
     size(dp(WIDTH) + margin() * 2.0, dp(420.0))
@@ -146,6 +151,11 @@ const FACES: [(Look, Word); 4] = [
 
 pub struct Tour {
     page: usize,
+    /// Opened by itself after the first start.
+    first: bool,
+    /// Another page was shown already.
+    turned: bool,
+    still: bool,
     language: Language,
     /// The core is there, so that examples can be tried.
     ready: bool,
@@ -163,6 +173,7 @@ pub struct Tour {
 
 impl Tour {
     pub fn new(
+        first: bool,
         language: Language,
         ready: bool,
         desk: WeakEntity<Desk>,
@@ -172,6 +183,14 @@ impl Tour {
     ) -> Tour {
         follow_theme(window, cx);
         let mut placement = Placement::new("tour", Hold::Corner, places);
+        if let Some(whole) = platform::whole_screen(window) {
+            let wide = f32::from(first_size().width) * window.scale_factor();
+            let left = (whole.left + whole.right - wide as i32) / 2;
+            placement.begin_at((left, whole.top + (whole.bottom - whole.top) / 6));
+        }
+        if first {
+            placement.stay_above();
+        }
         placement.come_out(window);
         let subscriptions = vec![
             cx.observe_window_appearance(window, |_, window, cx| {
@@ -194,6 +213,9 @@ impl Tour {
         });
         Tour {
             page: 0,
+            first,
+            turned: false,
+            still: platform::wants_stillness(),
             language,
             ready,
             tried: BTreeSet::new(),
@@ -245,6 +267,7 @@ impl Tour {
         let page = page.min(PAGES.len() - 1);
         if page != self.page {
             self.page = page;
+            self.turned = true;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
             cx.notify();
         }
@@ -408,6 +431,9 @@ impl Tour {
                 .child(page.text.say(language))
                 .into_any_element(),
         ];
+        if self.first && self.page == 0 {
+            parts.insert(0, small(Word::TourWelcome.say(language)).into_any_element());
+        }
         if self.page == 0 {
             let faces = self.faces(colors, window);
             let faces = faces.into_iter().zip(FACES).map(|(picture, (_, word))| {
@@ -450,6 +476,36 @@ impl Tour {
         parts
     }
 
+    /// One after another, from below. The room they take does not change, so the
+    /// window keeps its size meanwhile.
+    fn come(&self, parts: Vec<AnyElement>) -> Vec<AnyElement> {
+        if self.still {
+            return parts;
+        }
+        // The first page waits until the drop has become the window.
+        let begin = if self.turned { 0.0 } else { OPENING };
+        let one = |(i, part): (usize, AnyElement)| {
+            let wait = begin + i as f32 * AFTER;
+            let whole = wait + COME;
+            let key = ElementId::from(("part", self.page * 16 + i));
+            div()
+                .w_full()
+                .relative()
+                .child(part)
+                .with_animation(
+                    key,
+                    Animation::new(Duration::from_secs_f32(whole)),
+                    move |it, t| {
+                        let t = ((t * whole - wait) / COME).clamp(0.0, 1.0);
+                        let t = 1.0 - (1.0 - t).powi(3);
+                        it.opacity(t).top(dp((1.0 - t) * 14.0))
+                    },
+                )
+                .into_any_element()
+        };
+        parts.into_iter().enumerate().map(one).collect()
+    }
+
     fn footer(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (language, page) = (self.language, self.page);
         let last = page + 1 == PAGES.len();
@@ -488,6 +544,14 @@ impl Tour {
                             let _ = this.desk.update(cx, |desk, cx| desk.introduce(cx));
                             this.close(window, cx);
                         })),
+                )
+            })
+            .when(page == 0 && self.first, |all| {
+                all.child(
+                    Button::new("later")
+                        .ghost()
+                        .label(Word::TourLater.say(language))
+                        .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
                 )
             })
             .when(page > 0 && !last, |all| {
@@ -539,6 +603,7 @@ impl Render for Tour {
         let width = chosen.map_or(width_on(screen, WIDTH), |(width, _)| width.min(most));
         let longest = dp(LONGEST).min(screen.height - dp(AROUND)).max(dp(80.0));
         let body = self.body(&colors, window, cx);
+        let body = self.come(body);
         let card = card(&colors)
             .relative()
             .flex()

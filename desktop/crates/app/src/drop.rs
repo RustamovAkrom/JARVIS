@@ -16,7 +16,7 @@ use crate::glass::{Canvas, between, film, mix};
 use crate::platform;
 use crate::style::floating;
 
-const OPENING: f32 = 0.5;
+pub const OPENING: f32 = 0.5;
 const CLOSING: f32 = 0.4;
 /// The real window appears this much before the end.
 const HANDOVER: f32 = 0.08;

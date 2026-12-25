@@ -740,7 +740,7 @@ class Settings:
             "computer_control",
             "Computer control",
             control["choice"],
-            [("off", "Off"), ("ask", "Ask first"), ("on", "On")],
+            [("off", "Off"), ("ask", "Ask first"), ("on", "Allow everything")],
             lambda choice: c.save_computer_control(choice),
             confirm=_t(
                 "JARVIS will use the mouse, the keyboard and the clipboard without "

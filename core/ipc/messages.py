@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 11
+MINOR = 12
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -218,6 +218,7 @@ class FinishSetup(Message):
     control: Short
     agreed: bool
     consent: bool
+    confirmed: bool = False  # what `SetupControl.confirm` says, when it says something
 
 
 class OpenRecords(Message):
@@ -661,11 +662,28 @@ class SetupTerm(BaseModel):
     text: Text
 
 
+Access = Literal["yes", "asks", "no"]
+
+
+class SetupRight(BaseModel):
+    """One thing JARVIS could do, and whether it may with this choice."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    icon: Short
+    title: Text
+    text: Text
+    access: Access
+
+
 class SetupControl(BaseModel):
+    """`confirm` is what has to be ticked for this choice; "" when nothing."""
+
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     value: Short
     label: Text
     help: Text
+    rights: list[SetupRight]
+    confirm: Text
 
 
 class SetupShown(Message):

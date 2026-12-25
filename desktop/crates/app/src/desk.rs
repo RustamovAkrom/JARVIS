@@ -567,6 +567,11 @@ impl Desk {
 
     /// What JARVIS can do, with examples to try.
     pub fn open_tour(&mut self, cx: &mut Context<Self>) {
+        self.show_tour(false, cx);
+    }
+
+    /// For the `first` time it opens by itself, so it must not be overlooked.
+    fn show_tour(&mut self, first: bool, cx: &mut Context<Self>) {
         if let Some(office) = &self.tour {
             if let Some(view) = office.view.clone() {
                 let window = view.read(cx).window;
@@ -583,12 +588,16 @@ impl Desk {
             // The core may have told something while it was being opened.
             let known = desk.read_with(cx, |desk, _| (desk.language, desk.ready));
             let (language, ready) = known.unwrap_or((Language::English, false));
-            let view = cx.new(|cx| Tour::new(language, ready, desk.clone(), places, window, cx));
+            let view =
+                cx.new(|cx| Tour::new(first, language, ready, desk.clone(), places, window, cx));
             let _ = desk.update(cx, |desk, _| {
                 if let Some(office) = &mut desk.tour {
                     office.view = Some(view.clone());
                 }
             });
+            if first {
+                window.activate_window();
+            }
             cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
         });
         let opening = cx.spawn(async move |desk, cx| {
@@ -623,9 +632,14 @@ impl Desk {
         }
         match self.new {
             Some(true) => self.set_up(cx),
-            Some(false) if std::mem::take(&mut self.tour_next) => self.open_tour(cx),
+            Some(false) if std::mem::take(&mut self.tour_next) => self.show_tour(true, cx),
             _ => {}
         }
+    }
+
+    /// The setup is done, and the core has not said yet that it runs.
+    pub fn is_starting(&self) -> bool {
+        self.new == Some(true)
     }
 
     /// Asks the core for the setup; its answer opens the window.

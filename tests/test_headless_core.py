@@ -119,6 +119,12 @@ class _Core:
         self.process.stdin.write(text + "\n")
         self.process.stdin.flush()
 
+    def everything(self):
+        """All it printed. Only once it has ended."""
+        while (line := self._lines.get(timeout=30)) is not None:
+            self.seen.append(line)
+        return "\n".join(self.seen)
+
     def wait_for(self, text, timeout=60):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -265,17 +271,21 @@ def test_the_first_start_is_led_by_the_interface(tmp_path, model):
         assert started["configured"] is True and started["language"] == "uz"
 
         assert peer.ask("conversation.send", text="good morning")["kind"] == "ok"
-        while True:
+        # The first hello is answered too, before or after this.
+        answers = []
+        while not any("good morning" in text for text in answers):
             line = peer.event("said", 60)["payload"]["line"]
             if line["role"] == "assistant":
-                break
-        assert "good morning" in line["text"]
+                answers.append(line["text"])
+        assert not any("news" in text for text in answers), answers
         core.process.stdin.close()
         assert core.process.wait(timeout=60) == 0
     finally:
         core.process.kill()
+    printed = core.everything()
     core.process.stdout.close()
-    assert choice["key"] not in "\n".join(core.seen)
+    assert "First hello sent" in printed
+    assert choice["key"] not in printed
     stored = (tmp_path / "config" / "api_keys.json").read_text("utf-8")
     assert "dummy-key" not in stored or not secretstore.available()
 
@@ -361,8 +371,9 @@ def test_an_interface_in_another_process(profile, model):
         assert peer.event("closing")
     finally:
         core.process.kill()
+    printed = core.everything()
     core.process.stdout.close()
-    assert SECRET not in "\n".join(core.seen)
+    assert SECRET not in printed
 
     # Told to go, it says so: the interface must not start it again.
     endpoint = f"jarvis-{os.urandom(8).hex()}"

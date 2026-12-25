@@ -54,7 +54,11 @@ def accepted(
     from memory import computer_control
 
     return {
-        **computer_control.chosen("ask" if control == "ask" else "off"),
+        # Everything is allowed for an hour at most, and then it asks again.
+        **computer_control.chosen(
+            control if control in computer_control.CHOICES else "off",
+            computer_control.MAX_MINUTES,
+        ),
         "os_system": system,
         "ui_language": language,
         "country_code": country,

@@ -12,7 +12,9 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{Disableable, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use jarvis_protocol::{Choice, Command, KeyUse, SetupControl, SetupModel, SetupTerm, State};
+use jarvis_protocol::{
+    Access, Choice, Command, KeyUse, SetupControl, SetupModel, SetupRight, SetupTerm, State,
+};
 
 use crate::assistant::Escape;
 use crate::desk::Desk;
@@ -34,6 +36,9 @@ const FRAME: Duration = Duration::from_millis(33);
 const TURN: Duration = Duration::from_millis(260);
 /// Long enough to be read, and to see the smile.
 const READY: Duration = Duration::from_millis(2600);
+/// How often, and how long in all, it looks whether JARVIS has started.
+const LOOK: Duration = Duration::from_millis(200);
+const PATIENCE: u32 = 100;
 /// So many models of the internet are shown at once.
 const FEW: usize = 5;
 
@@ -95,6 +100,8 @@ pub struct First {
     control: String,
     agreed: bool,
     consent: bool,
+    /// What the chosen control wants to be ticked.
+    confirmed: bool,
     key: Entity<InputState>,
     address: Entity<InputState>,
     name: Entity<InputState>,
@@ -197,6 +204,7 @@ impl First {
             more: false,
             agreed: false,
             consent: false,
+            confirmed: false,
             key,
             address,
             name,
@@ -243,6 +251,27 @@ impl First {
         self.offer.models.get(self.model?)
     }
 
+    fn control(&self) -> Option<&SetupControl> {
+        let mut all = self.offer.controls.iter();
+        all.find(|one| one.value == self.control)
+    }
+
+    /// What was ticked counts for one choice only.
+    pub fn allow(&mut self, control: &str, cx: &mut Context<Self>) {
+        if self.control != control {
+            control.clone_into(&mut self.control);
+            self.confirmed = false;
+            self.orb.blink();
+            self.sound(Sound::Step(self.number()));
+            cx.notify();
+        }
+    }
+
+    #[cfg(test)]
+    pub fn confirm(&mut self) {
+        self.confirmed = true;
+    }
+
     /// The same in another language, or once more. What was typed stays.
     pub fn show(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
         self.offer = offer;
@@ -283,6 +312,17 @@ impl First {
             let window = self.window;
             self._leaving = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(READY).await;
+                // So that what comes next follows at once, and not after a gap.
+                for _ in 0..PATIENCE {
+                    let starting = |this: &mut First, cx: &mut Context<First>| {
+                        let desk = this.desk.read_with(cx, |desk, _| desk.is_starting());
+                        desk.unwrap_or(false)
+                    };
+                    if !this.update(cx, starting).unwrap_or(false) {
+                        break;
+                    }
+                    cx.background_executor().timer(LOOK).await;
+                }
                 let _ = window.update(cx, |_, window, cx| {
                     let _ = this.update(cx, |this, cx| this.close(window, cx));
                 });
@@ -463,7 +503,10 @@ impl First {
                 country.is_empty()
                     || country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic())
             }
-            Step::System | Step::Rights => true,
+            Step::System => true,
+            Step::Rights => {
+                self.confirmed || self.control().is_none_or(|one| one.confirm.is_empty())
+            }
             Step::Done => false,
         }
     }
@@ -504,6 +547,7 @@ impl First {
             control: self.control.clone(),
             agreed: self.agreed,
             consent: self.consent,
+            confirmed: self.confirmed,
         };
         self.saving = true;
         self.problem.clear();
@@ -1049,24 +1093,142 @@ impl First {
         parts
     }
 
+    /// Three ways side by side, and under them what the chosen one means.
     fn rights(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let all = self.offer.controls.iter().enumerate().map(|(i, one)| {
-            let what = Choosable {
-                id: ("control", i),
-                icon: "icons/hand.svg",
-                title: one.label.clone(),
-                note: one.help.clone(),
-                badge: (i == 0).then_some(Word::SetupAdvised),
-                on: one.value == self.control,
-            };
-            let value = one.value.clone();
-            let press: Press = Box::new(move |this, _, cx| {
-                this.control.clone_from(&value);
-                cx.notify();
-            });
-            self.option(what, press, colors, cx).into_any_element()
-        });
-        all.collect()
+        let all = self.offer.controls.iter().enumerate();
+        let all: Vec<_> = all
+            .map(|(i, one)| self.way_to_work(i, one, colors, cx).into_any_element())
+            .collect();
+        let mut parts = vec![div().flex().gap(dp(10.0)).children(all).into_any_element()];
+        let Some(control) = self.control() else {
+            return parts;
+        };
+        parts.push(div().child(control.help.clone()).into_any_element());
+        let rows = control.rights.iter().enumerate();
+        let rows: Vec<_> = rows
+            .map(|(i, one)| {
+                self.right(one, colors)
+                    .when(i > 0, |row| row.border_t_1().border_color(colors.rule))
+            })
+            .collect();
+        parts.push(
+            div()
+                .flex()
+                .flex_col()
+                .px(dp(14.0))
+                .rounded(dp(12.0))
+                .border_1()
+                .border_color(colors.rule)
+                .children(rows)
+                .into_any_element(),
+        );
+        if !control.confirm.is_empty() {
+            let press = |this: &mut First| this.confirmed = !this.confirmed;
+            let text = &control.confirm;
+            parts.push(self.check_box("confirm", self.confirmed, text, press, colors, cx));
+        }
+        parts
+    }
+
+    fn way_to_work(
+        &self,
+        number: usize,
+        one: &SetupControl,
+        colors: &Colors,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let on = one.value == self.control;
+        let color = if one.confirm.is_empty() {
+            colors.live
+        } else {
+            colors.warn
+        };
+        let icon = match one.value.as_str() {
+            "ask" => "icons/shield-check.svg",
+            "on" => "icons/rocket.svg",
+            _ => "icons/lock.svg",
+        };
+        let value = one.value.clone();
+        div()
+            .id(("control", number))
+            .role(Role::Button)
+            .aria_label(format!("{}. {}", one.label, one.help))
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .tab_index(0)
+            .cursor_pointer()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .text_center()
+            .gap(dp(4.0))
+            .px(dp(8.0))
+            .py(dp(12.0))
+            .rounded(dp(12.0))
+            .border_1()
+            .border_color(if on { color } else { colors.rule })
+            .when(on, |it| it.bg(color.opacity(0.12)))
+            .hover(move |style| style.border_color(color).bg(color.opacity(0.08)))
+            .focus_visible(move |style| style.border_color(color))
+            .on_click(cx.listener(move |this, _, _, cx| this.allow(&value, cx)))
+            .child(Icon::empty().path(icon).size(dp(22.0)).text_color(color))
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(one.label.clone()),
+            )
+            .when(number == 0, |it| {
+                let word = self.say(Word::SetupAdvised);
+                it.child(div().text_size(dp(12.0)).text_color(color).child(word))
+            })
+    }
+
+    fn right(&self, one: &SetupRight, colors: &Colors) -> Div {
+        let (icon, color, word) = match one.access {
+            Access::Yes => ("icons/check.svg", colors.live, Word::RightYes),
+            Access::Asks => ("icons/hand.svg", colors.warn, Word::RightAsks),
+            Access::No => ("icons/minus.svg", colors.soft, Word::RightNo),
+        };
+        let what = format!("icons/{}.svg", one.icon);
+        div()
+            .flex()
+            .items_center()
+            .gap(dp(12.0))
+            .py(dp(7.0))
+            .child(
+                Icon::empty()
+                    .path(what)
+                    .size(dp(18.0))
+                    .flex_shrink_0()
+                    .text_color(colors.soft),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_size(dp(14.0)).child(one.title.clone()))
+                    .child(
+                        div()
+                            .text_size(dp(12.0))
+                            .text_color(colors.soft)
+                            .child(one.text.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(dp(5.0))
+                    .px(dp(9.0))
+                    .py(dp(2.0))
+                    .rounded_full()
+                    .bg(color.opacity(0.14))
+                    .text_size(dp(12.0))
+                    .child(Icon::empty().path(icon).size(dp(13.0)).text_color(color))
+                    .child(self.say(word)),
+            )
     }
 
     /// The orb lives here too, and looks at the pointer.

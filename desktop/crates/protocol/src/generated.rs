@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 11;
+pub const MINOR: i64 = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -285,6 +285,16 @@ pub enum KeyUse {
     None,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Access {
+    #[serde(rename = "yes")]
+    Yes,
+    #[serde(rename = "asks")]
+    Asks,
+    #[serde(rename = "no")]
+    No,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -469,11 +479,23 @@ pub struct SetupTerm {
     pub text: String,
 }
 
+/// One thing JARVIS could do, and whether it may with this choice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupRight {
+    pub icon: String,
+    pub title: String,
+    pub text: String,
+    pub access: Access,
+}
+
+/// `confirm` is what has to be ticked for this choice; "" when nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetupControl {
     pub value: String,
     pub label: String,
     pub help: String,
+    pub rights: Vec<SetupRight>,
+    pub confirm: String,
 }
 
 /// The payload of an "error".
@@ -625,6 +647,7 @@ pub enum Command {
         control: String,
         agreed: bool,
         consent: bool,
+        confirmed: bool,
     },
 }
 
