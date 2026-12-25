@@ -27,7 +27,10 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 _YT = re.compile(r"(youtube\.com/|youtu\.be/)", re.I)
@@ -68,6 +71,32 @@ def _local_path(text: str) -> str:
     except Exception:
         pass
     return ""
+
+
+def _same_stream(page: str, format_id: str) -> str:
+    """A new address for a stream whose old one is refused."""
+    import yt_dlp
+
+    from core import streamed
+
+    opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
+    url = ""
+    for _ in range(3):
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(page, download=False) or {}
+        for one in info.get("formats") or []:
+            if one.get("format_id") == format_id and one.get("url"):
+                _wait_until_open([one])
+                url = one["url"]
+                if streamed.opens(url):
+                    return url
+    return url
+
+
+def _wait_until_open(chosen: list) -> None:
+    """YouTube refuses an address before its time, a few seconds away."""
+    opens = max((one.get("available_at") or 0 for one in chosen), default=0)
+    time.sleep(min(10.0, max(0.0, opens - time.time())))
 
 
 def _resolve_youtube(url_or_query: str) -> tuple[str, str, str, str]:
@@ -205,7 +234,25 @@ def _resolve_youtube(url_or_query: str) -> tuple[str, str, str, str]:
             f"[Video] audio track: {audio.get('language')} "
             f"({audio.get('format_note') or audio.get('format_id')})"
         )
-    return video["url"], (audio or {}).get("url", ""), info.get("title") or "", ""
+    chosen = [one for one in (video, audio) if one]
+    _wait_until_open(chosen)
+    urls = [one["url"] for one in chosen]
+    if page := info.get("webpage_url"):
+        from core import streamed
+
+        renewals = [partial(_same_stream, page, one["format_id"]) for one in chosen]
+        with ThreadPoolExecutor(len(chosen)) as both:
+            # Now, while the person hears that it is coming, not in the middle.
+            urls = list(
+                both.map(
+                    lambda url, renew: url if streamed.opens(url) else renew(),
+                    urls,
+                    renewals,
+                )
+            )
+        for url, renew in zip(urls, renewals):
+            streamed.renew_with(url, renew)
+    return urls[0], urls[1] if audio else "", info.get("title") or "", ""
 
 
 def _search_page(query: str) -> str:

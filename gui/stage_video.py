@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from core import streamed
 from core.qt.QtCore import Qt, QTimer, QUrl
 from core.qt.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
 from core.qt.QtMultimediaWidgets import QVideoWidget
@@ -20,6 +21,7 @@ from core.qt.QtWidgets import (
 from jarvis_core.setting import _t
 
 DRIFT = 300  # ms between picture and sound that can be heard
+PATIENCE = 8000  # ms for both to have something, then whatever is there starts
 
 
 def clock(milliseconds: int) -> str:
@@ -37,6 +39,9 @@ class Video(QWidget):
         self.on = False  # read by other threads
         self._split = False
         self._heard = False
+        self._here = streamed.Here()
+        self._waiting = False  # for both to have something to play
+        self._apart = False  # already at the last look
 
         picture = QVideoWidget()
         picture.setSizePolicy(
@@ -57,6 +62,13 @@ class Video(QWidget):
         self._together = QTimer(self)
         self._together.setInterval(1000)
         self._together.timeout.connect(self._keep_together)
+
+        self._patience = QTimer(self)
+        self._patience.setSingleShot(True)
+        self._patience.timeout.connect(self._begin)
+        self._look, self._jumped = QTimer(self), False
+        self._look.setInterval(150)
+        self._look.timeout.connect(self._ready)
 
         self._pause, self._mute = QPushButton(), QPushButton()
         self._pause.clicked.connect(self._press_pause)
@@ -79,27 +91,69 @@ class Video(QWidget):
         layout.addLayout(bar)
 
     def play(self, source: str, muted: bool, audio: str) -> None:
-        url = QUrl.fromLocalFile(source) if Path(source).exists() else QUrl(source)
+        self._let_go()
         self._split = bool(audio)
         self._line.setRange(0, 0)
         self._moved(0)
-        self._player.setSource(url)
-        self._voice.setSource(QUrl(audio))
         self.on = True
         self.mute(muted)
-        self._player.play()
+        self._give(self._player, source)
         if self._split:
-            self._voice.play()
-            self._together.start()
+            self._give(self._voice, audio)
+            # Both read ahead while they stand; then they start as one.
+            self._player.pause()
+            self._voice.pause()
+            self._wait_for_both()
+        else:
+            self._player.play()
+
+    def _give(self, player: QMediaPlayer, source: str) -> None:
+        here = Path(source).exists()
+        url = QUrl.fromLocalFile(source) if here else QUrl(self._here.give(source))
+        player.setSource(url)
+
+    def _wait_for_both(self, jumped: bool = False) -> None:
+        self._waiting, self._jumped = True, jumped
+        self._together.stop()
+        self._patience.start(PATIENCE)
+        self._look.start()
+
+    def _ready(self) -> None:
+        """A player that stands does not tell when it has loaded after a jump;
+        then it counts that its data is here."""
+        full = QMediaPlayer.MediaStatus.BufferedMedia
+        loaded = self._jumped or all(
+            player.mediaStatus() == full for player in (self._player, self._voice)
+        )
+        if loaded and self._here.ready():
+            self._begin()
+
+    def _begin(self) -> None:
+        if not self._waiting:
+            return
+        self._waiting = self._apart = False
+        self._patience.stop()
+        self._look.stop()
+        self._player.play()
+        self._voice.play()
+        self._together.start()
+
+    def _let_go(self) -> None:
+        # First: a player waits for its thread, which may wait for data.
+        self._here.close()
+        for player in (self._player, self._voice):
+            player.stop()
+            player.setSource(QUrl())
 
     def stop(self) -> None:
         if not self.on:
             return
         self.on = False
+        self._waiting = False
+        self._patience.stop()
+        self._look.stop()
         self._together.stop()
-        for player in (self._player, self._voice):
-            player.stop()
-            player.setSource(QUrl())
+        self._let_go()
         self._tell_sound(False)
         self._gone()
 
@@ -118,6 +172,8 @@ class Video(QWidget):
         return self._player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
 
     def _press_pause(self) -> None:
+        if self._waiting:
+            return self._begin()
         playing = self._playing()
         for player in (self._player, *((self._voice,) if self._split else ())):
             player.pause() if playing else player.play()
@@ -137,16 +193,24 @@ class Video(QWidget):
         self._time.setText(f"{clock(position)} / {clock(self._player.duration())}")
 
     def _go_to(self, position: int) -> None:
-        self._player.setPosition(position)
-        if self._split:
-            self._voice.setPosition(position)
+        going = self._playing() or self._waiting
+        for player in (self._player, *((self._voice,) if self._split else ())):
+            if self._split and going:
+                player.pause()
+            player.setPosition(position)
+        if self._split and going:
+            self._wait_for_both(jumped=True)
 
     def _keep_together(self) -> None:
         """Two players buffer on their own and drift apart."""
         if self._playing():
             position = self._player.position()
-            if abs(self._voice.position() - position) > DRIFT:
+            apart = abs(self._voice.position() - position) > DRIFT
+            # Once may be a wrong moment to look; a jump can be heard.
+            if apart and self._apart:
                 self._voice.setPosition(position)
+                apart = False
+            self._apart = apart
 
     def _new_output(self) -> None:
         for output in self._outputs:

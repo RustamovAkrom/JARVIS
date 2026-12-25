@@ -273,3 +273,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Never invisible.** Shape and colour of the icon and its text tell whether he is active, resting or needs the person. A question or a failure brings the window back.
 **How.** About 300 lines over the Windows calls that are used anyway (`tray.rs`), instead of the crate `tray-icon`, which brings GTK to Linux.
 **Limits.** Windows only. Elsewhere there is no icon, so the cross ends the program as before. The notice carries the file name until there is an installer.
+
+## ADR-034: JARVIS fetches a video himself and hands it to the player. Accepted
+
+**Measured.** YouTube slowed one long connection to 3.7 Mbit/s, in pieces it gave 17 to 20. About one address in three gave the start and refused the rest. Picture and sound are two streams; each started when it liked, and the sound was moved after the picture again and again.
+**Decision.** `core/streamed.py` fetches pieces of 1 MB ahead of the player, gives up connections that only trickle, and gets a new address when one is refused. The address is checked in the middle and at the end before the video is shown. Picture and sound start together, also after a jump. The player reads from an address of this computer (127.0.0.1) with a random name; the port is open only while such a video plays.
+**Not taken.** YouTube's HLS streams (one player, but slower to start and with gaps) and a Qt device in Python (jumps ended at the wrong place).
+**Limits.** Only for streams of YouTube; files and other addresses are played directly. The Qt window of the old interface still plays the old way, with checked addresses.
