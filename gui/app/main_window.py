@@ -19903,6 +19903,9 @@ class JarvisUI:
     def arrange_windows(self, act: str) -> bool:
         return False  # everything is inside this one window
 
+    def change_own_setting(self, id: str, value: str) -> str:
+        return "Not done here: the user changes it in the settings window."
+
     def restore_window(self) -> None:
         """Thread-safe: show the window again and bring it to the front."""
         self._win._restore_sig.emit()

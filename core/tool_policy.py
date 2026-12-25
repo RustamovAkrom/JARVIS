@@ -90,6 +90,7 @@ RULES: dict[str, Rule] = {
     "shutdown_jarvis": _PLAIN,
     "show_jarvis_settings": _PLAIN,
     "arrange_my_windows": _PLAIN,
+    "change_my_settings": _PLAIN,  # a closed list, see jarvis_core/own.py
     # -- actions/ (the computer tools are in _computer_decision) --------------
     "background_tasks": _PLAIN,
     "task_engine": _PLAIN,
@@ -263,6 +264,7 @@ QUIET = frozenset(
         "save_memory",
         "send_message",
         "arrange_my_windows",
+        "change_my_settings",
         "show_jarvis_settings",
         "shutdown_jarvis",
         "system_status",

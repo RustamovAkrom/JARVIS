@@ -22,6 +22,7 @@ from core.lessons.model import View
 from core.panels import Panel
 from jarvis_core.console import ConsoleUi
 from jarvis_core.display import Door
+from jarvis_core import own
 from jarvis_core.copied import Copied
 from jarvis_core.records import Button, Record, Records, Sheet, Watch
 from jarvis_core.settings import Page, Refused, Setting, Settings, _t
@@ -309,6 +310,23 @@ class RemoteUi(ConsoleUi):
                 daemon=True,
                 name="settings-slow",
             ).start()
+
+    def change_own_setting(self, id: str, value: str) -> str:
+        """Asked by the person in words; only what jarvis_core.own lists."""
+        if self.auth_locked:
+            return "Not done: JARVIS is locked."
+
+        def run() -> str:
+            changed, text = own.change(self._settings, id, value)
+            if changed:
+                self._told(id, True, "")
+            return text
+
+        try:
+            return self._changes.submit(run).result(timeout=15)
+        except Exception as exc:
+            print(f"[Settings] {id[:40]} failed: {type(exc).__name__}")
+            return "Not done: it could not be changed."
 
     def _write_setting(self, setting: Setting, value: str) -> None:
         ok, text = True, ""

@@ -100,9 +100,9 @@ words! {
     Reply: "Reply", "Ответить", "Javob";
     NeverOffer: "Don't show again", "Больше не показывать", "Boshqa koʻrsatilmasin";
     OfferedNoMore: "Quick actions are off", "Быстрые действия выключены", "Tezkor amallar oʻchirildi";
-    OfferAgain: "To have them back, open Settings, “Quick actions for copied text”.",
-        "Вернуть можно в настройках: «Быстрые действия при копировании».",
-        "Qaytarish uchun sozlamalarni oching: “Nusxalangan matn uchun tezkor amallar”.";
+    OfferAgain: "To have them back, tell JARVIS “turn on quick actions”, or use Settings.",
+        "Чтобы вернуть, скажите JARVIS «включи быстрые действия» или откройте настройки.",
+        "Qaytarish uchun JARVISga “tezkor amallarni yoq” deng yoki sozlamalarni oching.";
     Copy: "Copy the text", "Скопировать текст", "Matnni nusxalash";
     LessonComing: "Preparing the lesson…", "Готовлю урок…", "Darsni tayyorlayapman…";
     LessonPaused: "Paused", "Пауза", "Toʻxtatib turildi";

@@ -238,3 +238,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **Not in the way.** Only a phrase of two words or more counts, not a word, number, path, address or password. The window takes no focus and goes at once with Ctrl+V, Escape or a click elsewhere, otherwise after six seconds. After three times unused it rests for ten minutes. "Don't show again" is in the window itself; the switch is in the settings.
 **Data, not orders.** The model that works on the text has no tools and is told that the text is data. A person decides what to do with the answer.
 **Limit.** Only on Windows. The answer is copied by hand; nothing is typed into the other program.
+
+## ADR-029: JARVIS may change his own harmless settings. Accepted
+
+**Decision.** Asked in words, JARVIS changes one of 28 settings himself (`change_my_settings`, list in `jarvis_core/own.py`): the look of the windows, quick actions, language, names, greetings, voice, length and manner of answers. The change goes through the same list as the settings window and shows at once.
+**Not on the list.** Keys, models, connected apps, plugins, computer control and its rules, the microphone and push to talk (he could no longer hear the request to undo it), folders, custom instructions, what is stored, everything that deletes or asks first. A test names them.
+**Why no question.** Every one can be put back with one sentence and none widens what JARVIS may do. A page or a message could at worst change a colour; a name may hold only a name, because it stands in the instructions of the model.
+**Limit.** Only with the new window; the Qt window keeps its own settings page.

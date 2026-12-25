@@ -211,6 +211,9 @@ class ConsoleUi:
     def arrange_windows(self, act: str) -> bool:
         return False  # there are none
 
+    def change_own_setting(self, id: str, value: str) -> str:
+        return "Not done here: the user changes it in the settings window."
+
     def restore_window(self) -> None: ...
 
     def bind_task_engine(self, engine: Any) -> None:
