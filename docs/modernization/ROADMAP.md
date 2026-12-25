@@ -72,7 +72,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Texts JARVIS writes open in a window of their own
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
 - [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults
-- [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, tray and background mode, developer mode with diagnostics, the built-in editor
+- [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, developer mode with diagnostics, the built-in editor
 - [ ] Double clap: its listener starts the old window, so it moves when it can start the new one
 - [ ] Installing an update from the new window. It only looks for one and gives the link, because the installer does not contain the new window yet
 - Only in Qt on purpose: adding an own MCP program by its command (ADR-021), and the PostgreSQL template, whose connection string with the password would be stored unprotected
@@ -90,6 +90,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Lessons with more kinds of drawings, icons, and pictures that a model has looked at (ADR-030). Not tried yet: with the real model
 - [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 - [x] Work handed to another assistant, in its program or on its page (ADR-032). Not tried yet: on a real page
+- [x] Icon beside the clock and working in the background, on Windows (ADR-033)
 
 ## Phase 4: Redesigned interface
 

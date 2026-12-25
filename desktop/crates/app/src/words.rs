@@ -122,6 +122,11 @@ words! {
     AskAboutIt: "Ask about this step", "Спросите об этом шаге", "Shu qadam haqida soʻrang";
     Attention: "attention", "внимание", "diqqat";
     Critical: "critical", "критично", "jiddiy";
+    Away: "Hide; JARVIS keeps working beside the clock", "Убрать; JARVIS продолжит работать возле часов", "Yashirish; JARVIS soat yonida ishlashda davom etadi";
+    AwayTold: "I am still here and go on working. My icon shows whether I am listening. Press it to bring me back; its menu closes me.",
+        "Я остаюсь здесь и продолжаю работать. По значку видно, слушаю ли я. Нажмите на него, чтобы вернуть меня; закрыть меня можно в его меню.",
+        "Men shu yerdaman va ishlashda davom etaman. Belgim tinglayotganimni koʻrsatadi. Qaytarish uchun uni bosing; yopish uning menyusida.";
+    ShowMe: "Show JARVIS", "Показать JARVIS", "JARVISni koʻrsatish";
     Hide: "Hide", "Скрыть", "Yashirish";
     TryAgain: "Try again", "Попробовать снова", "Qayta urinish";
     Asking: "Needs your answer", "Нужен ваш ответ", "Javobingiz kerak";

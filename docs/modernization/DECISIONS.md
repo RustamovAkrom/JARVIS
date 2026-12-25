@@ -266,3 +266,10 @@ Since ADR-015 the prototype must also show the compact assistant: a transparent 
 **What is reopened.** The owner asked for control of other programs again. The present agent is extended; the fast control of ADR-017 stays set aside.
 **Permission.** Nothing new is allowed. "Off", "Ask" and "On" apply as before, the question shows the assistant and the whole text, and a step that cannot be undone is judged as before. With a question about every step nothing is opened beforehand.
 **Limits.** Line breaks become spaces, because Enter sends in a chat. Signing in, paying and proving to be human stay with the person. Assistants that live in a terminal are not covered.
+
+## ADR-033: Closing the window leaves JARVIS beside the clock. Accepted
+
+**Decision.** With an icon in the notification area the cross hides the window and JARVIS works on; this is explained once. A press on the icon hides or shows him; its menu has the microphone, Stop everything, Settings and Quit. "Close yourself", Quit and Alt+F4 end him as before.
+**Never invisible.** Shape and colour of the icon and its text tell whether he is active, resting or needs the person. A question or a failure brings the window back.
+**How.** About 300 lines over the Windows calls that are used anyway (`tray.rs`), instead of the crate `tray-icon`, which brings GTK to Linux.
+**Limits.** Windows only. Elsewhere there is no icon, so the cross ends the program as before. The notice carries the file name until there is an installer.

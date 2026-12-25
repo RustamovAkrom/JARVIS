@@ -22,6 +22,7 @@ mod settings;
 mod sheet;
 mod style;
 mod talk;
+mod tray;
 mod words;
 
 use assistant::{Assistant, Escape};
@@ -293,6 +294,7 @@ fn main() {
         let opened = cx.open_window(options(cx), |window, cx| {
             let view = cx.new(|cx| Assistant::new(link, updates, places, quit, window, cx));
             view.update(cx, |view, cx| view.watch_copies(cx));
+            view.update(cx, |view, cx| view.live_beside_the_clock(window, cx));
             let closing = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 let _ = closing.update(cx, |view, cx| view.quit(window, cx));

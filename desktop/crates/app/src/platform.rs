@@ -155,6 +155,21 @@ pub fn glass(window: &Window, on: bool, corners: Corners) -> impl FnOnce() + 'st
     }
 }
 
+/// Takes the window from the screen, or brings it back without the focus. The
+/// returned function does it; call it when nothing is being drawn.
+pub fn away(window: &Window, away: bool) -> impl FnOnce() + 'static {
+    #[cfg(windows)]
+    let handle = windows::handle(window);
+    #[cfg(not(windows))]
+    let _ = (window, away);
+    move || {
+        #[cfg(windows)]
+        if let Some(handle) = handle {
+            windows::away(handle, away);
+        }
+    }
+}
+
 /// Changes whenever something is copied, in any program. None where this
 /// cannot be watched.
 pub fn copies() -> Option<u32> {
@@ -241,9 +256,10 @@ mod windows {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect,
         GetWindowThreadProcessId, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST, PostMessageW, SC_MOVE,
-        SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, WM_NCACTIVATE,
-        WM_SYSCOMMAND, WS_CAPTION, WS_EX_WINDOWEDGE, WS_POPUP,
+        SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        SystemParametersInfoW, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION, WS_EX_WINDOWEDGE,
+        WS_POPUP,
     };
 
     pub fn copies() -> u32 {
@@ -354,6 +370,12 @@ mod windows {
             }
             _ => place,
         })
+    }
+
+    pub fn away(handle: isize, away: bool) {
+        let how = if away { SW_HIDE } else { SW_SHOWNOACTIVATE };
+        // SAFETY: a window that was closed meanwhile makes the call fail.
+        unsafe { ShowWindow(handle as HWND, how) };
     }
 
     pub fn raise(handle: isize, above: bool) {

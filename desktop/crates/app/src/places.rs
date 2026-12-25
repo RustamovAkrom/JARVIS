@@ -124,6 +124,14 @@ impl Places {
         self.pins.put(name, Some((i32::from(on), 0)));
     }
 
+    /// True once for ever: what is explained once is not explained again.
+    pub fn first_time(&mut self, what: &str) -> bool {
+        let name = format!("told {what}");
+        let first = self.pinned(&name).is_none();
+        self.pin(&name, true);
+        first
+    }
+
     /// A number for a window that will stand on the screen.
     pub fn enter(&mut self) -> u32 {
         self.last += 1;

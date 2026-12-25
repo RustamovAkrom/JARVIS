@@ -22,6 +22,7 @@ use crate::style::{
     width_on,
 };
 use crate::talk::{Answer, Body, Talk};
+use crate::tray::{self, Choice, Light, Order, Shown, Tray};
 use crate::words::{Language, Word};
 
 actions!(assistant, [Escape]);
@@ -72,6 +73,12 @@ pub struct Assistant {
     desk: Entity<Desk>,
     copied: Entity<Copied>,
     quit: Option<Quit>,
+    places: SharedPlaces,
+    tray: Option<Tray>,
+    /// What stands beside the clock now.
+    beside: Option<Shown>,
+    /// Not on the screen; only the picture beside the clock is.
+    away: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -128,10 +135,14 @@ impl Assistant {
             asked: None,
             still: platform::wants_stillness(),
             scroll: ScrollHandle::new(),
-            placement: Placement::new(ASSISTANT, Hold::Bottom, places),
+            placement: Placement::new(ASSISTANT, Hold::Bottom, places.clone()),
             desk,
             copied,
             quit: Some(Box::new(quit)),
+            places,
+            tray: None,
+            beside: None,
+            away: false,
             link,
             _subscriptions: subscriptions,
         };
@@ -142,6 +153,102 @@ impl Assistant {
     /// Not in tests: it looks at the real clipboard.
     pub fn watch_copies(&self, cx: &mut Context<Self>) {
         self.copied.update(cx, |copied, cx| copied.watch(cx));
+    }
+
+    /// Not in tests: it puts a real picture beside the clock.
+    pub fn live_beside_the_clock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (sender, chosen) = async_channel::unbounded();
+        let shown = self.shown_beside();
+        self.tray = tray::start(shown.clone(), sender);
+        self.beside = Some(shown);
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(choice) = chosen.recv().await {
+                let known = this.update_in(cx, |this, window, cx| this.choose(choice, window, cx));
+                if known.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn shown_beside(&self) -> Shown {
+        let (language, status) = (self.talk.language, self.talk.status());
+        let light = match status {
+            Word::Asking | Word::Stopped => Light::Needed,
+            Word::Listening | Word::Thinking | Word::Speaking => Light::On,
+            _ => Light::Off,
+        };
+        let turn = if self.away { Word::ShowMe } else { Word::Hide };
+        let menu = [
+            (Choice::Show, turn),
+            (Choice::Microphone, self.talk.microphone().0),
+            (Choice::StopAll, Word::StopAll),
+            (Choice::Settings, Word::Settings),
+            (Choice::Quit, Word::Quit),
+        ];
+        Shown {
+            light,
+            tip: format!("JARVIS: {}", status.say(language)),
+            menu: menu
+                .map(|(choice, word)| (choice, word.say(language).to_owned()))
+                .into(),
+        }
+    }
+
+    /// Only what changed goes there.
+    fn tell_beside(&mut self) {
+        let shown = self.shown_beside();
+        if let Some(tray) = &self.tray
+            && self.beside.as_ref() != Some(&shown)
+        {
+            tray.give(Order::Show(shown.clone()));
+            self.beside = Some(shown);
+        }
+    }
+
+    fn choose(&mut self, choice: Choice, window: &mut Window, cx: &mut Context<Self>) {
+        match choice {
+            Choice::Turn | Choice::Show => self.go(!self.away, window, cx),
+            Choice::Microphone => self.command(self.talk.microphone().1),
+            Choice::StopAll => self.command(Command::StopEverything {}),
+            Choice::Settings => self.desk.update(cx, |desk, cx| desk.open_settings(cx)),
+            Choice::Quit => return self.quit(window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Off the screen, or back. JARVIS works on in either case.
+    fn go(&mut self, away: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.away == away || (away && self.tray.is_none()) {
+            return;
+        }
+        self.away = away;
+        let move_it = platform::away(window, away);
+        cx.defer(move |_| move_it());
+        if away {
+            window.blur(cx);
+            if let Some(tray) = &self.tray
+                && self.places.borrow_mut().first_time("tray")
+            {
+                let told = Word::AwayTold.say(self.talk.language);
+                tray.give(Order::Tell(told.to_owned()));
+            }
+        } else {
+            self.folded = false;
+            self.used(window, cx);
+        }
+        self.tell_beside();
+        cx.notify();
+    }
+
+    /// The cross of the window: away while there is a way back, else the end.
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tray.is_some() {
+            self.go(true, window, cx);
+        } else {
+            self.quit(window, cx);
+        }
     }
 
     fn translate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,6 +303,11 @@ impl Assistant {
         if self.talk.language != language {
             self.translate(window, cx);
         }
+        // A question must be answered, a failure seen.
+        if self.talk.question.is_some() || self.talk.stopped() {
+            self.go(false, window, cx);
+        }
+        self.tell_beside();
         self.orb.show(self.talk.look());
         self.used(window, cx);
         cx.notify();
@@ -288,6 +400,7 @@ impl Assistant {
         if let Some(quit) = self.quit.take() {
             self.desk.update(cx, |desk, cx| desk.close_all(cx));
             self.copied.update(cx, |copied, cx| copied.end(cx));
+            self.tray = None;
             window.remove_window();
             cx.defer(quit);
         }
@@ -378,6 +491,11 @@ impl Assistant {
     fn bar(&mut self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
         let language = self.talk.language;
         let (word, command) = self.talk.microphone();
+        let leaves = if self.tray.is_some() {
+            Word::Away
+        } else {
+            Word::Quit
+        };
         let microphone = if self.talk.muted {
             "icons/mic-off.svg"
         } else {
@@ -473,8 +591,8 @@ impl Assistant {
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
             )
             .child(
-                tool("quit", "icons/close.svg", Word::Quit.say(language))
-                    .on_click(cx.listener(|this, _, window, cx| this.quit(window, cx))),
+                tool("quit", "icons/close.svg", leaves.say(language))
+                    .on_click(cx.listener(|this, _, window, cx| this.leave(window, cx))),
             )
     }
 
@@ -794,6 +912,46 @@ mod tests {
             self.view
                 .read_with(self.cx, |view, cx| view.input.read(cx).value().to_string())
         }
+    }
+
+    #[gpui_kit::test]
+    fn away_it_works_on_and_comes_back_for_a_question(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let orders = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+        let taken = orders.clone();
+        let view = bench.view.clone();
+        view.update_in(bench.cx, |view, window, cx| {
+            // Without a picture beside the clock there would be no way back.
+            view.go(true, window, cx);
+            assert!(!view.away);
+            view.tray = Some(Tray::that(move |order| taken.borrow_mut().push(order)));
+            view.leave(window, cx);
+            assert!(view.away);
+        });
+        let told = |orders: &[Order]| {
+            let told = orders.iter().filter(|one| matches!(one, Order::Tell(_)));
+            told.count()
+        };
+        assert_eq!(told(&orders.borrow()), 1);
+        bench.tell(Event::StateChanged {
+            state: State::Speaking,
+        });
+        assert!(view.read_with(bench.cx, |view, _| view.away));
+        assert!(orders.borrow().iter().any(|order| matches!(
+            order,
+            Order::Show(shown) if shown.tip == "JARVIS: Speaking" && shown.light == Light::On
+        )));
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert!(!view.read_with(bench.cx, |view, _| view.away));
+        view.update_in(bench.cx, |view, window, cx| {
+            view.choose(tray::Choice::Turn, window, cx);
+            assert!(view.away);
+            view.choose(tray::Choice::StopAll, window, cx);
+            view.choose(tray::Choice::Quit, window, cx);
+        });
+        assert_eq!(told(&orders.borrow()), 1);
+        assert_eq!(orders.borrow().last(), Some(&Order::End));
+        assert_eq!((bench.sent)(), [Command::StopEverything {}]);
     }
 
     fn send(text: &str) -> Command {
