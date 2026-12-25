@@ -3827,6 +3827,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
+ "image",
  "jarvis-protocol",
  "raw-window-handle",
  "windows-sys 0.61.2",

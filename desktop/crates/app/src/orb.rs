@@ -1,28 +1,55 @@
-//! The orb: a sphere of joined points with a shape for every state.
+//! The orb: a drop of glass that listens, thinks and speaks with its whole body.
 //!
-//! It is redrawn only while it moves. At rest it is a still picture.
+//! It is painted anew only while it moves. At rest it is a still picture.
 
-use std::f32::consts::PI;
+use std::f32::consts::FRAC_PI_2;
+use std::sync::Arc;
 
-use gpui_kit::{Bounds, Hsla, PathBuilder, Pixels, Window, fill, point, px, size};
+use gpui_kit::{Hsla, RenderImage, Rgba};
 use jarvis_protocol::State;
 
-const POINTS: usize = 46;
+use crate::glass::{Canvas, between, film, mix};
+
 /// Quieter than this is silence, and the orb rests.
 const SILENCE: f32 = 0.02;
+/// Of the picture, when nothing moves the surface.
+pub const RADIUS: f32 = 0.39;
+/// The surface is smooth, so its shape is worked out at this many places only.
+const GRID: usize = 40;
+/// The largest that it may become, in radii.
+const REACH: f32 = 1.3;
 
 /// How the orb looks. Between two states it passes through everything between.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Pose {
-    /// Turning speed.
-    spin: f32,
-    /// Change of size.
-    swell: f32,
-    /// How far a voice moves the surface.
-    wave: f32,
-    /// 0 is a sphere, 1 a flat ring.
-    ring: f32,
+    /// Ripples from a voice that is heard.
+    ear: f32,
+    /// A whirl.
+    mind: f32,
+    /// Swinging with the own voice.
+    talk: f32,
     light: f32,
+    /// How much colour the film has.
+    tint: f32,
+}
+
+impl Pose {
+    fn parts(self) -> [f32; 5] {
+        [self.ear, self.mind, self.talk, self.light, self.tint]
+    }
+
+    fn near(self, goal: Pose, part: f32) -> Pose {
+        let (from, to) = (self.parts(), goal.parts());
+        let [ear, mind, talk, light, tint] =
+            std::array::from_fn(|i| from[i] + (to[i] - from[i]) * part);
+        Pose {
+            ear,
+            mind,
+            talk,
+            light,
+            tint,
+        }
+    }
 }
 
 /// What the orb shows.
@@ -37,63 +64,46 @@ pub enum Look {
 
 impl Look {
     fn pose(self) -> Pose {
-        let (spin, swell, wave, ring, light) = match self {
-            Look::Core(State::Listening) => (0.0, 0.03, 0.3, 0.0, 1.0),
-            Look::Core(State::Thinking) => (1.0, -0.14, 0.0, 0.35, 0.9),
-            Look::Core(State::Speaking) => (0.3, 0.06, 0.22, 0.0, 1.0),
-            Look::Core(State::Sleeping | State::Locked) | Look::Muted => (0.0, 0.0, 0.0, 0.0, 0.6),
-            Look::Away => (0.0, -0.12, 0.0, 0.0, 0.35),
+        let (ear, mind, talk, light, tint) = match self {
+            Look::Core(State::Listening) => (1.0, 0.0, 0.0, 1.0, 1.0),
+            Look::Core(State::Thinking) => (0.0, 1.0, 0.0, 1.0, 1.0),
+            Look::Core(State::Speaking) => (0.0, 0.0, 1.0, 1.0, 1.0),
+            Look::Core(State::Sleeping | State::Locked) => (0.0, 0.0, 0.0, 0.85, 0.85),
+            Look::Muted => (0.0, 0.0, 0.0, 0.7, 0.15),
+            Look::Away => (0.0, 0.0, 0.0, 0.5, 0.0),
         };
         Pose {
-            spin,
-            swell,
-            wave,
-            ring,
+            ear,
+            mind,
+            talk,
             light,
+            tint,
         }
+    }
+
+    /// It never rests, also in silence.
+    fn is_busy(self) -> bool {
+        matches!(self, Look::Core(State::Thinking | State::Speaking))
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct Orb {
-    points: Vec<[f32; 3]>,
-    edges: Vec<(usize, usize)>,
     look: Look,
     pose: Pose,
-    turn: f32,
     time: f32,
     level: f32,
     shown_level: f32,
 }
 
+/// The surface at one place: how far out it is, and which way it leans.
+type Skin = [f32; 4];
+
 impl Orb {
     pub fn new() -> Orb {
-        let golden = PI * (3.0 - 5.0_f32.sqrt());
-        let points: Vec<[f32; 3]> = (0..POINTS)
-            .map(|i| {
-                let y = 1.0 - 2.0 * (i as f32 + 0.5) / POINTS as f32;
-                let around = (1.0 - y * y).sqrt();
-                let angle = golden * i as f32;
-                [angle.cos() * around, y, angle.sin() * around]
-            })
-            .collect();
-        // Joins every point to its nearest neighbours.
-        let near = 18.0 / POINTS as f32;
-        let mut edges = Vec::new();
-        for i in 0..POINTS {
-            for j in i + 1..POINTS {
-                let apart: f32 = (0..3).map(|k| (points[i][k] - points[j][k]).powi(2)).sum();
-                if apart < near {
-                    edges.push((i, j));
-                }
-            }
-        }
         Orb {
-            points,
-            edges,
             look: Look::Away,
             pose: Look::Away.pose(),
-            turn: 0.5,
             time: 0.0,
             level: 0.0,
             shown_level: 0.0,
@@ -102,13 +112,18 @@ impl Orb {
 
     pub fn show(&mut self, look: Look) {
         self.look = look;
-        if look.pose().wave == 0.0 {
+        if !self.hears() {
             self.level = 0.0;
         }
     }
 
+    fn hears(&self) -> bool {
+        let goal = self.look.pose();
+        goal.ear + goal.talk > 0.0
+    }
+
     pub fn hear(&mut self, level: f32) {
-        if self.look.pose().wave > 0.0 {
+        if self.hears() {
             self.level = level.clamp(0.0, 1.0);
         }
     }
@@ -121,100 +136,147 @@ impl Orb {
             return;
         }
         let part = 1.0 - (-seconds * 7.0).exp();
-        let near = |from: f32, to: f32| from + (to - from) * part;
-        self.pose = Pose {
-            spin: near(self.pose.spin, goal.spin),
-            swell: near(self.pose.swell, goal.swell),
-            wave: near(self.pose.wave, goal.wave),
-            ring: near(self.pose.ring, goal.ring),
-            light: near(self.pose.light, goal.light),
-        };
-        self.shown_level = near(self.shown_level, self.level);
+        self.pose = self.pose.near(goal, part);
+        self.shown_level += (self.level - self.shown_level) * part;
         // A voice that stopped sends no more levels, not a last zero.
         self.level *= (-seconds * 3.0).exp();
         self.time += seconds;
-        self.turn += seconds * self.pose.spin;
     }
 
     /// Whether another picture would look different.
     pub fn moves(&self) -> bool {
-        let goal = self.look.pose();
-        let far = [
-            self.pose.spin - goal.spin,
-            self.pose.swell - goal.swell,
-            self.pose.wave - goal.wave,
-            self.pose.ring - goal.ring,
-            self.pose.light - goal.light,
-        ];
-        goal.spin > 0.0
+        let (now, goal) = (self.pose.parts(), self.look.pose().parts());
+        self.look.is_busy()
             || self.level.max(self.shown_level) > SILENCE
-            || far.iter().any(|d| d.abs() > 0.004)
+            || now.iter().zip(goal).any(|(a, b)| (a - b).abs() > 0.004)
     }
 
-    /// Places on a unit picture around zero, with the depth from -1 to 1.
-    fn places(&self) -> Vec<[f32; 3]> {
-        let pose = self.pose;
-        let (sin_turn, cos_turn) = self.turn.sin_cos();
-        let (sin_tilt, cos_tilt) = (0.42 + pose.ring * 0.72).sin_cos();
-        let (wave, t) = (pose.wave * self.shown_level, self.time);
-        self.points
-            .iter()
-            .map(|&[x, y, z]| {
-                let out = 1.0 + pose.ring * (1.12 / x.hypot(z).max(0.01) - 1.0);
-                let (x, y, z) = (x * out, y * (1.0 - pose.ring * 0.88), z * out);
-                let ripple = (t * 4.2 + y * 3.4).sin() + (x * 3.0 - t * 3.1 + z).sin();
-                let k = 1.0 + wave * ripple * 0.5;
-                let (across, deep) = (
-                    (x * cos_turn + z * sin_turn) * k,
-                    (z * cos_turn - x * sin_turn) * k,
-                );
-                let (down, depth) = (
-                    y * k * cos_tilt - deep * sin_tilt,
-                    y * k * sin_tilt + deep * cos_tilt,
-                );
-                let nearer = 3.4 / (3.4 - depth);
-                [across * nearer, down * nearer, depth]
-            })
-            .collect()
+    /// How far the surface is moved outwards at this place of the ball.
+    fn bump(&self, [x, y, z]: [f32; 3]) -> f32 {
+        let (pose, t, voice) = (self.pose, self.time, self.shown_level);
+        let slow = (x * 2.1 + t * 0.7).sin()
+            * (y * 2.4 - t * 0.5 + 1.0).sin()
+            * (z * 1.9 + t * 0.4 + 0.6).sin();
+        let mut out = slow * 0.07;
+        if pose.ear > 0.01 {
+            let facing = between(-0.4, 1.0, z);
+            out += pose.ear * voice * 0.07 * facing * (z * 9.0 - t * 7.0).sin();
+        }
+        if pose.mind > 0.01 {
+            let (sin, cos) = (z * 2.2 + t * 1.6).sin_cos();
+            let (u, v) = (x * cos + y * sin, y * cos - x * sin);
+            let whirl = (u * 3.4 + 0.8).sin() * (v * 3.1).cos() + 0.4 * (u * 5.3 - v * 4.1).sin();
+            out += pose.mind * 0.06 * whirl;
+        }
+        if pose.talk > 0.01 {
+            let swing = 0.5 * (y * 5.0 - t * 5.0 + (x * 2.0 + t).sin()).sin()
+                + 0.6 * (x * 3.3 + t * 3.1).sin() * (z * 3.0 + t * 2.3).sin();
+            out += pose.talk * (0.025 + 0.13 * voice) * swing;
+        }
+        out
     }
 
-    pub fn paint(&self, bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-        let width = f32::from(bounds.size.width);
-        let radius = width * 0.335 * (1.0 + self.pose.swell);
-        let middle = bounds.center();
-        let places = self.places();
-        let at = |i: usize| {
-            point(
-                middle.x + px(places[i][0] * radius),
-                middle.y + px(places[i][1] * radius),
-            )
-        };
-        let fine = (width / 190.0).max(0.6);
-        let paler = 1.0 - self.pose.ring * 0.65;
-        for (from, to, alpha) in [(-9.0, -0.1, 0.13), (-0.1, 0.5, 0.32), (0.5, 9.0, 0.62)] {
-            let mut lines = PathBuilder::stroke(px(fine * 0.9));
-            let mut any = false;
-            for &(i, j) in &self.edges {
-                let depth = (places[i][2] + places[j][2]) / 2.0;
-                if depth >= from && depth < to {
-                    lines.move_to(at(i));
-                    lines.line_to(at(j));
-                    any = true;
+    /// At this place of the grid. The grid is laid on the ball like a cloth, so
+    /// that it is as fine at the edge as in the middle; 1 is the edge.
+    fn skin(&self, across: f32, up: f32) -> Skin {
+        let far = across.hypot(up).max(0.0001);
+        let (sin, cos) = (far.min(1.0) * FRAC_PI_2).sin_cos();
+        let place = [across / far * sin, up / far * sin, cos];
+        const STEP: f32 = 0.02;
+        let here = self.bump(place);
+        let lean: [f32; 3] = std::array::from_fn(|i| {
+            let mut next = place;
+            next[i] += STEP;
+            (self.bump(next) - here) / STEP
+        });
+        let out: f32 = (0..3).map(|i| lean[i] * place[i]).sum();
+        [
+            here,
+            lean[0] - out * place[0],
+            lean[1] - out * place[1],
+            lean[2] - out * place[2],
+        ]
+    }
+
+    /// The picture of it, `side` pixels wide and high.
+    pub fn picture(&self, side: usize, accent: Hsla) -> Arc<RenderImage> {
+        self.paint(side, accent).finish()
+    }
+
+    fn paint(&self, side: usize, accent: Hsla) -> Canvas {
+        let accent = Rgba::from(accent);
+        let accent = [accent.r, accent.g, accent.b].map(|part| part * part);
+        let node = |i: usize| i as f32 / (GRID - 1) as f32 * 2.0 - 1.0;
+        let grid: Vec<Skin> = (0..GRID * GRID)
+            .map(|i| self.skin(node(i % GRID), node(i / GRID)))
+            .collect();
+        let mut canvas = Canvas::new(side, side);
+        let radius = side as f32 * RADIUS;
+        let (pose, drift) = (self.pose, self.time * 0.03);
+        for row in 0..side {
+            let v = (side as f32 / 2.0 - row as f32 - 0.5) / radius;
+            for column in 0..side {
+                let u = (column as f32 + 0.5 - side as f32 / 2.0) / radius;
+                let far = u.hypot(v);
+                if far > REACH - 0.02 {
+                    continue;
                 }
-            }
-            if any && let Ok(path) = lines.build() {
-                window.paint_path(path, color.opacity(alpha * self.pose.light * paler));
+                // The outline first, then the place between the middle and it.
+                let far = far.max(0.0001);
+                let edge = 1.0 + blend(&grid, u / far, v / far)[0];
+                let cover = ((edge - far) * radius + 0.5).clamp(0.0, 1.0);
+                if cover == 0.0 {
+                    continue;
+                }
+                let out = (far / edge).min(1.0);
+                let along = out.asin() / FRAC_PI_2 / far;
+                let skin = blend(&grid, u * along, v * along);
+                let deep = (1.0 - out * out).sqrt();
+                let mut n = [
+                    u / edge - skin[1],
+                    v / edge - skin[2],
+                    (deep - skin[3]).max(0.0),
+                ];
+                let long = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(0.001);
+                n = n.map(|part| part / long);
+                let rim = (1.0 - n[2]) * (1.0 - n[2]).sqrt();
+                // Where a look straight ahead goes from here.
+                let (away_x, away_y) = (2.0 * n[2] * n[0], 2.0 * n[2] * n[1]);
+                let lamp = between(0.5, 0.8, away_y)
+                    * between(-0.75, -0.1, away_x)
+                    * between(0.75, 0.1, away_x);
+                let strip = between(0.1, 0.0, (away_x - 0.78).abs()) * between(-0.7, 0.4, away_y);
+                let shine = film(rim * 0.9 + n[1] * 0.28 + n[0] * 0.18 + drift);
+                let gray = (shine[0] + shine[1] + shine[2]) / 3.0;
+                let shine = mix([gray; 3], shine, pose.tint);
+                let low = (-n[1]).max(0.0).powi(3) * 0.7;
+                let light = std::array::from_fn(|i| {
+                    let inside =
+                        [0.018, 0.022, 0.05][i] + accent[i] * (0.07 + low * 1.3) * pose.tint;
+                    let film = shine[i] * (rim * 2.6 + 0.12) * pose.light;
+                    let lamp = [0.62, 0.7, 0.72][i] * lamp + [0.35, 0.3, 0.25][i] * strip;
+                    inside + film + lamp * pose.light
+                });
+                canvas.put(column, row, light, cover);
             }
         }
-        for (i, place) in places.iter().enumerate() {
-            let depth = ((place[2] + 1.1) / 2.2).clamp(0.0, 1.0);
-            let dot = px(fine * (0.9 + 1.6 * depth));
-            let corner = at(i) - point(dot, dot);
-            let square = Bounds::new(corner, size(dot * 2.0, dot * 2.0));
-            let shade = color.opacity((0.22 + 0.78 * depth) * self.pose.light);
-            window.paint_quad(fill(square, shade).corner_radii(dot));
-        }
+        canvas
     }
+}
+
+fn blend(grid: &[Skin], u: f32, v: f32) -> Skin {
+    let place = |x: f32| ((x + 1.0) / 2.0 * (GRID - 1) as f32).clamp(0.0, GRID as f32 - 1.01);
+    let (x, y) = (place(u), place(v));
+    let (left, low) = (x as usize, y as usize);
+    let (right_share, up_share) = (x - left as f32, y - low as f32);
+    let at = |column: usize, row: usize| &grid[row * GRID + column];
+    let (a, b) = (at(left, low), at(left + 1, low));
+    let (c, d) = (at(left, low + 1), at(left + 1, low + 1));
+    std::array::from_fn(|i| {
+        let below = a[i] + (b[i] - a[i]) * right_share;
+        let above = c[i] + (d[i] - c[i]) * right_share;
+        below + (above - below) * up_share
+    })
 }
 
 #[cfg(test)]
@@ -253,11 +315,11 @@ mod tests {
         let mut orb = Orb::new();
         orb.show(Look::Core(State::Listening));
         after(&mut orb, 3.0);
-        let quiet = orb.places();
+        let quiet = orb.bump([0.3, 0.2, 0.9]);
         orb.hear(0.8);
         after(&mut orb, 0.2);
         assert!(orb.moves());
-        assert_ne!(orb.places(), quiet);
+        assert_ne!(orb.bump([0.3, 0.2, 0.9]), quiet);
         after(&mut orb, 4.0);
         assert!(!orb.moves());
     }
@@ -279,10 +341,18 @@ mod tests {
             for _ in 0..600 {
                 orb.hear(1.0);
                 orb.advance(1.0 / 60.0, false);
-                let radius = 0.335 * (1.0 + orb.pose.swell);
-                for [x, y, _] in orb.places() {
-                    let far = x.abs().max(y.abs()) * radius;
-                    assert!(far < 0.5, "{look:?} reaches {far}");
+            }
+            for _ in 0..40 {
+                orb.hear(1.0);
+                orb.advance(0.05, false);
+                let picture = orb.paint(60, gpui_kit::hsla(0.5, 0.8, 0.6, 1.0));
+                assert!(picture.cover(30, 30) == 255);
+                for i in 0..60 {
+                    let edge = [(i, 0), (i, 59), (0, i), (59, i)];
+                    assert!(
+                        edge.iter().all(|&(x, y)| picture.cover(x, y) == 0),
+                        "{look:?}"
+                    );
                 }
             }
         }
@@ -294,5 +364,37 @@ mod tests {
         orb.show(Look::Core(State::Listening));
         orb.advance(0.0, true);
         assert!(!orb.moves());
+    }
+
+    /// `cargo test --release -- --ignored --nocapture cost`
+    #[test]
+    #[ignore = "a measurement, and pictures to look at"]
+    fn cost() {
+        let mut orb = Orb::new();
+        orb.show(Look::Core(State::Speaking));
+        let accent = gpui_kit::hsla(0.52, 0.8, 0.58, 1.0);
+        for side in [75, 95, 120, 190] {
+            let start = std::time::Instant::now();
+            for _ in 0..200 {
+                orb.hear(0.7);
+                orb.advance(0.033, false);
+                std::hint::black_box(orb.paint(side, accent));
+            }
+            println!("{side}: {:?} each", start.elapsed() / 200);
+        }
+        let Some(folder) = std::env::var_os("ORB_PICTURES") else {
+            return;
+        };
+        for (i, look) in EVERY.into_iter().enumerate() {
+            let mut orb = Orb::new();
+            orb.show(look);
+            for _ in 0..70 {
+                orb.hear(0.7);
+                orb.advance(0.033, false);
+            }
+            let raw = orb.paint(240, accent).finish();
+            let file = std::path::Path::new(&folder).join(format!("orb{i}.raw"));
+            std::fs::write(file, raw.as_bytes(0).unwrap()).unwrap();
+        }
     }
 }

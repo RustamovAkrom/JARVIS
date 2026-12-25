@@ -8,6 +8,8 @@ publish.workspace = true
 async-channel = "2"
 # The only crate that names the toolkit (ADR-008).
 gpui-kit = { version = "1.1", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+# Pictures that are painted here; the same version as in the toolkit.
+image = { version = "0.25", default-features = false }
 jarvis-protocol = { path = "../protocol" }
 
 [target.'cfg(windows)'.dependencies]

@@ -10,6 +10,8 @@ use gpui_kit::component::{Icon, Theme, ThemeMode};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::arrange::Area;
+use crate::drop::{self, Way};
 use crate::look::{self, Colors, dp};
 use crate::places::{Places, Spot};
 use crate::platform::{self, Hold, Wish};
@@ -214,6 +216,9 @@ pub struct Placement {
     chosen: Option<(f32, Option<f32>)>,
     above: bool,
     fresh: bool,
+    /// Not to be seen until the drop from the orb has become this window.
+    veiled: bool,
+    leaving: bool,
     bare: bool,
     /// What the system was told last.
     dress: Option<(bool, Corners)>,
@@ -243,6 +248,8 @@ impl Placement {
             }),
             above,
             fresh: true,
+            veiled: false,
+            leaving: false,
             bare: false,
             dress: None,
             pull: None,
@@ -259,6 +266,48 @@ impl Placement {
         placement
     }
 
+    /// To be called before the window is painted for the first time: it will
+    /// come out of the orb, if that can be seen.
+    pub fn come_out(&mut self, window: &Window) {
+        self.veiled = self.places.borrow().orb().is_some();
+        if self.veiled {
+            platform::veil(window, true);
+        }
+    }
+
+    /// Back into the orb. Without one the window is simply gone.
+    pub fn go_back(&mut self, window: &mut Window, cx: &mut App) {
+        if std::mem::replace(&mut self.leaving, true) {
+            return;
+        }
+        let area = platform::edges(window).filter(|_| !self.veiled);
+        match area.and_then(|area| self.way(area, window)) {
+            Some(way) => {
+                let window = window.window_handle();
+                let gone = move |cx: &mut App| {
+                    let _ = window.update(cx, |_, window, _| window.remove_window());
+                };
+                drop::fall(way, false, gone, cx);
+            }
+            None => window.remove_window(),
+        }
+    }
+
+    /// Between the orb and the card of a window with these edges.
+    fn way(&self, edges: Area, window: &Window) -> Option<Way> {
+        let orb = self.places.borrow().orb()?;
+        let scale = window.scale_factor();
+        let colors = Colors::of(window);
+        let around = (f32::from(margin()) * scale).round() as i32;
+        Some(Way {
+            orb,
+            card: edges.wider(-around),
+            round: f32::from(look::now().corner()) * scale,
+            accent: colors.live,
+            surface: colors.surface,
+        })
+    }
+
     /// The size of the card that the person chose.
     pub fn chosen(&self) -> Option<(Pixels, Option<Pixels>)> {
         self.chosen
@@ -268,6 +317,10 @@ impl Placement {
     #[cfg(test)]
     pub fn height(&self) -> Pixels {
         self.size.height - margin() * 2.0
+    }
+
+    pub fn number(&self) -> u32 {
+        self.number
     }
 
     pub fn above(&self) -> bool {
@@ -336,11 +389,24 @@ impl Placement {
             self.settled.push(spot);
         }
         let raise = std::mem::take(&mut self.fresh).then(|| platform::raise(window, self.above));
-        cx.spawn(async move |_| {
+        let veiled = std::mem::take(&mut self.veiled);
+        let way = area
+            .filter(|_| veiled)
+            .and_then(|area| self.way(area, window));
+        let handle = window.window_handle();
+        cx.spawn(async move |cx| {
             move_it();
             if let Some(raise) = raise {
                 raise();
             }
+            let seen = move |cx: &mut App| {
+                let _ = handle.update(cx, |_, window, _| platform::veil(window, false));
+            };
+            cx.update(|cx| match way {
+                Some(way) => drop::fall(way, true, seen, cx),
+                None if veiled => seen(cx),
+                None => {}
+            });
         })
         .detach();
     }

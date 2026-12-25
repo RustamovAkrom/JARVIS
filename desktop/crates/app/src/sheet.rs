@@ -68,6 +68,7 @@ impl Sheet {
     pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window = Some(window.window_handle());
         follow_theme(window, cx);
+        self.placement.come_out(window);
         self._subscriptions = vec![
             cx.observe_window_appearance(window, |_, window, cx| {
                 follow_theme(window, cx);
@@ -128,7 +129,11 @@ impl Sheet {
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(cx);
-        window.remove_window();
+        self.go_back(window, cx);
+    }
+
+    pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.placement.go_back(window, cx);
     }
 
     fn title(&self) -> &str {

@@ -11,6 +11,8 @@ mod book;
 mod copied;
 mod desk;
 mod drawing;
+mod drop;
+mod glass;
 mod lesson;
 mod link;
 mod look;

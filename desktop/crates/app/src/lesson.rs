@@ -164,13 +164,15 @@ impl Lesson {
             let _ = this.update(cx, |this, cx| this.leave(cx));
             true
         });
+        let mut placement = Placement::new("lesson", Hold::Corner, places);
+        placement.come_out(window);
         Lesson {
             shown,
             language,
             link,
             desk,
             input,
-            placement: Placement::new("lesson", Hold::Corner, places),
+            placement,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             zoom: 0,
@@ -221,7 +223,11 @@ impl Lesson {
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(cx);
-        window.remove_window();
+        self.go_back(window, cx);
+    }
+
+    pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.placement.go_back(window, cx);
     }
 
     fn ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {

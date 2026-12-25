@@ -301,3 +301,11 @@ Changes ADR-022, which left these boards as they were until the Rust window draw
 **Decision.** The window stays a Qt window, because the video player and the boards need one, but it has its own frame: name, pin, full screen, close, edges to pull, round corners on Windows 11. `gui/stage_look.py` takes theme, accent and size from the same setting as the other windows; a test compares its colours with `look.rs`. Boards that build on `Board` (computer, weather, battery, disk, network, electricity) wear that look there: flat surface, one accent, no grid and glow. In the old window they stay as they were.
 **Video.** Buttons with pictures, ten seconds back and on, keys: space, arrows, M, F11, Escape.
 **Limits.** No glass, since a video cannot be painted on it. The globe, the building guide and the Holo Desk draw everything themselves and keep their own look. The texts on the boards are still English.
+
+## ADR-038: The orb is a drop of glass, and windows come out of it. Accepted
+
+The user chose both from moving samples ("Стекло и «Капля»").
+**Decision.** `orb.rs` paints a ball of coloured glass instead of joined points: it ripples when it hears a voice, whirls while thinking, swings while speaking. Colour fades when listening is off or the core is gone. `drop.rs` lets a panel, a text or a lesson leave the orb as a drop that grows into the window (0.5 s), and go back when closed (0.4 s).
+**How.** The toolkit cannot run a program of ours on the graphics card, only show a picture. So `glass.rs` works the picture out on the processor. Measured: about 1 ms for the orb and up to 2 ms for the drop per picture; the whole program takes about 1 % of a core at rest and 4 to 6 % while the orb moves, 30 times a second.
+**The drop** has a window of its own over both that lets clicks through. The real window stands ready behind it, hidden by the system, and is always shown at the end, also when the drop cannot be. Without an orb on the screen, with less movement asked for in the system, or outside Windows, where a window does not know its place, windows simply appear.
+**Limits.** Settings and the lists of chats are ordinary windows with a title bar and open as before, as do videos and plugin boards.

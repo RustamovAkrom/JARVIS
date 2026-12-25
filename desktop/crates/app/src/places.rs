@@ -82,6 +82,7 @@ pub struct Places {
     /// The windows that are on the screen now.
     standing: BTreeMap<u32, Area>,
     last: u32,
+    orb: Option<(u32, [f32; 2], f32)>,
 }
 
 impl Places {
@@ -130,6 +131,20 @@ impl Places {
         let first = self.pinned(&name).is_none();
         self.pin(&name, true);
         first
+    }
+
+    /// The orb is seen in this window: its middle, counted from the upper left
+    /// corner, and its radius, all in pixels of the screen. None when nothing
+    /// should come out of it.
+    pub fn put_orb(&mut self, orb: Option<(u32, [f32; 2], f32)>) {
+        self.orb = orb;
+    }
+
+    /// Where the orb is on the screen now, and its radius.
+    pub fn orb(&self) -> Option<([f32; 2], f32)> {
+        let (number, [x, y], radius) = self.orb?;
+        let area = self.standing.get(&number)?;
+        Some(([area.left as f32 + x, area.top as f32 + y], radius))
     }
 
     /// A number for a window that will stand on the screen.

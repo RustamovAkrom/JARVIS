@@ -323,7 +323,9 @@ impl Desk {
             self.lesson_closed();
             let window = view.read(cx).window;
             cx.defer(move |cx| {
-                let _ = window.update(cx, |_, window, _| window.remove_window());
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.go_back(window, cx));
+                });
             });
         }
         cx.notify();
@@ -344,11 +346,14 @@ impl Desk {
     fn close(&mut self, name: &Name, cx: &mut Context<Self>) {
         if let Some(shown) = self.shown.remove(name) {
             cx.notify();
-            let window = shown.sheet.read(cx).window;
+            let sheet = shown.sheet;
+            let window = sheet.read(cx).window;
             // Not now: the window that brought the news may be this one.
             cx.defer(move |cx| {
                 if let Some(window) = window {
-                    let _ = window.update(cx, |_, window, _| window.remove_window());
+                    let _ = window.update(cx, |_, window, cx| {
+                        sheet.update(cx, |sheet, cx| sheet.go_back(window, cx));
+                    });
                 }
             });
         }
@@ -508,7 +513,9 @@ impl Desk {
         if let Some(view) = self.lesson.take().and_then(|class| class.view) {
             let window = view.read(cx).window;
             cx.defer(move |cx| {
-                let _ = window.update(cx, |_, window, _| window.remove_window());
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.go_back(window, cx));
+                });
             });
         }
     }

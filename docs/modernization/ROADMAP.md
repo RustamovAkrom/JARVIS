@@ -92,6 +92,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Lessons with large real pictures, marked parts, "Simpler" and "More", questions at the end (ADR-035). Not tried yet: with the real model
 - [x] A double clap opens the new window (ADR-036). Not tried yet: with a real clap
 - [x] Videos and plugin boards in the look of the new window (ADR-037)
+- [x] The orb is a drop of glass, and windows come out of it (ADR-038)
 - [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 - [x] Work handed to another assistant, in its program or on its page (ADR-032). Not tried yet: on a real page
 - [x] Icon beside the clock and working in the background, on Windows (ADR-033)

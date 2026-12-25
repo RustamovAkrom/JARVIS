@@ -1,5 +1,6 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
@@ -13,7 +14,7 @@ use crate::copied::Copied;
 use crate::desk::Desk;
 use crate::link::{Link, Update};
 use crate::look::{self, Colors, dp};
-use crate::orb::Orb;
+use crate::orb::{self, Orb};
 use crate::places::ASSISTANT;
 use crate::platform::{self, Hold};
 use crate::prose::prose;
@@ -59,6 +60,8 @@ pub struct Assistant {
     link: Link,
     pub talk: Talk,
     orb: Orb,
+    /// The picture of the orb, its side and its colour.
+    painted: Option<(Arc<RenderImage>, usize, Hsla)>,
     input: Entity<InputState>,
     pub folded: bool,
     drawn: Option<Instant>,
@@ -127,6 +130,7 @@ impl Assistant {
         let mut this = Assistant {
             talk: Talk::new(Language::English),
             orb: Orb::new(),
+            painted: None,
             input,
             folded: false,
             drawn: None,
@@ -224,6 +228,9 @@ impl Assistant {
             return;
         }
         self.away = away;
+        if away {
+            self.places.borrow_mut().put_orb(None);
+        }
         let move_it = platform::away(window, away);
         cx.defer(move |_| move_it());
         if away {
@@ -404,6 +411,7 @@ impl Assistant {
 
     pub fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(quit) = self.quit.take() {
+            self.places.borrow_mut().put_orb(None);
             self.desk.update(cx, |desk, cx| desk.close_all(cx));
             self.copied.update(cx, |copied, cx| copied.end(cx));
             self.tray = None;
@@ -437,12 +445,19 @@ impl Assistant {
         width_on(screen, if self.folded { FOLDED_WIDTH } else { WIDTH })
     }
 
-    fn orb_view(&mut self, side: f32, color: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
+    fn orb_view(
+        &mut self,
+        side: f32,
+        color: Hsla,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let now = Instant::now();
         // After a rest the time in between did not pass for the orb.
         let passed = self
             .drawn
             .map_or(0.0, |before| (now - before).as_secs_f32().min(0.05));
+        let before = self.orb.moves();
         self.orb.advance(passed, self.still);
         self.drawn = self.orb.moves().then_some(now);
         if self.orb.moves() && self.frame.is_none() {
@@ -454,18 +469,41 @@ impl Assistant {
                 });
             }));
         }
-        let orb = self.orb.clone();
-        canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| orb.paint(bounds, color, window),
-        )
-        .size(dp(side))
+        let points = (f32::from(dp(side)) * window.scale_factor()).round() as usize;
+        let known = self.painted.as_ref();
+        if before || known.is_none_or(|(_, side, shade)| (*side, *shade) != (points, color)) {
+            let picture = self.orb.picture(points, color);
+            if let Some((old, ..)) = self.painted.replace((picture, points, color)) {
+                let _ = window.drop_image(old);
+            }
+        }
+        let picture = self.painted.as_ref().map(|(picture, ..)| picture.clone());
+        div()
+            .size(dp(side))
+            .relative()
+            .child(self.orb_place())
+            .children(picture.map(|picture| img(picture).size_full()))
+    }
+
+    /// Tells the other windows where the orb is, for they come out of it.
+    fn orb_place(&self) -> impl IntoElement + use<> {
+        let (places, number) = (self.places.clone(), self.placement.number());
+        let seen = !self.still && !self.away;
+        let told = move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+            let pixels = |length: Pixels| f32::from(length) * window.scale_factor();
+            let middle = bounds.center();
+            let radius = pixels(bounds.size.width) * orb::RADIUS;
+            let place = (number, [pixels(middle.x), pixels(middle.y)], radius);
+            places.borrow_mut().put_orb(seen.then_some(place));
+        };
+        canvas(told, |_, (), _, _| {}).absolute().size_full()
     }
 
     fn orb_button(
         &mut self,
         side: f32,
         colors: &Colors,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let language = self.talk.language;
@@ -491,10 +529,15 @@ impl Assistant {
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(live))
             .on_click(cx.listener(|this, _, window, cx| this.press_orb(window, cx)))
-            .child(self.orb_view(side, colors.live, cx))
+            .child(self.orb_view(side, colors.live, window, cx))
     }
 
-    fn bar(&mut self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
+    fn bar(
+        &mut self,
+        colors: &Colors,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let language = self.talk.language;
         let (word, command) = self.talk.microphone();
         let leaves = if self.tray.is_some() {
@@ -514,7 +557,7 @@ impl Assistant {
             .pl(dp(6.0))
             .pr(dp(10.0))
             .py(dp(6.0))
-            .child(self.orb_button(60.0, colors, cx))
+            .child(self.orb_button(64.0, colors, window, cx))
             .child(
                 div()
                     .flex_1()
@@ -791,11 +834,7 @@ impl Render for Assistant {
                 .child(
                     div()
                         .rounded_full()
-                        .bg(colors.surface)
-                        .border_1()
-                        .border_color(colors.rule)
-                        .shadow_lg()
-                        .child(self.orb_button(76.0, &colors, cx)),
+                        .child(self.orb_button(112.0, &colors, window, cx)),
                 )
                 .child(
                     div()
@@ -808,7 +847,7 @@ impl Render for Assistant {
                         .child(self.talk.status().say(self.talk.language)),
                 )
         } else {
-            let bar = self.bar(&colors, cx).into_any_element();
+            let bar = self.bar(&colors, window, cx).into_any_element();
             let body = match self.question(&colors, longest, cx) {
                 Some(question) => Some(question.into_any_element()),
                 None if self.talk.has_body() => {

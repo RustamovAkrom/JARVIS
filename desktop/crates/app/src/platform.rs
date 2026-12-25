@@ -170,6 +170,32 @@ pub fn away(window: &Window, away: bool) -> impl FnOnce() + 'static {
     }
 }
 
+/// Not to be seen, though it stands there and paints. Only on Windows, which is
+/// where windows know their place.
+pub fn veil(window: &Window, on: bool) {
+    #[cfg(windows)]
+    if let Some(handle) = windows::handle(window) {
+        windows::veil(handle, on);
+    }
+    #[cfg(not(windows))]
+    let _ = (window, on);
+}
+
+/// A window that is only a picture over others: every click goes through it.
+/// To be called like that of `resize`.
+pub fn overlay(window: &Window, edges: Area) -> impl FnOnce() + 'static {
+    #[cfg(windows)]
+    let handle = windows::handle(window);
+    #[cfg(not(windows))]
+    let _ = (window, edges);
+    move || {
+        #[cfg(windows)]
+        if let Some(handle) = handle {
+            windows::overlay(handle, edges);
+        }
+    }
+}
+
 /// Changes whenever something is copied, in any program. None where this
 /// cannot be watched.
 pub fn copies() -> Option<u32> {
@@ -235,8 +261,8 @@ mod windows {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-        DwmSetWindowAttribute,
+        DWMWA_BORDER_COLOR, DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute,
     };
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
@@ -258,8 +284,8 @@ mod windows {
         GetWindowThreadProcessId, HTCAPTION, HWND_NOTOPMOST, HWND_TOPMOST, PostMessageW, SC_MOVE,
         SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
         SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-        SystemParametersInfoW, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION, WS_EX_WINDOWEDGE,
-        WS_POPUP,
+        SystemParametersInfoW, WM_NCACTIVATE, WM_SYSCOMMAND, WS_CAPTION, WS_EX_LAYERED,
+        WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_POPUP,
     };
 
     pub fn copies() -> u32 {
@@ -376,6 +402,31 @@ mod windows {
         let how = if away { SW_HIDE } else { SW_SHOWNOACTIVATE };
         // SAFETY: a window that was closed meanwhile makes the call fail.
         unsafe { ShowWindow(handle as HWND, how) };
+    }
+
+    pub fn veil(handle: isize, on: bool) {
+        let on = i32::from(on);
+        // SAFETY: `on` is one number that outlives the call; a closed window
+        // makes the call fail.
+        unsafe {
+            DwmSetWindowAttribute(
+                handle as HWND,
+                DWMWA_CLOAK as u32,
+                (&raw const on).cast(),
+                size_of::<i32>() as u32,
+            );
+        }
+    }
+
+    pub fn overlay(handle: isize, edges: Area) {
+        // SAFETY: a window that was closed meanwhile makes the calls fail.
+        unsafe {
+            let more = GetWindowLongPtrW(handle as HWND, GWL_EXSTYLE);
+            let through = (WS_EX_TRANSPARENT | WS_EX_LAYERED) as isize;
+            SetWindowLongPtrW(handle as HWND, GWL_EXSTYLE, more | through);
+        }
+        put(handle, edges);
+        raise(handle, true);
     }
 
     pub fn raise(handle: isize, above: bool) {
