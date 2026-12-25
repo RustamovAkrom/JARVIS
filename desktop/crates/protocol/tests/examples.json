@@ -122,6 +122,36 @@
         "act": "reply",
         "text": "Привет, o‘zbek"
       }
+    },
+    {
+      "type": "setup.open",
+      "payload": {
+        "language": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.check",
+      "payload": {
+        "model": "Привет, o‘zbek",
+        "key": "Привет, o‘zbek",
+        "address": "Привет, o‘zbek",
+        "name": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.finish",
+      "payload": {
+        "model": "Привет, o‘zbek",
+        "key": "Привет, o‘zbek",
+        "address": "Привет, o‘zbek",
+        "name": "Привет, o‘zbek",
+        "language": "Привет, o‘zbek",
+        "country": "Привет, o‘zbek",
+        "system": "Привет, o‘zbek",
+        "control": "Привет, o‘zbek",
+        "agreed": true,
+        "consent": true
+      }
     }
   ],
   "events": [
@@ -156,6 +186,7 @@
           "density": 1,
           "corners": "square",
           "tint": "cool",
+          "sounds": true,
           "offers": true
         }
       }
@@ -336,6 +367,7 @@
           "density": 1,
           "corners": "square",
           "tint": "cool",
+          "sounds": true,
           "offers": true
         }
       }
@@ -461,7 +493,7 @@
     {
       "type": "windows.asked",
       "payload": {
-        "act": "show"
+        "act": "tour"
       }
     },
     {
@@ -505,6 +537,78 @@
     {
       "type": "setup_needed",
       "payload": {}
+    },
+    {
+      "type": "setup.shown",
+      "payload": {
+        "only_model": true,
+        "language": "Привет, o‘zbek",
+        "languages": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "country": "Привет, o‘zbek",
+        "system": "Привет, o‘zbek",
+        "systems": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "models": [
+          {
+            "id": "Привет, o‘zbek",
+            "name": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "local": true,
+            "found": true,
+            "key": "none",
+            "link": "Привет, o‘zbek",
+            "link_name": "Привет, o‘zbek",
+            "address": "Привет, o‘zbek",
+            "steps": [
+              "Привет, o‘zbek"
+            ],
+            "copy_text": "Привет, o‘zbek",
+            "consent": "Привет, o‘zbek"
+          }
+        ],
+        "terms": [
+          {
+            "title": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "agree": "Привет, o‘zbek",
+        "controls": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek",
+            "help": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "setup.checked",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek",
+        "models": [
+          "Привет, o‘zbek"
+        ],
+        "name": "Привет, o‘zbek",
+        "warning": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.kept",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
     },
     {
       "type": "closing",

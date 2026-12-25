@@ -50,7 +50,10 @@ def _install(package: str) -> None:
 
 
 class Models:
-    def __init__(self, changed: Callable[[], Any]) -> None:
+    def __init__(
+        self, changed: Callable[[], Any], guide: Callable[[], Any] | None = None
+    ) -> None:
+        self._guide = guide  # opens the choice of a model step by step
         self._changed = changed  # the running conversation takes the new model
         # What a provider said it has, by the place it was asked at.
         self._lists: dict[tuple[str, str], list[Option]] = {}
@@ -83,6 +86,7 @@ class Models:
                         "Gemini hears and speaks by itself and answers sooner.",
                     ),
                     key,
+                    *self._guided(),
                     _toggle(
                         "auto_repair",
                         "Automatic recovery",
@@ -119,6 +123,21 @@ class Models:
         )
         return tuple(groups)
 
+    def _guided(self) -> tuple[Setting, ...]:
+        if self._guide is None:
+            return ()
+        return (
+            Setting(
+                "model_guide",
+                "action",
+                _t("Choose another model step by step"),
+                _t(
+                    "ChatGPT, Claude, Grok, DeepSeek, Ollama and others, with instructions and a check."
+                ),
+                write=lambda _: self._guide() and None,
+            ),
+        )
+
     # ── which engine ─────────────────────────────────────────────────────────
 
     def _engine(self, choice: str) -> None:
@@ -126,8 +145,11 @@ class Models:
 
         if choice != "online":
             self._must_be_ready("offline")
-        elif c.get_online_provider_mode() == "pipeline":
-            self._must_be_ready("online")
+        if c.get_online_provider_mode() == "pipeline":
+            if choice == "online":
+                self._must_be_ready("online")
+        elif choice != "offline":
+            self._gemini_must_be_ready()
         c.save_provider_selection(choice)
         self._changed()
 
@@ -137,6 +159,8 @@ class Models:
         if mode == "pipeline":
             self._must_be_ready("online")
         active = c.get_provider_environment()
+        if mode != "pipeline" and active == "online":
+            self._gemini_must_be_ready()
         c.save_providers(
             environment=active,
             online_mode=mode,
@@ -154,6 +178,13 @@ class Models:
             return [_t("AI model")]
         cfg = c.get_provider_config(pid, env)
         return [_t(name) for name in registry.missing_fields(pid, cfg)]
+
+    @staticmethod
+    def _gemini_must_be_ready() -> None:
+        from memory.config_manager import get_gemini_key
+
+        if not get_gemini_key():
+            raise Refused(_t("Enter a new Gemini API key first."))
 
     def _must_be_ready(self, env: str) -> None:
         if missing := self._missing(env):
@@ -180,7 +211,9 @@ class Models:
         found = {}
         for provider in registry.discover("llm" if slot == "sidecar" else slot):
             for entry in provider.get("catalog") or ():
-                if (entry.get("local") is True) == (env == "offline"):
+                here = entry.get("local") is True
+                # Ears and a voice of this computer go with a cloud model too.
+                if here == (env == "offline") or (here and slot in ("stt", "tts")):
                     found[f"{provider['id']}/{entry['id']}"] = (entry, provider)
         return found
 

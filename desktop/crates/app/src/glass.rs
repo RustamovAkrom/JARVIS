@@ -57,6 +57,16 @@ pub fn mix(from: Color, to: Color, share: f32) -> Color {
     [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * share)
 }
 
+fn tone(light: f32) -> u8 {
+    let step = light.max(0.0) * (LIGHT_STEPS as f32 / BRIGHTEST);
+    tables().screen[(step as usize).min(LIGHT_STEPS - 1)]
+}
+
+/// What the screen shows of this light, from 0 to 1.
+pub fn seen(light: Color) -> Color {
+    light.map(|part| f32::from(tone(part)) / 255.0)
+}
+
 /// A picture in the making. Everything is clear at first.
 pub struct Canvas {
     pub width: usize,
@@ -75,19 +85,25 @@ impl Canvas {
     }
 
     pub fn put(&mut self, x: usize, y: usize, light: Color, cover: f32) {
-        let screen = &tables().screen;
-        let tone = |light: f32| {
-            let step = light.max(0.0) * (LIGHT_STEPS as f32 / BRIGHTEST);
-            screen[(step as usize).min(LIGHT_STEPS - 1)]
-        };
+        self.keep(x, y, light.map(tone), cover);
+    }
+
+    /// The colour as it is on the screen, from 0 to 1.
+    pub fn put_seen(&mut self, x: usize, y: usize, color: Color, cover: f32) {
+        self.keep(x, y, color.map(|part| (part * 255.0) as u8), cover);
+    }
+
+    fn keep(&mut self, x: usize, y: usize, [red, green, blue]: [u8; 3], cover: f32) {
         let at = (y * self.width + x) * 4;
         // The toolkit wants blue first.
-        self.points[at..at + 4].copy_from_slice(&[
-            tone(light[2]),
-            tone(light[1]),
-            tone(light[0]),
-            (cover.clamp(0.0, 1.0) * 255.0).round() as u8,
-        ]);
+        let cover = (cover.clamp(0.0, 1.0) * 255.0).round() as u8;
+        self.points[at..at + 4].copy_from_slice(&[blue, green, red, cover]);
+    }
+
+    #[cfg(test)]
+    pub fn seen(&self, x: usize, y: usize) -> [u8; 3] {
+        let at = (y * self.width + x) * 4;
+        [2, 1, 0].map(|i| self.points[at + i])
     }
 
     #[cfg(test)]

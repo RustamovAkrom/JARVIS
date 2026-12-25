@@ -12,7 +12,9 @@ mod copied;
 mod desk;
 mod drawing;
 mod drop;
+mod first;
 mod glass;
+mod intro;
 mod lesson;
 mod link;
 mod look;
@@ -22,8 +24,10 @@ mod platform;
 mod prose;
 mod settings;
 mod sheet;
+mod sound;
 mod style;
 mod talk;
+mod tour;
 mod tray;
 mod words;
 
@@ -67,6 +71,7 @@ gpui_kit::assets::icon_assets!(
         Egg,
         ExternalLink,
         Eye,
+        EyeOff,
         Factory,
         File,
         Fish,
@@ -95,10 +100,12 @@ gpui_kit::assets::icon_assets!(
         MicOff,
         Microscope,
         Minus,
+        Monitor,
         Moon,
         Mountain,
         Music,
         OctagonX,
+        PenLine,
         Pause,
         Pill,
         Pin,
@@ -163,6 +170,7 @@ fn every_icon_exists() {
         "messages-square",
         "mic-off",
         "octagon-x",
+        "pen-line",
         "settings",
         "chevron-right",
         "shield-check",
@@ -215,6 +223,8 @@ fn every_icon_exists() {
         "ear",
         "egg",
         "eye",
+        "eye-off",
+        "monitor",
         "factory",
         "file",
         "fish",
@@ -277,6 +287,10 @@ fn main() {
             KeyBinding::new("escape", Escape, Some("Lesson")),
             KeyBinding::new("left", lesson::Back, Some("Lesson")),
             KeyBinding::new("right", lesson::On, Some("Lesson")),
+            KeyBinding::new("escape", Escape, Some("Tour")),
+            KeyBinding::new("escape", Escape, Some("First")),
+            KeyBinding::new("left", tour::Back, Some("Tour")),
+            KeyBinding::new("right", tour::On, Some("Tour")),
         ]);
         let places = Rc::new(RefCell::new(Places::load()));
         let (link, updates, worker) = link::start();
@@ -296,7 +310,9 @@ fn main() {
         let opened = cx.open_window(options(cx), |window, cx| {
             let view = cx.new(|cx| Assistant::new(link, updates, places, quit, window, cx));
             view.update(cx, |view, cx| view.watch_copies(cx));
+            view.update(cx, |view, cx| view.open_eyes(cx));
             view.update(cx, |view, cx| view.live_beside_the_clock(window, cx));
+            view.update(cx, |view, cx| view.welcome(window, cx));
             let closing = view.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
                 let _ = closing.update(cx, |view, cx| view.quit(window, cx));

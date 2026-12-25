@@ -12,7 +12,8 @@ import json
 import math
 import secrets
 import threading
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
@@ -20,13 +21,22 @@ from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
 from core.panels import Panel
-from jarvis_core.console import ConsoleUi
-from jarvis_core.display import Door
 from jarvis_core import own
+from jarvis_core.console import ConsoleUi
 from jarvis_core.copied import Copied
+from jarvis_core.display import Door
 from jarvis_core.records import Button, Record, Records, Sheet, Watch
-from jarvis_core.settings import Page, Refused, Setting, Settings, _t
+from jarvis_core.settings import (
+    Page,
+    Refused,
+    Setting,
+    Settings,
+    _t,
+    check_gemini_key,
+)
 
+# The orb does not move for less; see desktop/crates/app/src/orb.rs.
+_SILENCE = 0.02
 _STATES: dict[str, m.State] = {
     "SLEEPING": "sleeping",
     "LISTENING": "listening",
@@ -97,6 +107,12 @@ def _buttons(buttons: tuple[Button, ...]) -> list[m.RecordButton]:
     return [m.RecordButton(**vars(button)) for button in buttons]
 
 
+def _tell_failure(done: Future) -> None:
+    """Without this nobody would know why nothing happens."""
+    if not done.cancelled() and (problem := done.exception()):
+        print(f"[Setup] not shown: {type(problem).__name__}: {problem}", flush=True)
+
+
 class RemoteUi(ConsoleUi):
     def __init__(
         self,
@@ -109,6 +125,7 @@ class RemoteUi(ConsoleUi):
     ) -> None:
         super().__init__(io.StringIO(), chat_file, ready, assistant_name=assistant_name)
         self._state: m.State = "sleeping"
+        self._silent = False  # the window was told so last
         # The core sets its callbacks one by one while it is being built, so
         # their presence does not mean that they can be called.
         self._started = False
@@ -120,6 +137,9 @@ class RemoteUi(ConsoleUi):
         self._changes = ThreadPoolExecutor(1, "settings")
         self._slow_changes: set[str] = set()
         self._look: m.Look | None = None
+        self._setup: Any = None
+        self._new = not ready()  # the window begins with the first start
+        self._checking = threading.Lock()
         self._records = Records(self)
         self._copied = Copied(self.show_content, lambda: self.auth_locked)
         self._watch = Watch(
@@ -141,6 +161,9 @@ class RemoteUi(ConsoleUi):
 
         trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
         self._started = True
+        if self._new:  # what the window was told is from before the setup
+            with self._gateway.lock:
+                self._gateway.emit(self.snapshot())
 
     def close(self) -> None:
         self._gateway.emit(m.Closing())
@@ -151,7 +174,8 @@ class RemoteUi(ConsoleUi):
     # ── commands ─────────────────────────────────────────────────────────────
 
     def command(self, message: m.Message) -> None:
-        if not self._started and not isinstance(message, m.Shutdown):
+        before = (m.Shutdown, m.OpenSetup, m.CheckModel, m.FinishSetup)
+        if not self._started and not isinstance(message, before):
             raise CommandError("not_ready", "JARVIS is still starting.")
         match message:
             case m.Send(text=text, chat_id=chat_id):
@@ -209,6 +233,17 @@ class RemoteUi(ConsoleUi):
             case m.ChangeSetting(id=setting, value=value):
                 self._not_locked()
                 self._changes.submit(self._change_setting, setting, value)
+            case m.OpenSetup(language=language):
+                self._not_locked()
+                self._changes.submit(self._show_setup, language).add_done_callback(
+                    _tell_failure
+                )
+            case m.CheckModel():
+                self._not_locked()
+                self._beside(self._check_model, message)
+            case m.FinishSetup():
+                self._not_locked()
+                self._beside(self._finish_setup, message)
             case m.OpenRecords(page=page, id=record):
                 self._not_locked()
                 self._watch.open(page, record)
@@ -301,6 +336,99 @@ class RemoteUi(ConsoleUi):
         # The running conversation takes a new name when it next connects.
         self._names.add(get_assistant_name().casefold())
         self._gateway.emit(m.SettingsShown(language=get_ui_language(), pages=pages))
+
+    # ── the first start ──────────────────────────────────────────────────────
+
+    def _beside(self, work: Callable[[Any], None], message: m.Message) -> None:
+        """A model on this computer may need minutes for its first answer."""
+
+        def run() -> None:
+            try:
+                work(message)
+            finally:
+                self._checking.release()
+
+        if not self._checking.acquire(blocking=False):
+            raise CommandError("failed", _t("A model is being checked."))
+        threading.Thread(target=run, daemon=True, name="setup").start()
+
+    def _in(self, language: str) -> Callable[..., str]:
+        """The words of a language that is not stored yet."""
+        from memory.translations import translate
+
+        return lambda text, **values: translate(text, language, **values)
+
+    def _show_setup(self, language: str) -> None:
+        from jarvis_core import setup
+        from jarvis_core.setup_view import offer
+        from memory.config_manager import get_ui_language
+        from memory.translations import LANGUAGES
+
+        began = time.monotonic()
+        if language not in LANGUAGES:
+            language = get_ui_language()
+        t = self._in(language)
+        if self._setup is None:
+            self._setup = setup.Setup(t, check_gemini_key)
+        self._setup.speak(t)
+        self._gateway.emit(offer(t, language, only_model=self._started))
+        print(f"[Setup] shown after {time.monotonic() - began:.1f} s", flush=True)
+
+    def show_setup(self) -> None:
+        """From the settings, whose thread is not the one that asks."""
+        from memory.config_manager import get_ui_language
+
+        self._show_setup(get_ui_language())
+
+    def _check_model(self, asked: m.CheckModel) -> None:
+        from jarvis_core.setup import Checked, Choice
+
+        try:
+            choice = Choice(asked.model, asked.key, asked.address, asked.name)
+            if self._setup is None:
+                raise CommandError("not_ready", "The setup is not open.")
+            told = self._setup.check(choice)
+        except Exception as exc:  # the text could hold the key
+            print(f"[Setup] check of {asked.model[:40]}: {type(exc).__name__}")
+            told = Checked(False, _t("The check failed. See the log."))
+        self._gateway.emit(
+            m.SetupChecked(
+                ok=told.ok,
+                text=told.text,
+                models=list(told.models[:2000]),
+                name=told.name[:200],
+                warning=told.warning,
+            )
+        )
+
+    def _finish_setup(self, asked: m.FinishSetup) -> None:
+        from jarvis_core.setup import Choice
+
+        text = ""
+        try:
+            choice = Choice(asked.model, asked.key, asked.address, asked.name)
+            if self._setup is None:
+                raise CommandError("not_ready", "The setup is not open.")
+            if self._started:
+                self._setup.change_model(choice)
+                self._settings.engine_changed()
+            else:
+                self._setup.finish(
+                    choice,
+                    language=asked.language,
+                    country=asked.country,
+                    system=asked.system,
+                    control=asked.control,
+                    agreed=asked.agreed,
+                    consent=asked.consent,
+                )
+            self._setup = None  # it held the key
+        except Refused as exc:
+            text = str(exc)
+        except Exception as exc:
+            print(f"[Setup] not kept: {type(exc).__name__}")
+            text = _t("It could not be saved. See the log.")
+        self._gateway.emit(m.SetupKept(ok=not text, text=text))
 
     def _change_setting(self, id: str, value: str) -> None:
         if self.auth_locked:
@@ -451,7 +579,13 @@ class RemoteUi(ConsoleUi):
                     self._gateway.emit(m.StateChanged(state=known))
 
     def set_audio_level(self, level: float) -> None:
-        self._gateway.emit(m.Level(value=min(1.0, max(0.0, float(level)))))
+        """Many times a second, so only what the window can show is sent: it
+        has no use for a voice while asleep, nor for silence after silence."""
+        level = min(1.0, max(0.0, float(level)))
+        silent = level < _SILENCE or self._state == "sleeping"
+        if not (silent and self._silent):
+            self._silent = silent
+            self._gateway.emit(m.Level(value=0.0 if silent else level))
 
     # ── what the core shows ──────────────────────────────────────────────────
 
@@ -720,6 +854,7 @@ class RemoteUi(ConsoleUi):
 
     def prompt_reconfig(self) -> None:
         self._gateway.emit(m.SetupNeeded())
+        self._changes.submit(self.show_setup)
 
     def show_settings(self) -> None:
         self._gateway.emit(m.SettingsAsked())

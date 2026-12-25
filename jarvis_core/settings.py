@@ -64,7 +64,7 @@ class Settings:
     def __init__(self, ui: Any) -> None:
         self._ui = ui  # its callbacks tell the running assistant
         self._once: dict[tuple[str, str], str] = {}
-        self._models = Models(self._engine_changed)
+        self._models = Models(self.engine_changed, getattr(ui, "show_setup", None))
         self._apps = Apps(lambda: self._tell("on_connected_apps_changed"))
         self._phone: tuple[float, tuple] = (0.0, ())  # until when, what to show
 
@@ -224,6 +224,13 @@ class Settings:
                         look["offers"],
                         lambda on: c.save_look(offers=on),
                         "Copy a phrase, and small buttons appear at the pointer: fix, shorten, translate, explain, reply. The text goes to the model only when you press one. After three times unused they rest for ten minutes.",
+                    ),
+                    _toggle(
+                        "sounds",
+                        "Sounds of the interface",
+                        look["sounds"],
+                        lambda on: c.save_look(sounds=on),
+                        "Short and quiet: the greeting, the steps of the setup, finished. Never while you or JARVIS are speaking.",
                     ),
                     _toggle(
                         "brief",
@@ -413,7 +420,7 @@ class Settings:
 
         backup = c.backup_and_reset_settings()
         gemini.api_key(refresh=True)
-        self._engine_changed()
+        self.engine_changed()
         return _t(
             "The settings are as they were at first. The old ones are in {path}. Restart JARVIS.",
             path=backup,
@@ -517,10 +524,10 @@ class Settings:
         else:
             c.clear_gemini_key()
         gemini.api_key(refresh=True)
-        self._engine_changed()
+        self.engine_changed()
         return _t("Saved.") if key.strip() else _t("Removed.")
 
-    def _engine_changed(self) -> None:
+    def engine_changed(self) -> None:
         from providers import registry
 
         registry.reset()

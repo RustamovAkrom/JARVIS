@@ -32,13 +32,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from core import agreement
 from memory.translations import LANGUAGES, translate
 from gui.themes.tokens import C
 from gui.components.country_options import country_options, detect_country_code
 from memory.config_manager import get_country_code
 
-AGREEMENT_VERSION = "1.0"
-PRIVACY_NOTICE_VERSION = "1.0"
+AGREEMENT_VERSION = agreement.VERSION
+PRIVACY_NOTICE_VERSION = agreement.PRIVACY_VERSION
 GOOGLE_AI_STUDIO_URL = "https://aistudio.google.com/apikey"
 
 _COMPUTER_CHOICES = (
@@ -473,38 +474,8 @@ class OnboardingDialog(QDialog):
         layout.addStretch(1)
 
     def _agreement_html(self) -> str:
-        sections = (
-            (
-                "Use of the application",
-                "JARVIS is a desktop assistant. Use it only for lawful purposes. You are responsible for the prompts, commands, files and actions you initiate.",
-            ),
-            (
-                "Cloud processing",
-                "When Gemini Live is used, text, voice audio and other content you submit may be processed by Google under Google's terms and privacy policy. JARVIS does not operate Google's service.",
-            ),
-            (
-                "Local data and credentials",
-                "Settings, memories and logs are stored in your local JARVIS profile. Your Gemini API key is stored in the local configuration file. Protect your device account and do not share that file.",
-            ),
-            (
-                "Computer access",
-                "Screen capture, pointer, keyboard and clipboard capabilities are optional. Keep them disabled unless needed. JARVIS must operate within the permissions you grant; review sensitive actions before confirming them.",
-            ),
-            (
-                "Limitations and third-party terms",
-                "AI output may be incorrect or incomplete. Verify important information and review actions before changing files, accounts or systems. You must follow Google's Gemini terms and applicable laws. You can revoke your API key in Google AI Studio.",
-            ),
-            (
-                "Your choices and local data",
-                "You can change optional computer permissions in Settings, clear saved conversations and memories using the available controls, and remove local JARVIS profile data from your device. Removing profile data may delete settings, conversations, memories and logs.",
-            ),
-            (
-                "Notice",
-                "This is a basic in-app agreement and privacy notice, not a substitute for a complete published EULA or privacy policy.",
-            ),
-        )
         parts = []
-        for title, body in sections:
+        for title, body in agreement.SECTIONS:
             parts.append(f"<h3>{self._t(title)}</h3><p>{self._t(body)}</p>")
         parts.append(f'<p><a href="{GOOGLE_AI_STUDIO_URL}">Google AI Studio</a></p>')
         return (

@@ -48,10 +48,14 @@ import json
 import re
 import sys
 import time
-from typing import Any, AsyncIterator, Optional
+from collections.abc import AsyncIterator
+from typing import Any
+
+from core.i18n import t
 
 from . import schema
 from .base import DEFAULT_CAPS, FunctionCall, Msg
+from .llm_openai import _unpaid
 
 # How much conversation to carry. Gemini Live compresses its own context with a
 # sliding window server-side; a stateless chat API has no such thing, so the
@@ -147,7 +151,7 @@ class PipelineEngine:
         # main.py already built for the Live session — same prompt, same tools,
         # same identity, same memory. Nothing is composed twice.
         self._system = ""
-        self._tools: Optional[list] = None
+        self._tools: list | None = None
         self._declarations: list = []
         if config is not None:
             self._read_config(config)
@@ -166,7 +170,7 @@ class PipelineEngine:
                 continue
             self._history.append({"role": role, "content": content})
         self._queue: asyncio.Queue = asyncio.Queue()
-        self._gen: Optional[asyncio.Task] = None
+        self._gen: asyncio.Task | None = None
         self._closed = False
         # Tool calls handed out and not yet answered. A model that emits two
         # calls in one turn must have BOTH answered before the next generation,
@@ -269,7 +273,10 @@ class PipelineEngine:
                 break
         while cut < len(self._history) and self._history[cut].get("role") == "tool":
             cut += 1
-        return self._history[cut:]
+        # Several services want a conversation to begin with the person.
+        asked = (i for i in range(cut, len(self._history)))
+        first = next((i for i in asked if self._history[i]["role"] == "user"), cut)
+        return self._history[first:]
 
     # ── the four methods main.py calls ───────────────────────────────────────
     async def send_realtime_input(self, *, audio) -> None:
@@ -480,6 +487,7 @@ class PipelineEngine:
     async def _generate(self) -> None:
         said: list[str] = []
         calls: list[FunctionCall] = []
+        thoughts: dict[str, str] = {}  # handed back to services that ask for them
         t0 = time.monotonic()
         first_word = None
         thinking = _ReasoningFilter()
@@ -505,8 +513,19 @@ class PipelineEngine:
                         said.append(sentence)
                         await self._emit(Msg.said(sentence))
                         await self._speak(sentence)
+                if ev.get("thoughts"):
+                    thoughts["reasoning_content"] = ev["thoughts"]
                 if ev.get("tool_calls"):
                     calls.extend(ev["tool_calls"])
+
+            if self._tools and not getattr(self._llm, "caps", {}).get("tools", True):
+                self._tools = None
+                self._log(
+                    "WARN: "
+                    + t(
+                        "This model cannot use tools: it talks, but it cannot do anything on the computer. Another model can be chosen in the settings."
+                    )
+                )
 
             pending += thinking.flush()
             if pending.strip():
@@ -551,6 +570,7 @@ class PipelineEngine:
                             {
                                 "role": "assistant",
                                 "content": None,
+                                **thoughts,
                                 "tool_calls": [
                                     {
                                         "id": c.id,
@@ -605,6 +625,7 @@ class PipelineEngine:
                 entry: dict[str, Any] = {
                     "role": "assistant",
                     "content": text or None,
+                    **thoughts,
                     "tool_calls": [
                         {
                             "id": c.id,
@@ -642,7 +663,7 @@ class PipelineEngine:
 
             self._tick("llm", time.monotonic() - t0, first_word, text)
             if text:
-                self._history.append({"role": "assistant", "content": text})
+                self._history.append({"role": "assistant", "content": text, **thoughts})
 
             self._log(f"SYS: replied in {time.monotonic() - t0:.1f}s")
             self._print_timing()
@@ -750,8 +771,7 @@ class PipelineEngine:
                 row(
                     "hear",
                     t["stt"],
-                    f"{t.get('heard_s', 0):.1f}s of speech"
-                    f"  |  {_name_of(self._stt)}",
+                    f"{t.get('heard_s', 0):.1f}s of speech  |  {_name_of(self._stt)}",
                 )
             )
         if "llm" in t:
@@ -838,8 +858,8 @@ class PipelineEngine:
             dropped = len(content) - len(kept)
             if dropped:
                 kept.append(
-                    f"[an image was attached; this model cannot see "
-                    f"images, so it was not included]"
+                    "[an image was attached; this model cannot see "
+                    "images, so it was not included]"
                 )
             return "\n".join(kept)
         return content
@@ -1157,12 +1177,31 @@ def _failure_line(what: str, exc: Exception) -> str:
     Spoken out loud, so it is a sentence rather than a stack trace — but it says
     which part, because "please try again" on a server that is not running is
     advice that cannot work and wastes the listener's time."""
-    name = type(exc).__name__.lower()
+    name, said = type(exc).__name__.lower(), str(exc)
     if "connect" in name or "timeout" in name:
         return (
-            f"I could not reach {what}. It looks like the server is not "
-            f"running or the address is wrong — the details are in the log."
+            t(
+                "I could not reach my model. Either its program is not running or there is no connection. The details are in the log."
+            )
+            if what == "the language model"
+            else (
+                f"I could not reach {what}. It looks like the server is not "
+                f"running or the address is wrong — the details are in the log."
+            )
         )
+    if what == "the language model":
+        if said.startswith(("401", "403")):
+            return t(
+                "My model did not accept the key. Please check it in the settings."
+            )
+        if said.startswith("402") or _unpaid(said):
+            return t(
+                "The account of my model has no credit left, or its limit is reached."
+            )
+        if said.startswith("429"):
+            return t(
+                "My model has too many requests right now. Please try again in a minute."
+            )
     return f"Something went wrong with {what}. The details are in the log."
 
 
@@ -1229,7 +1268,7 @@ def _stringify(value: Any) -> str:
         return str(value)
 
 
-def _parse_prompt_call(text: str, known: set[str]) -> Optional[FunctionCall]:
+def _parse_prompt_call(text: str, known: set[str]) -> FunctionCall | None:
     """A tool call out of a prompt-mode model's reply.
 
     The model was asked for {"tool": ..., "args": {...}} and nothing else, and
@@ -1256,6 +1295,7 @@ def _parse_prompt_call(text: str, known: set[str]) -> Optional[FunctionCall]:
 def _make(cfg: dict) -> PipelineEngine:
     """Built from the ids stored in the panel, resolved through the registry."""
     from memory.config_manager import get_provider_config
+
     from . import registry
 
     def part(slot: str):

@@ -196,6 +196,42 @@ pub fn overlay(window: &Window, edges: Area) -> impl FnOnce() + 'static {
     }
 }
 
+/// The whole screen that the window is on, also under the taskbar.
+pub fn whole_screen(window: &Window) -> Option<Area> {
+    #[cfg(windows)]
+    return windows::whole_screen(windows::handle(window)?);
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        None
+    }
+}
+
+/// Puts a window over everything at this place; it takes the clicks. To be
+/// called like that of `resize`.
+pub fn cover(window: &Window, edges: Area) -> impl FnOnce() + 'static {
+    #[cfg(windows)]
+    let handle = windows::handle(window);
+    #[cfg(not(windows))]
+    let _ = (window, edges);
+    move || {
+        #[cfg(windows)]
+        if let Some(handle) = handle {
+            windows::put(handle, edges);
+            windows::raise(handle, true);
+        }
+    }
+}
+
+/// The language that the person uses the system in, such as `ru`. The core
+/// knows better, but only after a moment.
+pub fn language() -> String {
+    #[cfg(windows)]
+    return windows::language();
+    #[cfg(not(windows))]
+    std::env::var("LANG").unwrap_or_default()
+}
+
 /// Changes whenever something is copied, in any program. None where this
 /// cannot be watched.
 pub fn copies() -> Option<u32> {
@@ -260,6 +296,7 @@ mod windows {
     use jarvis_protocol::Corners;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
     use windows_sys::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE,
         DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute,
@@ -357,15 +394,37 @@ mod windows {
         known.then(|| area(&now))
     }
 
+    pub fn language() -> String {
+        // SAFETY: it takes nothing and only reads a number.
+        let id = unsafe { GetUserDefaultUILanguage() };
+        // The lower ten bits are the language, the rest is the country.
+        match id & 0x3ff {
+            0x19 => "ru",
+            0x43 => "uz",
+            _ => "en",
+        }
+        .to_owned()
+    }
+
+    pub fn whole_screen(handle: isize) -> Option<Area> {
+        // SAFETY: any handle is allowed; the nearest screen is the answer.
+        let monitor = unsafe { MonitorFromWindow(handle as HWND, MONITOR_DEFAULTTONEAREST) };
+        about(monitor).map(|screen| area(&screen.rcMonitor))
+    }
+
     /// Without the taskbar.
     fn work_area(monitor: HMONITOR) -> Option<Area> {
+        about(monitor).map(|screen| area(&screen.rcWork))
+    }
+
+    fn about(monitor: HMONITOR) -> Option<MONITORINFO> {
         let mut screen = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
         // SAFETY: a monitor that is gone makes the call fail; `screen` outlives it.
         let known = unsafe { GetMonitorInfoW(monitor, &mut screen) } != 0;
-        known.then(|| area(&screen.rcWork))
+        known.then_some(screen)
     }
 
     /// The screen that the window is on.

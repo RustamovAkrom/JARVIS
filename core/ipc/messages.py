@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 10
+MINOR = 11
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -48,9 +48,10 @@ LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
-WindowsAct = Literal["arrange", "close", "show"]
+WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
+KeyUse = Literal["needed", "optional", "none"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -184,6 +185,41 @@ class ChangeSetting(Message):
     value: Text
 
 
+class OpenSetup(Message):
+    """Ask for the first start, in this language. The answer is `setup.shown`."""
+
+    type = "setup.open"
+    language: Short
+
+
+class CheckModel(Message):
+    """Try this model. The answer is `setup.checked`. An empty name leaves the
+    choice of the model to JARVIS."""
+
+    type = "setup.check"
+    model: Short
+    key: Annotated[str, StringConstraints(max_length=1000), Field(repr=False)]
+    address: Annotated[str, StringConstraints(max_length=500)]
+    name: Short
+
+
+class FinishSetup(Message):
+    """Keep what was chosen. The model has to be the one that was checked last.
+    The answer is `setup.kept`. Once JARVIS is set up only the model counts."""
+
+    type = "setup.finish"
+    model: Short
+    key: Annotated[str, StringConstraints(max_length=1000), Field(repr=False)]
+    address: Annotated[str, StringConstraints(max_length=500)]
+    name: Short
+    language: Short
+    country: Short
+    system: Short
+    control: Short
+    agreed: bool
+    consent: bool
+
+
 class OpenRecords(Message):
     """Show one list, and in it all of one record unless `id` is "". It is sent
     again whenever it changes, until `records.close`."""
@@ -245,6 +281,7 @@ class Look(BaseModel):
     density: int  # of the glass, in percent
     corners: Corners
     tint: Tint
+    sounds: bool
     offers: bool  # what can be done with a text that was just copied
 
 
@@ -539,8 +576,8 @@ class RecordsAsked(Message):
 
 
 class WindowsAsked(Message):
-    """The person asked, in words, to have JARVIS's own windows put in order, or
-    all of them closed."""
+    """The person asked, in words, to have JARVIS's own windows put in order, all
+    of them closed, or the introduction opened."""
 
     type = "windows.asked"
     act: WindowsAct
@@ -600,6 +637,71 @@ class SetupNeeded(Message):
     type = "setup_needed"
 
 
+class SetupModel(BaseModel):
+    """A model that can be chosen, and how to get there step by step."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    name: Text
+    note: Text
+    local: bool  # runs on a computer of the person
+    found: bool  # its program is open on this computer now
+    key: KeyUse
+    link: Text
+    link_name: Text
+    address: Text  # to be typed, beginning with this; "" where it is known
+    steps: list[Text]
+    copy_text: Text  # a command of the steps, to be copied, or ""
+    consent: Text  # what is agreed to with it, "" where nothing leaves
+
+
+class SetupTerm(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    title: Text
+    text: Text
+
+
+class SetupControl(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    value: Short
+    label: Text
+    help: Text
+
+
+class SetupShown(Message):
+    """All of the first start, in one language. What was found out about this
+    computer is chosen already."""
+
+    type = "setup.shown"
+    only_model: bool  # JARVIS is set up; another model is wanted
+    language: Short
+    languages: list[Choice]
+    country: Short
+    system: Short
+    systems: list[Choice]
+    models: list[SetupModel]
+    terms: list[SetupTerm]
+    agree: Text
+    controls: list[SetupControl]
+
+
+class SetupChecked(Message):
+    type = "setup.checked"
+    ok: bool
+    text: Text
+    models: list[Text]
+    name: Short
+    warning: Text
+
+
+class SetupKept(Message):
+    """With `ok` JARVIS starts; the next `snapshot` says that it is there."""
+
+    type = "setup.kept"
+    ok: bool
+    text: Text
+
+
 class Closing(Message):
     type = "closing"
 
@@ -625,6 +727,9 @@ COMMANDS: tuple[type[Message], ...] = (
     CloseRecords,
     ActOnRecord,
     WorkOnCopied,
+    OpenSetup,
+    CheckModel,
+    FinishSetup,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -652,6 +757,9 @@ EVENTS: tuple[type[Message], ...] = (
     Trusted,
     Refused,
     SetupNeeded,
+    SetupShown,
+    SetupChecked,
+    SetupKept,
     Closing,
 )
 

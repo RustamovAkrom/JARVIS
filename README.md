@@ -417,13 +417,13 @@ On Windows, use the Python executable from the project's virtual environment. Br
 
 ### New window (preview, Windows)
 
-A native window in Rust is being built beside the present one. It needs [Rust](https://rustup.rs) and an already configured JARVIS. Close JARVIS first: one profile, one JARVIS.
+A native window in Rust is being built beside the present one. It needs [Rust](https://rustup.rs). The first start greets you, leads through the setup (model, system, terms, language, permissions) and shows what JARVIS can do. Without a cloud service it works with a [model on this computer](docs/local-llm.md). Close JARVIS first: one profile, one JARVIS.
 
 ```powershell
 cargo run --release --manifest-path desktop/Cargo.toml -p jarvis-desktop
 ```
 
-It asks before actions that need your approval. The octagon button, `Ctrl+Alt+F9` or the words "stop everything" end all that JARVIS is doing. Settings, panels and everything else are still in the present window. `Esc` stops an answer, then clears it, then folds the window to the orb.
+It asks before actions that need your approval. The octagon button, `Ctrl+Alt+F9` or the words "stop everything" end all that JARVIS is doing. `Esc` stops an answer, then clears it, then folds the window to the orb.
 
 ## Runtime data and profiles
 
@@ -535,10 +535,6 @@ The test workflow runs on Windows, Ubuntu and macOS. Check the GitHub Actions pa
 | [Gemini configuration](docs/gemini.md) | Gemini Live setup, API keys, model selection and troubleshooting. |
 | [Local and third-party models](docs/local-llm.md) | Local model servers, hosted providers, STT, LLM, TTS and sidecar configuration. |
 | [Plugin guide](docs/plugins.md) | Plugin contract, settings, enable/disable behavior and examples. |
-| [UI settings architecture](docs/ui-settings-architecture.md) | Settings Center architecture and persistence contracts. |
-| [UI functionality inventory](docs/ui-functionality-inventory.md) | Inventory of implemented interface functionality. |
-| [UI control handler map](docs/ui-control-handler-map.md) | Mapping between UI controls and their handlers. |
-| [UI regression checklist](docs/ui-regression-checklist.md) | UI regression checks. |
 | [GitHub Issues](https://github.com/RustamovAkrom/JARVIS/issues) | Bug reports and feature requests. |
 
 ## Contributing

@@ -8,11 +8,13 @@ use jarvis_protocol::{
 };
 
 use crate::book::{self, Book};
+use crate::first::{self, Answer, First, Offer};
 use crate::lesson::{self, Lesson};
 use crate::link::{Link, Update};
 use crate::settings::{self, Settings};
 use crate::sheet::{self, Sheet};
 use crate::style::{SharedPlaces, floating};
+use crate::tour::{self, Act, Tour};
 use crate::words::Language;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,7 +64,30 @@ pub struct Desk {
     lesson: Option<Class>,
     /// Closed by the person; older steps may still arrive until the core agrees.
     lesson_closing: bool,
+    tour: Option<Office<Tour>>,
+    first: Option<Office<First>>,
+    /// The newest offer, for a window that is still being opened.
+    offer: Option<Offer>,
+    /// The core waits for the setup. None until it has said so.
+    new: Option<bool>,
+    /// The greeting is on the screen; everything else comes after it.
+    greeting: bool,
+    /// What JARVIS can do is shown once there is nothing left to set up.
+    tour_next: bool,
+    /// The core is there and can be asked for something.
+    ready: bool,
 }
+
+/// What only the assistant's own window can do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// Put this into the line to type in.
+    Write(String),
+    /// Greet the person once more.
+    Introduce,
+}
+
+impl EventEmitter<Asked> for Desk {}
 
 struct Class {
     view: Option<Entity<Lesson>>,
@@ -89,6 +114,13 @@ impl Desk {
             book: None,
             lesson: None,
             lesson_closing: false,
+            tour: None,
+            first: None,
+            offer: None,
+            new: None,
+            greeting: false,
+            tour_next: false,
+            ready: false,
         }
     }
 
@@ -96,10 +128,22 @@ impl Desk {
         match update {
             Update::Event(event) => self.happen(event.clone(), cx),
             Update::Stopped(_) => {
+                self.ready = false;
+                self.tell_tour(cx);
                 self.end_panels(cx);
                 self.end_lesson(cx);
                 self.close_settings(cx);
                 self.close_book(cx);
+                self.close_first(cx);
+                self.new = None;
+                // Without a core there is nothing to set up now.
+                if std::mem::take(&mut self.tour_next) && !self.greeting {
+                    self.open_tour(cx);
+                }
+            }
+            Update::Refused(Command::CheckModel { .. } | Command::FinishSetup { .. }, problem) => {
+                let text = problem.message.clone();
+                self.with_first(cx, |view, cx| view.failed(text, cx));
             }
             Update::Refused(Command::OpenRecords { .. } | Command::ActOnRecord { .. }, problem) => {
                 let text = problem.message.clone();
@@ -115,8 +159,16 @@ impl Desk {
 
     fn happen(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Snapshot { language, .. } => {
+            Event::Snapshot {
+                language,
+                configured,
+                ..
+            } => {
                 self.language = Language::from_code(&language);
+                self.ready = configured;
+                self.new = Some(!configured);
+                self.proceed(cx);
+                self.tell_tour(cx);
                 // The core ended them together with the earlier connection.
                 self.end_panels(cx);
                 self.end_lesson(cx);
@@ -133,6 +185,7 @@ impl Desk {
             Event::WindowsAsked { act } => match act {
                 WindowsAct::Arrange => self.arrange(cx),
                 WindowsAct::Close => self.close_windows(cx),
+                WindowsAct::Tour => self.open_tour(cx),
                 WindowsAct::Show => {} // the main window does it
             },
             Event::RecordsAsked { page } => self.open_book(Some(page), cx),
@@ -157,6 +210,55 @@ impl Desk {
             }
             Event::RecordTold { ok, text } => {
                 self.with_book(cx, |view, cx| view.told(ok, text, cx));
+            }
+            Event::SetupShown {
+                only_model,
+                language,
+                languages,
+                country,
+                system,
+                systems,
+                models,
+                terms,
+                agree,
+                controls,
+            } => {
+                self.language = Language::from_code(&language);
+                let offer = Offer {
+                    only_model,
+                    language,
+                    languages,
+                    country,
+                    system,
+                    systems,
+                    models,
+                    terms,
+                    agree,
+                    controls,
+                };
+                self.open_first(offer, cx);
+            }
+            Event::SetupChecked {
+                ok,
+                text,
+                models,
+                name,
+                warning,
+            } => {
+                let answer = Answer {
+                    ok,
+                    text,
+                    models,
+                    name,
+                    warning,
+                };
+                self.with_first(cx, |view, cx| view.told(answer, cx));
+            }
+            Event::SetupKept { ok, text } => {
+                if ok && self.new == Some(true) {
+                    self.tour_next = true;
+                }
+                self.with_first(cx, |view, cx| view.kept(ok, text, cx));
             }
             Event::SettingsAsked {} => self.open_settings(cx),
             Event::SettingsShown { language, pages } => {
@@ -290,20 +392,27 @@ impl Desk {
 
     /// Whether there is anything to arrange.
     pub fn has_windows(&self) -> bool {
-        !self.shown.is_empty() || self.lesson.is_some()
+        !self.shown.is_empty() || self.lesson.is_some() || self.tour.is_some()
     }
 
     /// All of them to the front, side by side. The largest one chooses first.
     pub fn arrange(&mut self, cx: &mut Context<Self>) {
         let lesson = self.lesson.as_ref().and_then(|class| class.view.clone());
+        let tour = self.tour.as_ref().and_then(|office| office.view.clone());
         if let Some(lesson) = &lesson {
             lesson.read(cx).make_room();
+        }
+        if let Some(tour) = &tour {
+            tour.read(cx).make_room();
         }
         for one in self.shown.values() {
             one.sheet.read(cx).make_room();
         }
         if let Some(lesson) = lesson {
             lesson.update(cx, |lesson, cx| lesson.settle(cx));
+        }
+        if let Some(tour) = tour {
+            tour.update(cx, |tour, cx| tour.settle(cx));
         }
         for one in self.shown.values() {
             one.sheet.update(cx, |sheet, cx| sheet.settle(cx));
@@ -312,6 +421,7 @@ impl Desk {
 
     /// As if the person had closed each of them.
     fn close_windows(&mut self, cx: &mut Context<Self>) {
+        self.close_tour(cx);
         for name in self.shown.keys().cloned().collect::<Vec<_>>() {
             if let Name::Panel(key) = &name {
                 self.closing.insert(key.clone());
@@ -448,6 +558,204 @@ impl Desk {
         });
     }
 
+    fn tell_tour(&self, cx: &mut Context<Self>) {
+        let (language, ready) = (self.language, self.ready);
+        if let Some(view) = self.tour.as_ref().and_then(|one| one.view.as_ref()) {
+            view.update(cx, |view, cx| view.learn(language, ready, cx));
+        }
+    }
+
+    /// What JARVIS can do, with examples to try.
+    pub fn open_tour(&mut self, cx: &mut Context<Self>) {
+        if let Some(office) = &self.tour {
+            if let Some(view) = office.view.clone() {
+                let window = view.read(cx).window;
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| view.read(cx).raise(window, cx));
+                });
+            }
+            return;
+        }
+        let places = self.places.clone();
+        let desk = cx.weak_entity();
+        let bounds = first_place(tour::first_size(), cx);
+        let opened = cx.open_window(floating(bounds), move |window, cx| {
+            // The core may have told something while it was being opened.
+            let known = desk.read_with(cx, |desk, _| (desk.language, desk.ready));
+            let (language, ready) = known.unwrap_or((Language::English, false));
+            let view = cx.new(|cx| Tour::new(language, ready, desk.clone(), places, window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(office) = &mut desk.tour {
+                    office.view = Some(view.clone());
+                }
+            });
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the introduction could not be opened: {error}");
+                let _ = desk.update(cx, |desk, cx| desk.tour_closed(cx));
+            }
+        });
+        self.tour = Some(Office {
+            view: None,
+            _opening: opening,
+        });
+        cx.notify();
+    }
+
+    // ── the first start ──────────────────────────────────────────────────────
+
+    pub fn wait_for_greeting(&mut self) {
+        self.greeting = true;
+    }
+
+    /// First the setup, if there is one, and then what JARVIS can do.
+    pub fn after_greeting(&mut self, cx: &mut Context<Self>) {
+        self.greeting = false;
+        self.tour_next = true;
+        self.proceed(cx);
+    }
+
+    fn proceed(&mut self, cx: &mut Context<Self>) {
+        if self.greeting || self.first.is_some() {
+            return;
+        }
+        match self.new {
+            Some(true) => self.set_up(cx),
+            Some(false) if std::mem::take(&mut self.tour_next) => self.open_tour(cx),
+            _ => {}
+        }
+    }
+
+    /// Asks the core for the setup; its answer opens the window.
+    pub fn set_up(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = self.first.as_ref().and_then(|office| office.view.clone()) {
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| view.read(cx).raise(window, cx));
+            });
+            return;
+        }
+        let language = match self.language {
+            Language::English => "en",
+            Language::Russian => "ru",
+            Language::Uzbek => "uz",
+        };
+        let language = language.to_owned();
+        self.link.send(Command::OpenSetup { language });
+    }
+
+    fn with_first(
+        &self,
+        cx: &mut Context<Self>,
+        what: impl FnOnce(&mut First, &mut Context<First>),
+    ) {
+        if let Some(view) = self.first.as_ref().and_then(|one| one.view.as_ref()) {
+            view.update(cx, what);
+        }
+    }
+
+    fn open_first(&mut self, offer: Offer, cx: &mut Context<Self>) {
+        self.offer = Some(offer.clone());
+        if let Some(office) = &self.first {
+            if let Some(view) = office.view.clone() {
+                let window = view.read(cx).window;
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        view.update(cx, |view, cx| view.show(offer, window, cx));
+                    });
+                });
+            }
+            return;
+        }
+        let (link, places) = (self.link.clone(), self.places.clone());
+        let desk = cx.weak_entity();
+        let bounds = first_place(first::first_size(), cx);
+        let opened = cx.open_window(floating(bounds), move |window, cx| {
+            let newest = desk.read_with(cx, |desk, _| desk.offer.clone());
+            let offer = newest.ok().flatten().unwrap_or(offer);
+            let view = cx.new(|cx| First::new(offer, link, desk.clone(), places, window, cx));
+            let _ = desk.update(cx, |desk, _| {
+                if let Some(office) = &mut desk.first {
+                    office.view = Some(view.clone());
+                }
+            });
+            window.activate_window();
+            cx.new(|cx| base::Root::new(view, window, cx).bg(transparent_black()))
+        });
+        let opening = cx.spawn(async move |desk, cx| {
+            if let Err(error) = opened.await {
+                eprintln!("the setup could not be opened: {error}");
+                let _ = desk.update(cx, |desk, cx| desk.first_closed(cx));
+            }
+        });
+        self.first = Some(Office {
+            view: None,
+            _opening: opening,
+        });
+        cx.notify();
+    }
+
+    /// It was finished, or the person closed it; the window goes by itself.
+    pub fn first_closed(&mut self, cx: &mut Context<Self>) {
+        self.first = None;
+        self.offer = None;
+        // Closed before the end it is not opened again by itself.
+        if self.new == Some(false) {
+            self.proceed(cx);
+        }
+        cx.notify();
+    }
+
+    fn close_first(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = self.first.take().and_then(|office| office.view) {
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.go_back(window, cx));
+                });
+            });
+        }
+    }
+
+    /// The person closed it; the window goes by itself.
+    pub fn tour_closed(&mut self, cx: &mut Context<Self>) {
+        self.tour = None;
+        cx.notify();
+    }
+
+    fn close_tour(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = self.tour.take().and_then(|office| office.view) {
+            let window = view.read(cx).window;
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |view, cx| view.go_back(window, cx));
+                });
+            });
+        }
+    }
+
+    pub fn try_example(&mut self, act: Act, text: String, cx: &mut Context<Self>) {
+        match act {
+            Act::Say => self.link.send(Command::Send {
+                text,
+                chat_id: None,
+            }),
+            Act::Write => cx.emit(Asked::Write(text)),
+            Act::Settings => self.open_settings(cx),
+        }
+    }
+
+    pub fn introduce(&mut self, cx: &mut Context<Self>) {
+        cx.emit(Asked::Introduce);
+    }
+
+    /// Known better than by the system, before the core has told it.
+    pub fn speak(&mut self, language: Language) {
+        self.language = language;
+    }
+
     pub fn book_closed(&mut self) {
         self.book = None;
     }
@@ -548,8 +856,20 @@ impl Desk {
             self.close(&name, cx);
         }
         self.end_lesson(cx);
+        self.close_tour(cx);
+        self.close_first(cx);
         self.close_settings(cx);
         self.close_book(cx);
+    }
+
+    #[cfg(test)]
+    pub fn first(&self) -> Option<Entity<First>> {
+        self.first.as_ref()?.view.clone()
+    }
+
+    #[cfg(test)]
+    pub fn tour(&self) -> Option<Entity<Tour>> {
+        self.tour.as_ref()?.view.clone()
     }
 
     #[cfg(test)]

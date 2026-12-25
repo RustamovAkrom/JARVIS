@@ -197,6 +197,9 @@ def test_the_list_of_commands_is_closed():
         "conversation.send",
         "conversation.new",
         "conversation.open",
+        "setup.open",
+        "setup.check",
+        "setup.finish",
         "assistant.interrupt",
         "assistant.stop_everything",
         "assistant.wake",
@@ -447,6 +450,20 @@ def test_the_lists_are_closed_to_a_locked_jarvis(ui, endpoint):
     assert peer.event("records.asked")["payload"] == {"page": "tasks"}
     assert ui.arrange_windows("arrange")
     assert peer.event("windows.asked")["payload"] == {"act": "arrange"}
+    assert ui.arrange_windows("tour")
+    assert peer.event("windows.asked")["payload"] == {"act": "tour"}
+
+
+def test_a_level_is_sent_only_when_the_window_can_show_it(ui, monkeypatch):
+    sent = []
+    monkeypatch.setattr(ui._gateway, "emit", lambda message: sent.append(message))
+    ui._state = "listening"
+    for level in (0.5, 0.01, 0.0, 0.015, 3.0, 0.001):
+        ui.set_audio_level(level)
+    assert [message.value for message in sent] == [0.5, 0.0, 1.0, 0.0]
+    ui._state = "sleeping"
+    ui.set_audio_level(0.8)
+    assert len(sent) == 4
 
 
 def test_the_microphone_is_closed_while_a_video_can_be_heard(ui, endpoint):

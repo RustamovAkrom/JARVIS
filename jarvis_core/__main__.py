@@ -72,7 +72,8 @@ def _run(paths, invitation, given: TextIO) -> int:
         ready_to_start,
     )
 
-    if not ready_to_start():
+    # An interface leads through the setup, see _connected.
+    if invitation is None and not ready_to_start():
         print(
             "JARVIS is not set up yet. Start the desktop application once and "
             "choose a model or enter an API key.",
@@ -88,15 +89,15 @@ def _run(paths, invitation, given: TextIO) -> int:
     except Exception as exc:
         print(f"[Config] Computer control not converted: {type(exc).__name__}")
 
-    from main import JarvisLive
-
     chat_file = paths.config_dir / "ui_chats.json"
     if invitation is None:
+        from main import JarvisLive
+
         return _in_terminal(JarvisLive, chat_file, ready_to_start, given)
-    return _connected(JarvisLive, chat_file, ready_to_start, invitation, given)
+    return _connected(chat_file, ready_to_start, invitation, given)
 
 
-def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
+def _connected(chat_file, ready, invitation, given: TextIO) -> int:
     from core import appidentity, guithread
     from jarvis_core.remote import RemoteUi
 
@@ -106,21 +107,27 @@ def _connected(core, chat_file, ready, invitation, given: TextIO) -> int:
     ui = RemoteUi(
         chat_file, ready, endpoint=invitation.endpoint, secret=invitation.secret
     )
+
+    def watch_parent() -> None:
+        while given.readline():
+            pass
+        ui.closed.set()
+
+    threading.Thread(target=watch_parent, daemon=True, name="parent").start()
     try:
-        jarvis = core(ui)
+        ui.wait_for_api_key()
+        if ui.closed.is_set():
+            return 0
+        from main import JarvisLive
+
+        jarvis = JarvisLive(ui)
         ui.core_started()
         jarvis.listen_for_stop_shortcut()
-
-        def watch_parent() -> None:
-            while given.readline():
-                pass
-            ui.closed.set()
 
         def end_when_asked() -> None:
             ui.closed.wait()
             jarvis.request_shutdown()
 
-        threading.Thread(target=watch_parent, daemon=True, name="parent").start()
         threading.Thread(target=end_when_asked, daemon=True, name="closing").start()
         _beside_qt(jarvis)
     finally:

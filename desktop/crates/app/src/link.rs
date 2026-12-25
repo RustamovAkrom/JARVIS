@@ -193,7 +193,8 @@ fn serve(
                     let _ = updates.send_blocking(Update::Refused(command, problem));
                 }
             }
-            Input::Received(Received::Unknown(_)) => {}
+            // From a newer core, or a mistake; it must be possible to find out.
+            Input::Received(Received::Unknown(name)) => eprintln!("not understood: {name}"),
             Input::Lost => break,
             Input::Quit => {
                 end = End::Quit;

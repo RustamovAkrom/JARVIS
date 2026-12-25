@@ -644,13 +644,18 @@ TOOL_DECLARATIONS = [
         "description": (
             "Puts JARVIS's own open windows (panels, texts, lesson) in order on "
             "the screen so that none covers another, closes them all, or shows "
-            "JARVIS again when its window was put away. Not for "
+            "JARVIS again when its window was put away. tour: opens the "
+            "introduction with examples to press, when the user asks what you "
+            "can do or how to use you; also say it in a sentence or two. Not for "
             "the windows of other programs: that is window_control."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "action": {"type": "STRING", "enum": ["arrange", "close", "show"]}
+                "action": {
+                    "type": "STRING",
+                    "enum": ["arrange", "close", "show", "tour"],
+                }
             },
             "required": ["action"],
         },
@@ -1647,7 +1652,10 @@ class JarvisLive:
             "friendly": "[VOICE], a little warmer and more conversational, without gushing.",
             "technical": "[VOICE], with more engineering detail: causes, figures, trade-offs.",
             "minimal": "[VOICE], in as few words as will do; almost no humour.",
-        }.get(_personality, "Exactly as [VOICE] describes: composed, exact, dryly courteous.")
+        }.get(
+            _personality,
+            "Exactly as [VOICE] describes: composed, exact, dryly courteous.",
+        )
         _response_guidance = {
             "concise": "Prefer concise answers; expand when the task requires it or the user asks.",
             "balanced": "Give enough context to be useful while avoiding unnecessary detail.",
@@ -2219,14 +2227,22 @@ class JarvisLive:
 
     def _tool_arrange_windows(self, args: dict) -> str:
         act = str(args.get("action") or "")
-        if act not in ("arrange", "close", "show"):
-            return "Specify the action: arrange, close or show."
+        if act not in ("arrange", "close", "show", "tour"):
+            return "Specify the action: arrange, close, show or tour."
         if act == "show":
             self.ui.restore_window()
             return "The window is on the screen."
+        if act == "tour":
+            if self.ui.arrange_windows(act):
+                return "The introduction is open: pages with examples to press."
+            return "There is no introduction in this window: tell it in words."
         if not self.ui.arrange_windows(act):
             return "Not done: there are no separate windows here to arrange."
-        return "The windows were closed." if act == "close" else "The windows are in order."
+        return (
+            "The windows were closed."
+            if act == "close"
+            else "The windows are in order."
+        )
 
     _wrote = _asked_to_quit = 0.0  # when; the first is about a typed message
     _heard = ""  # the person's last spoken words

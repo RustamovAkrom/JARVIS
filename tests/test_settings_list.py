@@ -247,6 +247,8 @@ def test_every_setting_has_its_own_id_and_can_be_changed(settings):
 def test_a_change_is_stored_and_read_back(settings, monkeypatch, id, value):
     # The list of plugins comes from the running assistant.
     monkeypatch.setitem(PLUGINS[0], "enabled", id != "plugin:lamp")
+    if id == "engine":
+        change(settings, "gemini_key", KEY)
     before = json.loads(config.CONFIG_FILE.read_text())
     change(settings, id, value)
     assert settings.find(id).value == value
@@ -265,6 +267,7 @@ def test_a_change_is_stored_and_read_back(settings, monkeypatch, id, value):
         ("voice", "Nobody"),
         ("engine", "offline"),
         ("engine", "auto"),
+        ("engine", "online"),  # Gemini, without a key
         ("online_mode", "pipeline"),
         ("model:offline:llm", "openai_compat/groq"),
         ("workspace", "/nowhere/at/all"),

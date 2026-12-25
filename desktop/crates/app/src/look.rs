@@ -327,6 +327,7 @@ pub mod tests {
             corners: Corners::Round,
             tint: Tint::Neutral,
             offers: true,
+            sounds: true,
         }
     }
 

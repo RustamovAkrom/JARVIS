@@ -1,4 +1,5 @@
-//! The orb: a drop of glass that listens, thinks and speaks with its whole body.
+//! The orb: a drop of glass that listens, thinks and speaks with its whole body,
+//! and looks at the person with two small lights.
 //!
 //! It is painted anew only while it moves. At rest it is a still picture.
 
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use gpui_kit::{Hsla, RenderImage, Rgba};
 use jarvis_protocol::State;
 
-use crate::glass::{Canvas, between, film, mix};
+use crate::glass::{Canvas, Color, between, film, mix, seen};
 
 /// Quieter than this is silence, and the orb rests.
 const SILENCE: f32 = 0.02;
@@ -18,6 +19,13 @@ pub const RADIUS: f32 = 0.39;
 const GRID: usize = 40;
 /// The largest that it may become, in radii.
 const REACH: f32 = 1.3;
+/// What an eye is made of.
+const MILK: Color = [0.97, 0.96, 1.0];
+/// Closing and opening again.
+const BLINK: f32 = 0.2;
+/// Being pressed pleases it for this long, being carried surprises it.
+const PLEASED: f32 = 1.6;
+const SURPRISED: f32 = 0.35;
 
 /// How the orb looks. Between two states it passes through everything between.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,24 +39,40 @@ struct Pose {
     light: f32,
     /// How much colour the film has.
     tint: f32,
+    /// How far the eyes are open.
+    open: f32,
+    /// Smiling eyes are two arcs.
+    happy: f32,
+    /// Large eyes are surprised.
+    wide: f32,
+    blush: f32,
 }
 
 impl Pose {
-    fn parts(self) -> [f32; 5] {
-        [self.ear, self.mind, self.talk, self.light, self.tint]
+    fn parts(self) -> [f32; 9] {
+        [
+            self.ear, self.mind, self.talk, self.light, self.tint, self.open, self.happy,
+            self.wide, self.blush,
+        ]
     }
 
-    fn near(self, goal: Pose, part: f32) -> Pose {
-        let (from, to) = (self.parts(), goal.parts());
-        let [ear, mind, talk, light, tint] =
-            std::array::from_fn(|i| from[i] + (to[i] - from[i]) * part);
+    fn of([ear, mind, talk, light, tint, open, happy, wide, blush]: [f32; 9]) -> Pose {
         Pose {
             ear,
             mind,
             talk,
             light,
             tint,
+            open,
+            happy,
+            wide,
+            blush,
         }
+    }
+
+    fn near(self, goal: Pose, part: f32) -> Pose {
+        let (from, to) = (self.parts(), goal.parts());
+        Pose::of(std::array::from_fn(|i| from[i] + (to[i] - from[i]) * part))
     }
 }
 
@@ -64,21 +88,16 @@ pub enum Look {
 
 impl Look {
     fn pose(self) -> Pose {
-        let (ear, mind, talk, light, tint) = match self {
-            Look::Core(State::Listening) => (1.0, 0.0, 0.0, 1.0, 1.0),
-            Look::Core(State::Thinking) => (0.0, 1.0, 0.0, 1.0, 1.0),
-            Look::Core(State::Speaking) => (0.0, 0.0, 1.0, 1.0, 1.0),
-            Look::Core(State::Sleeping | State::Locked) => (0.0, 0.0, 0.0, 0.85, 0.85),
-            Look::Muted => (0.0, 0.0, 0.0, 0.7, 0.15),
-            Look::Away => (0.0, 0.0, 0.0, 0.5, 0.0),
-        };
-        Pose {
-            ear,
-            mind,
-            talk,
-            light,
-            tint,
-        }
+        Pose::of(match self {
+            Look::Core(State::Listening) => [1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.04, 0.0],
+            Look::Core(State::Thinking) => [0.0, 1.0, 0.0, 1.0, 1.0, 0.72, 0.0, 1.0, 0.0],
+            Look::Core(State::Speaking) => [0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.12, 1.0, 0.25],
+            Look::Core(State::Sleeping | State::Locked) => {
+                [0.0, 0.0, 0.0, 0.85, 0.85, 0.0, 0.0, 1.0, 0.2]
+            }
+            Look::Muted => [0.0, 0.0, 0.0, 0.7, 0.15, 0.5, 0.0, 1.0, 0.0],
+            Look::Away => [0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0, 0.0],
+        })
     }
 
     /// It never rests, also in silence.
@@ -94,6 +113,13 @@ pub struct Orb {
     time: f32,
     level: f32,
     shown_level: f32,
+    /// Where it looks: right and up, from -1 to 1. And where it wants to.
+    gaze: [f32; 2],
+    aim: [f32; 2],
+    /// How long these go on.
+    blink: f32,
+    pleased: f32,
+    surprised: f32,
 }
 
 /// The surface at one place: how far out it is, and which way it leans.
@@ -107,6 +133,11 @@ impl Orb {
             time: 0.0,
             level: 0.0,
             shown_level: 0.0,
+            gaze: [0.0; 2],
+            aim: [0.0; 2],
+            blink: 0.0,
+            pleased: 0.0,
+            surprised: 0.0,
         }
     }
 
@@ -128,13 +159,65 @@ impl Orb {
         }
     }
 
+    /// Something is this far to the right and up from its middle, in its radii.
+    pub fn look_at(&mut self, [x, y]: [f32; 2]) {
+        let far = x.hypot(y);
+        let turn = (1.0 - (-far / 2.3).exp()) / far.max(0.001);
+        self.aim = [x * turn, y * turn];
+    }
+
+    /// Whether its eyes are open, so that they can follow something or blink.
+    pub fn is_awake(&self) -> bool {
+        self.goal().open > 0.3
+    }
+
+    pub fn blink(&mut self) {
+        if self.is_awake() {
+            self.blink = BLINK;
+        }
+    }
+
+    pub fn please(&mut self) {
+        self.pleased = PLEASED;
+    }
+
+    pub fn surprise(&mut self) {
+        self.surprised = SURPRISED;
+    }
+
+    fn goal(&self) -> Pose {
+        let mut goal = self.look.pose();
+        if self.surprised > 0.0 {
+            (goal.open, goal.wide) = (1.0, 1.22);
+        } else if self.pleased > 0.0 {
+            (goal.open, goal.happy, goal.wide, goal.blush) = (1.0, 1.0, 1.05, 1.0);
+        }
+        goal
+    }
+
+    /// Who thinks looks up, and from side to side.
+    fn wanted(&self) -> [f32; 2] {
+        if self.look == Look::Core(State::Thinking) && self.pleased <= 0.0 {
+            [(self.time * 0.9).sin() * 0.55, 0.62]
+        } else {
+            self.aim
+        }
+    }
+
     /// Moves on by `seconds`. With `still` it takes its new shape at once.
     pub fn advance(&mut self, seconds: f32, still: bool) {
-        let goal = self.look.pose();
         if still {
-            (self.pose, self.shown_level) = (goal, 0.0);
+            (self.blink, self.pleased, self.surprised) = (0.0, 0.0, 0.0);
+            (self.pose, self.shown_level) = (self.look.pose(), 0.0);
+            (self.gaze, self.aim) = ([0.0; 2], [0.0; 2]);
             return;
         }
+        for left in [&mut self.blink, &mut self.pleased, &mut self.surprised] {
+            *left = (*left - seconds).max(0.0);
+        }
+        let (goal, wanted) = (self.goal(), self.wanted());
+        let turn = 1.0 - (-seconds * 13.0).exp();
+        self.gaze = [0, 1].map(|i| self.gaze[i] + (wanted[i] - self.gaze[i]) * turn);
         let part = 1.0 - (-seconds * 7.0).exp();
         self.pose = self.pose.near(goal, part);
         self.shown_level += (self.level - self.shown_level) * part;
@@ -145,8 +228,11 @@ impl Orb {
 
     /// Whether another picture would look different.
     pub fn moves(&self) -> bool {
-        let (now, goal) = (self.pose.parts(), self.look.pose().parts());
+        let (now, goal) = (self.pose.parts(), self.goal().parts());
+        let turned = [0, 1].map(|i| (self.gaze[i] - self.wanted()[i]).abs());
         self.look.is_busy()
+            || self.blink + self.pleased + self.surprised > 0.0
+            || turned[0].max(turned[1]) > 0.012
             || self.level.max(self.shown_level) > SILENCE
             || now.iter().zip(goal).any(|(a, b)| (a - b).abs() > 0.004)
     }
@@ -213,6 +299,7 @@ impl Orb {
         let mut canvas = Canvas::new(side, side);
         let radius = side as f32 * RADIUS;
         let (pose, drift) = (self.pose, self.time * 0.03);
+        let face = self.face(accent, radius);
         for row in 0..side {
             let v = (side as f32 / 2.0 - row as f32 - 0.5) / radius;
             for column in 0..side {
@@ -253,14 +340,101 @@ impl Orb {
                 let light = std::array::from_fn(|i| {
                     let inside =
                         [0.018, 0.022, 0.05][i] + accent[i] * (0.07 + low * 1.3) * pose.tint;
-                    let film = shine[i] * (rim * 2.6 + 0.12) * pose.light;
-                    let lamp = [0.62, 0.7, 0.72][i] * lamp + [0.35, 0.3, 0.25][i] * strip;
-                    inside + film + lamp * pose.light
+                    inside + shine[i] * (rim * 2.6 + 0.12) * pose.light
                 });
-                canvas.put(column, row, light, cover);
+                let ball = [u * out / far, v * out / far, deep];
+                let color = face.over(ball, seen(light));
+                // The lamp shines on the eyes too, for they are behind the glass.
+                let color = std::array::from_fn(|i| {
+                    let lamp = [0.25, 0.28, 0.29][i] * lamp + [0.35, 0.3, 0.25][i] * strip;
+                    color[i] + lamp * pose.light * (1.0 - color[i] * 0.6)
+                });
+                canvas.put_seen(column, row, color, cover);
             }
         }
         canvas
+    }
+}
+
+/// The eyes, ready to be painted.
+struct Face {
+    /// The turn of the head to the side and up: sine and cosine.
+    side: (f32, f32),
+    up: (f32, f32),
+    /// Half of an eye across, and half of it up as far as it is open.
+    eye: [f32; 2],
+    tall: f32,
+    /// 1 is a line: closed, or an arc of a smile.
+    shut: f32,
+    bend: f32,
+    blush: f32,
+    glow: Color,
+    /// Of a point, in radii.
+    point: f32,
+}
+
+impl Orb {
+    fn face(&self, accent: Color, radius: f32) -> Face {
+        let pose = self.pose;
+        let lid = if self.blink > 0.0 {
+            (self.blink / BLINK * 2.0 - 1.0).abs()
+        } else {
+            1.0
+        };
+        let open = pose.open * lid;
+        Face {
+            side: (self.gaze[0] * 0.46).sin_cos(),
+            up: (self.gaze[1] * 0.4).sin_cos(),
+            eye: [
+                0.14 * pose.wide * (1.0 + 0.18 * (1.0 - open)),
+                (0.26 * pose.wide * open).max(0.018),
+            ],
+            tall: 0.26 * pose.wide,
+            shut: (1.0 - between(0.05, 0.3, open)).max(between(0.35, 0.75, pose.happy)),
+            bend: (between(0.2, 0.6, pose.happy) * 2.0 - 1.0) * 0.1,
+            blush: pose.blush * 0.75,
+            // `accent` was made darker for the light inside.
+            glow: accent.map(f32::sqrt),
+            point: 1.6 / radius,
+        }
+    }
+}
+
+impl Face {
+    /// What is seen at this place of the ball, over `color`.
+    fn over(&self, [x, y, z]: [f32; 3], mut color: Color) -> Color {
+        let (sin, cos) = self.side;
+        let (x, z) = (x * cos - z * sin, x * sin + z * cos);
+        let (sin, cos) = self.up;
+        let (y, z) = (y * cos - z * sin, y * sin + z * cos);
+        if z <= 0.0 {
+            return color;
+        }
+        let point = self.point / z.max(0.3);
+        let cover = |away: f32| (0.5 - away / point).clamp(0.0, 1.0);
+        for side in [-1.0_f32, 1.0] {
+            if self.blush > 0.01 {
+                let far = ((x - side * 0.5) / 0.17).powi(2) + ((y + 0.33) / 0.1).powi(2);
+                color = mix(color, [1.0, 0.5, 0.58], (-far).exp() * self.blush);
+            }
+            let (dx, dy) = (x - side * 0.34, y);
+            let [wide, high] = self.eye;
+            let away = ((dx / wide).hypot(dy / high) - 1.0) * wide.min(high);
+            if self.shut < 1.0 {
+                let glow = (-away.max(0.0) * 11.0).exp() * 0.22 * (1.0 - self.shut);
+                color = [0, 1, 2].map(|i| color[i] + self.glow[i] * glow);
+                let warm = self.glow.map(|part| part * 0.45 + 0.6);
+                let eye = mix(MILK, warm, between(0.3, -1.2, dy / self.tall) * 0.55);
+                color = mix(color, eye, cover(away) * (1.0 - self.shut));
+            }
+            if self.shut > 0.0 {
+                let arc = 1.0 - (dx / 0.17).powi(2);
+                let off = dy - self.bend * arc + self.bend * 0.4;
+                let line = (off.abs() * 0.72 - 0.024).max(dx.abs() - 0.165);
+                color = mix(color, MILK, cover(line) * self.shut);
+            }
+        }
+        color
     }
 }
 
@@ -334,6 +508,68 @@ mod tests {
     }
 
     #[test]
+    fn it_looks_at_something_and_then_rests() {
+        let mut orb = Orb::new();
+        orb.show(Look::Core(State::Listening));
+        after(&mut orb, 3.0);
+        orb.look_at([-30.0, 0.0]);
+        assert!(orb.moves());
+        after(&mut orb, 2.0);
+        assert!(!orb.moves());
+        assert!(orb.gaze[0] < -0.9 && orb.gaze[1] == 0.0);
+        // The nearer, the less it has to turn.
+        orb.look_at([0.0, 0.3]);
+        after(&mut orb, 2.0);
+        assert!((0.0..0.2).contains(&orb.gaze[1]));
+    }
+
+    #[test]
+    fn the_light_of_the_eyes_follows_the_gaze() {
+        let accent = gpui_kit::hsla(0.7, 0.8, 0.6, 1.0);
+        let middle = |aim| {
+            let mut orb = Orb::new();
+            orb.show(Look::Core(State::Listening));
+            orb.look_at(aim);
+            after(&mut orb, 3.0);
+            let picture = orb.paint(120, accent);
+            let bright = (0..120 * 120)
+                .map(|i| (i % 120, i / 120))
+                .filter(|&(x, y)| picture.seen(x, y).iter().all(|&part| part > 200));
+            let (mut count, mut sum) = (0, 0);
+            for (x, _) in bright {
+                (count, sum) = (count + 1, sum + x);
+            }
+            assert!(count > 100, "{count}");
+            sum as f32 / count as f32
+        };
+        let (left, ahead, right) = (middle([-9.0, 0.0]), middle([0.0; 2]), middle([9.0, 0.0]));
+        assert!(
+            left + 8.0 < ahead && ahead + 8.0 < right,
+            "{left} {ahead} {right}"
+        );
+    }
+
+    #[test]
+    fn it_blinks_only_awake_and_is_pleased_for_a_while() {
+        let mut orb = Orb::new();
+        orb.show(Look::Core(State::Sleeping));
+        after(&mut orb, 3.0);
+        orb.blink();
+        assert!(!orb.moves(), "closed eyes do not blink");
+        orb.please();
+        after(&mut orb, 1.0);
+        assert!(orb.pose.happy > 0.9 && orb.is_awake());
+        after(&mut orb, 3.0);
+        assert!(!orb.moves() && !orb.is_awake());
+        orb.show(Look::Core(State::Listening));
+        after(&mut orb, 3.0);
+        orb.blink();
+        assert!(orb.moves());
+        after(&mut orb, 0.3);
+        assert!(!orb.moves());
+    }
+
+    #[test]
     fn it_stays_inside_its_frame() {
         for look in EVERY {
             let mut orb = Orb::new();
@@ -362,6 +598,8 @@ mod tests {
     fn with_reduced_motion_it_changes_at_once() {
         let mut orb = Orb::new();
         orb.show(Look::Core(State::Listening));
+        orb.please();
+        orb.look_at([5.0, 5.0]);
         orb.advance(0.0, true);
         assert!(!orb.moves());
     }
@@ -373,7 +611,7 @@ mod tests {
         let mut orb = Orb::new();
         orb.show(Look::Core(State::Speaking));
         let accent = gpui_kit::hsla(0.52, 0.8, 0.58, 1.0);
-        for side in [75, 95, 120, 190] {
+        for side in [80, 100, 140, 190, 340] {
             let start = std::time::Instant::now();
             for _ in 0..200 {
                 orb.hear(0.7);

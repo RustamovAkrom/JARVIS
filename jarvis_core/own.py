@@ -26,6 +26,7 @@ OWN = (
     "scale",
     "folds",
     "offers",
+    "sounds",
     # the person
     "language",
     "country",

@@ -11,13 +11,15 @@ use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
 
 use crate::copied::Copied;
-use crate::desk::Desk;
+use crate::desk::{Asked, Desk};
+use crate::intro;
 use crate::link::{Link, Update};
 use crate::look::{self, Colors, dp};
 use crate::orb::{self, Orb};
-use crate::places::ASSISTANT;
+use crate::places::{ASSISTANT, Spot};
 use crate::platform::{self, Hold};
 use crate::prose::prose;
+use crate::sound::{self, Sound};
 use crate::style::{
     MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen, tool,
     width_on,
@@ -56,6 +58,44 @@ pub fn first_size() -> Size<Pixels> {
 
 type Quit = Box<dyn FnOnce(&mut App)>;
 
+/// How often the pointer is looked for: while it moves, while it rests, and
+/// while the eyes are closed or cannot be seen.
+const FOLLOWING: Duration = Duration::from_millis(45);
+const WAITING: Duration = Duration::from_millis(150);
+const NOT_LOOKING: Duration = Duration::from_millis(600);
+/// Nobody is there to be looked at when the pointer has rested for so long.
+const LEFT_ALONE: Duration = Duration::from_secs(25);
+
+/// What the eyes of the orb look at, and when they blink next.
+struct Eyes {
+    pointer: Option<Spot>,
+    moved: Instant,
+    blink: Instant,
+}
+
+impl Eyes {
+    fn new() -> Eyes {
+        let now = Instant::now();
+        Eyes {
+            pointer: None,
+            moved: now,
+            blink: now,
+        }
+    }
+
+    /// True when it is time to blink. The next time is two to six seconds away.
+    fn blinks(&mut self, now: Instant) -> bool {
+        if now < self.blink {
+            return false;
+        }
+        // Nobody can tell that this is not quite by chance.
+        let chance = std::time::UNIX_EPOCH.elapsed();
+        let chance = chance.map_or(0, |since| since.subsec_micros() % 4000);
+        self.blink = now + Duration::from_millis(2000 + u64::from(chance));
+        true
+    }
+}
+
 pub struct Assistant {
     link: Link,
     pub talk: Talk,
@@ -66,6 +106,7 @@ pub struct Assistant {
     pub folded: bool,
     drawn: Option<Instant>,
     frame: Option<Task<()>>,
+    eyes: Eyes,
     /// Folds the window when nobody has used it for a while.
     unused: Option<Task<()>>,
     /// Since when the question can be seen.
@@ -83,6 +124,17 @@ pub struct Assistant {
     /// Not on the screen; only the picture beside the clock is.
     away: bool,
     _subscriptions: Vec<Subscription>,
+}
+
+/// Does it in the window of the assistant. Not `update_in`: that asks which
+/// window showed the assistant last, and after the greeting, which shows it too
+/// and is gone then, the answer is none.
+fn in_window<R>(
+    this: &WeakEntity<Assistant>,
+    cx: &mut AsyncWindowContext,
+    act: impl FnOnce(&mut Assistant, &mut Window, &mut Context<Assistant>) -> R,
+) -> Result<R> {
+    cx.update(|window, cx| this.update(cx, |this, cx| act(this, window, cx)))?
 }
 
 impl Assistant {
@@ -110,13 +162,16 @@ impl Assistant {
                 this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
-                this.placement.moved(window, cx);
+                if this.placement.moved(window, cx) && !this.still {
+                    this.orb.surprise();
+                    cx.notify();
+                }
             }),
         ];
         follow_theme(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(update) = updates.recv().await {
-                let known = this.update_in(cx, |this, window, cx| this.learn(update, window, cx));
+                let known = in_window(&this, cx, |this, window, cx| this.learn(update, window, cx));
                 if known.is_err() {
                     break;
                 }
@@ -127,14 +182,22 @@ impl Assistant {
         let copied = cx.new(|_| Copied::new(link.clone(), places.clone()));
         // The button to arrange the windows is there while there are any.
         cx.observe(&desk, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&desk, window, |this, _, asked, window, cx| match asked {
+            Asked::Write(text) => this.write(text, window, cx),
+            Asked::Introduce => this.introduce(window, cx),
+        })
+        .detach();
+        let language = Language::from_code(&platform::language());
+        desk.update(cx, |desk, _| desk.speak(language));
         let mut this = Assistant {
-            talk: Talk::new(Language::English),
+            talk: Talk::new(language),
             orb: Orb::new(),
             painted: None,
             input,
             folded: false,
             drawn: None,
             frame: None,
+            eyes: Eyes::new(),
             unused: None,
             asked: None,
             still: platform::wants_stillness(),
@@ -159,6 +222,132 @@ impl Assistant {
         self.copied.update(cx, |copied, cx| copied.watch(cx));
     }
 
+    /// Not in tests: it looks at the real pointer.
+    pub fn open_eyes(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut wait = WAITING;
+            loop {
+                cx.background_executor().timer(wait).await;
+                let next = this.update(cx, |this, cx| {
+                    this.look_at(platform::pointer(), Instant::now(), cx)
+                });
+                match next {
+                    Ok(next) => wait = next,
+                    Err(_) => break,
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Turns the eyes to the pointer, and says when to look again.
+    fn look_at(&mut self, pointer: Option<Spot>, now: Instant, cx: &mut Context<Self>) -> Duration {
+        let orb = self.places.borrow().orb();
+        let (Some(pointer), Some(([x, y], radius))) = (pointer, orb) else {
+            return NOT_LOOKING;
+        };
+        if self.still || self.away || !self.orb.is_awake() {
+            return NOT_LOOKING;
+        }
+        let rested = !self.orb.moves();
+        if self.eyes.pointer.replace(pointer) != Some(pointer) {
+            self.eyes.moved = now;
+        }
+        self.orb.look_at([
+            (pointer.0 as f32 - x) / radius,
+            (y - pointer.1 as f32) / radius,
+        ]);
+        let resting = now - self.eyes.moved;
+        if resting < LEFT_ALONE && self.eyes.blinks(now) {
+            self.orb.blink();
+        }
+        // While it moves, the next picture is already on its way.
+        if rested && self.orb.moves() {
+            cx.notify();
+        }
+        if resting < NOT_LOOKING {
+            FOLLOWING
+        } else {
+            WAITING
+        }
+    }
+
+    /// Greets a person who is here for the first time.
+    pub fn welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.places.borrow_mut().first_time("welcome") {
+            self.introduce(window, cx);
+        }
+    }
+
+    /// The greeting, and after it the window that tells what JARVIS can do.
+    fn introduce(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let screen = platform::whole_screen(window);
+        let (Some(screen), false) = (screen, self.still) else {
+            self.desk.update(cx, |desk, cx| desk.after_greeting(cx));
+            return;
+        };
+        self.desk.update(cx, |desk, _| desk.wait_for_greeting());
+        // It must not be taken for something that was said.
+        let heard = !self.talk.hears();
+        if heard {
+            sound::prepare(Sound::Greeting);
+        }
+        self.go(false, window, cx);
+        // The orb comes to its place in the greeting, and is seen only then.
+        platform::veil(window, true);
+        let accent = Colors::of(window).live;
+        cx.spawn_in(window, async move |this, cx| {
+            // Where that is, is known once the window has been painted.
+            for _ in 0..40 {
+                let known = this.read_with(cx, |this, _| this.places.borrow().orb().is_some());
+                if known.unwrap_or(true) {
+                    break;
+                }
+                cx.background_executor().timer(FRAME * 2).await;
+            }
+            let _ = in_window(&this, cx, |this, window, cx| {
+                let (view, handle) = (cx.weak_entity(), window.window_handle());
+                let then = move |cx: &mut App| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        platform::veil(window, false);
+                        view.update(cx, |this, cx| {
+                            this.desk.update(cx, |desk, cx| desk.after_greeting(cx));
+                        })
+                    });
+                };
+                let Some(home) = this.places.borrow().orb() else {
+                    return cx.defer(then);
+                };
+                let view = cx.weak_entity();
+                let language = Box::new(move |cx: &App| {
+                    let known = view.read_with(cx, |this, _| this.talk.language);
+                    known.unwrap_or(Language::English)
+                });
+                let plan = intro::Plan {
+                    screen,
+                    home,
+                    accent,
+                    heard,
+                    language,
+                };
+                intro::play(plan, then, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Into the line, for the person to change and send.
+    fn write(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.folded = false;
+        window.activate_window();
+        self.input.update(cx, |input, cx| {
+            input.set_value(text.to_owned(), window, cx);
+            input.focus(window, cx);
+        });
+        self.used(window, cx);
+        cx.notify();
+    }
+
     /// Not in tests: it puts a real picture beside the clock.
     pub fn live_beside_the_clock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (sender, chosen) = async_channel::unbounded();
@@ -167,7 +356,9 @@ impl Assistant {
         self.beside = Some(shown);
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(choice) = chosen.recv().await {
-                let known = this.update_in(cx, |this, window, cx| this.choose(choice, window, cx));
+                let known = in_window(&this, cx, |this, window, cx| {
+                    this.choose(choice, window, cx)
+                });
                 if known.is_err() {
                     break;
                 }
@@ -189,6 +380,7 @@ impl Assistant {
             (Choice::Microphone, self.talk.microphone().0),
             (Choice::StopAll, Word::StopAll),
             (Choice::Settings, Word::Settings),
+            (Choice::Tour, Word::Tour),
             (Choice::Quit, Word::Quit),
         ];
         Shown {
@@ -217,6 +409,7 @@ impl Assistant {
             Choice::Microphone => self.command(self.talk.microphone().1),
             Choice::StopAll => self.command(Command::StopEverything {}),
             Choice::Settings => self.desk.update(cx, |desk, cx| desk.open_settings(cx)),
+            Choice::Tour => self.desk.update(cx, |desk, cx| desk.open_tour(cx)),
             Choice::Quit => return self.quit(window, cx),
         }
         cx.notify();
@@ -284,10 +477,11 @@ impl Assistant {
         {
             return self.go(false, window, cx);
         }
-        if let Update::Event(Event::LookChanged { look } | Event::Snapshot { look, .. }) = &update
-            && look::learn(look)
-        {
-            follow_theme(window, cx);
+        if let Update::Event(Event::LookChanged { look } | Event::Snapshot { look, .. }) = &update {
+            sound::allow(look.sounds);
+            if look::learn(look) {
+                follow_theme(window, cx);
+            }
         }
         self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
         self.copied
@@ -339,7 +533,7 @@ impl Assistant {
         };
         self.unused = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(wait).await;
-            let _ = this.update_in(cx, |this, window, cx| {
+            let _ = in_window(&this, cx, |this, window, cx| {
                 // Never away from a question, a failure or half a sentence.
                 let needed = this.talk.question.is_some()
                     || this.talk.busy()
@@ -380,6 +574,9 @@ impl Assistant {
             self.folded = false;
         } else if let Some((_, command)) = self.talk.press() {
             self.command(command);
+        }
+        if !self.still {
+            self.orb.please();
         }
         self.used(window, cx);
         cx.notify();
@@ -775,6 +972,14 @@ impl Assistant {
                 .label(Word::TryAgain.say(language))
                 .on_click(cx.listener(|this, _, _, _| this.link.send(Command::Wake {})))
         });
+        let set_up = self.talk.needs_set_up().then(|| {
+            Button::new("set up")
+                .primary()
+                .label(Word::SetupContinue.say(language))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.desk.update(cx, |desk, cx| desk.set_up(cx));
+                }))
+        });
         let hide = (self.talk.body.is_some() && !self.talk.stopped()).then(|| {
             Button::new("hide")
                 .ghost()
@@ -812,7 +1017,8 @@ impl Assistant {
                 body.child(small(&self.talk.note))
             })
             .when(again.is_some() || hide.is_some(), |body| {
-                body.child(div().flex().gap_2().children(again).children(hide))
+                let buttons = div().flex().gap_2();
+                body.child(buttons.children(set_up).children(again).children(hide))
             })
     }
 }
@@ -889,6 +1095,7 @@ mod tests {
     use super::*;
     // `gpui_kit::*` has a `test` of its own, which expands to this one.
     use crate::desk::Name;
+    use crate::first::Step;
     use crate::style::Placed as _;
     use core::prelude::v1::test;
     use jarvis_protocol::{Accent, CopiedAct, Look, Theme, WindowsAct};
@@ -904,7 +1111,11 @@ mod tests {
     fn open(cx: &mut TestAppContext) -> Bench<'_, impl Fn() -> Vec<Command>> {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            cx.bind_keys([KeyBinding::new("escape", Escape, Some("Assistant"))]);
+            cx.bind_keys([
+                KeyBinding::new("escape", Escape, Some("Assistant")),
+                KeyBinding::new("escape", Escape, Some("First")),
+                KeyBinding::new("right", crate::tour::On, Some("Tour")),
+            ]);
         });
         let (link, sent) = Link::unconnected();
         let (tell, updates) = async_channel::unbounded();
@@ -1181,6 +1392,295 @@ mod tests {
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
         bench.tell(Event::Level { value: 0.001 });
         assert!(!bench.view.read_with(bench.cx, |view, _| view.orb.moves()));
+    }
+
+    #[gpui_kit::test]
+    fn the_tour_teaches_by_doing(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Tour,
+        });
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Tour,
+        });
+        assert_eq!(bench.cx.windows().len(), 2, "there is one of it");
+        assert!(bench.desk(|desk| desk.has_windows()));
+        let tour = bench.desk(|desk| desk.tour()).unwrap();
+        let window = tour.read_with(bench.cx, |tour, _| tour.window);
+        let mut inside = VisualTestContext::from_window(window, bench.cx);
+        // Every page can be drawn; going on stops at the last one.
+        let mut said = 0;
+        for _ in 0..10 {
+            inside.run_until_parked();
+            tour.update(&mut inside, |tour, cx| {
+                for i in 0..4 {
+                    tour.press(i, cx);
+                }
+            });
+            inside.run_until_parked();
+            for command in (bench.sent)() {
+                match command {
+                    Command::Send { .. } => said += 1,
+                    Command::OpenSettings {} => {}
+                    other => panic!("{other:?}"),
+                }
+            }
+            inside.simulate_keystrokes("right");
+        }
+        assert!(said >= 10, "{said}");
+        assert!(!bench.written().is_empty(), "left for the person to send");
+        // Without the core there is nobody to try it with.
+        bench.learn(Update::Stopped(crate::link::Reason::NotSetUp));
+        (bench.sent)();
+        tour.update(bench.cx, |tour, cx| tour.press(0, cx));
+        assert_eq!((bench.sent)(), []);
+        bench.tell(Event::WindowsAsked {
+            act: WindowsAct::Close,
+        });
+        assert!(bench.desk(|desk| desk.tour()).is_none());
+    }
+
+    /// Another window that shows something of the assistant, as the greeting does.
+    struct Guest(Entity<Assistant>);
+
+    impl Render for Guest {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let language = self.0.read(cx).talk.language;
+            self.0.update(cx, |_, _| ());
+            div().child(Word::Hello.say(language))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn it_still_hears_the_core_when_another_window_is_gone(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let view = bench.view.clone();
+        let guest = bench.cx.cx.add_window(|_, _| Guest(view));
+        bench.cx.run_until_parked();
+        let _ = guest.update(&mut bench.cx.cx, |_, window, _| window.remove_window());
+        bench.cx.run_until_parked();
+        bench.tell(new_here(false));
+        (bench.sent)();
+        bench.tell(offer("en"));
+        assert!(bench.desk(|desk| desk.first()).is_some());
+    }
+
+    fn offer(language: &str) -> Event {
+        let choice = |value: &str| jarvis_protocol::Choice {
+            value: value.into(),
+            label: value.to_uppercase(),
+        };
+        let model = |id: &str, local: bool, key| jarvis_protocol::SetupModel {
+            id: id.into(),
+            name: id.to_uppercase(),
+            note: String::new(),
+            local,
+            found: local,
+            key,
+            link: String::new(),
+            link_name: String::new(),
+            address: String::new(),
+            steps: vec!["one".into(), "two".into()],
+            copy_text: String::new(),
+            consent: if local { "" } else { "it is sent there" }.into(),
+        };
+        use jarvis_protocol::KeyUse;
+        Event::SetupShown {
+            only_model: false,
+            language: language.into(),
+            languages: ["en", "ru", "uz"].map(choice).into(),
+            country: "UZ".into(),
+            system: "windows".into(),
+            systems: ["windows", "mac"].map(choice).into(),
+            models: vec![
+                model("cloud", false, KeyUse::Needed),
+                model("near", true, KeyUse::None),
+            ],
+            terms: vec![jarvis_protocol::SetupTerm {
+                title: "Terms".into(),
+                text: "Be good".into(),
+            }],
+            agree: "I agree".into(),
+            controls: ["ask", "off"]
+                .map(|value| jarvis_protocol::SetupControl {
+                    value: value.into(),
+                    label: value.into(),
+                    help: String::new(),
+                })
+                .into(),
+        }
+    }
+
+    fn new_here(configured: bool) -> Event {
+        let mut told = crate::look::tests::plain();
+        told.sounds = true;
+        Event::Snapshot {
+            name: "JARVIS".into(),
+            language: "en".into(),
+            state: State::Sleeping,
+            muted: false,
+            configured,
+            chat_id: "a".into(),
+            lines: vec![],
+            chats: vec![],
+            look: told,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_first_start_leads_to_a_model_that_answers(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        (bench.sent)();
+        bench.tell(new_here(false));
+        assert!(matches!(&(bench.sent)()[..], [Command::OpenSetup { .. }]));
+        bench.tell(offer("en"));
+        let first = bench.desk(|desk| desk.first()).expect("a window");
+        let window = first.read_with(bench.cx, |first, _| first.window);
+        let mut inside = VisualTestContext::from_window(window, bench.cx);
+        let on = |inside: &mut VisualTestContext| {
+            first.update_in(inside, |first, window, cx| first.on(window, cx));
+            inside.run_until_parked();
+        };
+        on(&mut inside); // nothing is chosen yet
+        first.update_in(&mut inside, |first, window, cx| first.choose(0, window, cx));
+        inside.run_until_parked();
+        // The field for the key is ready to be typed in; Enter checks it.
+        inside.simulate_input("k-123");
+        inside.simulate_keystrokes("enter");
+        let sent = (bench.sent)();
+        let [Command::CheckModel { model, key, .. }] = &sent[..] else {
+            panic!("{} commands", sent.len());
+        };
+        assert_eq!((model.as_str(), key.as_str()), ("cloud", "k-123"));
+        // Refused: there is no way on.
+        let checked = |ok: bool| Event::SetupChecked {
+            ok,
+            text: "so".into(),
+            models: vec!["m-1".into(), "m-2".into()],
+            name: "m-1".into(),
+            warning: String::new(),
+        };
+        bench.tell(checked(false));
+        on(&mut inside);
+        assert_eq!(
+            first.read_with(bench.cx, |first, _| first.step()),
+            Step::Key
+        );
+        first.update(bench.cx, |first, cx| first.check(cx));
+        bench.tell(checked(true));
+        (bench.sent)();
+        // Another language keeps what was typed and chosen.
+        bench.tell(offer("ru"));
+        for step in [Step::System, Step::Terms] {
+            on(&mut inside);
+            assert_eq!(first.read_with(bench.cx, |first, _| first.step()), step);
+        }
+        on(&mut inside); // not without the agreement
+        assert_eq!(
+            first.read_with(bench.cx, |first, _| first.step()),
+            Step::Terms
+        );
+        first.update(bench.cx, |first, _| first.agree(true, false));
+        on(&mut inside); // nor without the consent
+        assert_eq!(
+            first.read_with(bench.cx, |first, _| first.step()),
+            Step::Terms
+        );
+        first.update(bench.cx, |first, _| first.agree(true, true));
+        for step in [Step::Language, Step::Rights] {
+            on(&mut inside);
+            assert_eq!(first.read_with(bench.cx, |first, _| first.step()), step);
+        }
+        assert_eq!((bench.sent)(), []);
+        on(&mut inside);
+        let expected = Command::FinishSetup {
+            model: "cloud".into(),
+            key: "k-123".into(),
+            address: String::new(),
+            name: "m-1".into(),
+            language: "ru".into(),
+            country: "UZ".into(),
+            system: "windows".into(),
+            control: "ask".into(),
+            agreed: true,
+            consent: true,
+        };
+        assert_eq!((bench.sent)(), [expected]);
+        bench.tell(Event::SetupKept {
+            ok: true,
+            text: String::new(),
+        });
+        bench.tell(new_here(true));
+        assert!(
+            bench.desk(|desk| desk.tour()).is_none(),
+            "one after another"
+        );
+        bench.cx.executor().advance_clock(Duration::from_secs(4));
+        bench.cx.run_until_parked();
+        assert!(bench.desk(|desk| desk.first()).is_none());
+        assert!(bench.desk(|desk| desk.tour()).is_some(), "what it can do");
+    }
+
+    #[gpui_kit::test]
+    fn a_setup_that_was_closed_can_be_continued(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.tell(new_here(false));
+        bench.tell(offer("en"));
+        let first = bench.desk(|desk| desk.first()).unwrap();
+        let window = first.read_with(bench.cx, |first, _| first.window);
+        let mut inside = VisualTestContext::from_window(window, bench.cx);
+        inside.simulate_keystrokes("escape");
+        bench.cx.run_until_parked();
+        assert!(bench.desk(|desk| desk.first()).is_none());
+        assert!(
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.talk.needs_set_up())
+        );
+        (bench.sent)();
+        let desk = bench.view.read_with(bench.cx, |view, _| view.desk.clone());
+        desk.update(bench.cx, |desk, cx| desk.set_up(cx));
+        assert!(matches!(&(bench.sent)()[..], [Command::OpenSetup { .. }]));
+    }
+
+    #[gpui_kit::test]
+    fn the_eyes_follow_the_pointer_and_rest_with_it(cx: &mut TestAppContext) {
+        let bench = open(cx);
+        bench.view.update(bench.cx, |view, cx| {
+            let number = view.placement.number();
+            let area = crate::arrange::Area::sized((0, 0), (600, 100));
+            view.places.borrow_mut().stands(number, area);
+            view.places
+                .borrow_mut()
+                .put_orb(Some((number, [50.0, 50.0], 25.0)));
+            view.still = false;
+            let settle = |view: &mut Assistant| {
+                for _ in 0..200 {
+                    view.orb.advance(0.02, false);
+                }
+                assert!(!view.orb.moves());
+            };
+            let now = Instant::now();
+            view.eyes.blink = now + LEFT_ALONE * 2;
+            settle(view);
+            assert_eq!(view.look_at(Some((900, 50)), now, cx), FOLLOWING);
+            assert!(view.orb.moves());
+            settle(view);
+            // It rests, so nothing is drawn, and it is looked for less often.
+            let later = now + Duration::from_secs(1);
+            assert_eq!(view.look_at(Some((900, 50)), later, cx), WAITING);
+            assert!(!view.orb.moves());
+            view.eyes.blink = later;
+            view.look_at(Some((900, 50)), later, cx);
+            assert!(view.orb.moves(), "it blinks");
+            settle(view);
+            // Nobody is there any more.
+            view.look_at(Some((900, 50)), now + LEFT_ALONE * 2, cx);
+            assert!(!view.orb.moves());
+            view.away = true;
+            assert_eq!(view.look_at(Some((1, 1)), later, cx), NOT_LOOKING);
+            assert!(!view.orb.moves());
+        });
     }
 
     fn step(number: i64, title: &str) -> Event {

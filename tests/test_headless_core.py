@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from core import secretstore
 from memory.computer_control import CAPABILITIES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -215,6 +216,82 @@ def test_an_unconfigured_profile_is_explained(tmp_path):
         assert core.process.wait(timeout=30) == 2
     finally:
         core.process.kill()
+
+
+def test_the_first_start_is_led_by_the_interface(tmp_path, model):
+    """From an empty profile to an answer, in one process and without a restart."""
+    from tests.test_ipc_gateway import SECRET, Peer
+
+    endpoint = f"jarvis-{os.urandom(8).hex()}"
+    quiet = {"HF_HUB_OFFLINE": "1"}  # no speech model is fetched for a test
+    core = _Core(tmp_path, quiet.items(), args=["--connect"])
+    try:
+        core.say(json.dumps({"endpoint": endpoint, "secret": SECRET}))
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                peer = Peer(endpoint)
+                break
+            except OSError:
+                assert time.monotonic() < deadline and core.process.poll() is None
+                time.sleep(0.1)
+        assert peer.event("snapshot")["payload"]["configured"] is False
+        assert peer.ask("conversation.send", text="hi")["kind"] == "error"
+        assert peer.ask("setup.open", language="ru")["kind"] == "ok"
+        shown = peer.event("setup.shown", 30)["payload"]
+        assert shown["language"] == "ru" and shown["only_model"] is False
+
+        choice = {
+            "model": "custom_local",
+            "key": "dummy-key-0123456789",
+            "address": f"127.0.0.1:{model.server_port}",
+            "name": "",
+        }
+        assert peer.ask("setup.check", **choice)["kind"] == "ok"
+        told = peer.event("setup.checked", 60)["payload"]
+        assert told["ok"] and told["name"] == "fake", told
+        rest = {
+            "language": "uz",
+            "country": "UZ",
+            "system": shown["system"],
+            "control": "off",
+            "agreed": True,
+            "consent": False,  # nothing leaves: there is nothing to consent to
+        }
+        choice["name"] = told["name"]
+        assert peer.ask("setup.finish", **choice, **rest)["kind"] == "ok"
+        assert peer.event("setup.kept", 30)["payload"] == {"ok": True, "text": ""}
+        started = peer.event("snapshot", 60)["payload"]
+        assert started["configured"] is True and started["language"] == "uz"
+
+        assert peer.ask("conversation.send", text="good morning")["kind"] == "ok"
+        while True:
+            line = peer.event("said", 60)["payload"]["line"]
+            if line["role"] == "assistant":
+                break
+        assert "good morning" in line["text"]
+        core.process.stdin.close()
+        assert core.process.wait(timeout=60) == 0
+    finally:
+        core.process.kill()
+    core.process.stdout.close()
+    assert choice["key"] not in "\n".join(core.seen)
+    stored = (tmp_path / "config" / "api_keys.json").read_text("utf-8")
+    assert "dummy-key" not in stored or not secretstore.available()
+
+
+def test_a_setup_that_is_given_up_leaves_nothing_running(tmp_path):
+    from tests.test_ipc_gateway import SECRET
+
+    core = _Core(tmp_path, args=["--connect"])
+    try:
+        endpoint = f"jarvis-{os.urandom(8).hex()}"
+        core.say(json.dumps({"endpoint": endpoint, "secret": SECRET}))
+        core.process.stdin.close()
+        assert core.process.wait(timeout=60) == 0
+    finally:
+        core.process.kill()
+    core.process.stdout.close()
 
 
 def _notice(peer, words, timeout):

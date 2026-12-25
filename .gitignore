@@ -75,3 +75,6 @@ DIAMOND HILLS/
 
 # Local credentials
 api_key.json
+
+# Voices of Piper, downloaded when first needed
+providers/voices/

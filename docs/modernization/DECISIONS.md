@@ -309,3 +309,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **How.** The toolkit cannot run a program of ours on the graphics card, only show a picture. So `glass.rs` works the picture out on the processor. Measured: about 1 ms for the orb and up to 2 ms for the drop per picture; the whole program takes about 1 % of a core at rest and 4 to 6 % while the orb moves, 30 times a second.
 **The drop** has a window of its own over both that lets clicks through. The real window stands ready behind it, hidden by the system, and is always shown at the end, also when the drop cannot be. Without an orb on the screen, with less movement asked for in the system, or outside Windows, where a window does not know its place, windows simply appear.
 **Limits.** Settings and the lists of chats are ordinary windows with a title bar and open as before, as do videos and plugin boards.
+
+## ADR-039: The setup belongs to the core; the window only draws it. Accepted
+
+**Question.** The first start existed only in the Qt window, and nearly everything took "ready" to mean "has a key of Gemini".
+**Decision.** `jarvis_core/setup.py` offers models, terms and rights in the language of the person, tries a model for real (list, answer, tools), and keeps it only when it was the one that answered and the terms were agreed to. `model_guides.py` holds the steps for each service. An interface sends `setup.open`, `setup.check` and `setup.finish` and draws the answers. The key goes one way only: it is never sent back or logged.
+**Services.** They all speak "the format of OpenAI", each with exceptions. A list of exceptions per model would be out of date within weeks, so `providers/dialects.py` learns from a refusal and remembers it while JARVIS runs.
+**Sounds.** `sound.rs` computes them: struck glass, one melody whose notes accompany the steps. No recordings, no library. They are silent while JARVIS listens or speaks, and can be switched off. Only Windows plays them so far.
+**Limits.** Tried with imitated services only; not yet with real keys of ChatGPT, Claude, Grok or DeepSeek, nor with an installed Ollama or LM Studio.

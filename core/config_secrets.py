@@ -1,8 +1,9 @@
 """Secrets inside config/api_keys.json: one way in, one way out.
 
 The Gemini key is stored through core/secretstore (DPAPI on Windows, a key kept
-by the operating system elsewhere). The file keeps its name, its layout and
-every other value; only the text stored under ``gemini_api_key`` changes.
+by the operating system elsewhere), and so are the keys of the other models,
+which stand deeper, see `provider_keys`. The file keeps its name, its layout and
+every other value; only the stored text of a key changes.
 
     seal(name, value)      the text to store
     open_value(name, raw)  the usable value, "" when it cannot be opened here
@@ -13,6 +14,8 @@ plain key on disk again.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterator
 
 from core import secretstore
 
@@ -67,3 +70,24 @@ def revealed(config: dict) -> dict:
         if is_sealed(result.get(key)):
             result[key] = open_value(key, result[key])
     return result
+
+
+# ── the keys of other models: providers.creds*.<provider>.api_key ────────────
+
+PROVIDER_FIELD = "api_key"
+
+
+def provider_keys(config: dict) -> Iterator[tuple[dict, str, tuple[str, str]]]:
+    """Each stored key as (its place, the name it is sealed under, where it is)."""
+    block = config.get("providers")
+    for part, creds in block.items() if isinstance(block, dict) else ():
+        if not part.startswith("creds") or not isinstance(creds, dict):
+            continue
+        for provider, values in creds.items():
+            if isinstance(values, dict) and isinstance(values.get(PROVIDER_FIELD), str):
+                if values[PROVIDER_FIELD]:
+                    yield values, provider_name(provider), (part, provider)
+
+
+def provider_name(provider: str) -> str:
+    return f"providers.{provider}.{PROVIDER_FIELD}"

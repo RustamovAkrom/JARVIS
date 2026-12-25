@@ -161,9 +161,9 @@ words! {
     NotFound: "The JARVIS core was not found next to this program.",
         "Рядом с программой не найдено ядро JARVIS.",
         "Dastur yonida JARVIS yadrosi topilmadi.";
-    NotSetUp: "JARVIS is not set up yet. Open the previous JARVIS window once and choose a model or enter a key.",
-        "JARVIS ещё не настроен. Один раз откройте прежнее окно JARVIS и выберите модель или введите ключ.",
-        "JARVIS hali sozlanmagan. JARVISning oldingi oynasini bir marta ochib, model tanlang yoki kalit kiriting.";
+    NotSetUp: "JARVIS is not set up yet. A few steps, and I can answer.",
+        "JARVIS ещё не настроен. Несколько шагов, и я смогу отвечать.",
+        "JARVIS hali sozlanmagan. Bir necha qadam, va javob bera olaman.";
     AlreadyRunning: "JARVIS is already open in another window. Close it there first.",
         "JARVIS уже открыт в другом окне. Сначала закройте его там.",
         "JARVIS boshqa oynada ochiq. Avval uni oʻsha yerda yoping.";
@@ -173,6 +173,144 @@ words! {
     KeyNeeded: "The model does not accept the key. Enter a new one in Settings, under Assistant.",
         "Модель не принимает ключ. Введите новый в настройках, раздел «Ассистент».",
         "Model kalitni qabul qilmayapti. Yangisini sozlamalarda, “Yordamchi” boʻlimida kiriting.";
+    Hello: "Hello, I am JARVIS", "Здравствуйте, я JARVIS", "Salom, men JARVISman";
+    HelloNext: "Let me show you what I can do", "Сейчас покажу, что я умею", "Hozir nimalar qila olishimni koʻrsataman";
+    SkipIntro: "Press anywhere to skip", "Нажмите в любом месте, чтобы пропустить", "Oʻtkazib yuborish uchun istalgan joyni bosing";
+    IntroAgain: "Greeting again", "Приветствие ещё раз", "Salomlashuv yana";
+    Tour: "What I can do", "Что я умею", "Nimalar qila olaman";
+    TourTry: "Press an example to try it:", "Нажмите на пример, чтобы попробовать:", "Sinab koʻrish uchun misolni bosing:";
+    TourNotReady: "The examples will work as soon as JARVIS is running:",
+        "Примеры заработают, как только JARVIS запустится:",
+        "Misollar JARVIS ishga tushishi bilan ishlaydi:";
+    TourBack: "Back", "Назад", "Orqaga";
+    TourOn: "Next", "Дальше", "Keyingi";
+    TourDone: "Done", "Готово", "Tayyor";
+    TourTalk: "Just talk to me", "Просто говорите со мной", "Men bilan shunchaki gaplashing";
+    TourTalkText: "Say what you need in your own words, or type it into the line. My face shows what I am doing now:",
+        "Скажите своими словами, что нужно, или напишите в строке. По моему лицу видно, чем я сейчас занят:",
+        "Kerakli narsani oʻz soʻzingiz bilan ayting yoki qatorga yozing. Nima qilayotganim yuzimdan koʻrinadi:";
+    TourTalkTip: "Press me to wake me, to interrupt me, or to turn the microphone off and on. Pull me to any place on the screen.",
+        "Нажмите на меня, чтобы разбудить, перебить или выключить и включить микрофон. Перетащите меня в любое место экрана.",
+        "Uygʻotish, gapimni boʻlish yoki mikrofonni oʻchirib-yoqish uchun meni bosing. Meni ekranning istalgan joyiga suring.";
+    TourTalkTry: "Hi! Tell me something interesting", "Привет! Расскажи что-нибудь интересное", "Salom! Qiziqarli biror narsa aytib ber";
+    TourComputer: "I work on the computer for you", "Работаю за вас на компьютере", "Kompyuterda siz uchun ishlayman";
+    TourComputerText: "I open programs and files, change the sound and the brightness, look at the screen and explain what is on it. If you ask, I press and type in other programs myself.",
+        "Открываю программы и файлы, меняю звук и яркость, смотрю на экран и объясняю, что на нём. Если попросите, сам нажимаю и печатаю в других программах.",
+        "Dastur va fayllarni ochaman, ovoz va yorugʻlikni oʻzgartiraman, ekranga qarab undagini tushuntiraman. Soʻrasangiz, boshqa dasturlarda oʻzim bosaman va yozaman.";
+    TourOpenApp: "Open the calculator", "Открой калькулятор", "Kalkulyatorni och";
+    TourQuieter: "Turn the sound down a little", "Сделай звук немного тише", "Ovozni biroz pasaytir";
+    TourOnScreen: "What is on my screen now?", "Что сейчас у меня на экране?", "Hozir ekranimda nima bor?";
+    TourDarkTheme: "Open the Windows settings yourself and turn on the dark theme",
+        "Сам открой параметры Windows и включи тёмную тему",
+        "Windows sozlamalarini oʻzing ochib, qorongʻi mavzuni yoq";
+    TourPanels: "I show it in windows", "Показываю в окнах", "Oynalarda koʻrsataman";
+    TourPanelsText: "Ask to see something, and a window with live figures, a map or a text comes out of me. You can move it, stretch it and pin it above the others.",
+        "Попросите что-нибудь показать, и из меня выйдет окно с живыми показателями, картой или текстом. Его можно двигать, растягивать и закреплять поверх других.",
+        "Biror narsani koʻrsatishni soʻrang, mendan jonli koʻrsatkichlar, xarita yoki matnli oyna chiqadi. Uni surish, choʻzish va boshqalar ustiga mahkamlash mumkin.";
+    TourPanelsTip: "Too many windows? Say “arrange the windows” or “close all windows”.",
+        "Окон стало много? Скажите «разложи окна» или «закрой все окна».",
+        "Oynalar koʻpaydimi? “Oynalarni joylashtir” yoki “hamma oynalarni yop” deng.";
+    TourSystem: "Show how the computer is doing", "Покажи состояние компьютера", "Kompyuter holatini koʻrsat";
+    TourWeather: "Show the weather in Tashkent", "Покажи погоду в Ташкенте", "Toshkentdagi ob-havoni koʻrsat";
+    TourDisk: "Show what takes up space on the disk", "Покажи, что занимает место на диске", "Diskda nima joy egallaganini koʻrsat";
+    TourPlanet: "Show today's earthquakes on the globe", "Покажи сегодняшние землетрясения на глобусе", "Bugungi zilzilalarni globusda koʻrsat";
+    TourLessons: "I explain with pictures", "Объясняю наглядно", "Koʻrgazmali tushuntiraman";
+    TourLessonsText: "Ask how something works, and I draw it step by step and tell about it. You can stop me, go back, ask for it simpler or in more detail.",
+        "Спросите, как что-нибудь устроено, и я нарисую это по шагам и расскажу. Можно остановить, вернуться назад, попросить проще или подробнее.",
+        "Biror narsa qanday ishlashini soʻrang, men uni qadam-baqadam chizib, aytib beraman. Toʻxtatish, orqaga qaytish, soddaroq yoki batafsilroq soʻrash mumkin.";
+    TourLessonsTip: "The drawings are my own and simplified; under a picture that I found stands where it is from.",
+        "Схемы рисую я сам, они упрощённые; под найденной картинкой указано, откуда она.",
+        "Sxemalarni oʻzim chizaman, ular soddalashtirilgan; topilgan rasm ostida manbasi yoziladi.";
+    TourEngine: "Explain with drawings how a car engine works", "Объясни наглядно, как работает двигатель машины", "Avtomobil dvigateli qanday ishlashini koʻrgazmali tushuntir";
+    TourQuiz: "Give me a quiz about space", "Проведи мне викторину о космосе", "Menga koinot haqida viktorina oʻtkaz";
+    TourTasks: "I remember and do things meanwhile", "Помню о делах и работаю в фоне", "Ishlarni eslab yuraman va fonda ishlayman";
+    TourTasksText: "I remind you in time, repeat something every day, and do longer work while you are busy with your own.",
+        "Напомню вовремя, буду повторять что-нибудь каждый день и сделаю долгую работу, пока вы заняты своим.",
+        "Oʻz vaqtida eslataman, biror ishni har kuni takrorlayman va siz band boʻlganda uzoq ishni bajaraman.";
+    TourTasksTip: "All tasks, reminders and chats are in the list behind the button with ticks.",
+        "Все задачи, напоминания и чаты лежат в списке, он открывается кнопкой с галочками.",
+        "Barcha vazifa, eslatma va suhbatlar belgili tugma ochadigan roʻyxatda turadi.";
+    TourRemind: "Remind me in 10 minutes to take a break", "Напомни через 10 минут сделать перерыв", "10 daqiqadan keyin tanaffus qilishni eslat";
+    TourMorning: "Tell me the weather every morning at 9", "Каждое утро в 9 рассказывай мне погоду", "Har kuni ertalab soat 9 da ob-havoni aytib ber";
+    TourResearch: "Find out in the background which laptops are praised now", "Узнай в фоне, какие ноутбуки сейчас хвалят", "Fonda hozir qaysi noutbuklar maqtalayotganini bilib ber";
+    TourPeople: "Messages and files", "Сообщения и файлы", "Xabarlar va fayllar";
+    TourPeopleText: "I write to people in the messengers that are open on your computer, attach a file, and work with files that you give me. Put the right name into the example.",
+        "Пишу людям в мессенджерах, которые есть на вашем компьютере, прикладываю файлы и работаю с файлами, которые вы дадите. В примере впишите нужное имя.",
+        "Kompyuteringizdagi messenjerlarda odamlarga yozaman, fayl biriktiraman va siz bergan fayllar bilan ishlayman. Misolga oʻzingizga kerakli ismni yozing.";
+    TourPeopleTip: "These examples are only written into the line. Nothing goes out until you send it, and then I ask once more, unless you allowed it.",
+        "Эти примеры только впишутся в строку. Ничего не уйдёт, пока вы не отправите, и тогда я ещё раз спрошу, если вы не разрешили отправлять без вопросов.",
+        "Bu misollar faqat qatorga yoziladi. Siz yubormaguningizcha hech narsa ketmaydi; soʻramasdan yuborishga ruxsat bermagan boʻlsangiz, yana bir bor soʻrayman.";
+    TourMessage: "Write to Anna on Telegram: I will be there at six", "Напиши Анне в Телеграм: буду в шесть", "Telegramda Annaga yoz: soat oltida boraman";
+    TourSendFile: "Send Anna the last downloaded file on Telegram", "Отправь Анне в Телеграм последний скачанный файл", "Telegramda Annaga oxirgi yuklangan faylni yubor";
+    TourCopied: "Help with copied text", "Помощь с текстом", "Nusxalangan matnga yordam";
+    TourCopiedText: "Copy a text in any program, and small buttons appear beside the pointer: fix, shorten, translate, explain, reply.",
+        "Скопируйте текст в любой программе, и рядом с курсором появятся кнопки: исправить, сократить, перевести, объяснить, ответить.",
+        "Istalgan dasturda matnni nusxalang, kursor yonida tugmalar chiqadi: tuzatish, qisqartirish, tarjima, tushuntirish, javob.";
+    TourCopiedTip: "Until you press a button, the text goes nowhere. To switch it off, say “turn off quick actions”.",
+        "Пока вы не нажмёте кнопку, текст никуда не уходит. Чтобы отключить, скажите «выключи быстрые действия».",
+        "Tugmani bosmaguningizcha matn hech qayerga ketmaydi. Oʻchirish uchun “tezkor amallarni oʻchir” deng.";
+    TourSafe: "You are in charge", "Вы главный", "Boshqaruv sizda";
+    TourSafeText: "Before something risky, such as deleting, I ask and wait for your button. Ctrl+Alt+F9 stops everything at once, in any program.",
+        "Перед рискованным, например удалением, я спрашиваю и жду вашей кнопки. Ctrl+Alt+F9 сразу останавливает всё, в любой программе.",
+        "Xavfli ishdan, masalan oʻchirishdan oldin, soʻrayman va tugmangizni kutaman. Ctrl+Alt+F9 istalgan dasturda hammasini darhol toʻxtatadi.";
+    TourSafeTip: "What I may do, my look and the plugins are in the settings. To see these pages again, ask “what can you do?”.",
+        "Что мне можно, как я выгляжу и какие есть плагины, видно в настройках. Чтобы открыть эти страницы снова, спросите: «Что ты умеешь?»",
+        "Menga nima mumkinligi, koʻrinishim va plaginlar sozlamalarda. Bu sahifalarni yana ochish uchun “Nimalar qila olasan?” deb soʻrang.";
+    TourSettings: "Open the settings", "Открыть настройки", "Sozlamalarni ochish";
+    SetupHello: "Let us get acquainted", "Давайте знакомиться", "Keling, tanishamiz";
+    SetupOther: "Another model", "Другая модель", "Boshqa model";
+    SetupHelloText: "Which model shall I think with? It can be changed at any time.",
+        "Какой моделью мне думать? Поменять её можно в любой момент.",
+        "Qaysi model bilan oʻylay? Uni istalgan vaqtda oʻzgartirish mumkin.";
+    SetupOnline: "On the internet", "В интернете", "Internetda";
+    SetupHere: "On this computer, free and private", "На этом компьютере, бесплатно и приватно", "Shu kompyuterda, bepul va maxfiy";
+    SetupMore: "More choices", "Ещё варианты", "Yana variantlar";
+    SetupAdvised: "Recommended", "Советую", "Tavsiya";
+    SetupFound: "Running", "Уже запущена", "Ishlab turibdi";
+    SetupKeyText: "A few steps, and I can answer.", "Несколько шагов, и я смогу отвечать.", "Bir necha qadam, va javob bera olaman.";
+    SetupKey: "Key", "Ключ", "Kalit";
+    SetupKeyMaybe: "Key, if one is needed", "Ключ, если нужен", "Kalit, kerak boʻlsa";
+    SetupKeyHint: "It is kept on this computer, protected by the system, and is sent only to this service.",
+        "Он хранится на этом компьютере под защитой системы и отправляется только этому сервису.",
+        "U shu kompyuterda tizim himoyasida saqlanadi va faqat shu xizmatga yuboriladi.";
+    SetupAddress: "Address", "Адрес", "Manzil";
+    SetupModel: "Model", "Модель", "Model nomi";
+    SetupModelHint: "Empty: I choose one myself", "Пусто: выберу сам", "Boʻsh: oʻzim tanlayman";
+    SetupShow: "Show the key", "Показать ключ", "Kalitni koʻrsatish";
+    SetupPaste: "Paste", "Вставить", "Qoʻyish";
+    SetupCopy: "Copy the command", "Скопировать команду", "Buyruqni nusxalash";
+    SetupCopied: "Copied", "Скопировано", "Nusxalandi";
+    SetupCheck: "Check", "Проверить", "Tekshirish";
+    SetupChecking: "Checking", "Проверяю", "Tekshiryapman";
+    SetupCheckingLocal: "The model is being loaded. The first time this may take a minute or two.",
+        "Модель загружается. В первый раз это может занять минуту или две.",
+        "Model yuklanmoqda. Birinchi marta bir-ikki daqiqa ketishi mumkin.";
+    SetupSystem: "Your computer", "Ваш компьютер", "Kompyuteringiz";
+    SetupSystemText: "I have looked by myself. It only has to be changed if I am mistaken.",
+        "Я посмотрел сам. Менять нужно, только если я ошибся.",
+        "Oʻzim qarab chiqdim. Faqat adashgan boʻlsam oʻzgartiring.";
+    SetupDetected: "Detected", "Определено", "Aniqlandi";
+    SetupTerms: "What we agree on", "О чём договоримся", "Nimaga kelishamiz";
+    SetupTermsText: "Short and without small print.", "Коротко и без мелкого шрифта.", "Qisqa va mayda harflarsiz.";
+    SetupLanguage: "Which language shall we use?", "На каком языке говорим?", "Qaysi tilda gaplashamiz?";
+    SetupLanguageText: "For the windows. By voice I understand other languages too.",
+        "Это для окон. Голосом я понимаю и другие языки.",
+        "Bu oynalar uchun. Ovozda boshqa tillarni ham tushunaman.";
+    SetupCountry: "Country, two letters", "Страна, две буквы", "Mamlakat, ikki harf";
+    SetupCountryHint: "For shops, prices and the weather.", "Для магазинов, цен и погоды.", "Doʻkonlar, narxlar va ob-havo uchun.";
+    SetupRights: "May I use the mouse and keyboard?", "Можно мне мышь и клавиатуру?", "Sichqoncha va klaviaturadan foydalansam maylimi?";
+    SetupRightsText: "Whatever you choose, I always ask before something risky. Ctrl+Alt+F9 stops everything.",
+        "Что бы вы ни выбрали, перед рискованным я всегда спрошу. Ctrl+Alt+F9 останавливает всё.",
+        "Nimani tanlasangiz ham, xavfli ishdan oldin doim soʻrayman. Ctrl+Alt+F9 hammasini toʻxtatadi.";
+    SetupStart: "Start", "Начать", "Boshlash";
+    SetupUse: "Use this model", "Взять эту модель", "Shu modelni olish";
+    SetupSaving: "Saving", "Сохраняю", "Saqlayapman";
+    SetupDone: "We are ready", "Мы готовы", "Tayyormiz";
+    SetupDoneText: "I am starting up. In a moment I will show you what I can do.",
+        "Я запускаюсь. Сейчас покажу, что умею.",
+        "Ishga tushyapman. Hozir nimalar qila olishimni koʻrsataman.";
+    SetupDoneModel: "From the next words on I think with it.", "Со следующих слов думаю ею.", "Keyingi soʻzlardan boshlab shu model bilan oʻylayman.";
+    SetupContinue: "Continue the setup", "Продолжить настройку", "Sozlashni davom ettirish";
 }
 
 pub fn of_state(state: State) -> Word {

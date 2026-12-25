@@ -57,6 +57,8 @@ pub struct Talk {
     approved: bool,
     core: Core,
     chat: String,
+    /// There is no model yet; the core waits for the setup.
+    new: bool,
 }
 
 impl Talk {
@@ -73,6 +75,7 @@ impl Talk {
             approved: false,
             core: Core::Starting,
             chat: String::new(),
+            new: false,
         }
     }
 
@@ -107,6 +110,7 @@ impl Talk {
                 state,
                 muted,
                 chat_id,
+                configured,
                 ..
             } => {
                 if matches!(self.core, Core::Stopped(_)) {
@@ -116,6 +120,12 @@ impl Talk {
                 self.core = Core::Running(state);
                 self.muted = muted;
                 self.chat = chat_id;
+                if !configured {
+                    self.body = Some(Body::Told(Word::NotSetUp, String::new()));
+                } else if self.new {
+                    self.body = None;
+                }
+                self.new = !configured;
                 // The core withdrew what an earlier connection was asked and given.
                 self.question = None;
                 self.trusted.clear();
@@ -198,6 +208,8 @@ impl Talk {
                 }
             }
             Event::Refused { title } => self.body = Some(Body::Told(Word::NeedsApproval, title)),
+            // The windows beside the assistant show them.
+            Event::SetupShown { .. } | Event::SetupChecked { .. } | Event::SetupKept { .. } => {}
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
             }
@@ -290,6 +302,20 @@ impl Talk {
             Core::Running(State::Listening) if self.muted => Look::Muted,
             Core::Running(state) => Look::Core(state),
         }
+    }
+
+    /// The microphone is listened to now, or JARVIS is speaking.
+    pub fn hears(&self) -> bool {
+        match self.core {
+            Core::Running(State::Listening | State::Thinking) => !self.muted && !self.new,
+            Core::Running(State::Speaking) => true,
+            _ => false,
+        }
+    }
+
+    /// No model or key has been chosen yet.
+    pub fn needs_set_up(&self) -> bool {
+        self.new && matches!(self.core, Core::Running(_))
     }
 
     /// What pressing the orb does now: always the next useful thing.

@@ -13,6 +13,7 @@ pub enum Choice {
     Microphone,
     StopAll,
     Settings,
+    Tour,
     Quit,
 }
 

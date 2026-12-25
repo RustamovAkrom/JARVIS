@@ -108,3 +108,34 @@ def test_identity_settings_cannot_write_an_opened_key_back(config_file, monkeypa
     config.save_gemini_key(KEY)
     monkeypatch.setattr(main_window, "API_FILE", config_file)
     assert config_secrets.is_sealed(main_window._read_full_config()["gemini_api_key"])
+
+
+def test_the_keys_of_other_models_are_protected_too(config_file):
+    config.save_provider_config(
+        "openai_compat", {"api_key": KEY, "model": "m"}, "online"
+    )
+    config.save_providers(environment="offline", creds={"whisper": {"api_key": KEY}})
+    assert KEY not in config_file.read_text(encoding="utf-8")
+    stored = config.get_provider_config("openai_compat", "online")
+    assert stored == {"api_key": KEY, "model": "m"}
+    # Another field, or the whole form saved back, does not expose it again.
+    config.save_provider_config("openai_compat", stored, "online")
+    config.save_provider_config("openai_compat", {"model": "n"}, "online")
+    assert KEY not in config_file.read_text(encoding="utf-8")
+    assert config.get_provider_config("openai_compat", "online")["api_key"] == KEY
+    assert config.get_provider_config("whisper", "offline")["api_key"] == KEY
+    config.save_provider_config("openai_compat", {"api_key": ""}, "online")
+    assert config.get_provider_config("openai_compat", "online")["api_key"] == ""
+
+
+def test_the_plain_keys_of_other_models_are_migrated_and_can_go_back(config_file):
+    creds = {"openai_compat": {"api_key": KEY, "model": "m"}, "elevenlabs": {}}
+    _write(config_file, providers={"creds": creds, "creds_online": creds, "x": 1})
+    assert config.get_provider_config("openai_compat", "online")["api_key"] == KEY
+    assert config.protect_stored_secrets() is True
+    assert KEY not in config_file.read_text(encoding="utf-8")
+    assert config.get_provider_config("openai_compat", "online")["api_key"] == KEY
+    assert config.protect_stored_secrets() is False
+    assert config.unprotect_stored_secrets() is True
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    assert raw["providers"] == {"creds": creds, "creds_online": creds, "x": 1}

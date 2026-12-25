@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 10;
+pub const MINOR: i64 = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -27,6 +27,8 @@ pub enum WindowsAct {
     Close,
     #[serde(rename = "show")]
     Show,
+    #[serde(rename = "tour")]
+    Tour,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,6 +275,16 @@ pub enum RecordMark {
     Failed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeyUse {
+    #[serde(rename = "needed")]
+    Needed,
+    #[serde(rename = "optional")]
+    Optional,
+    #[serde(rename = "none")]
+    None,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatInfo {
     pub id: String,
@@ -368,6 +380,7 @@ pub struct Look {
     pub density: i64,
     pub corners: Corners,
     pub tint: Tint,
+    pub sounds: bool,
     pub offers: bool,
 }
 
@@ -431,6 +444,36 @@ pub struct Record {
 pub struct RecordPart {
     pub label: String,
     pub text: String,
+}
+
+/// A model that can be chosen, and how to get there step by step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupModel {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    pub local: bool,
+    pub found: bool,
+    pub key: KeyUse,
+    pub link: String,
+    pub link_name: String,
+    pub address: String,
+    pub steps: Vec<String>,
+    pub copy_text: String,
+    pub consent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupTerm {
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupControl {
+    pub value: String,
+    pub label: String,
+    pub help: String,
 }
 
 /// The payload of an "error".
@@ -553,6 +596,35 @@ pub enum Command {
     WorkOnCopied {
         act: CopiedAct,
         text: String,
+    },
+    /// Ask for the first start, in this language. The answer is `setup.shown`.
+    #[serde(rename = "setup.open")]
+    OpenSetup {
+        language: String,
+    },
+    /// Try this model. The answer is `setup.checked`. An empty name leaves the
+    /// choice of the model to JARVIS.
+    #[serde(rename = "setup.check")]
+    CheckModel {
+        model: String,
+        key: String,
+        address: String,
+        name: String,
+    },
+    /// Keep what was chosen. The model has to be the one that was checked last.
+    /// The answer is `setup.kept`. Once JARVIS is set up only the model counts.
+    #[serde(rename = "setup.finish")]
+    FinishSetup {
+        model: String,
+        key: String,
+        address: String,
+        name: String,
+        language: String,
+        country: String,
+        system: String,
+        control: String,
+        agreed: bool,
+        consent: bool,
     },
 }
 
@@ -682,8 +754,8 @@ pub enum Event {
     RecordsAsked {
         page: RecordPage,
     },
-    /// The person asked, in words, to have JARVIS's own windows put in order, or
-    /// all of them closed.
+    /// The person asked, in words, to have JARVIS's own windows put in order, all
+    /// of them closed, or the introduction opened.
     #[serde(rename = "windows.asked")]
     WindowsAsked {
         act: WindowsAct,
@@ -722,6 +794,35 @@ pub enum Event {
     /// There is no usable model or key. The core waits.
     #[serde(rename = "setup_needed")]
     SetupNeeded {
+    },
+    /// All of the first start, in one language. What was found out about this
+    /// computer is chosen already.
+    #[serde(rename = "setup.shown")]
+    SetupShown {
+        only_model: bool,
+        language: String,
+        languages: Vec<Choice>,
+        country: String,
+        system: String,
+        systems: Vec<Choice>,
+        models: Vec<SetupModel>,
+        terms: Vec<SetupTerm>,
+        agree: String,
+        controls: Vec<SetupControl>,
+    },
+    #[serde(rename = "setup.checked")]
+    SetupChecked {
+        ok: bool,
+        text: String,
+        models: Vec<String>,
+        name: String,
+        warning: String,
+    },
+    /// With `ok` JARVIS starts; the next `snapshot` says that it is there.
+    #[serde(rename = "setup.kept")]
+    SetupKept {
+        ok: bool,
+        text: String,
     },
     #[serde(rename = "closing")]
     Closing {

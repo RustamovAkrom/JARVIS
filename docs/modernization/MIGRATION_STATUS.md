@@ -92,6 +92,14 @@ Defects found and fixed in Phase 2:
 | B63 | The screen agent gave up when JARVIS's own window covered the program | The window goes behind and comes back; the click itself is not done; tried on a real window |
 | B64 | "Play that file" was looked for among the programs | `open_app` opens documents and media, never programs; tests |
 | B65 | 170 Russian texts of the interface were question marks | Translated again; none left |
+| B66 | Without a key the new window was a dead end, and the core ended | The setup lives in the core (`jarvis_core/setup.py`); it waits, checks the model, keeps it and goes on without a restart; tests with the real process |
+| B67 | Keys of all models but Gemini were stored in plain text | Protected like the key of Gemini, with migration and rollback; tests |
+| B68 | The newest models of OpenAI, DeepSeek and Claude refused what JARVIS sent | `providers/dialects.py` learns from the refusal and asks again; tests with imitated services |
+| B69 | A model that cannot use tools gave no answer at all | It talks without them, and says that it cannot act; test |
+| B70 | The level of the microphone was sent when nobody could see it | Only while the window shows it; test |
+| B71 | `docs/plugins.md` described plugins that are gone (discussion 104) | Rewritten from the code; a test compares the two |
+| B72 | After the greeting the window no longer heard the core | The toolkit forgot the window of the assistant together with that of the greeting; the window is now named (`in_window`); test |
+| B73 | Gemini could be chosen in the settings without a key, and the core failed again and again | Refused with the reason; test |
 
 **Which profiles take over older data**
 
@@ -181,11 +189,10 @@ Not run: live voice session, a real phone, real UAC prompt, a real screen-agent 
 
 - `core/cloud.py deploy` stops because its file list names three files that are not in the repository, and omits two that `config_manager` imports. The original branch has the same fault.
 - `fix_network_access` has no caller, so JARVIS reports a Windows Firewall block but does not repair it.
-- Credentials in plugin and provider settings are still plaintext.
+- Credentials in plugin settings are still plaintext; those of the models are protected since B67.
 - Outside Windows, the key that protects credentials is kept in a readable file, and without a key the credential is stored unprotected (Phase 2, step 6).
 - Approval rules bind the code shipped with JARVIS. A plugin you install runs in the same process and could go around them; isolation is Phase 2 work.
 - Expired reminders on a Windows that is not in English: fixed in 837809b.
-- 176 Russian phrases in `locales/ui/ru.json` are stored as question marks, so those labels are unreadable in the present window.
 - YouTube, WhatsApp and game-launcher plugins press keys without the Computer Permissions switches.
 
 ## Migration risks

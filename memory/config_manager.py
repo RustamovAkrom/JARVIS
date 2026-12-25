@@ -65,7 +65,10 @@ def backup_and_reset_settings() -> Path:
     update_json(
         CONFIG_FILE,
         lambda data: data.update(
-            {"os_system": platform.system().lower(), CONFIG_SCHEMA_VERSION_KEY: CONFIG_SCHEMA_VERSION}
+            {
+                "os_system": platform.system().lower(),
+                CONFIG_SCHEMA_VERSION_KEY: CONFIG_SCHEMA_VERSION,
+            }
         ),
     )
     return backup_dir
@@ -98,6 +101,9 @@ def protect_stored_secrets() -> bool:
         and stored[key]
         and not config_secrets.is_sealed(stored[key])
         for key in config_secrets.PROTECTED_KEYS
+    ) and all(
+        config_secrets.is_sealed(place[config_secrets.PROVIDER_FIELD])
+        for place, _, _ in config_secrets.provider_keys(stored)
     ):
         return False
     changed = []
@@ -110,6 +116,7 @@ def protect_stored_secrets() -> bool:
                 if sealed != value:
                     data[key] = sealed
                     changed.append(key)
+        changed.extend(_seal_provider_keys(data))
 
     _update_config(convert)
     return bool(changed)
@@ -129,9 +136,34 @@ def unprotect_stored_secrets() -> bool:
                 if value:
                     data[key] = value
                     changed.append(key)
+        for place, name, _ in config_secrets.provider_keys(data):
+            stored = place[config_secrets.PROVIDER_FIELD]
+            value = config_secrets.open_value(name, stored)
+            if value and value != stored:
+                place[config_secrets.PROVIDER_FIELD] = value
+                changed.append(name)
 
-    _update_config(convert)
+    _update_config(convert, protect=False)
     return bool(changed)
+
+
+def _seal_provider_keys(data: dict, before: dict | None = None) -> list[str]:
+    """Protect the keys of other models in `data`. With `before`, only those that
+    changed: a failing key store must not stop the saving of something else."""
+    field = config_secrets.PROVIDER_FIELD
+    old = {
+        where: place[field]
+        for place, _, where in config_secrets.provider_keys(before or {})
+    }
+    changed = []
+    for place, name, where in config_secrets.provider_keys(data):
+        if old.get(where) == place[field]:
+            continue
+        sealed = config_secrets.seal(name, place[field])
+        if sealed != place[field]:
+            place[field] = sealed
+            changed.append(name)
+    return changed
 
 
 def _read_raw_config() -> dict:
@@ -318,6 +350,7 @@ LOOK_CHOICES = {
     "corners": ("round", "soft", "square"),
     "tint": ("neutral", "accent", "warm", "cool"),
     "offers": (False, True),
+    "sounds": (False, True),
 }
 LOOK_DEFAULTS = {
     "theme": "system",
@@ -329,6 +362,7 @@ LOOK_DEFAULTS = {
     "corners": "round",
     "tint": "neutral",
     "offers": True,
+    "sounds": True,
 }
 
 
@@ -1114,7 +1148,12 @@ def _patch_config(**fields) -> None:
     _update_config(lambda data: data.update(fields))
 
 
-def _update_config(update) -> dict:
+def update_settings(values: dict) -> None:
+    """Several settings in one write, so that a reader never sees half of them."""
+    _update_config(lambda data: data.update(values))
+
+
+def _update_config(update, *, protect: bool = True) -> dict:
     ensure_config_dir()
     previous = {}
 
@@ -1122,6 +1161,8 @@ def _update_config(update) -> dict:
         previous.update(copy.deepcopy(data))
         _migrate_config(data)
         update(data)
+        if protect:
+            _seal_provider_keys(data, previous)
         _migrate_config(data)
 
     saved = update_json(CONFIG_FILE, migrate_and_update)
@@ -1476,12 +1517,23 @@ def get_provider_config(
     scoped = block.get(f"creds_{target}")
     value = scoped.get(provider_id) if isinstance(scoped, dict) else None
     if isinstance(value, dict):
-        return dict(value)
+        return _opened(provider_id, value)
 
     # Read-only fallback for configurations created before profile separation.
     legacy = block.get("creds")
     value = legacy.get(provider_id) if isinstance(legacy, dict) else None
-    return dict(value) if isinstance(value, dict) else {}
+    return _opened(provider_id, value) if isinstance(value, dict) else {}
+
+
+def _opened(provider_id: str, values: dict) -> dict:
+    """A copy with the key usable. Whoever saves it back has it sealed again."""
+    field = config_secrets.PROVIDER_FIELD
+    if not values.get(field):
+        return dict(values)
+    key = config_secrets.open_value(
+        config_secrets.provider_name(provider_id), values[field]
+    )
+    return {**values, field: key}
 
 
 def merge_provider_catalog_defaults(

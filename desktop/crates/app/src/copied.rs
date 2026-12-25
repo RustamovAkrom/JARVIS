@@ -129,11 +129,13 @@ impl Copied {
                 look,
                 state,
                 language,
+                configured,
                 ..
             }) => {
                 self.language = Language::from_code(language);
                 self.wanted = look.offers;
-                self.ready = *state != State::Locked;
+                // The key of a model is copied during the setup.
+                self.ready = *configured && *state != State::Locked;
             }
             Update::Event(Event::LookChanged { look }) => self.wanted = look.offers,
             Update::Event(Event::SettingsShown { language, .. }) => {

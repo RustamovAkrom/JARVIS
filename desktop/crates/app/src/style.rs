@@ -257,6 +257,14 @@ impl Placement {
         }
     }
 
+    /// Where it opens when the person has not put it anywhere yet.
+    pub fn begin_at(&mut self, spot: Spot) {
+        if self.home.is_none() {
+            self.home = Some(spot);
+            self.by_person = true;
+        }
+    }
+
     /// Once, at this place, above everything. Nothing of it is remembered.
     pub fn beside(spot: Spot, places: SharedPlaces) -> Placement {
         let mut placement = Placement::new("copied", Hold::Corner, places);
@@ -411,14 +419,15 @@ impl Placement {
         .detach();
     }
 
-    /// The window is somewhere, perhaps somewhere new.
-    pub fn moved(&mut self, window: &Window, cx: &mut App) {
+    /// The window is somewhere, perhaps somewhere new. True when the person
+    /// put it there.
+    pub fn moved(&mut self, window: &Window, cx: &mut App) -> bool {
         let Some(area) = platform::edges(window) else {
-            return;
+            return false;
         };
         let spot = self.hold.of(&area);
         if self.settled.is_empty() || self.settled.contains(&spot) {
-            return;
+            return false;
         }
         self.places.borrow_mut().stands(self.number, area);
         self.home = Some(spot);
@@ -429,6 +438,7 @@ impl Placement {
             cx.background_executor().timer(AT_REST).await;
             places.borrow_mut().put_spot(&name, Some(spot));
         }));
+        true
     }
 
     /// Forget where it was put; the next `fit` finds a free place and brings
