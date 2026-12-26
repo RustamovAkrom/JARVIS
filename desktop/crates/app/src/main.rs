@@ -308,16 +308,20 @@ fn begin(updates: async_channel::Sender<link::Update>) -> Option<once::Only> {
     if let Some(None) = only {
         return None;
     }
-    let settle = |_| {
-        if let Some(root) = home::root() {
-            home::settle(&root);
-        }
-    };
     // Puts a version in place that was fetched before, and starts it.
-    VelopackApp::build()
-        .on_after_install_fast_callback(settle)
-        .on_after_update_fast_callback(settle)
-        .run();
+    let mut program = VelopackApp::build();
+    #[cfg(windows)]
+    {
+        let settle = |_| {
+            if let Some(root) = home::root() {
+                home::settle(&root);
+            }
+        };
+        program = program
+            .on_after_install_fast_callback(settle)
+            .on_after_update_fast_callback(settle);
+    }
+    program.run();
     if let Some(root) = home::root() {
         home::settle(&root);
     }
