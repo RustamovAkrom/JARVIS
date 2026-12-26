@@ -10,24 +10,8 @@ from pathlib import Path
 
 from core.runtime_paths import PATHS
 
-_QT_APP = None
-
-
-def _ensure_qcore_application():
-    """Keep a process-wide Qt core application alive for local IPC calls."""
-    global _QT_APP
-
-    from PyQt6.QtCore import QCoreApplication
-
-    app = QCoreApplication.instance()
-    if app is None:
-        app = QCoreApplication(["JARVIS"])
-    _QT_APP = app
-    return app
-
 
 def listener_status() -> dict | None:
-    _ensure_qcore_application()
     from core.clap_ipc import status
 
     return status()
@@ -88,7 +72,6 @@ def start_listener(*, foreground: bool = False):
 
 
 def stop_listener():
-    _ensure_qcore_application()
     if listener_status() is None:
         return True, "JARVIS listener is already stopped."
 
@@ -98,6 +81,16 @@ def stop_listener():
     if reply == "ok":
         return True, "JARVIS listener is stopping."
     return False, "JARVIS listener did not respond to the stop request."
+
+
+def wait_until(listening: bool, seconds: float = 8.0) -> bool:
+    """Starting and stopping take a moment; whether it is so by then."""
+    deadline = time.monotonic() + seconds
+    while (listener_status() is not None) != listening:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.2)
+    return True
 
 
 def restart_listener():
@@ -122,7 +115,6 @@ def restart_listener():
 def autostart_enabled() -> bool:
     from cli.commands.clap_listener import Autostart
 
-    Autostart.migrate_legacy()
     return Autostart.enabled()
 
 

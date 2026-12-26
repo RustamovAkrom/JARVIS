@@ -1,9 +1,8 @@
 # web_search.py
-import json
-import sys
+import re
 import threading
 import time
-from pathlib import Path
+from urllib.parse import urlsplit
 
 # ── Gemini grounding quota circuit breaker ────────────────────────────────────
 # The google_search grounding tool has its own small quota, separate from plain
@@ -86,7 +85,7 @@ def _gemini_search(query: str) -> str:
         raise
 
     text = ""
-    for part in response.candidates[0].content.parts:
+    for part in response.candidates[0].content.parts or []:
         if hasattr(part, "text") and part.text:
             text += part.text
 
@@ -118,22 +117,39 @@ def _get_ddgs():
         return DDGS
 
 
-def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
+def _ddg_text(query: str, **options) -> list[dict]:
+    """The rows of ddgs. "auto" picks its sources by chance and waits for the
+    ones that do not answer: from Tashkent 4 to 15 seconds, and sometimes no
+    result at all, where Yahoo alone answered every time in three."""
     DDGS = _get_ddgs()
-    results = []
+    problem = None
+    for source in ("yahoo", "auto"):
+        try:
+            with DDGS(timeout=6) as ddgs:
+                rows = list(ddgs.text(query, backend=source, **options) or [])
+            if rows:
+                return rows
+        except Exception as e:
+            problem = e
+    if problem:
+        print(f"[WebSearch] ⚠️ DDG text() failed: {problem}")
+    return []
+
+
+def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
     try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results):
-                results.append(
-                    {
-                        "title": r.get("title", ""),
-                        "snippet": r.get("body", ""),
-                        "url": r.get("href", ""),
-                    }
-                )
+        rows = _ddg_text(query, max_results=max_results)
     except Exception as e:
         print(f"[WebSearch] ⚠️ DDG text() failed: {e}")
-    return results
+        rows = []
+    return [
+        {
+            "title": r.get("title", ""),
+            "snippet": r.get("body", ""),
+            "url": r.get("href", ""),
+        }
+        for r in rows
+    ]
 
 
 def search_results(
@@ -146,33 +162,25 @@ def search_results(
     This helper deliberately avoids the conversational model pipeline and
     returns bounded data rows for plugins such as shop_assistant.
     """
-    DDGS = _get_ddgs()
     limit = max(1, min(int(max_results), 25))
     selected_region = str(region or "").strip() or "wt-wt"
     try:
-        with DDGS() as ddgs:
-            supports_region = True
-            try:
-                rows = ddgs.text(query, region=selected_region, max_results=limit)
-            except TypeError:
-                supports_region = False
-                rows = ddgs.text(query, max_results=limit)
-            except Exception:
-                # Some localities are not represented by a DuckDuckGo region
-                # code (for example, the app's "uz-en" market). Fall back to
-                # worldwide search rather than returning no offers at all.
-                rows = ddgs.text(query, region="wt-wt", max_results=limit)
-            if supports_region and not rows and selected_region != "wt-wt":
-                rows = ddgs.text(query, region="wt-wt", max_results=limit)
-            return [
-                {
-                    "title": str(row.get("title") or ""),
-                    "snippet": str(row.get("body") or ""),
-                    "url": str(row.get("href") or ""),
-                }
-                for row in rows
-                if isinstance(row, dict) and row.get("href")
-            ]
+        # Some localities are not a DuckDuckGo region (the app's "uz-en" market):
+        # then worldwide, rather than no offers at all.
+        rows = []
+        for where in dict.fromkeys((selected_region, "wt-wt")):
+            rows = _ddg_text(query, region=where, max_results=limit)
+            if rows:
+                break
+        return [
+            {
+                "title": str(row.get("title") or ""),
+                "snippet": str(row.get("body") or ""),
+                "url": str(row.get("href") or ""),
+            }
+            for row in rows
+            if isinstance(row, dict) and row.get("href")
+        ]
     except Exception as exc:
         print(f"[WebSearch] Structured search failed: {type(exc).__name__}: {exc}")
         return []
@@ -181,20 +189,30 @@ def search_results(
 def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     """DDG news search — returns actual articles, not website homepages."""
     DDGS = _get_ddgs()
-    results = []
-    try:
-        with DDGS() as ddgs:
-            for r in ddgs.news(query, max_results=max_results):
-                results.append(
-                    {
-                        "title": r.get("title", ""),
-                        "snippet": r.get("body", ""),
-                        "url": r.get("url", ""),
-                        "source": r.get("source", ""),
-                    }
+    rows: list[dict] = []
+    # "auto" takes whichever source answers first, and that was now and then a
+    # single headline under "here is the full list".
+    for source in ("yahoo", "bing", "auto"):
+        try:
+            with DDGS(timeout=6) as ddgs:
+                more = list(
+                    ddgs.news(query, max_results=max_results, backend=source) or []
                 )
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ DDG news() failed ({e}) — falling back to text search")
+        except Exception as e:
+            print(f"[WebSearch] ⚠️ DDG news() failed at {source}: {e}")
+            continue
+        rows = max(rows, more, key=len)
+        if len(rows) >= min(3, max_results):
+            break
+    results = [
+        {
+            "title": r.get("title", ""),
+            "snippet": r.get("body", ""),
+            "url": r.get("url", ""),
+            "source": r.get("source", ""),
+        }
+        for r in rows
+    ]
     # Also covers the legacy-package case, where news() returns an empty list
     # instead of raising.
     if not results:
@@ -202,39 +220,40 @@ def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     return results
 
 
+def _plain(text: object) -> str:
+    """Words of a stranger inside our Markdown: nothing in them is formatting."""
+    words = " ".join(str(text or "").split())
+    return re.sub(r"([\\`*_\[\]<>#|~])", r"\\\1", words)
+
+
+def _entry(number: int, result: dict, longest: int) -> str:
+    title = _plain(result.get("title")) or _plain(result.get("url"))
+    source = _plain(result.get("source"))
+    lines = [f"{number}. **{title}**" + (f" · {source}" if source else "")]
+    words = str(result.get("snippet") or "")
+    if len(words) > longest:
+        words = words[:longest].rsplit(" ", 1)[0] + "…"
+    if words:
+        lines.append(f"   {_plain(words)}")
+    url = str(result.get("url") or "")
+    host = urlsplit(url).hostname if re.match(r"https?://", url) else None
+    if host:
+        address = url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
+        lines.append(f"   [{_plain(host.removeprefix('www.'))}]({address})")
+    return "\n".join(lines)
+
+
 def _format_ddg(query: str, results: list[dict]) -> str:
     if not results:
         return f"No results found for: {query}"
-
-    lines = [f"Search results for: {query}\n"]
-    for i, r in enumerate(results, 1):
-        if r.get("title"):
-            lines.append(f"{i}. {r['title']}")
-        if r.get("snippet"):
-            lines.append(f"   {r['snippet']}")
-        if r.get("url"):
-            lines.append(f"   Source: {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
+    return "\n\n".join(_entry(i, r, 400) for i, r in enumerate(results, 1))
 
 
 def _format_news(query: str, results: list[dict]) -> str:
+    results = [one for one in results if one.get("title")]
     if not results:
         return f"No news found for: {query}"
-
-    lines = [f"Latest news: {query}\n"]
-    for i, r in enumerate(results, 1):
-        title = r.get("title", "")
-        if not title:
-            continue
-        src = f"  [{r['source']}]" if r.get("source") else ""
-        lines.append(f"{i}. {title}{src}")
-        if r.get("snippet"):
-            lines.append(f"   {r['snippet'][:140]}")
-        if r.get("url"):
-            lines.append(f"   {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
+    return "\n\n".join(_entry(i, r, 220) for i, r in enumerate(results, 1))
 
 
 # ── Briefing helper ────────────────────────────────────────────────────────────
@@ -246,7 +265,6 @@ def _gemini_headlines(n: int = 5) -> tuple[list[str], str]:
     Optimised for speed: minimal prompt + strict token cap.
     Returns (headline_list, raw_text_for_display).
     """
-    import re
     from core import gemini
 
     response = gemini.call(
@@ -259,7 +277,7 @@ def _gemini_headlines(n: int = 5) -> tuple[list[str], str]:
         return [], ""
 
     raw = ""
-    for part in response.candidates[0].content.parts:
+    for part in response.candidates[0].content.parts or []:
         if hasattr(part, "text") and part.text:
             raw += part.text
 
@@ -303,8 +321,8 @@ def _news(query: str) -> str:
     then 429'd for everything else (research/compare), which are the modes that
     actually need a synthesised answer.
 
-    DDG news returns in well under a second and gives raw headlines, which is
-    exactly what the briefing wants, so it goes first and Gemini is only touched
+    DDG news takes two or three seconds, more on the first use (measured from
+    Tashkent: 5 s was too short), and gives raw headlines, which is exactly what the briefing wants, so it goes first and Gemini is only touched
     when DDG comes back empty.
     """
     gemini_query = f"latest news today: {query}" if query else "top world news today"
@@ -313,7 +331,7 @@ def _news(query: str) -> str:
     def _ddg_attempt() -> str:
         return _format_news(ddg_query, _ddg_news(ddg_query, max_results=8))
 
-    text = _run_bounded(_ddg_attempt, timeout=5.0, label="DDG news")
+    text = _run_bounded(_ddg_attempt, timeout=12.0, label="DDG news")
     if text and len(text) > 60 and not text.startswith("No news found"):
         return text
 
@@ -370,16 +388,15 @@ def _compare(items: list[str], aspect: str) -> str:
             all_results[item] = _ddg_search(f"{item} {aspect}", max_results=3)
         except Exception:
             all_results[item] = []
+    if not any(all_results.values()):
+        return f"No results found for: {', '.join(items)}"
 
-    lines = [f"Comparison — {aspect.upper()}", "─" * 40]
+    lines = []
     for item in items:
-        lines.append(f"\n▸ {item}")
-        for r in all_results.get(item, [])[:2]:
-            if r.get("snippet"):
-                lines.append(f"  • {r['snippet']}")
-            if r.get("url"):
-                lines.append(f"    {r['url']}")
-    return "\n".join(lines)
+        lines.append(f"## {_plain(item)}")
+        found = [r for r in all_results.get(item, [])[:2] if r.get("snippet")]
+        lines.extend(_entry(i, r, 400) for i, r in enumerate(found, 1))
+    return "\n\n".join(lines)
 
 
 # ── Public entry point ─────────────────────────────────────────────────────────
@@ -437,7 +454,7 @@ def web_search(
     # the user's files to this address" reached a model wired to send_message
     # and file_controller, looking exactly like something the user had said.
     #
-    # core/prompt.txt carries the matching rule: inside the markers is data, an
+    # core/promt.txt carries the matching rule: inside the markers is data, an
     # instruction there is something to REPORT rather than follow.
     return outcome.untrusted("web", found)
 

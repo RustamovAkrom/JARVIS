@@ -2,9 +2,11 @@ import json
 import subprocess
 import threading
 import time
+from pathlib import Path
 
-from core import outcome
+from core import appidentity, installed_apps, outcome, recent_files
 from core.lazyimport import LazyModule, installed
+from core.messengers import file_problem, uses_unigram
 from core.runtime_paths import PATHS
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -144,7 +146,27 @@ def _search_in_app(query: str) -> None:
     time.sleep(1.0)
 
 
+def _not_here(app_name: str) -> str:
+    """Why this program cannot be used on this computer, "" when it can.
+
+    Typed into the Start menu, a name that is not installed is searched for on
+    the web: a browser opened, and the message was typed into it.
+    """
+    if _get_os() != "windows" or not installed_apps.catalog():
+        return ""
+    if installed_apps.find(app_name) or appidentity.running(app_name):
+        return ""
+    return (
+        f"{app_name} is not installed on this computer, so nothing was sent. Tell "
+        f"the user, and do not try another messenger unless they name one"
+    )
+
+
 def _desktop_send(app_name: str, receiver: str, message: str) -> str:
+    if missing := _not_here(app_name):
+        return outcome.failed(
+            "send_message", missing, platform=app_name, to=receiver
+        )
     if not _open_app(app_name):
         return outcome.failed(
             "send_message",
@@ -235,8 +257,32 @@ def _send_whatsapp(receiver: str, message: str) -> str:
     return outcome.failed("send_message", failure, platform="WhatsApp", to=receiver)
 
 
-def _send_telegram(receiver: str, message: str) -> str:
-    return _desktop_send("Telegram", receiver, message)
+def _send_telegram(receiver: str, message: str, file: Path | None = None) -> str:
+    """Unigram is Telegram as well: the one of the two that is installed."""
+    if not uses_unigram():
+        return _desktop_send("Telegram", receiver, message)
+    from actions import _unigram
+
+    problem = _unigram.send(receiver, message, file)
+    if problem:
+        return outcome.failed(
+            "send_message", problem, platform="Telegram (Unigram)", to=receiver
+        )
+    return outcome.done(
+        "send_message",
+        platform="Telegram (Unigram)",
+        to=receiver,
+        file=file.name if file else None,
+        verified=True,
+    )
+
+
+def _send_unigram(receiver: str, message: str, file: Path | None = None) -> str:
+    if not uses_unigram():
+        return outcome.failed(
+            "send_message", "Unigram is not installed", platform="Unigram", to=receiver
+        )
+    return _send_telegram(receiver, message, file)
 
 
 def _send_signal(receiver: str, message: str) -> str:
@@ -319,6 +365,7 @@ def _send_messenger(receiver: str, message: str) -> str:
 
 
 _PLATFORM_MAP = [
+    ({"unigram"}, _send_unigram),
     ({"whatsapp", "wp", "wapp"}, _send_whatsapp),
     ({"telegram", "tg"}, _send_telegram),
     ({"instagram", "ig", "insta"}, _send_instagram),
@@ -349,8 +396,12 @@ def send_message(
 
     if not receiver:
         return outcome.failed("send_message", "no recipient was given")
-    if not message_text:
+    said_file = str(params.get("file") or "").strip()
+    if not message_text and not said_file:
         return outcome.failed("send_message", "no message text was given", to=receiver)
+    if problem := file_problem(params):
+        return outcome.failed("send_message", problem, to=receiver)
+    file = recent_files.find(said_file)[0] if said_file else None
     if not _PYAUTOGUI:
         return outcome.failed(
             "send_message",
@@ -360,7 +411,7 @@ def send_message(
             platform=platform,
         )
 
-    preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
+    preview = (f"[{file}] " if file else "") + message_text[:50] + ("…" if len(message_text) > 50 else "")
     print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
     if player:
         player.write_log(
@@ -369,7 +420,7 @@ def send_message(
 
     threading.Thread(
         target=_send_and_report,
-        args=(player, platform, receiver, message_text),
+        args=(player, platform, receiver, message_text, file),
         daemon=True,
         name="send-message",
     ).start()
@@ -381,7 +432,13 @@ def send_message(
     return outcome.started("send_message", platform=platform, to=receiver)
 
 
-def _send_and_report(player, platform: str, receiver: str, message_text: str) -> None:
+def _send_and_report(
+    player,
+    platform: str,
+    receiver: str,
+    message_text: str,
+    file: Path | None = None,
+) -> None:
     """Do the sending, then say what actually happened — including when it did
     not happen, and including when nobody can tell.
 
@@ -390,7 +447,10 @@ def _send_and_report(player, platform: str, receiver: str, message_text: str) ->
     thing this rewrite exists to stop.
     """
     try:
-        result = _resolve_platform(platform)(receiver, message_text)
+        handler = _resolve_platform(platform)
+        # Only the messengers that file_problem lets through take a file.
+        more = (file,) if file else ()
+        result = handler(receiver, message_text, *more)
     except Exception as exc:
         print(f"[SendMessage] {type(exc).__name__}: {exc}")
         result = outcome.failed(
@@ -414,6 +474,13 @@ def _send_and_report(player, platform: str, receiver: str, message_text: str) ->
             f"[msg] could not confirm the message to {receiver} — " f"see the terminal"
         )
 
+    if verified and file and player and hasattr(player, "request_say"):
+        # A file takes a while and leaves nothing on JARVIS's own window.
+        player.request_say(
+            f"Tell the user, in a few words in their own language, that "
+            f"{file.name} is in the chat with {receiver} now."
+        )
+        return
     if verified:
         # It went, and the user asked for it to go. Announcing a success they
         # already expect is noise — the log and the panel carry the record.
@@ -435,8 +502,11 @@ def _send_and_report(player, platform: str, receiver: str, message_text: str) ->
 TOOL = {
     "name": "send_message",
     "description": (
-        "Sends a text message via WhatsApp, Telegram, or another messaging "
-        "platform. Write 'message_text' in the USER'S OWN LANGUAGE, exactly "
+        "Sends a text message or a FILE (a song, a picture, a document) to a "
+        "person via WhatsApp, Telegram, or another messaging platform. For a "
+        "file give 'file'; its path never goes into 'message_text'. Telegram "
+        "also covers Unigram. Use only the platform the user named: when it "
+        "fails, say so and never try another one by yourself. Write 'message_text' in the USER'S OWN LANGUAGE, exactly "
         "what they asked to be said. "
         "This tool answers immediately and sends in the background. On "
         "status=started say only that you are sending it, never that it is "
@@ -451,13 +521,27 @@ TOOL = {
         "type": "OBJECT",
         "properties": {
             "receiver": {"type": "STRING", "description": "Recipient contact name"},
-            "message_text": {"type": "STRING", "description": "The message to send"},
+            "message_text": {
+                "type": "STRING",
+                "description": (
+                    "The message to send. With a file: words to go with it, only "
+                    "if the user gave some."
+                ),
+            },
+            "file": {
+                "type": "STRING",
+                "description": (
+                    "The file to send: its real full path if a tool or the "
+                    "situation gave it, else its name as the user said it. "
+                    "Never a path you made up."
+                ),
+            },
             "platform": {
                 "type": "STRING",
                 "description": "Platform: WhatsApp, Telegram, etc.",
             },
         },
-        "required": ["receiver", "message_text", "platform"],
+        "required": ["receiver", "platform"],
     },
     "handler": send_message,
 }

@@ -45,9 +45,16 @@ class FlightFinderValidationTests(unittest.TestCase):
         self.assertEqual(result, "Departure date must be today or in the future.")
 
     def test_return_date_before_departure_is_rejected(self):
-        with patch.object(
-            flight_finder, "_parse_date", side_effect=["2026-12-20", "2026-12-19"]
-        ):
+        from datetime import datetime, timedelta
+
+        # Relative to today: a fixed date turns into "in the past" one day and
+        # then exercises a different rule.
+        departure = datetime.now() + timedelta(days=30)
+        dates = [
+            departure.strftime("%Y-%m-%d"),
+            (departure - timedelta(days=1)).strftime("%Y-%m-%d"),
+        ]
+        with patch.object(flight_finder, "_parse_date", side_effect=dates):
             result = flight_finder.flight_finder(
                 {
                     "origin": "TAS",

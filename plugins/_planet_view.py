@@ -61,10 +61,11 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import numpy as np
+from core.paths import data_dir
 from core.runtime_paths import PATHS
 
 W, H = 1600, 1000
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = data_dir()
 # Cache data follows the active user-data profile, not the replaceable bundle.
 WORLD_FILE = PATHS.memory_dir / "planet_watch_world_cache.json"
 
@@ -121,9 +122,9 @@ def _on_gui_thread(job: Callable[[], Any], timeout: float = 20.0) -> Any:
     ran in the worker; measured when creating a widget that way hung the app.
     """
     from PyQt6.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
-    from PyQt6.QtGui import QGuiApplication
+    from core import guithread
 
-    app = QGuiApplication.instance()
+    app = guithread.app()
     if app is None:
         return None
     if app.thread() is QThread.currentThread():

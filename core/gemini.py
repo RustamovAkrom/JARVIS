@@ -405,8 +405,12 @@ def api_key(refresh: bool = False) -> str:
         if _cached_key is not None and not refresh:
             return _cached_key
         try:
+            from core import config_secrets
+
             data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
-            _cached_key = str(data.get("gemini_api_key") or "")
+            _cached_key = config_secrets.open_value(
+                config_secrets.GEMINI_KEY, data.get(config_secrets.GEMINI_KEY)
+            )
         except Exception:
             _cached_key = ""
         return _cached_key

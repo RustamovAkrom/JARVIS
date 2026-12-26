@@ -40,6 +40,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from core.i18n import t
+
 # How many reversible operations we keep. Ten is roughly "this conversation":
 # far enough back to catch a mistake you noticed a few commands later, short
 # enough that a closure holding a file's old contents cannot pile up in RAM.
@@ -51,13 +53,16 @@ class _Entry:
     label: str  # human sentence, spoken back to the user
     undo: Callable[[], str]  # returns a short result string
     at: float = field(default_factory=time.monotonic)
+    destructive: bool = False  # undoing it removes or replaces a file
 
 
 _stack: list[_Entry] = []
 _lock = threading.Lock()
 
 
-def push_undo(label: str, undo_fn: Callable[[], str]) -> None:
+def push_undo(
+    label: str, undo_fn: Callable[[], str], *, destructive: bool = False
+) -> None:
     """Record that `label` just happened and `undo_fn()` reverses it.
 
     Called from action handlers, which run in executor threads — hence the
@@ -67,7 +72,9 @@ def push_undo(label: str, undo_fn: Callable[[], str]) -> None:
         return
     try:
         with _lock:
-            _stack.append(_Entry(label=str(label)[:120], undo=undo_fn))
+            _stack.append(
+                _Entry(label=str(label)[:120], undo=undo_fn, destructive=destructive)
+            )
             # Drop the oldest rather than refusing the newest: the recent past
             # is what people ask to undo.
             while len(_stack) > MAX_DEPTH:
@@ -87,10 +94,50 @@ def peek() -> str:
         return _stack[-1].label if _stack else ""
 
 
+def latest() -> tuple[str, str] | None:
+    """The same label with a name for this very change, so that a window can tell
+    whether it is still the last one."""
+    with _lock:
+        if not _stack:
+            return None
+        last = _stack[-1]
+        return f"{last.at}-{id(last)}", last.label
+
+
 def history() -> list[str]:
     """Most recent first — used by the UI panel and the `undo` tool's list mode."""
     with _lock:
         return [e.label for e in reversed(_stack)]
+
+
+def request_undo() -> str:
+    """Undo the last change, asking in the JARVIS window first when that would
+    remove or replace a file. Every caller that is not that window uses this."""
+    with _lock:
+        entry = _stack[-1] if _stack else None
+    if entry is None or not entry.destructive:
+        return undo_last()
+    from core import confirm
+
+    def run() -> str:
+        with _lock:
+            current = bool(_stack) and _stack[-1] is entry
+        if not current:
+            return "Something else changed since, so nothing was undone."
+        return undo_last()
+
+    return confirm.request(
+        key="undo",
+        title=t("Undo: {what}?", what=entry.label),
+        detail=t(
+            "This removes the file that was made, or replaces its contents with "
+            "the earlier ones. Changes made to it since then are lost."
+        ),
+        run=run,
+        risk=confirm.Risk.DESTRUCTIVE,
+        action="undo",
+        args={"label": entry.label, "at": entry.at},
+    )
 
 
 def undo_last() -> str:

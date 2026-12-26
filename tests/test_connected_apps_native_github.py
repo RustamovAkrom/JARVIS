@@ -257,7 +257,7 @@ def test_native_github_tools_use_confirmation_for_write(monkeypatch):
     ):
         result = agent.execute("c1", "github_get_profile", {}, read_only=True)
     assert result == "pending"
-    assert captured["key"] == "connected_apps:c1:github_get_profile"
+    assert captured["action"] == "connected_apps.github_get_profile"
 
     store.rows["c1"]["metadata"]["auto_approve_read_only"] = True
     assert agent.execute("c1", "github_get_profile", {}, read_only=True) == {
@@ -273,7 +273,7 @@ def test_native_github_tools_use_confirmation_for_write(monkeypatch):
             "c1", "github_create_issue", {"repository": "owner/repo", "title": "Test"}
         )
     assert result == "pending"
-    assert captured["key"] == "connected_apps:c1:github_create_issue"
+    assert captured["action"] == "connected_apps.github_create_issue"
 
 
 def test_github_code_search_and_pr_requests(monkeypatch):

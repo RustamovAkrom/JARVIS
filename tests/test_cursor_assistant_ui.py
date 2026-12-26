@@ -41,6 +41,7 @@ from ui import (
     _WindowHeader,
     _cursor_style_pixmap,
 )
+from tests.qt_app import qt_app
 
 
 class _Log:
@@ -74,7 +75,7 @@ class _Owner:
 class CursorAssistantUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_adaptive_side_panels_can_hide_hud_without_collapsing_left_navigation(self):
         left_panel = QWidget()
@@ -487,7 +488,6 @@ class CursorAssistantUiTests(unittest.TestCase):
             _toggle_ptt = _noop
             _enable_custom_cursor = _noop
             _save_cursor_controls = _noop
-            _save_computer_permission_controls = _noop
             _change_interface_language = _noop
             _refresh_talk_btns = MainWindow._refresh_talk_btns
 

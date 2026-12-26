@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from core.tool_gateway import claim
 from memory.config_manager import get_plugin_enabled, get_plugin_config
 
 _NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
@@ -118,18 +119,28 @@ class PluginRegistry:
     def has(self, name: str) -> bool:
         return name in self._plugins
 
+    def is_external(self, name: str) -> bool:
+        """Did this plugin come from the user's folder, not from the app?"""
+        rec = self._plugins.get(name)
+        return bool(rec and rec.plugin_root)
+
     def scheduling(self, name: str) -> Optional[str]:
         """How this plugin's result should re-enter the conversation, if it said."""
         rec = self._plugins.get(name)
         return rec.scheduling if rec else None
 
-    # -- called by main.py from _execute_tool's else branch --
+    def schema(self, name: str) -> Optional[dict]:
+        rec = self._plugins.get(name)
+        return rec.parameters if rec else None
+
+    # -- called through core/tool_gateway only --
     def run(self, name: str, parameters: dict, player=None, session_memory=None) -> str:
         rec = self._plugins.get(name)
         if rec is None or not rec.valid:
             return f"Plugin '{name}' is not available."
         if not get_plugin_enabled(name):
             return f"The '{name}' plugin is currently disabled."
+        claim(name, parameters)
         try:
             if rec.isolated and rec.plugin_path:
                 from core.plugin_isolation import run_plugin_in_process
@@ -324,6 +335,21 @@ def _is_first_party(top: str, plugins_dir: Path) -> bool:
         return False
 
 
+_NEEDS_WINDOW = "Draws its own panel, so it needs the JARVIS window."
+
+
+def _needs_qt(exc: BaseException | None) -> bool:
+    """Did the import fail, here or further down, because Qt is not installed?"""
+    while exc is not None:
+        name = str(getattr(exc, "name", "") or "")
+        if isinstance(exc, ImportError) and (
+            name.split(".")[0] in ("PyQt6", "PySide6") or "No Qt binding" in str(exc)
+        ):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def _load_error(path: Path, plugins_dir: Path, exc: Exception) -> str:
     """Turn an import failure into something the person who downloaded the file
     can act on.
@@ -362,9 +388,7 @@ def _load_error(path: Path, plugins_dir: Path, exc: Exception) -> str:
                     f"comes with a newer version. Update the app; there is "
                     f"nothing to pip install."
                 )
-            return (
-                f"Needs a package that is not installed: " f"pip install {missing[0]}"
-            )
+            return f"Needs a package that is not installed: pip install {missing[0]}"
     return f"Failed to load: {exc}"
 
 
@@ -473,10 +497,16 @@ def discover_plugins(
                 )
 
         except Exception as e:
+            needs_window = _needs_qt(e)
             rec = PluginRecord(
-                name=path.stem, file=path.name, error=_load_error(path, plugins_dir, e)
+                name=path.stem,
+                file=path.name,
+                error=(
+                    _NEEDS_WINDOW if needs_window else _load_error(path, plugins_dir, e)
+                ),
             )
-            traceback.print_exc()
+            if not needs_window:
+                traceback.print_exc()
 
         all_records.append(rec)
         if rec.valid:

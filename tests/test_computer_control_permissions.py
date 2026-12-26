@@ -2,7 +2,9 @@ import unittest
 from unittest.mock import patch
 
 from actions.computer_control import computer_control
-from memory.config_manager import DEFAULT_COMPUTER_PERMISSIONS
+from memory.computer_control import capabilities
+
+COMPUTER_OFF = capabilities({"computer_control": "off"})
 
 
 class ComputerControlPermissionTests(unittest.TestCase):
@@ -10,7 +12,7 @@ class ComputerControlPermissionTests(unittest.TestCase):
         with (
             patch(
                 "memory.config_manager.get_computer_permissions",
-                return_value=dict(DEFAULT_COMPUTER_PERMISSIONS),
+                return_value=dict(COMPUTER_OFF),
             ),
             patch("actions.computer_control._click") as click,
         ):
@@ -19,7 +21,7 @@ class ComputerControlPermissionTests(unittest.TestCase):
         click.assert_not_called()
 
     def test_screen_click_requires_discovery_and_click_permissions(self):
-        permissions = dict(DEFAULT_COMPUTER_PERMISSIONS, click=True)
+        permissions = dict(COMPUTER_OFF, click=True)
         with (
             patch(
                 "memory.config_manager.get_computer_permissions",
@@ -34,7 +36,7 @@ class ComputerControlPermissionTests(unittest.TestCase):
         find.assert_not_called()
 
     def test_explicitly_enabled_click_executes(self):
-        permissions = dict(DEFAULT_COMPUTER_PERMISSIONS, click=True)
+        permissions = dict(COMPUTER_OFF, click=True)
         with (
             patch(
                 "memory.config_manager.get_computer_permissions",
@@ -65,7 +67,7 @@ class ComputerControlPermissionTests(unittest.TestCase):
                 with (
                     patch(
                         "memory.config_manager.get_computer_permissions",
-                        return_value=dict(DEFAULT_COMPUTER_PERMISSIONS),
+                        return_value=dict(COMPUTER_OFF),
                     ),
                     patch("actions.computer_control._close_app") as close_app,
                 ):
@@ -80,7 +82,7 @@ class ComputerControlPermissionTests(unittest.TestCase):
         with (
             patch(
                 "memory.config_manager.get_computer_permissions",
-                return_value=dict(DEFAULT_COMPUTER_PERMISSIONS),
+                return_value=dict(COMPUTER_OFF),
             ),
             patch("actions.computer_control._close_app") as close_app,
         ):

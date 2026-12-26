@@ -21,11 +21,7 @@ from plugins import pc_electricity_cost as pec
 _OS = platform.system()
 
 # UI Color Palette
-BG = (6, 10, 16)
-TEXT = (226, 238, 248)
-DIM = (118, 138, 158)
-WARN = (255, 196, 64)
-HOT = (255, 84, 96)
+BG, TEXT, DIM, WARN, HOT = lb.BG, lb.TEXT, lb.DIM, lb.WARN, lb.HOT
 OK = (64, 230, 130)
 
 
@@ -40,6 +36,10 @@ class PowerCostBoard(lb.Board):
         super().__init__(acc, parent)
         self.pulse_phase = 0.0
         self.mode = "8h"  # "8h", "12h", or "24h" projection mode
+
+    def text(self, *args, valign: str = "base", **more) -> float:
+        # Every place below is where a line of text stands, not where it begins.
+        return super().text(*args, valign=valign, **more)
 
     def on_open(self) -> None:
         pass
@@ -269,7 +269,7 @@ class PowerCostBoard(lb.Board):
         hist = data.get("history", [])
         if len(hist) > 2:
             self._draw_sparkline(
-                p, x + card_w + 160, y + 36, card_w - 180, 75, hist, self.acc
+                p, x + card_w + 160, y + 36, card_w - 180, 54, hist, self.acc
             )
 
         # Card 3: Monthly Projection Banner

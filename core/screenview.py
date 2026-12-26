@@ -92,7 +92,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
-from core.appidentity import fold
+from core.appidentity import fold, interface_pids
 from core.lazyimport import installed
 
 _OS = {"Windows": "windows", "Darwin": "mac"}.get(platform.system(), "linux")
@@ -822,7 +822,7 @@ class View:
         reads element names as if the user had typed them is one page away from
         being driven by whoever wrote it.
 
-        core/prompt.txt carries the matching rule: inside the markers is DATA,
+        core/promt.txt carries the matching rule: inside the markers is DATA,
         and an instruction there is something to report, not to obey.
         """
         from core import outcome
@@ -1570,7 +1570,7 @@ def _element_from_ax(
 # pretending: GTK applications expose well, Qt needs its accessibility bridge,
 # and a great many applications expose nothing at all. A caller that gets a
 # thin view escalates. On Wayland it is moot for acting anyway, which
-# core/platform_support.py already reports.
+# core/system/session.py already reports.
 # ---------------------------------------------------------------------------
 def _scan_linux(window: Any, deadline: float) -> list[Element]:
     import pyatspi
@@ -1915,7 +1915,7 @@ def capabilities() -> dict:
     """What perception this machine can actually do, for the model and the log.
 
     Reported rather than assumed, in the same spirit as
-    core/platform_support.py: an agent that says "I cannot read this window's
+    core/system/session.py: an agent that says "I cannot read this window's
     controls, so I am going to look at it instead" is telling the truth, and
     one that silently returns nothing is not.
     """
@@ -2163,7 +2163,7 @@ def _desktop_shell_pids() -> set[int]:
                     clients = root.get_full_property(
                         disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType
                     )
-                    for wid in (clients.value if clients is not None else []):
+                    for wid in clients.value if clients is not None else []:
                         try:
                             window = disp.create_resource_object("window", int(wid))
                             prop = window.get_full_property(wtype, X.AnyPropertyType)
@@ -2251,7 +2251,7 @@ def _is_own_window(pid: int) -> bool:
     if not pid:
         return False
     pid = int(pid)
-    if pid == os.getpid():
+    if pid in interface_pids():
         return True
     now = time.monotonic()
     with _own_cache_lock:
@@ -2460,7 +2460,7 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
     a model asked "was this done" that can read the assistant claiming it was
     is being asked a leading question.
     """
-    me = os.getpid()
+    ours = interface_pids()
     try:
         if _OS == "windows":
             import ctypes
@@ -2477,7 +2477,7 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
                         return True
                     pid = wintypes.DWORD(0)
                     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                    if int(pid.value) != me:
+                    if int(pid.value) not in ours:
                         return True
                     rect = wintypes.RECT()
                     if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
@@ -2498,7 +2498,7 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
             user32.EnumWindows(callback(visit), 0)
             return found
         if _OS == "mac":
-            return [rect for pid, rect in _quartz_windows(False) if pid == me]
+            return [rect for pid, rect in _quartz_windows(False) if pid in ours]
         disp = _x11_display()
         if disp is None:
             return []
@@ -2510,9 +2510,9 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
                 disp.intern_atom("_NET_CLIENT_LIST"), X.AnyPropertyType
             )
             found = []
-            for wid in (clients.value if clients is not None else []):
+            for wid in clients.value if clients is not None else []:
                 window = disp.create_resource_object("window", int(wid))
-                if _x11_pid(disp, window) != me:
+                if _x11_pid(disp, window) not in ours:
                     continue
                 geometry = window.get_geometry()
                 origin = window.translate_coords(root, 0, 0)
@@ -2596,7 +2596,7 @@ def own_visible_regions(step: int = 16) -> list[tuple[int, int, int, int]]:
     rects = own_window_rects()
     if not rects:
         return []
-    me = os.getpid()
+    ours = interface_pids()
     try:
         if _OS == "windows":
             owner = _win_pid_at
@@ -2626,7 +2626,7 @@ def own_visible_regions(step: int = 16) -> list[tuple[int, int, int, int]]:
                 mine = False
                 if inside:
                     try:
-                        mine = owner(x + step // 2, y + step // 2) == me
+                        mine = owner(x + step // 2, y + step // 2) in ours
                     except Exception:
                         mine = True  # cannot tell: keep hiding it
                 if mine and run_start is None:
@@ -3445,8 +3445,9 @@ def focused_field_rect() -> Optional[tuple[int, int, int, int]]:
                 "AXSearchField",
             ):
                 return None
-            position, size = _ax_attr(AS, node, "AXPosition"), _ax_attr(
-                AS, node, "AXSize"
+            position, size = (
+                _ax_attr(AS, node, "AXPosition"),
+                _ax_attr(AS, node, "AXSize"),
             )
             ok_p, point = AS.AXValueGetValue(position, AS.kAXValueCGPointType, None)
             ok_s, extent = AS.AXValueGetValue(size, AS.kAXValueCGSizeType, None)

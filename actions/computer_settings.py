@@ -22,35 +22,21 @@ pyautogui = LazyModule("pyautogui", _configure_pyautogui)
 pyperclip = LazyModule("pyperclip")
 
 from core import confirm, outcome
+from core.i18n import t
+from core.system.network import toggle_wifi
+from core.system.power import lock_screen, restart, screen_off, shut_down
+from core.system.process import HIDDEN
+from core.system.volume import (
+    volume_down,
+    volume_get,
+    volume_mute,
+    volume_mute_get,
+    volume_set,
+    volume_up,
+)
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
-
-if _OS == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
-
-
-def _get_macos_wifi_interface() -> str:
-    try:
-        result = subprocess.run(
-            ["networksetup", "-listallhardwareports"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        lines = result.stdout.splitlines()
-        for i, line in enumerate(lines):
-            if "Wi-Fi" in line or "AirPort" in line:
-                for j in range(i, min(i + 4, len(lines))):
-                    if lines[j].startswith("Device:"):
-                        return lines[j].split(":", 1)[1].strip()
-    except Exception:
-        pass
-    return "en0"
 
 
 def media_next() -> None:
@@ -66,205 +52,6 @@ def media_previous() -> None:
 def media_play_pause() -> None:
     """Toggle playback through the operating-system media key."""
     pyautogui.press("playpause")
-
-
-def volume_up():
-    if _OS == "Windows":
-        for _ in range(5):
-            pyautogui.press("volumeup")
-    elif _OS == "Darwin":
-        subprocess.run(
-            [
-                "osascript",
-                "-e",
-                "set volume output volume (output volume of (get volume settings) + 10)",
-            ],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(
-            ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+10%"], capture_output=True
-        )
-
-
-def volume_down():
-    if _OS == "Windows":
-        for _ in range(5):
-            pyautogui.press("volumedown")
-    elif _OS == "Darwin":
-        subprocess.run(
-            [
-                "osascript",
-                "-e",
-                "set volume output volume (output volume of (get volume settings) - 10)",
-            ],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(
-            ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"], capture_output=True
-        )
-
-
-def volume_mute_get() -> bool | None:
-    """Read the current output-mute state, or None when the OS cannot report it."""
-    try:
-        if _OS == "Windows":
-            return bool(_win_endpoint_volume().GetMute())
-        if _OS == "Darwin":
-            result = subprocess.run(
-                ["osascript", "-e", "output muted of (get volume settings)"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=5,
-            )
-            value = result.stdout.strip().lower()
-            return value == "true" if value in {"true", "false"} else None
-        result = subprocess.run(
-            ["pactl", "get-sink-mute", "@DEFAULT_SINK@"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        value = result.stdout.strip().lower()
-        if "yes" in value:
-            return True
-        if "no" in value:
-            return False
-    except Exception:
-        pass
-    return None
-
-
-def volume_mute(muted: bool | None = None) -> None:
-    """Set output mute explicitly; None means invert the current state.
-
-    The former implementation mapped both mute and unmute to a toggle key.
-    That made the semantic meaning depend on the previous state and could
-    leave Windows muted after an "unmute" command. Use each platform's
-    state-aware audio API so repeated mute/unmute commands are idempotent.
-    """
-    target = muted
-    if target is None:
-        current = volume_mute_get()
-        if current is None:
-            raise RuntimeError("The current output mute state could not be read.")
-        target = not current
-
-    if _OS == "Windows":
-        _win_endpoint_volume().SetMute(bool(target), None)
-    elif _OS == "Darwin":
-        modifier = "with" if target else "without"
-        result = subprocess.run(
-            ["osascript", "-e", f"set volume {modifier} output muted"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        if result.returncode:
-            raise RuntimeError(
-                result.stderr.strip() or "macOS rejected the mute change."
-            )
-    else:
-        result = subprocess.run(
-            [
-                "pactl",
-                "set-sink-mute",
-                "@DEFAULT_SINK@",
-                "1" if target else "0",
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        if result.returncode:
-            raise RuntimeError(
-                result.stderr.strip() or "PulseAudio/PipeWire rejected the mute change."
-            )
-
-
-def _win_endpoint_volume():
-    """The Windows master-volume interface, across pycaw versions.
-
-    TWO BUGS LIVED HERE, AND NEITHER ANNOUNCED ITSELF.
-
-    1. `AudioUtilities.GetSpeakers()` used to return the raw COM device, and
-       the code called `.Activate(...)` on it. Newer pycaw returns an
-       `AudioDevice` WRAPPER instead, which has no `.Activate` — so every call
-       raised AttributeError, was swallowed by the `except Exception: return
-       None` around it, and `volume_get()` answered "this system does not
-       report its volume" on a system that reports it fine. Undo for volume
-       silently stopped registering, and so did every verification built on it.
-
-    2. The percentage was computed as `10 ** (db / 20) * 100`, which converts
-       decibels to an amplitude RATIO. That is not what the Windows slider
-       shows: the slider is the scalar, and the two disagree by a lot —
-       measured here, scalar 43% against a formula answering 0%.
-
-    So: prefer the wrapper's own `EndpointVolume`, fall back to activating the
-    inner device for older pycaw, and read the scalar rather than deriving a
-    number from decibels.
-    """
-    from ctypes import cast, POINTER
-    from comtypes import CLSCTX_ALL
-    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-
-    speakers = AudioUtilities.GetSpeakers()
-    endpoint = getattr(speakers, "EndpointVolume", None)
-    if endpoint is not None:
-        return endpoint
-    dev = getattr(speakers, "_dev", speakers)
-    return cast(
-        dev.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None),
-        POINTER(IAudioEndpointVolume),
-    )
-
-
-def volume_get() -> int | None:
-    """Current master volume 0-100, or None if this platform will not say.
-
-    Undo needs a "before" value, and reading one is cheap on every OS we
-    support. Where it is not readable the action simply is not registered as
-    undoable — a wrong undo is worse than no undo."""
-    try:
-        if _OS == "Windows":
-            return max(
-                0,
-                min(
-                    100,
-                    round(_win_endpoint_volume().GetMasterVolumeLevelScalar() * 100),
-                ),
-            )
-        if _OS == "Darwin":
-            r = subprocess.run(
-                ["osascript", "-e", "output volume of (get volume settings)"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=5,
-            )
-            return max(0, min(100, int(r.stdout.strip())))
-        r = subprocess.run(
-            ["pactl", "get-sink-volume", "@DEFAULT_SINK@"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
-        )
-        m = re.search(r"(\d+)%", r.stdout)
-        return max(0, min(100, int(m.group(1)))) if m else None
-    except Exception:
-        return None
 
 
 def brightness_get() -> int | None:
@@ -283,7 +70,7 @@ def brightness_get() -> int | None:
                 encoding="utf-8",
                 errors="replace",
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
             return max(0, min(100, int(r.stdout.strip())))
         if (
@@ -333,37 +120,10 @@ def brightness_set(value: int) -> None:
             ],
             capture_output=True,
             timeout=5,
-            **_WIN_HIDE,
+            **HIDDEN,
         )
     elif _OS == "Linux":
         subprocess.run(["brightnessctl", "set", f"{value}%"], capture_output=True)
-
-
-def volume_set(value: int):
-    value = max(0, min(100, int(value)))
-    if _OS == "Windows":
-        try:
-            # Scalar, not decibels: this is the number the Windows slider shows,
-            # so "set the volume to 40" lands where the user expects rather than
-            # wherever a dB conversion happens to put it.
-            _win_endpoint_volume().SetMasterVolumeLevelScalar(value / 100.0, None)
-            return
-        except Exception as e:
-            print(f"[Settings] pycaw failed, using keypress fallback: {e}")
-            pyautogui.press("volumemute")
-            pyautogui.press("volumemute")
-    elif _OS == "Darwin":
-        subprocess.run(
-            ["osascript", "-e", f"set volume output volume {value}"],
-            capture_output=True,
-        )
-        return
-    else:
-        subprocess.run(
-            ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"],
-            capture_output=True,
-        )
-        return
 
 
 def brightness_up():
@@ -399,7 +159,7 @@ def brightness_up():
                 ],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
         except Exception as e:
             print(f"[Settings] Brightness up failed on Windows: {e}")
@@ -438,7 +198,7 @@ def brightness_down():
                 ],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                **HIDDEN,
             )
         except Exception as e:
             print(f"[Settings] Brightness down failed on Windows: {e}")
@@ -803,22 +563,6 @@ def take_screenshot():
         pyautogui.hotkey("ctrl", "print_screen")
 
 
-def lock_screen():
-    if _OS == "Windows":
-        pyautogui.hotkey("win", "l")
-    elif _OS == "Darwin":
-        subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
-    else:
-        for cmd in [
-            ["gnome-screensaver-command", "-l"],
-            ["xdg-screensaver", "lock"],
-            ["loginctl", "lock-session"],
-        ]:
-            if subprocess.run(["which", cmd[0]], capture_output=True).returncode == 0:
-                subprocess.run(cmd, capture_output=True)
-                return
-
-
 def open_system_settings():
     if _OS == "Windows":
         pyautogui.hotkey("win", "i")
@@ -846,20 +590,6 @@ def open_file_explorer():
                 subprocess.Popen(cmd)
                 return
         subprocess.Popen(["xdg-open", str(Path.home())])
-
-
-def sleep_display():
-    if _OS == "Windows":
-        try:
-            import ctypes
-
-            ctypes.windll.user32.SendMessageW(0xFFFF, 0x0112, 0xF170, 2)
-        except Exception as e:
-            print(f"[Settings] sleep_display failed: {e}")
-    elif _OS == "Darwin":
-        subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
-    else:
-        subprocess.run(["xset", "dpms", "force", "off"], capture_output=True)
 
 
 def open_run():
@@ -921,75 +651,6 @@ def dark_mode():
             print(f"[Settings] dark_mode Linux failed: {e}")
 
 
-def toggle_wifi():
-    if _OS == "Darwin":
-        iface = _get_macos_wifi_interface()
-        result = subprocess.run(
-            ["networksetup", "-getairportpower", iface],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        state = "off" if "On" in result.stdout else "on"
-        subprocess.run(
-            ["networksetup", "-setairportpower", iface, state], capture_output=True
-        )
-    elif _OS == "Windows":
-        try:
-            subprocess.run(
-                [
-                    "powershell",
-                    "-Command",
-                    "$adapter = Get-NetAdapter | Where-Object {$_.PhysicalMediaType -eq 'Native 802.11'};"
-                    "if ($adapter.Status -eq 'Up') { Disable-NetAdapter -Name $adapter.Name -Confirm:$false }"
-                    "else { Enable-NetAdapter -Name $adapter.Name -Confirm:$false }",
-                ],
-                capture_output=True,
-                timeout=10,
-                **_WIN_HIDE,
-            )
-        except Exception as e:
-            print(f"[Settings] toggle_wifi Windows failed: {e}")
-    else:
-        try:
-            result = subprocess.run(
-                ["nmcli", "radio", "wifi"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            state = "off" if "enabled" in result.stdout else "on"
-            subprocess.run(["nmcli", "radio", "wifi", state], capture_output=True)
-        except Exception as e:
-            print(f"[Settings] toggle_wifi Linux failed: {e}")
-
-
-def restart_computer():
-    if _OS == "Windows":
-        subprocess.run(["shutdown", "/r", "/t", "10"], capture_output=True, **_WIN_HIDE)
-    elif _OS == "Darwin":
-        subprocess.run(
-            ["osascript", "-e", 'tell application "System Events" to restart'],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(["systemctl", "reboot"], capture_output=True)
-
-
-def shutdown_computer():
-    if _OS == "Windows":
-        subprocess.run(["shutdown", "/s", "/t", "10"], capture_output=True)
-    elif _OS == "Darwin":
-        subprocess.run(
-            ["osascript", "-e", 'tell application "System Events" to shut down'],
-            capture_output=True,
-        )
-    else:
-        subprocess.run(["systemctl", "poweroff"], capture_output=True)
-
-
 ACTION_MAP: dict[str, callable] = {
     "volume_up": volume_up,
     "volume_down": volume_down,
@@ -998,8 +659,8 @@ ACTION_MAP: dict[str, callable] = {
     "toggle_mute": volume_mute,
     "brightness_up": brightness_up,
     "brightness_down": brightness_down,
-    "sleep_display": sleep_display,
-    "screen_off": sleep_display,
+    "sleep_display": screen_off,
+    "screen_off": screen_off,
     "pause_video": pause_video,
     "play_pause": pause_video,
     "close_app": close_app,
@@ -1048,8 +709,8 @@ ACTION_MAP: dict[str, callable] = {
     "open_run": open_run,
     "dark_mode": dark_mode,
     "toggle_wifi": toggle_wifi,
-    "restart": restart_computer,
-    "shutdown": shutdown_computer,
+    "restart": restart,
+    "shutdown": shut_down,
 }
 
 # ── What needs a human, and what just needs an undo ──────────────────────────
@@ -1270,9 +931,13 @@ def computer_settings(
             )
         return confirm.request(
             key=action,
-            title=title,
-            detail=detail,
+            title=t(title),
+            detail=t(detail),
             run=lambda f=func, a=action: (f(), f"{a} done.")[1],
+            risk=confirm.Risk.PRIVILEGED,
+            action=f"computer_settings.{action}",
+            args=params,
+            privilege="shutdown" if action in ("restart", "shutdown") else "admin",
         )
 
     if action == "volume_set":
@@ -1301,6 +966,15 @@ def computer_settings(
             return outcome.failed(
                 "computer_settings", f"the volume could not be set: {e}", wanted=action
             )
+
+    from core import tool_policy
+    from core.system import target as program
+
+    if action in ACTION_MAP or action in _VALUE_ACTIONS:
+        if tool_policy.uses_hands("computer_settings", action):
+            refused = program.step_aside()
+            if refused:
+                return outcome.failed("computer_settings", refused, wanted=action)
 
     if action in ("type_text", "write_on_screen", "type", "write"):
         text = str(value or params.get("text", "")).strip()
@@ -1432,7 +1106,9 @@ def computer_settings(
                 else (
                     False
                     if action == "unmute"
-                    else (not old_value) if old_value is not None else None
+                    else (not old_value)
+                    if old_value is not None
+                    else None
                 )
             )
             if expected is not None and now is not expected:

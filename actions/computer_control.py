@@ -1,22 +1,20 @@
 # computer_control.py
 import io
 import json
+import os
 import platform
 import re
 import secrets
 import string
 import subprocess
 
-if platform.system() == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
 import time
 import random
 from pathlib import Path
 
 from core import appidentity, outcome
 from core.runtime_paths import PATHS
+from core.system.process import HIDDEN
 from core.lazyimport import LazyModule, installed
 
 # pyautogui and pyperclip are imported on first USE, not at launch — see
@@ -58,7 +56,9 @@ def _get_os() -> str:
 
 
 def _get_api_key() -> str:
-    return _load_config().get("gemini_api_key", "")
+    from core import config_secrets
+
+    return config_secrets.revealed(_load_config()).get("gemini_api_key", "")
 
 
 _SAFE_SCREENSHOT_ROOTS = (Path.home(),)
@@ -390,17 +390,28 @@ def _clear_field() -> str:
     return "Field cleared"
 
 
+_KEYBOARD_ACTIONS = frozenset(
+    {"type", "smart_type", "paste", "hotkey", "press", "clear_field"}
+)
+
+
 def _focus_window(title: str) -> str:
     os_name = _get_os()
 
     if os_name == "windows":
         try:
-            script = f'(New-Object -ComObject WScript.Shell).AppActivate("{title}")'
+            # The title comes from the model: it is handed over as data and is
+            # never part of the command.
+            script = (
+                "(New-Object -ComObject WScript.Shell)"
+                ".AppActivate($env:JARVIS_WINDOW_TITLE)"
+            )
             subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                 capture_output=True,
                 timeout=5,
-                **_WIN_HIDE,
+                env={**os.environ, "JARVIS_WINDOW_TITLE": title},
+                **HIDDEN,
             )
             time.sleep(0.3)
             return f"Focused window: {title}"
@@ -409,12 +420,14 @@ def _focus_window(title: str) -> str:
 
     if os_name == "mac":
         script = (
-            f'tell application "System Events" to '
-            f'set frontmost of (first process whose name contains "{title}") to true'
+            "on run argv\n"
+            'tell application "System Events" to set frontmost of '
+            "(first process whose name contains (item 1 of argv)) to true\n"
+            "end run"
         )
         try:
             subprocess.run(
-                ["osascript", "-e", script],
+                ["osascript", "-e", script, title],
                 capture_output=True,
                 timeout=5,
             )
@@ -795,6 +808,13 @@ def computer_control(
         if not allowed:
             return f"Application rule denied '{action}': {reason}"
 
+    if action in _KEYBOARD_ACTIONS:
+        from core.system import target
+
+        refused = target.step_aside()
+        if refused:
+            return f"'{action}' was not done: {refused}"
+
     microphone_locked = False
     input_lock = None
     microphone_gated_actions = {
@@ -846,7 +866,6 @@ def computer_control(
     print("[ComputerControl] Action started.")
 
     try:
-
         if action == "type":
             return _type(params.get("text", ""))
 
@@ -909,8 +928,19 @@ def computer_control(
 
         if action == "screen_click":
             desc = params.get("description", "")
+            from core import tool_policy
+            from core.system import target
+
+            meant = target.program()  # before the search, which takes seconds
             coords = _screen_find(desc)
             if coords:
+                found = target.program_at(*coords)
+                if tool_policy.asks_for_hands() and found != meant:
+                    return (
+                        f"Nothing was clicked: '{desc}' is in {found or 'JARVIS'}, "
+                        f"and the user was asked about {meant or 'no program'}. "
+                        "Bring that program to the front first."
+                    )
                 time.sleep(0.2)
                 _click(x=coords[0], y=coords[1])
                 return f"Clicked '{desc}' at {coords}"
@@ -947,9 +977,9 @@ def computer_control(
             profile = _user_profile()
             value = profile.get(field, "")
             if not value:
-                value = _random_data(field)
-                print(
-                    "[ComputerControl] User data was unavailable; a generated value was used."
+                return (
+                    f"The user's {field} is not known. Ask them; never make it up. "
+                    "Use random_data only when they want made-up data."
                 )
             return value
 

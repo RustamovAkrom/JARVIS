@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests — main"></a>
+  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml/badge.svg?branch=main" alt="Tests and release — main"></a>
   <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Aglm-ui-ux-modernization"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=glm-ui-ux-modernization" alt="Tests — glm-ui-ux-modernization"></a>
   <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
   <img src="https://img.shields.io/badge/UI-PyQt6-41CD52?logo=qt&logoColor=white" alt="PyQt6">
@@ -71,7 +71,7 @@ Wake-word detection can run locally. This does not make the entire conversation 
 - Supported operating-system controls such as volume and brightness.
 - Approval gates for selected high-impact operations.
 
-Computer interaction is permission-controlled. Chat mode blocks mutating computer actions; Agent mode enables eligible operations only when the relevant permissions are granted. Platform APIs and desktop-session restrictions affect feature availability.
+Computer interaction is permission-controlled. One setting, Off, Ask or On, decides whether JARVIS may use the mouse, keyboard and programs. Platform APIs and desktop-session restrictions affect feature availability.
 
 ### AI-assisted workspace
 
@@ -290,10 +290,13 @@ JARVIS can interact with local files, applications, devices and external service
 
 ### Computer permissions
 
-- **Chat mode** blocks mutating computer actions in the controlled computer-action scope.
-- **Agent mode** allows eligible operations only when the relevant permission switches are enabled.
-- Screen observation, element discovery, pointer movement, clicking, typing and clipboard access are controlled separately.
-- Selected high-impact operations require confirmation.
+One setting, **Computer control**, in Security & Permissions:
+
+- **Off**: JARVIS answers and reads, and changes nothing on the computer.
+- **Ask first**: it asks before it uses the mouse and keyboard and names the program. One answer holds until your next request.
+- **Allow everything**: it does not ask for those, for an hour at most. Then it asks first again. The setup shows for each choice what is allowed, asked about and refused.
+- High-risk, destructive and privileged operations are confirmed in the JARVIS window on this computer. **Allow everything** does not change that, and remote clients cannot approve them.
+- Any other approval covers one run with exactly the arguments shown, unless you allow it until you lock or quit.
 - Permissions are checked again when a pending action is approved.
 - Plan mode is intended for analysis without normal state-changing tools.
 
@@ -327,11 +330,13 @@ Never commit API keys, OAuth tokens, bot tokens, pairing codes, private chat his
 
 **Remote Dashboard**
 
-The Remote Dashboard is intended for trusted paired devices. It uses a pairing flow and expiring session credentials. HTTP does not encrypt traffic; optional HTTPS uses a self-signed certificate in the current implementation. Do not expose the dashboard directly to the public internet or use router port forwarding as a shortcut. Use trusted networks and revoke devices that are no longer trusted.
+The Remote Dashboard is intended for trusted paired devices. It starts only when you open Remote Control, and uses a pairing flow and expiring session credentials. Traffic is encrypted with HTTPS using a certificate generated on your computer, so your phone warns about it once; compare the SHA-256 shown in the JARVIS log before accepting. Turning HTTPS off in Settings sends commands and access tokens unencrypted. Do not expose the dashboard directly to the public internet or use router port forwarding as a shortcut. Use trusted networks and revoke devices that are no longer trusted.
 
 **Telegram Remote**
 
 Telegram Remote uses outbound HTTPS polling and an explicit allowlist of authorized chat IDs. Protect the bot token and keep the allowlist narrow.
+
+A chat can approve only low and medium risk actions that it asked for itself, with `/approve CODE`. Everything above that waits for someone at the computer. `/deny` cancels the waiting action, whatever its risk.
 
 ## Platform compatibility
 
@@ -348,13 +353,13 @@ The current Windows x64 release requires an x86-64 processor with **SSE4.1** bec
 | Linux X11 / Xorg | Source installation supported. | Desktop automation depends on the graphical session and utilities available on the distribution. |
 | Linux Wayland | Source application can run with limitations. | Wayland restricts cross-application capture, synthetic input and window control for security reasons. |
 
-Python **3.14** is the development and Windows release version. Python **3.12–3.14** are covered by the compatibility test matrix. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
+Python **3.14** is the development and Windows release version. Python **3.12–3.14** are covered by the compatibility test matrix started by hand. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
 
 ## Installation
 
 ### Requirements
 
-- Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI currently covers 3.12, 3.13 and 3.14).
+- Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI covers 3.12 and 3.14, and 3.13 when started by hand).
 - Windows, macOS or Linux.
 - Internet access for initial dependency/browser installation and hosted AI services.
 - A Gemini API key for the default Gemini Live engine.
@@ -397,7 +402,7 @@ The setup script installs the Python dependencies from `requirements.txt`, prepa
 2. Configure the Gemini API key or select another AI engine.
 3. Select and test the microphone and output device.
 4. Review the assistant identity, language and appearance settings.
-5. Review **Security & Permissions** before enabling Agent mode.
+5. Review **Security & Permissions** and choose Off, Ask or On for computer control.
 6. Enable only the plugins and connected apps you intend to use.
 
 ### Browser runtime recovery
@@ -410,6 +415,16 @@ python -m playwright install chromium firefox
 
 On Windows, use the Python executable from the project's virtual environment. Browser-dependent actions require the corresponding browser runtime.
 
+### New window (preview, Windows)
+
+A native window in Rust is being built beside the present one. It needs [Rust](https://rustup.rs). The first start greets you, leads through the setup (model, system, terms, language, permissions) and shows what JARVIS can do. Without a cloud service it works with a [model on this computer](docs/local-llm.md). Close JARVIS first: one profile, one JARVIS.
+
+```powershell
+cargo run --release --manifest-path desktop/Cargo.toml -p jarvis-desktop
+```
+
+It asks before actions that need your approval. The octagon button, `Ctrl+Alt+F9` or the words "stop everything" end all that JARVIS is doing. `Esc` stops an answer, then clears it, then folds the window to the orb.
+
 ## Runtime data and profiles
 
 JARVIS separates application resources from mutable user data. This keeps configuration and user state outside replaceable packaged application files.
@@ -418,9 +433,11 @@ Typical user-data locations:
 
 | Platform | Default location |
 |---|---|
-| Windows | `%LOCALAPPDATA%/JARVIS/` |
+| Windows | `%LOCALAPPDATA%/JARVIS-data/` |
 | macOS | `~/Library/Application Support/JARVIS/` |
 | Linux | `$XDG_DATA_HOME/JARVIS/` or `~/.local/share/JARVIS/` |
+
+On Windows the installer owns `%LOCALAPPDATA%/JARVIS/`, and uninstalling deletes it. Versions before 2.0 kept the profile inside that folder; it is moved out by itself when 2.0 is installed or an update arrives.
 
 A profile can contain:
 
@@ -439,9 +456,11 @@ A profile can contain:
 |---|---|
 | `DEBUG` | For source runs, `true` stores mutable data in the checkout; `false` uses the OS user-data directory. Frozen builds always use external user data. |
 | `JARVIS_PROFILE=shared` | Uses the shared JARVIS data root. |
-| `JARVIS_PROFILE=<name>` | Selects a named profile. |
-| `JARVIS_PROFILE_DIR=<path>` | Sets an explicit data directory. |
+| `JARVIS_PROFILE=<name>` | Selects a separate named profile, also when `DEBUG=true`. |
+| `JARVIS_PROFILE_DIR=<path>` | Sets an explicit data directory: a separate profile. |
 | `JARVIS_DATA_DIR=<path>` | Compatibility alias for an explicit data directory. |
+
+A separate profile starts empty. JARVIS copies nothing into it: no keys, connected accounts, chats, memory, reminders or browser logins. It also ignores keys in the checkout's `.env` and does not open your own browser profile. To reuse existing settings, copy the files yourself. The default and shared profiles still take over data from older versions.
 
 Back up the active profile to preserve settings, credentials, memory, conversations, task data and recordings.
 
@@ -449,7 +468,7 @@ Back up the active profile to preserve settings, credentials, memory, conversati
 
 ### Development environment
 
-Use Python 3.14 for development and create a virtual environment using the installation steps above. The compatibility floor is Python 3.12; CI tests 3.12, 3.13 and 3.14. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
+Use Python 3.14 for development and create a virtual environment using the installation steps above. The compatibility floor is Python 3.12; CI tests 3.12 and 3.14, and 3.13 when started by hand. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
 
 ### Run tests
 
@@ -468,7 +487,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests
 ```
 
-CI runs the test suite on Windows, Ubuntu and macOS with Python 3.12, 3.13 and 3.14. A separate compatibility job verifies the optional PySide6 Qt binding on Python 3.14. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
+CI runs the test suite on Windows, Ubuntu and macOS with Python 3.14, and on Ubuntu with 3.12, once for each pull request and before every release. Started by hand (Actions → Tests → Run workflow) it covers Python 3.12, 3.13 and 3.14 on all three. A separate compatibility job verifies the optional PySide6 Qt binding on Python 3.14. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
 
 ### Add a built-in action
 
@@ -500,12 +519,25 @@ A plugin declares a `PLUGIN` definition and exposes a `run(parameters, ...)` han
 
 The stable release workflow is defined in `.github/workflows/release.yml`.
 
-- Stable releases are built from `main`.
-- The workflow reads the version from `pyproject.toml`.
-- Tests must pass before the Windows package is built.
-- The package uses PyInstaller and Velopack.
-- A SHA-256 manifest is published with the release.
+- Every change on `main` becomes a release, except changes of documents only.
+- All tests on Windows, Ubuntu and macOS must pass first. If one fails, nothing is published. The installer is built at the same time, and a pull request builds it only when it changes how the installer is made.
+- The version is that of `pyproject.toml` when it was raised, otherwise the last released one plus a patch (`tools/release_version.py`).
+- One `Setup.exe` holds both parts: the window (`JARVIS.exe`, Rust) and the core (`jarvis-core.exe`, Python with everything it needs). Before it is packed, the window has to start the core and hear from it.
+- The package uses PyInstaller and Velopack. A SHA-256 manifest is published with the release.
 - GitHub Releases hosts the published stable packages.
+- The installer is not signed yet, so Windows may show a SmartScreen warning.
+
+### Updates
+
+An installed JARVIS looks for a new release a minute after it starts and every four hours. It downloads it in the background, usually only the difference, and says that it is ready. It is put in place by "Restart now" or at the next start. In Settings → About JARVIS this can be changed to "Only tell me" or "Off". Keys, chats and memory are not touched.
+
+The window does this, not the core, so a release can also repair a core that does not start.
+
+To try the installer and an update without publishing anything:
+
+```powershell
+python tools/build_release.py --trial trial/feed --id JARVISTrial --version 2.0.0 --output trial/feed
+```
 
 Download builds from [GitHub Releases](https://github.com/RustamovAkrom/JARVIS/releases/latest). Source installations can check release information but cannot replace their source files through the packaged updater.
 
@@ -518,10 +550,6 @@ The test workflow runs on Windows, Ubuntu and macOS. Check the GitHub Actions pa
 | [Gemini configuration](docs/gemini.md) | Gemini Live setup, API keys, model selection and troubleshooting. |
 | [Local and third-party models](docs/local-llm.md) | Local model servers, hosted providers, STT, LLM, TTS and sidecar configuration. |
 | [Plugin guide](docs/plugins.md) | Plugin contract, settings, enable/disable behavior and examples. |
-| [UI settings architecture](docs/ui-settings-architecture.md) | Settings Center architecture and persistence contracts. |
-| [UI functionality inventory](docs/ui-functionality-inventory.md) | Inventory of implemented interface functionality. |
-| [UI control handler map](docs/ui-control-handler-map.md) | Mapping between UI controls and their handlers. |
-| [UI regression checklist](docs/ui-regression-checklist.md) | UI regression checks. |
 | [GitHub Issues](https://github.com/RustamovAkrom/JARVIS/issues) | Bug reports and feature requests. |
 
 ## Contributing

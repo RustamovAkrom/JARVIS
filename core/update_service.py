@@ -86,6 +86,24 @@ def is_newer_version(current: str, available: str) -> bool:
         raise ValueError("Cannot compare an invalid application version.") from exc
 
 
+def _latest_without_api(timeout: float) -> ReleaseInfo:
+    """GitHub answers 60 questions an hour for one address, which a whole
+    provider may share. The page of the latest release has no such limit; where
+    it leads to is the version."""
+    response = httpx.head(
+        f"{GITHUB_REPOSITORY}/releases/latest",
+        headers={"User-Agent": "JARVIS-Updater"},
+        timeout=timeout,
+        follow_redirects=False,
+    )
+    start = f"{GITHUB_REPOSITORY}/releases/tag/"
+    target = response.headers.get("location", "")
+    if not target.startswith(start):
+        response.raise_for_status()
+        raise ValueError("GitHub did not say which release is the latest.")
+    return parse_release_metadata({"tag_name": target.removeprefix(start)})
+
+
 def fetch_latest_release(timeout: float = 12.0) -> ReleaseInfo:
     response = httpx.get(
         LATEST_RELEASE_API,
@@ -96,6 +114,8 @@ def fetch_latest_release(timeout: float = 12.0) -> ReleaseInfo:
         timeout=timeout,
         follow_redirects=False,
     )
+    if response.status_code in (403, 429):
+        return _latest_without_api(timeout)
     response.raise_for_status()
     try:
         payload = response.json()

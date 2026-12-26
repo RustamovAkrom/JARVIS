@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Callable, Protocol
 
 from core import outcome
+from core.i18n import t
 
 
 class ConnectedAppAdapter(Protocol):
@@ -209,9 +210,12 @@ class ConnectedAppsAgent:
 
             return confirm.request(
                 key=f"connected_apps.{key}",
-                title=f"CONNECTED APP — {app_name}",
-                detail=f"Allow this task in {app_name}?\n\n{task_text}",
+                title=t("Connected app: {tool}", tool=app_name),
+                detail=task_text,
                 run=launch,
+                risk=confirm.Risk.HIGH,
+                action="connected_apps.task",
+                args={"app": app_name, "task": task_text},
             )
         except Exception as exc:
             return outcome.failed(

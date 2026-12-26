@@ -8,9 +8,9 @@ from io import BytesIO
 from PIL import Image
 from PyQt6.QtCore import QPointF, QRect, Qt
 from PyQt6.QtGui import QColor, QPixmap
-from PyQt6.QtWidgets import QApplication
 
 from ui import ScreenRegionSelector
+from tests.qt_app import qt_app
 
 
 class _MouseEvent:
@@ -40,7 +40,7 @@ class _KeyEvent:
 class ScreenRegionSelectorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_app()
 
     def test_drag_returns_only_the_selected_jpeg_crop(self):
         screenshot = QPixmap(200, 100)

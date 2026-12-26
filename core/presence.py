@@ -9,6 +9,7 @@ application lifecycle and notification delivery.
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 import platform
 import subprocess
 import threading
@@ -54,8 +55,6 @@ def os_idle_seconds() -> Optional[float]:
 
             if not os.environ.get("DISPLAY"):
                 return None
-            import ctypes.util
-
             x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
             xss = ctypes.CDLL(ctypes.util.find_library("Xss") or "libXss.so.1")
 
@@ -193,6 +192,13 @@ class Presence:
     def away_for(self) -> float:
         with self._lock:
             return max(0.0, self._clock() - self._since) if self.away else 0.0
+
+    def hold_if_away(self, kind: str, text: str, label: str = "") -> bool:
+        """Keep a message for later when nobody is there. True when it was kept."""
+        if not self.away:
+            return False
+        self.hold(kind, text, label)
+        return True
 
     def hold(self, kind: str, text: str, label: str = "") -> bool:
         text = " ".join(str(text or "").split())[:700]

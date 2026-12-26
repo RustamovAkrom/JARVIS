@@ -27,7 +27,7 @@ def test_computer_action_requires_agent_mode():
     ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert not decision.allowed
-    assert "Agent mode" in decision.reason
+    assert "Off" in decision.reason
 
 
 def test_computer_action_requires_full_access():
@@ -43,7 +43,7 @@ def test_computer_action_requires_full_access():
     ):
         decision = authorize_task_tool("computer_control", {"action": "click"})
     assert not decision.allowed
-    assert "Full Access" in decision.reason
+    assert "is On" in decision.reason
 
 
 def test_granular_permission_is_enforced():

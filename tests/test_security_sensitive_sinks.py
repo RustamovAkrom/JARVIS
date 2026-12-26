@@ -31,7 +31,7 @@ def test_cli_config_output_contains_only_public_settings(monkeypatch, capsys):
 def test_obsidian_create_and_append_redact_markdown_and_undo(monkeypatch, tmp_path):
     undo_callbacks = []
     monkeypatch.setattr(
-        obsidian_vault, "push_undo", lambda _label, fn: undo_callbacks.append(fn)
+        obsidian_vault, "push_undo", lambda _label, fn, **_kw: undo_callbacks.append(fn)
     )
     monkeypatch.setattr(obsidian_vault, "get_assistant_name", lambda: "JARVIS")
     vault = tmp_path / "vault"

@@ -57,11 +57,13 @@ import json
 import re
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable, ContextManager, Optional
 
 from core import screenact, screenview
 from core.screenview import Element
+from core.tool_gateway import NotAuthorised
 
 # Run outcomes.
 IN_PROGRESS = "IN_PROGRESS"
@@ -241,9 +243,12 @@ class Hooks:
     # A sentence for the user, spoken (the step's "say": when showing how).
     say: Callable[[str], None] = lambda text: None
     # Start a program by name through the assistant's own launcher.
-    open_app: Callable[[str], str] = (
-        lambda name: "status=failed action=open_app reason=unavailable"
+    open_app: Callable[[str], str] = lambda name: (
+        "status=failed action=open_app reason=unavailable"
     )
+    # Around every action: the task's right to use the mouse and keyboard
+    # (core/tool_gateway.Lease.step). Without it core/screenact refuses.
+    step: Callable[[str], ContextManager] = lambda action: nullcontext()
     # Called once per model request, so the caller's counter is real.
     spent: Callable[[], None] = lambda: None
 
@@ -450,7 +455,7 @@ def describe_screen(hooks: "Hooks", frame, count: Callable[[], None]) -> str:
             _ask(
                 hooks,
                 DESCRIBE_SYSTEM,
-                "Describe this screen. Reply with the " "JSON object only.",
+                "Describe this screen. Reply with the JSON object only.",
                 [frame.jpeg],
                 think=False,
             )
@@ -820,7 +825,7 @@ def _screen_facts(view) -> str:
     "CalculatorApp.exe" and "SystemSettings.exe - Settings", which the desktop
     search sent to the web (2026-10-13). A store app's process is a frame
     host that names nothing, so the title is the one name that is right."""
-    from core import outcome
+    from core import outcome, recent_files
 
     minimised = _minimised_titles()
 
@@ -846,6 +851,8 @@ def _screen_facts(view) -> str:
             "Folders on this computer: "
             + "; ".join(f"{k} = {v}" for k, v in folders.items())
         )
+    if files := recent_files.situation():
+        lines.append(files)
     if view.source == "self":
         lines.append("The assistant's own window is in front and has the keyboard.")
     else:
@@ -2197,7 +2204,7 @@ def _act(
                 return screenact.Act(
                     ok=False,
                     action="type",
-                    error=f"typed, but Enter could not be " f"pressed: {pressed.error}",
+                    error=f"typed, but Enter could not be pressed: {pressed.error}",
                 )
             typed.detail = f"{typed.detail} + Enter".strip()
         return typed
@@ -2215,7 +2222,10 @@ def _act(
         return screenact.set_value(aimed, step.value)
     if action == "focus":
         focused = screenact.focus_app(step.app)
-        if focused.ok or screenact.FAILSAFE in (focused.error or ""):
+        if focused.ok or any(
+            final in (focused.error or "")
+            for final in (screenact.FAILSAFE, screenact.PERMISSION)
+        ):
             return focused
         # The window list reads "program - title" and models copy it whole
         # ("SystemSettings.exe - Settings"): each part is a name to try.
@@ -2458,7 +2468,8 @@ def run(
         # keyboard: steps were spent "bringing the desktop into focus" while
         # every key went to the assistant (2026-10-14).
         try:
-            screenact.step_aside()
+            with hooks.step("step_aside"):
+                screenact.step_aside()
         except Exception:
             pass
         while number < max_steps:
@@ -2635,6 +2646,7 @@ def run(
                     )
                 except Exception as e:
                     reply, problem = None, f"the request failed: {e}"
+                    print(f"[ScreenAgent] a request failed ({type(e).__name__})")
                 if reply is None:
                     problem = problem or "no model answered"
                     continue
@@ -2746,7 +2758,7 @@ def run(
                     if refused_done >= MAX_REFUSED_DONE:
                         return result(
                             FAILED,
-                            f"I could not confirm the task is done: " f"{last_missing}",
+                            f"I could not confirm the task is done: {last_missing}",
                             number,
                         )
                     history.append(
@@ -2766,7 +2778,7 @@ def run(
                     if refused_done >= MAX_REFUSED_DONE:
                         return result(
                             FAILED,
-                            f"I could not confirm the task is done: " f"{verdict[1]}",
+                            f"I could not confirm the task is done: {verdict[1]}",
                             number,
                         )
                     history.append(
@@ -2778,8 +2790,7 @@ def run(
                     continue
                 return result(
                     DONE,
-                    f"{step.thought or 'the task is done'} "
-                    f"(evidence: {step.evidence})",
+                    f"{step.thought or 'the task is done'} (evidence: {step.evidence})",
                     number,
                 )
             if step.status == FAILED:
@@ -2963,8 +2974,7 @@ def run(
             if step.action == "type" and _payment_card(step.text):
                 return result(
                     NEED_USER,
-                    "that is a payment card number, and only the "
-                    "user should type it",
+                    "that is a payment card number, and only the user should type it",
                     number,
                 )
             if (
@@ -3085,7 +3095,9 @@ def run(
                     # close button four times in a row, run after run
                     # (2026-10-14).
                     at = aimed.point if step.action != "press" else None
-                    if screenact.minimize_window_at(*(at or (None, None))):
+                    with hooks.step("minimize"):
+                        minimized = screenact.minimize_window_at(*(at or (None, None)))
+                    if minimized:
                         history.append(
                             f"{number}. {line} -> not closed (the task does not name it): "
                             f"MINIMIZED instead - it is out of the way and still open"
@@ -3152,9 +3164,23 @@ def run(
             # their own (a video, an animation): left out of every measurement.
             moving = eyes.moving_cells(frame.grid, before)
             t_act = time.monotonic()
-            outcome = _act(
-                step, target, aimed_to.target, hooks, stop, frame.monitor, moving
-            )
+            try:
+                with hooks.step(step.action):
+                    outcome = _act(
+                        step,
+                        target,
+                        aimed_to.target,
+                        hooks,
+                        stop,
+                        frame.monitor,
+                        moving,
+                    )
+            except NotAuthorised as refused:
+                outcome = screenact.Act(
+                    ok=False,
+                    action=step.action,
+                    error=f"{screenact.PERMISSION}: {refused}",
+                )
             took["act"] = spent_on("act", t_act)
             off_target = (
                 off_target + 1
@@ -3171,6 +3197,8 @@ def run(
                     "someone may be using it, so I stopped",
                     number,
                 )
+            if not outcome.ok and screenact.PERMISSION in (outcome.error or ""):
+                return result(STOPPED, outcome.error, number)
             if not outcome.ok and screenact.FAILSAFE in (outcome.error or ""):
                 # The mouse is in a screen corner: the stop that works when
                 # nothing else does. Every further action would be refused
@@ -3393,7 +3421,7 @@ def run(
 
         return result(
             LIMIT,
-            f"I reached the limit of {max_steps} steps before " f"finishing",
+            f"I reached the limit of {max_steps} steps before finishing",
             number,
         )
     except Exception as e:  # last resort

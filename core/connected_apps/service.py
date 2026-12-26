@@ -19,6 +19,10 @@ from core.connected_apps.models import (
 from core.connected_apps.registry import registry
 from core.connected_apps.store import ConnectedAppsStore
 from core.connected_apps.runtime import runtime
+from core import confirm
+from core.confirm import Risk
+from core.tool_gateway import Caller, Tool, ToolGateway, claim
+from core.tool_policy import connected_decision
 
 logger = logging.getLogger(__name__)
 
@@ -761,7 +765,14 @@ class ConnectedAppsService:
         ]
 
     @_serialized_connection_operation
-    def call_native_tool(self, cid, tool_name, arguments=None):
+    def telegram_chats(self, cid):
+        """The chats a person can choose from. For the button in the settings
+        only: pressing it is the permission, and no tool of the model gets here."""
+        return self.call_native_tool(
+            cid, "telegram_list_chats", {"limit": 100}, asked_for=True
+        )
+
+    def call_native_tool(self, cid, tool_name, arguments=None, *, asked_for=False):
         row = self.store.get_connection(cid)
         if not row or not row.get("enabled", True):
             raise RuntimeError("Connected App is not enabled")
@@ -783,22 +794,39 @@ class ConnectedAppsService:
         # only explicitly trusted, read-only, non-destructive operations may
         # bypass confirmation. The default is confirmation.
         metadata = row.get("metadata") or {}
-        auto_approve = (
-            metadata.get("auto_approve_read_only") is True
+        automatic = (
+            (asked_for or metadata.get("auto_approve_read_only") is True)
             and tool.read_only is True
-            and tool.destructive is not True
             and tool.requires_confirmation is not True
         )
-        if not auto_approve:
-            from core import confirm
 
-            return confirm.request(
-                key=f"connected_apps:{cid}:{tool_name}",
-                title=f"Connected App — {tool_name}",
-                detail=f"Execute {tool_name} with arguments:\n\n{args!r}",
-                run=lambda: adapter.execute(cid, tool_name, args),
-            )
-        return adapter.execute(cid, tool_name, args)
+        def execute(given):
+            claim(f"{cid}/{tool_name}", given)
+            return adapter.execute(cid, tool_name, given)
+
+        return self._through_gateway(
+            cid,
+            tool_name,
+            args,
+            execute,
+            automatic=automatic,
+            destructive=tool.destructive is True,
+            # These descriptions ship with JARVIS, so "read only" is a fact.
+            risk=Risk.MEDIUM if tool.read_only is True else Risk.HIGH,
+        )
+
+    def _through_gateway(self, cid, tool, args, execute, **facts):
+        """Every tool of every connected app, whoever asks for it: the model, the
+        connected_apps plugin or a page of the settings."""
+        gateway = ToolGateway(
+            lambda name: Tool(name, execute, source="connected"),
+            lambda _tool, given: connected_decision(
+                tool, given, connection=cid, **facts
+            ),
+        )
+        return gateway.call(
+            f"{cid}/{tool}", args, Caller("window", confirm.current_session())
+        )
 
     def rename(self, cid, display_name):
         name = " ".join(str(display_name or "").split())
@@ -1072,99 +1100,64 @@ class ConnectedAppsService:
                 getattr(annotations, "requiresConfirmation", False) is True
             )
 
-        auto_approve = _auto_approve_read_only(
+        automatic = _auto_approve_read_only(
             metadata,
             read_only=read_only_hint,
             destructive=destructive_hint is not False,
             requires_confirmation=requires_confirmation,
         )
-        if not auto_approve:
-            from core import confirm
+        return self._through_gateway(
+            cid,
+            tool,
+            args,
+            lambda given: self._run_mcp_tool(cid, tool, given),
+            automatic=automatic,
+            # The server describes its own tools. That may raise the risk,
+            # never lower it: an MCP tool is at least HIGH.
+            destructive=destructive_hint is True,
+            risk=Risk.HIGH,
+        )
 
-            def run_confirmed():
-                # Confirmation may be approved after the original request returns.
-                # Re-check connection state, permissions and the current schema at
-                # approval time to prevent stale approvals racing disconnect/revoke.
-                with self._connection_lock(cid):
-                    current = self.store.get_connection(cid)
-                    if not current or not current.get("enabled", True):
-                        raise RuntimeError("Connected app is no longer enabled")
-                    if current.get("status") != ConnectionStatus.CONNECTED.value:
-                        raise RuntimeError("Connected app is no longer connected")
-                    current_metadata = dict(current.get("metadata") or {})
-                    if tool in set(current_metadata.get("blocked_tools") or []):
-                        raise PermissionError(
-                            "This MCP tool is blocked by Connected Apps permissions"
-                        )
-                    current_tools = runtime.tools(cid)
-                    current_descriptor = next(
-                        (item for item in current_tools if item.get("name") == tool),
-                        None,
-                    )
-                    if current_descriptor is None:
-                        raise ValueError(
-                            "Tool is no longer available on this connection"
-                        )
-                    _validate_arguments(
-                        current_descriptor.get("input_schema") or {}, args
-                    )
-                    call_started = time.time()
-                    try:
-                        result = runtime.call(cid, tool, args)
-                    except Exception as exc:
-                        current_metadata["last_tool_activity"] = call_started
-                        current_metadata["last_tool_name"] = str(tool)[:200]
-                        current_metadata["last_tool_error"] = _safe_error(exc)
-                        current_metadata["tool_call_count"] = (
-                            int(current_metadata.get("tool_call_count", 0)) + 1
-                        )
-                        current["metadata"] = current_metadata
-                        current["updated_at"] = time.time()
-                        self.store.upsert_connection(current)
-                        raise
-                    current_metadata["last_tool_activity"] = call_started
-                    current_metadata["last_tool_name"] = str(tool)[:200]
-                    current_metadata["last_tool_error"] = ""
-                    current_metadata["tool_call_count"] = (
-                        int(current_metadata.get("tool_call_count", 0)) + 1
-                    )
-                    current_metadata["last_tool_duration_ms"] = round(
-                        (time.time() - call_started) * 1000, 2
-                    )
-                    current["metadata"] = current_metadata
-                    current["updated_at"] = time.time()
-                    self.store.upsert_connection(current)
-                    return result
-
-            return confirm.request(
-                key=f"connected_apps:{cid}:{tool}",
-                title=f"Connected App — {tool}",
-                detail=f"Execute tool {tool} with arguments:\\n\\n{args!r}",
-                run=run_confirmed,
-            )
-
-        try:
-            result = runtime.call(cid, tool, args)
-        except Exception as exc:
+    def _run_mcp_tool(self, cid, tool, args):
+        """Runs now, perhaps long after it was asked for: an approval must not
+        race a disconnect or a permission that was taken back."""
+        with self._connection_lock(cid):
+            row = self.store.get_connection(cid)
+            if not row or not row.get("enabled", True):
+                raise RuntimeError("Connected app is no longer enabled")
+            if row.get("status") != ConnectionStatus.CONNECTED.value:
+                raise RuntimeError("Connected app is no longer connected")
             metadata = dict(row.get("metadata") or {})
+            if tool in set(metadata.get("blocked_tools") or []):
+                raise PermissionError(
+                    "This MCP tool is blocked by Connected Apps permissions"
+                )
+            descriptor = next(
+                (item for item in runtime.tools(cid) if item.get("name") == tool), None
+            )
+            if descriptor is None:
+                raise ValueError("Tool is no longer available on this connection")
+            from core.connected_apps.agent import _validate_arguments
+
+            _validate_arguments(descriptor.get("input_schema") or {}, args)
+            started = time.time()
             metadata["last_tool_activity"] = started
             metadata["last_tool_name"] = str(tool)[:200]
-            metadata["last_tool_error"] = _safe_error(exc)
+            metadata["last_tool_error"] = ""
             metadata["tool_call_count"] = int(metadata.get("tool_call_count", 0)) + 1
-            row["metadata"] = metadata
-            row["updated_at"] = time.time()
-            self.store.upsert_connection(row)
-            raise
-        metadata = dict(row.get("metadata") or {})
-        metadata["last_tool_activity"] = started
-        metadata["last_tool_name"] = str(tool)[:200]
-        metadata["last_tool_error"] = ""
-        metadata["tool_call_count"] = int(metadata.get("tool_call_count", 0)) + 1
-        metadata["last_tool_duration_ms"] = round((time.time() - started) * 1000, 2)
-        row["metadata"] = metadata
-        row["updated_at"] = time.time()
-        self.store.upsert_connection(row)
-        return result
+            try:
+                result = runtime.call(cid, tool, args)
+                metadata["last_tool_duration_ms"] = round(
+                    (time.time() - started) * 1000, 2
+                )
+                return result
+            except Exception as exc:
+                metadata["last_tool_error"] = _safe_error(exc)
+                raise
+            finally:
+                row["metadata"] = metadata
+                row["updated_at"] = time.time()
+                self.store.upsert_connection(row)
 
 
 service = ConnectedAppsService()
@@ -1303,8 +1296,9 @@ def test_service_call_tool_requires_confirmation_without_explicit_safe_annotatio
     monkeypatch.setattr(
         confirm,
         "request",
-        lambda **kwargs: confirmation_requests.append(kwargs)
-        or "confirmation_required",
+        lambda **kwargs: (
+            confirmation_requests.append(kwargs) or "confirmation_required"
+        ),
     )
 
     for descriptor in descriptors:

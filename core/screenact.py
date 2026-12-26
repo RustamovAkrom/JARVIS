@@ -186,7 +186,7 @@ def _fail(action: str, error: str, **kw) -> Act:
 # ---------------------------------------------------------------------------
 # Can this machine be driven at all?
 #
-# Asked once and cached. platform_support.detect() reads the environment and
+# Asked once and cached. session.detect() reads the environment and
 # the OS, neither of which changes inside a session, and asking it before every
 # keystroke would put a filesystem probe in the input path.
 # ---------------------------------------------------------------------------
@@ -200,9 +200,9 @@ def _permitted() -> tuple[bool, str]:
     with _support_lock:
         if _support is None:
             try:
-                from core import platform_support
+                from core.system import session
 
-                _support = platform_support.detect()
+                _support = session.detect()
             except Exception:
                 _support = False  # sentinel: could not tell, assume yes
     if _support is False or _support is None:
@@ -211,8 +211,7 @@ def _permitted() -> tuple[bool, str]:
         return True, ""
     notes = "; ".join(getattr(_support, "notes", []) or [])
     return False, (
-        notes
-        or "this session does not permit programs to drive " "the keyboard and mouse"
+        notes or "this session does not permit programs to drive the keyboard and mouse"
     )
 
 
@@ -221,6 +220,39 @@ def available() -> tuple[bool, str]:
     if not _HAS_PYAUTOGUI:
         return False, "pyautogui is not installed. Run: pip install pyautogui"
     return _permitted()
+
+
+# Every action refused by the user's settings starts its error with this. A run
+# must end on it, not retry: the next action would be refused the same way.
+PERMISSION = "not allowed by the user's computer permissions"
+
+
+def _may(*capabilities: str) -> tuple[bool, str]:
+    """available(), and the user's own settings, read again for every action."""
+    ok, why = available()
+    if not ok:
+        return ok, why
+    from core.computer_permissions import QUESTION_WAITING, computer_use_refusal
+    from core.tool_gateway import may_act
+
+    refused = may_act()
+    if refused:
+        return False, f"{PERMISSION}: {refused}"
+
+    refused = computer_use_refusal(*capabilities)
+    if refused == QUESTION_WAITING:
+        return False, refused  # passes by itself: not a reason to end the run
+    return (False, f"{PERMISSION}: {refused}") if refused else (True, "")
+
+
+def _program_refusal(point: Optional["Point"] = None) -> str:
+    """The application rules, for the window at a point or the one in front."""
+    from core.appidentity import foreground_application
+    from core.computer_permissions import application_refusal
+
+    return application_refusal(
+        lambda: (_occluding_process(point) if point else "") or foreground_application()
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +307,83 @@ SELF_FOCUS = (
     "the assistant; bring the program the task is in to the front "
     "first"
 )
+
+
+SELF_MOVED = (
+    "the assistant's own window was over that spot; it is behind the other "
+    "windows now, so look again and aim at what is there"
+)
+_put_behind: list[tuple[int, bool]] = []  # (window, was always on top)
+
+
+def _own_window_refusal(x: int, y: int) -> str:
+    """Why nothing may be done at this spot; "" when it is not ours.
+
+    Never the action itself: its spot was chosen from a picture with our window
+    in it. That window goes behind the others (the messenger a file was to be
+    sent with was under it, and the user was told to move it, 2026-12-26), but
+    not while it shows a question that a person has to answer.
+    """
+    if not _lands_on_self(x, y):
+        return ""
+    return SELF_MOVED if _move_behind(x, y) else SELF_POINT
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes as w
+
+    user32 = ctypes.WinDLL("user32")
+    user32.WindowFromPoint.restype = w.HWND
+    user32.WindowFromPoint.argtypes = (w.POINT,)
+    user32.GetAncestor.restype = w.HWND
+    user32.GetAncestor.argtypes = (w.HWND, w.UINT)
+    user32.SetWindowPos.argtypes = (w.HWND, w.HWND) + (ctypes.c_int,) * 4 + (w.UINT,)
+    user32.GetWindowLongW.argtypes = (w.HWND, ctypes.c_int)
+    return user32
+
+
+_ORDER_ONLY = 0x0001 | 0x0002 | 0x0010  # not its size, its place, the keyboard
+
+
+def _move_behind(x: int, y: int) -> bool:
+    if _OS != "windows":
+        return False
+    try:
+        from ctypes import wintypes
+
+        from core import confirm
+
+        if confirm.pending_title():
+            return False
+        user32 = _user32()
+        for _ in range(4):  # its cards are windows as well
+            window = user32.GetAncestor(
+                user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2
+            )
+            on_top = bool(user32.GetWindowLongW(window, -20) & 0x0008)
+            if not user32.SetWindowPos(window, 1, 0, 0, 0, 0, _ORDER_ONLY):
+                return False
+            if window not in [w for w, _ in _put_behind]:
+                _put_behind.append((window, on_top))
+            if not _lands_on_self(x, y):
+                return True
+    except Exception as e:
+        print(f"[ScreenAct] own window: {type(e).__name__}: {e}")
+    return False
+
+
+def bring_back() -> None:
+    """Our windows that were put behind stand where they stood: before a
+    question to the user, and when the task is over."""
+    if not _put_behind:
+        return
+    user32 = _user32()
+    for window, on_top in reversed(_put_behind):
+        user32.SetWindowPos(window, -1, 0, 0, 0, 0, _ORDER_ONLY)
+        if not on_top:
+            user32.SetWindowPos(window, -2, 0, 0, 0, 0, _ORDER_ONLY)
+    _put_behind.clear()
 
 
 def _lands_on_self(x: int, y: int) -> bool:
@@ -349,7 +458,7 @@ def _resolve(
     if not _on_screen(cx, cy):
         return None, _fail(
             action,
-            "that control is outside the visible screen; scroll it into view " "first",
+            "that control is outside the visible screen; scroll it into view first",
             target=el.label,
             origin="element",
             point=(cx, cy),
@@ -513,7 +622,7 @@ def click(
     if button == "right":
         action = "right_click"
 
-    ok, why = available()
+    ok, why = _may("move_mouse", "click")
     if not ok:
         return _fail(action, why)
 
@@ -521,15 +630,18 @@ def click(
     if refusal is not None:
         return refusal
     assert point is not None
+    refused = _program_refusal(point)
+    if refused:
+        return _fail(action, refused)
 
     warnings: list[str] = _aim_warnings(target)
     try:
         _move_to(point)
 
-        if _lands_on_self(point.x, point.y):
+        if ours := _own_window_refusal(point.x, point.y):
             return _fail(
                 action,
-                SELF_POINT,
+                ours,
                 target=point.label,
                 origin=point.origin,
                 point=(point.x, point.y),
@@ -727,18 +839,20 @@ def set_value(target: Target, value: float) -> Act:
         slider controls changed with it). Windows (UI Automation RangeValue)
         today; elsewhere the answer says to use the keyboard.
     """
-    ok, why = available()
+    ok, why = _may("click")
     if not ok:
         return _fail("set_value", why)
     point, refusal = _resolve(target, "set_value")
     if refusal is not None:
         return refusal
     assert point is not None
+    refused = _program_refusal(point)
+    if refused:
+        return _fail("set_value", refused)
     if _OS != "windows":
         return _fail(
             "set_value",
-            "not available on this system: click the control, then "
-            "use the arrow keys",
+            "not available on this system: click the control, then use the arrow keys",
             target=point.label,
         )
     try:
@@ -755,7 +869,7 @@ def set_value(target: Target, value: float) -> Act:
         if not raw:
             return _fail(
                 "set_value",
-                "that control has no number to set; use the keyboard " "or the mouse",
+                "that control has no number to set; use the keyboard or the mouse",
                 target=point.label,
                 point=(point.x, point.y),
             )
@@ -764,7 +878,7 @@ def set_value(target: Target, value: float) -> Act:
         if not low <= value <= high:
             return _fail(
                 "set_value",
-                f"{value:g} is outside this control's range " f"({low:g} to {high:g})",
+                f"{value:g} is outside this control's range ({low:g} to {high:g})",
                 target=point.label,
                 point=(point.x, point.y),
             )
@@ -822,7 +936,7 @@ def hover(target: Target) -> Act:
     them need this, and none of them needs a click that might commit to
     something.
     """
-    ok, why = available()
+    ok, why = _may("move_mouse")
     if not ok:
         return _fail("hover", why)
     point, refusal = _resolve(target, "hover")
@@ -848,7 +962,7 @@ def hover(target: Target) -> Act:
 
 
 def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
-    ok, why = available()
+    ok, why = _may("move_mouse", "click")
     if not ok:
         return _fail("drag", why)
 
@@ -859,15 +973,21 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
     if refusal is not None:
         return refusal
     assert a is not None and b is not None
+    refused = _program_refusal(b)
+    if refused:
+        return _fail("drag", refused)
+    refused = _program_refusal(a)
+    if refused:
+        return _fail("drag", refused)
 
     try:
         # The destination is checked before anything is pressed: a drag that
         # has started cannot be taken back halfway.
-        if _lands_on_self(b.x, b.y):
-            return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
+        if ours := _own_window_refusal(b.x, b.y):
+            return _fail("drag", ours, target=b.label, origin=b.origin)
         _place(a.x, a.y)
-        if _lands_on_self(a.x, a.y):
-            return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
+        if ours := _own_window_refusal(a.x, a.y):
+            return _fail("drag", ours, target=a.label, origin=a.origin)
         time.sleep(HOVER_S)
         # Pressed, carried through a few points, held still at the end, then
         # released. pyautogui.dragTo released the moment the cursor arrived,
@@ -949,7 +1069,7 @@ def scroll(
     whichever of the two the pointer is over, and an agent that scrolls the
     wrong panel then reports that the item it wanted is still not visible.
     """
-    ok, why = available()
+    ok, why = _may("move_mouse")
     if not ok:
         return _fail("scroll", why)
 
@@ -964,8 +1084,8 @@ def scroll(
             _place(point.x, point.y)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
-        if _lands_on_self(point.x, point.y):
-            return _fail("scroll", SELF_POINT, target=label, origin=origin)
+        if ours := _own_window_refusal(point.x, point.y):
+            return _fail("scroll", ours, target=label, origin=origin)
 
     clicks = max(1, min(20, int(amount or 3)))
     try:
@@ -1211,9 +1331,12 @@ def _chord_windows(parts: list) -> bool:
 
 def press(keys: str, *, presses: int = 1) -> Act:
     """A key or a chord: "enter", "esc", "ctrl+s", "alt+tab", "ctrl+shift+n"."""
-    ok, why = available()
+    ok, why = _may("type")
     if not ok:
         return _fail("press", why)
+    refused = _program_refusal()
+    if refused:
+        return _fail("press", refused)
 
     parts = [
         normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()
@@ -1290,9 +1413,12 @@ def type_text(
     A field the platform marks as secret is refused before any of this, and
     that refusal has no override.
     """
-    ok, why = available()
+    ok, why = _may("type")
     if not ok:
         return _fail("type", why)
+    refused = _program_refusal()
+    if refused:
+        return _fail("type", refused)
 
     text = str(text if text is not None else "")
     label, origin = "", ""
@@ -1919,9 +2045,14 @@ def focus_app(name: str) -> Act:
         not this application, that is a failure with the one piece of advice
         that works: start it instead, which wakes a suspended application.
     """
-    ok, why = available()
+    ok, why = _may("find_elements")
     if not ok:
         return _fail("focus_app", why)
+    from core.computer_permissions import application_refusal
+
+    refused = application_refusal(name)
+    if refused:
+        return _fail("focus_app", refused)
     try:
         from core import appidentity, screenview
 
@@ -1980,7 +2111,7 @@ def focus_app(name: str) -> Act:
             )
         return _fail(
             "focus_app",
-            "the window could not be raised; the system refused the " "request",
+            "the window could not be raised; the system refused the request",
             target=name,
         )
     except Exception as e:
@@ -1994,7 +2125,7 @@ def focus_window(pid: int, name: str = "", title: str = "") -> Act:
     reported — "the window that was in front before the assistant" — so there
     is no name to match and nothing to guess. Refuses the assistant's own.
     """
-    ok, why = available()
+    ok, why = _may("find_elements")
     if not ok:
         return _fail("focus_window", why)
     try:

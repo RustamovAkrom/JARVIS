@@ -2,7 +2,8 @@
 
 This module runs as a background mode of the main JARVIS executable. It owns
 the microphone only while the main assistant is closed, exposes a per-user
-local IPC endpoint, and starts the normal JARVIS GUI after a clap pattern.
+local IPC endpoint, and opens JARVIS after a clap pattern: the new window where
+it is built, otherwise the previous one.
 
 Audio is analysed in memory in short blocks. It is never recorded, stored, or
 uploaded. The listener is managed from JARVIS Settings, the CLI, or its tray.
@@ -20,6 +21,8 @@ import time
 from pathlib import Path
 
 from core.runtime_paths import PATHS
+from core.system import window_program
+from core.system.process import HIDDEN
 
 FROZEN = bool(getattr(sys, "frozen", False))
 ROOT = PATHS.app_root
@@ -29,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 LOG_DIR = PATHS.logs_dir
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOG = LOG_DIR / "clap_listener.log"
-_REARM_S = 8.0
+_REARM_S = 3.0
 _APP_ID = "JARVIS_ClapListener"
 
 
@@ -76,12 +79,19 @@ def python_exe() -> str:
     return str(executable)
 
 
-def _no_window() -> dict:
-    return (
-        {"creationflags": subprocess.CREATE_NO_WINDOW}
-        if sys.platform == "win32"
-        else {}
-    )
+def start_command() -> list[str]:
+    if program := window_program.find(ROOT):
+        return [str(program)]
+    return [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
+
+
+def _is_listener(process) -> bool:
+    """On Windows the Python of a virtual environment is two processes with the
+    same command, so leaving out our own number is not enough."""
+    try:
+        return "--clap-listener" in process.cmdline()
+    except Exception:
+        return False
 
 
 def jarvis_running(exclude=()) -> bool:
@@ -92,6 +102,8 @@ def jarvis_running(exclude=()) -> bool:
     """
     import psutil
 
+    if window_program.is_running(ROOT):
+        return True
     exclude = set(exclude)
     exclude.add(os.getpid())
     main = os.path.normcase(str(ROOT / "main.py"))
@@ -107,20 +119,21 @@ def jarvis_running(exclude=()) -> bool:
             name = (p.info.get("name") or "").lower()
             if FROZEN and name == frozen_name:
                 try:
-                    if os.path.normcase(p.exe()) == frozen_executable:
+                    if os.path.normcase(
+                        p.exe()
+                    ) == frozen_executable and not _is_listener(p):
                         return True
                 except Exception:
                     pass
                 continue
-            if not name.startswith("python"):
+            if not name.startswith("python") or _is_listener(p):
                 continue
             cmd = [os.path.normcase(str(c)) for c in p.cmdline()]
             if main in cmd:
                 return True
             if (
-                any(c.endswith("main.py") for c in cmd)
-                and os.path.normcase(p.cwd()) == root
-            ):
+                "jarvis_core" in cmd or any(c.endswith("main.py") for c in cmd)
+            ) and os.path.normcase(p.cwd()) == root:
                 return True
         except Exception:
             continue
@@ -275,12 +288,9 @@ def _desktop_entry_quote(value: str | Path) -> str:
 
 def open_file(path: Path) -> None:
     try:
-        if sys.platform == "win32":
-            os.startfile(str(path))  # type: ignore[attr-defined]
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(path)])
-        else:
-            subprocess.Popen(["xdg-open", str(path)])
+        from core.system.opening import open_target
+
+        open_target(path)
     except Exception as e:
         log(f"could not open {path.name}: {e!r}")
 
@@ -595,16 +605,14 @@ def run_listener() -> int:
         close_mic("starting JARVIS")
         try:
             out = _open_jarvis_log(f"started by {source}")
-            command = (
-                [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
-            )
+            command = start_command()
             state["child"] = subprocess.Popen(
                 command,
                 cwd=str(ROOT),
                 env=_env(False),
                 stdout=out,
                 stderr=subprocess.STDOUT,
-                **_no_window(),
+                **HIDDEN,
             )
             out.close()  # the child holds its own handle
             state["launched_at"] = time.monotonic()

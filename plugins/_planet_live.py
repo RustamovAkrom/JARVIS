@@ -101,7 +101,7 @@ try:
 except ImportError:  # loaded outside the package
     import _planet_view as pv  # type: ignore
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = pv.BASE_DIR
 TILE_DIR = BASE_DIR / "reports" / "planet_watch" / "tiles"  # .gitignore: reports/
 SAT_TEXTURE = BASE_DIR / "reports" / "planet_watch" / "earth_satellite.jpg"
 _UA = pv._UA

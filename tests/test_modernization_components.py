@@ -18,6 +18,7 @@ from core.plugin_isolation import (
     shutdown_plugin_workers,
 )
 from core.plugin_loader import discover_plugins
+from tests.through_gateway import run_tool
 
 
 def test_user_plugin_discovery_does_not_execute_plugin_code(monkeypatch, tmp_path):
@@ -46,7 +47,11 @@ def test_user_plugin_discovery_does_not_execute_plugin_code(monkeypatch, tmp_pat
     assert not marker.exists()
     assert registry.list_for_ui()[0]["isolated"] is True
     assert registry.settings_schemas()[0]["namespace"] == "safe_plugin"
-    assert registry.run("safe_plugin", {"message": "worker result"}) == "worker result"
+    assert run_tool(
+        "safe_plugin",
+        lambda args: registry.run("safe_plugin", args),
+        {"message": "worker result"},
+    ) == ("worker result")
     assert marker.read_text(encoding="utf-8") == "executed"
 
 
@@ -146,14 +151,16 @@ def test_shared_plugin_directory_keeps_bundled_plugins_in_process(
     )
 
     assert registry.list_for_ui()[0]["isolated"] is False
-    assert registry.run("hud_plugin", {}, player=object()) == "host player available"
+    assert run_tool(
+        "hud_plugin", lambda args: registry.run("hud_plugin", args, player=object())
+    ) == ("host player available")
 
 
 def test_user_plugin_dynamic_metadata_fails_closed(tmp_path):
     plugin_dir = tmp_path / "user-plugins"
     plugin_dir.mkdir()
     (plugin_dir / "dynamic_plugin.py").write_text(
-        "PLUGIN = build_metadata()\n" "def run(parameters): return 'must not run'\n",
+        "PLUGIN = build_metadata()\ndef run(parameters): return 'must not run'\n",
         encoding="utf-8",
     )
     registry = discover_plugins(
@@ -187,10 +194,7 @@ def test_isolated_plugin_crash_and_timeout(tmp_path):
 
     slow = tmp_path / "slow_plugin.py"
     slow.write_text(
-        "import time\n"
-        "def run(parameters):\n"
-        "    time.sleep(5)\n"
-        "    return 'late'\n",
+        "import time\ndef run(parameters):\n    time.sleep(5)\n    return 'late'\n",
         encoding="utf-8",
     )
     existing_children = {child.pid for child in multiprocessing.active_children()}
@@ -293,6 +297,25 @@ def test_repeated_plugin_runs_do_not_leave_active_workers(tmp_path):
     } == existing_children
 
 
+def test_shutdown_waits_for_a_worker_that_another_thread_reaps(monkeypatch):
+    class Reaped:
+        """join() returns at once, but the end is seen only a little later."""
+
+        looks = 0
+
+        def is_alive(self):
+            self.looks += 1
+            return self.looks < 8
+
+        def join(self, timeout=None):
+            pass
+
+        terminate = kill = join
+
+    monkeypatch.setattr("core.plugin_isolation._active_workers", {Reaped()})
+    assert shutdown_plugin_workers(timeout=2)
+
+
 def test_shutdown_terminates_an_active_plugin_worker(tmp_path):
     plugin = tmp_path / "shutdown_plugin.py"
     plugin.write_text(
@@ -312,7 +335,8 @@ def test_shutdown_terminates_an_active_plugin_worker(tmp_path):
         )
     )
     runner.start()
-    deadline = time.monotonic() + 5
+    # Long: a busy machine of the CI needed more than 5 seconds for it.
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with _workers_lock:
             if _active_workers:

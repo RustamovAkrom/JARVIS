@@ -12,12 +12,7 @@ from xml.sax.saxutils import escape
 from datetime import datetime
 from pathlib import Path
 from core.runtime_paths import PATHS
-
-_CNW: dict = (
-    {"creationflags": subprocess.CREATE_NO_WINDOW}
-    if platform.system() == "Windows"
-    else {}
-)
+from core.system.process import HIDDEN
 
 
 def _get_os() -> str:
@@ -61,14 +56,6 @@ try:
     notified = True
 except Exception:
     pass
-
-if not notified:
-    try:
-        from win10toast import ToastNotifier
-        ToastNotifier().show_toast("J.A.R.V.I.S Reminder", message, duration=15, threaded=False)
-        notified = True
-    except Exception:
-        pass
 
 if not notified:
     try:
@@ -191,7 +178,7 @@ def _schedule_windows(
         text=True,
         encoding="utf-8",
         errors="replace",
-        **_CNW,
+        **HIDDEN,
     )
 
     try:
@@ -355,6 +342,49 @@ def list_reminders() -> list[dict]:
     return sorted(rows, key=_due)
 
 
+# HRESULTs returned by schtasks with /HRESULT. Unlike its messages, they do not
+# depend on the Windows display language.
+_HR_FILE_NOT_FOUND = 0x80070002
+_HR_ACCESS_DENIED = 0x80070005
+
+
+def _run_schtasks(*args: str) -> tuple[int, str]:
+    """Run schtasks and return its unsigned HRESULT and readable output."""
+    result = subprocess.run(
+        ["schtasks", *args, "/HRESULT"],
+        capture_output=True,
+        text=True,
+        # schtasks writes redirected output in the OEM code page (cp866 on
+        # Russian Windows). The text is only shown to the user, never parsed.
+        encoding="oem" if platform.system() == "Windows" else "utf-8",
+        errors="replace",
+        **HIDDEN,
+        check=False,
+    )
+    detail = (result.stderr or result.stdout or "").strip()
+    return result.returncode & 0xFFFFFFFF, detail
+
+
+def _delete_windows_task(task_name: str) -> str:
+    """Delete a scheduled task; return an error unless it is certainly gone."""
+    delete_code, delete_detail = _run_schtasks("/Delete", "/TN", task_name, "/F")
+    if delete_code == 0:
+        return ""
+    query_code, query_detail = _run_schtasks("/Query", "/TN", task_name)
+    if query_code == 0:
+        return "Windows Task Scheduler still reports the reminder. " + delete_detail
+    # Both calls must say "not found". Any other code (access denied, service
+    # unavailable, ...) means that the task may still exist.
+    if delete_code == query_code == _HR_FILE_NOT_FOUND:
+        return ""
+    if _HR_ACCESS_DENIED in (delete_code, query_code):
+        reason = "access denied"
+    else:
+        reason = f"error 0x{delete_code:08X} / 0x{query_code:08X}"
+    detail = delete_detail or query_detail or "unknown response"
+    return f"Could not verify Windows scheduler cancellation ({reason}): {detail}"
+
+
 def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
     """Cancel a scheduled reminder and remove it from the local index."""
     reminder_id = str(reminder_id or "").strip()
@@ -368,47 +398,17 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
     platform_name = str(row.get("platform") or _get_os())
     try:
         if platform_name == "windows":
-            result = subprocess.run(
-                ["schtasks", "/Delete", "/TN", job_id, "/F"],
-                capture_output=True,
-                text=True,
-                **_CNW,
-                check=False,
-            )
-            if result.returncode != 0:
-                probe = subprocess.run(
-                    ["schtasks", "/Query", "/TN", job_id],
-                    capture_output=True,
-                    text=True,
-                    **_CNW,
-                    check=False,
-                )
-                if probe.returncode == 0:
-                    return False, "Windows Task Scheduler still reports the reminder."
-                detail = (probe.stderr or probe.stdout).lower()
-                if not any(
-                    marker in detail
-                    for marker in (
-                        "cannot find",
-                        "does not exist",
-                        "no tasks are running",
-                    )
-                ):
-                    return False, (
-                        "Could not verify Windows scheduler cancellation: "
-                        + (
-                            probe.stderr
-                            or probe.stdout
-                            or result.stderr
-                            or "unknown response"
-                        )
-                    )
+            error = _delete_windows_task(job_id)
+            if error:
+                return False, error
         elif platform_name == "mac":
             plist = Path.home() / "Library" / "LaunchAgents" / f"{job_id}.plist"
             result = subprocess.run(
                 ["launchctl", "unload", str(plist)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if result.returncode != 0:
@@ -419,6 +419,8 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     ["launchctl", "list", job_id],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 if probe.returncode == 0:
@@ -451,11 +453,18 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 ["atrm", job_number],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if result.returncode != 0:
                 probe = subprocess.run(
-                    ["atq"], capture_output=True, text=True, check=False
+                    ["atq"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
                 )
                 if probe.returncode != 0:
                     return False, (
@@ -478,6 +487,8 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                 ["systemctl", "--user", "stop", f"{unit}.timer", f"{unit}.service"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if result.returncode != 0:
@@ -493,6 +504,8 @@ def cancel_reminder(reminder_id: str) -> tuple[bool, str]:
                     ],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 states = [line.strip().lower() for line in probe.stdout.splitlines()]

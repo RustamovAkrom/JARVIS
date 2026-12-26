@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.through_gateway import run_tool
+
 
 class MemoryStore:
     def __init__(self, rows=None, credentials=None):
@@ -356,7 +358,14 @@ server.run()
         assert any(tool["name"] == "add_numbers" for tool in discovered)
         assert runtime.health(connection_id) is True
 
-        result = runtime.call(connection_id, "add_numbers", {"left": 2, "right": 5})
+        with pytest.raises(PermissionError):
+            runtime.call(connection_id, "add_numbers", {"left": 2, "right": 5})
+        result = run_tool(
+            f"{connection_id}/add_numbers",
+            lambda args: runtime.call(connection_id, "add_numbers", args),
+            {"left": 2, "right": 5},
+            source="connected",
+        )
         assert any("7" in item.get("text", "") for item in result)
 
         assert runtime.disconnect(connection_id) is True

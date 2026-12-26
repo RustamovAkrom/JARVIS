@@ -29,6 +29,7 @@ import threading
 import time
 from typing import Optional
 
+from core import stop, tool_gateway
 from memory.config_manager import get_assistant_name, get_plugin_config
 
 _NS = "screen_agent"
@@ -70,6 +71,12 @@ PLUGIN = {
         "bulk on social media. It opens and focuses programs "
         "itself, so never combine it with open_app or browser_control for the "
         "same task, and never split one task into several calls. "
+        "ALSO FOR HANDING WORK TO ANOTHER AI the user names ('tell ChatGPT to "
+        "make a presentation about X', 'ask Claude ...'): give 'assistant' and "
+        "'prompt' instead of a goal. It finds the installed program or else the "
+        "website, waits for it, sends the prompt and reports. "
+        "Sending a message or a FILE to a person in a messenger is "
+        "'send_message', not this. "
         "Not for anything another tool or feature does (inline or through "
         "use_feature), nor for a feature that is switched off. "
         "Do NOT use it for: a question about what is on screen (use "
@@ -112,6 +119,29 @@ PLUGIN = {
                     "yourself."
                 ),
             },
+            "assistant": {
+                "type": "STRING",
+                "description": (
+                    "Only for handing work to another AI: its name as the user "
+                    "said it (ChatGPT, Claude, Gemini, Copilot...)."
+                ),
+            },
+            "prompt": {
+                "type": "STRING",
+                "description": (
+                    "With 'assistant': the message to send it, in the user's "
+                    "language, as a clear complete request that keeps their "
+                    "topic, names and numbers VERBATIM. Nothing private that "
+                    "the user did not ask to send."
+                ),
+            },
+            "wait_for_answer": {
+                "type": "BOOLEAN",
+                "description": (
+                    "With 'assistant': true only when the user wants to HEAR "
+                    "the answer. Otherwise leave it out."
+                ),
+            },
         },
         "required": [],
     },
@@ -140,7 +170,7 @@ _DEFAULTS = {
     # request per click; the difference between the right control and its
     # neighbour on a high-resolution screen.
     "precise_aim": True,
-    # Reason before each decision (bounded, see THINK_EXTRA).
+    # Reason before each decision (bounded, see THINK_TOKENS).
     "think": True,
 }
 
@@ -347,9 +377,7 @@ def _panel(player, line: Optional[str] = None) -> None:
             del _state["lines"][:-40]
         head = f"🎯 {_state['goal']}"
         if _state["calls"]:
-            head += (
-                f"   {_state['calls']} request" f"{'s' if _state['calls'] != 1 else ''}"
-            )
+            head += f"   {_state['calls']} request{'s' if _state['calls'] != 1 else ''}"
         body = "\n".join(_state["lines"])
     if not player:
         return
@@ -385,7 +413,7 @@ def _make_open_app(player):
         if not callable(runner):
             return outcome.failed(
                 "open_app",
-                "the assistant's tools are not " "reachable from the screen agent",
+                "the assistant's tools are not reachable from the screen agent",
             )
         try:
             return str(runner("open_app", {_open_app_param(player): name}) or "")
@@ -401,29 +429,18 @@ def _make_open_app(player):
 #     measured failures were decisions made without thinking (alt+tab to go
 #     back a page, a table-of-contents entry taken for a link). Bounded so it
 #     can never stall a task:
-#       * a token cap for thinking and answer together, and a shorter timeout;
-#       * Qwen's own sampling for thinking — its authors warn that greedy
-#         decoding (temperature 0) in thinking mode can repeat itself forever;
+#       * a token cap for the thinking, and a shorter timeout;
 #       * nothing back in time (or a cut-off answer): the same request at once
 #         without thinking, so the worst case is a few lost seconds.
-#     Only the subscription's own server receives these fields (core/gemini);
-#     every other provider gets the request it always got.
 #     The bound was 1600 tokens and 25 s; measured (2026-10-12) a thought
 #     decision usually took 6-8 s but some ran to 14 and 25 s, with the
-#     answer itself now asked to be terse. 1100 tokens is ~12 s at the
-#     A40's pace; past it the plain retry decides.
-THINK_EXTRA = {
-    "chat_template_kwargs": {"enable_thinking": True},
-    "max_tokens": 1100,
-    "temperature": 0.6,
-    "top_p": 0.95,
-    "top_k": 20,
-}
+#     answer itself now asked to be terse. Past it the plain retry decides.
+THINK_TOKENS = 1100
 THINK_TIMEOUT_MS = 15_000
 # "light": the DONE check. Measured (2026-10-13, Blender) a full think there
 # ran into the cap and came back empty, then the plain retry - 17 s of a
 # 58 s task. A yes/no about one picture needs less room.
-THINK_LIGHT = dict(THINK_EXTRA, max_tokens=600)
+THINK_LIGHT_TOKENS = 600
 THINK_LIGHT_TIMEOUT_MS = 9_000
 PLAIN_TIMEOUT_MS = 45_000
 
@@ -448,20 +465,25 @@ def _make_ask(model: str, thinking: bool = True):
         )
         if think and thinking:
             light = think == "light"
+            thought = config.model_copy(
+                update={
+                    "thinking_config": gtypes.ThinkingConfig(
+                        thinking_budget=THINK_LIGHT_TOKENS if light else THINK_TOKENS
+                    )
+                }
+            )
             response = gemini.call(
                 parts,
                 tier=model,
-                config=config,
+                config=thought,
                 timeout_ms=THINK_LIGHT_TIMEOUT_MS if light else THINK_TIMEOUT_MS,
-                vision=True,
-                extra_body=THINK_LIGHT if light else THINK_EXTRA,
             )
             text = (getattr(response, "text", "") or "") if response is not None else ""
             if "{" in text:
                 return text
             # Thought too long, or answered without the object: decide now.
         response = gemini.call(
-            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS, vision=True
+            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS
         )
         if response is None:
             return None
@@ -485,6 +507,9 @@ def _await_approval(
     from core import confirm
     from core.i18n import t
 
+    from core import screenact
+
+    screenact.bring_back()  # the question is on our own window
     event = _state["confirm"]
     stop_event = _state.get("stop")
     # Clear the previous step's signal first, then check cancellation. If stop
@@ -513,7 +538,9 @@ def _await_approval(
         return "approved"
 
     title = t(
-        "confirm.screen_step_irreversible" if irreversible else "confirm.screen_step"
+        "A step on the screen that cannot be undone"
+        if irreversible
+        else "Next step on the screen"
     )
     chat = _state.get("phone_chat")
     if chat is not None:
@@ -541,6 +568,11 @@ def _await_approval(
             run=yes,
             report=lambda _r: None,
             on_cancel=event.set,
+            # The model judges how risky a step is, so an ordinary one is still
+            # HIGH: its judgement may raise the level but not lower it.
+            risk=confirm.Risk.DESTRUCTIVE if irreversible else confirm.Risk.HIGH,
+            action="screen_agent.step",
+            args={"step": description},
         )
     try:
         if not event.is_set():
@@ -587,7 +619,15 @@ except ImportError:  # an older core: nothing to show
 
 def confirm_mode(cfg: dict, from_phone: bool) -> str:
     """ "every step" or "irreversible" for this task. Started from the phone
-    it is the phone's own setting, every step unless the user narrowed it."""
+    it is the phone's own setting, every step unless the user narrowed it.
+    The "ask" access level in Computer Permissions always means every step."""
+    try:
+        from memory.config_manager import get_computer_access_settings
+
+        if get_computer_access_settings()["access_level"] == "ask":
+            return "every step"
+    except Exception:
+        return "every step"
     if from_phone:
         return str(
             cfg.get("phone_confirm_mode") or _DEFAULTS["phone_confirm_mode"]
@@ -610,7 +650,26 @@ def _stop_from_window() -> None:
     run({"action": "stop"})
 
 
-def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
+stop.register("screen agent", _stop_from_window)
+
+
+def _open_place(there, hooks) -> bool:
+    """The first step without a look at the screen: it saves two or three requests."""
+    if there.program:
+        from core import outcome
+
+        said = hooks.open_app(there.program)
+        return bool(said) and not outcome.is_problem(said)
+    if there.address:
+        import webbrowser
+
+        return bool(webbrowser.open(there.address))
+    return False
+
+
+def _worker(
+    player, goal: str, cfg: dict, show_me: bool, task, errand: Optional[dict] = None
+) -> None:
     # The whole worker lifecycle is guarded. Imports, optional sensor hooks,
     # model setup and the actual loop can all fail; every failure must release
     # the running state and HUD busy indicator.
@@ -658,9 +717,22 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
             say=lambda text: _announce(player, text),
             open_app=_make_open_app(player),
             spent=spent,
+            step=task.step,
         )
 
         screenview.forget_slow_windows()
+        if errand:
+            from core import assistants
+
+            # Asked about each step: then opening is a step like any other.
+            opened = (
+                not confirm_raw.startswith("every")
+                and not stop.is_set()
+                and _open_place(errand["there"], hooks)
+            )
+            goal = assistants.goal(
+                errand["there"], errand["prompt"], errand["wait"], opened
+            )
         _panel(player, "👀 looking at the screen...")
         result = loop.run(
             goal,
@@ -676,6 +748,13 @@ def _worker(player, goal: str, cfg: dict, show_me: bool = False) -> None:
     except Exception as e:
         print(f"[ScreenAgent] {type(e).__name__}: {e}")
         _finish(player, f"Tell the user the screen task could not run: {e}", f"❌ {e}")
+    finally:
+        try:
+            from core import screenact
+
+            screenact.bring_back()
+        finally:
+            task.end()
 
 
 def _log_timing(line: str, last: dict) -> None:
@@ -831,8 +910,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             confirm_event.set()  # release a pending approval so it can exit
         _log(player, f"{get_assistant_name()}: Screen agent stopping.")
         return (
-            "Stopping. Confirm to the user that you have stopped working "
-            "on the screen."
+            "Stopping. Confirm to the user that you have stopped working on the screen."
         )
 
     if action in ("decline", "deny", "reject", "no"):
@@ -874,16 +952,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             pending = _state["pending"]
             last = _state["lines"][-1] if _state["lines"] else ""
         if pending:
-            return (
-                f"Paused, waiting for the user to approve: {pending}. " f"Goal: {goal}"
-            )
+            return f"Paused, waiting for the user to approve: {pending}. Goal: {goal}"
         return (
             f'Working on the screen: "{goal}". {step} steps so far, {calls} '
             f"model requests. Last: {last.strip() or 'starting'}"
         )
 
     # -- start --------------------------------------------------------------
-    from core import screenact, screenview
+    from core import recent_files, screenact, screenview
 
     missing = screenview.missing_packages()
     if missing:
@@ -904,6 +980,23 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     goal = str(
         params.get("goal") or params.get("task") or params.get("request") or ""
     ).strip()
+    goal = recent_files.correct(goal)
+    errand = None
+    if named := str(params.get("assistant") or "").strip():
+        from core import assistants
+
+        prompt = assistants.one_line(params.get("prompt") or goal)
+        if not prompt:
+            return f"Ask the user what {named} should be told."
+        if len(prompt) > assistants.MOST:
+            return (
+                f"The prompt is longer than {assistants.MOST} characters. Shorten "
+                "it without losing what the user asked for, and call again."
+            )
+        there = assistants.place(named)
+        wait = params.get("wait_for_answer") in (True, "true", "True", 1, "1")
+        errand = {"there": there, "prompt": prompt, "wait": wait}
+        goal = f"{there.name}: {prompt}"
     if not goal:
         return (
             "Ask the user what exactly they want done on screen — I need a "
@@ -913,6 +1006,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     # ONE CHECK-AND-CLAIM, UNDER ONE LOCK: the model sometimes issues the same
     # call twice at once, and two workers on one screen fight over one mouse.
     cfg = _cfg()
+    task = tool_gateway.lease()  # the work goes on after this call has returned
     stop_event, confirm_event = threading.Event(), threading.Event()
     with _lock:
         if _state["running"]:
@@ -953,7 +1047,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     thread = threading.Thread(
         target=_worker,
         name="screen-agent",
-        args=(player, goal, cfg, show_me),
+        args=(player, goal, cfg, show_me, task, errand),
         daemon=True,
     )
     with _lock:

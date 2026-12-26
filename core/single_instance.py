@@ -1,49 +1,69 @@
-"""Single-instance IPC for the JARVIS desktop application.
+"""Asking the running JARVIS window to come to the front.
 
-The primary process owns a per-user local socket for its entire lifetime.
-Secondary launches request that the primary window be restored and then exit.
-A failed listen is not proof of a stale socket: probe the endpoint before
-removing it, otherwise a secondary launch can unlink the live primary endpoint.
+core.instance_lock decides which process owns the profile. The owner listens on
+a per-user local socket; a second launch sends it one request and exits.
 """
 
 from __future__ import annotations
 
-import hashlib
 import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
+from core.instance_lock import InstanceLock
+
+_SHOW_REQUEST = b"SHOW\n"
+
+
+def _allow_primary_to_take_focus() -> None:
+    """Let the running window come to the front.
+
+    Windows refuses focus changes from background processes. The process the
+    user has just launched holds that right and can pass it on.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+    except (AttributeError, OSError):
+        pass
+
 
 class SingleInstance(QObject):
     show_requested = pyqtSignal()
 
-    def __init__(self, app_id: str = "jarvis-desktop") -> None:
+    def __init__(
+        self, app_id: str = "jarvis-desktop", profile_root: Path | None = None
+    ) -> None:
         super().__init__()
-        identity = f"{app_id}:{Path(sys.executable).resolve()}:{Path.cwd().resolve()}"
-        digest = hashlib.sha256(identity.casefold().encode("utf-8")).hexdigest()[:24]
-        self.server_name = f"jarvis-{digest}"
+        self._lock = InstanceLock(app_id, profile_root)
+        self.server_name = self._lock.name
+        self.is_primary = self._lock.owned
         self.server = QLocalServer(self)
+        self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.newConnection.connect(self._accept_connections)
-
-        self.is_primary = self.server.listen(self.server_name)
-        if self.is_primary:
+        if not self.is_primary or self.server.listen(self.server_name):
             return
-
-        # Another process may already own this endpoint. Never remove it until
-        # a client probe confirms that no server is listening there.
-        if self._primary_is_reachable(timeout_ms=500):
-            return
-
-        # The endpoint is stale (for example, after a forced process kill).
-        QLocalServer.removeServer(self.server_name)
-        self.is_primary = self.server.listen(self.server_name)
-
-        # Close the race where another process claims the endpoint between
-        # the probe/removal and our second listen attempt.
-        if not self.is_primary and self._primary_is_reachable(timeout_ms=500):
-            return
+        if sys.platform != "win32":
+            # A socket file can be left behind by a killed process. Probe before
+            # removing it: an older version does not take the lock, and its
+            # endpoint must not be unlinked while it runs.
+            if self._primary_is_reachable(timeout_ms=500):
+                self.is_primary = False
+                self._lock.release()
+                return
+            QLocalServer.removeServer(self.server_name)
+            if self.server.listen(self.server_name):
+                return
+        # Still the only instance; it just cannot be asked to restore.
+        print(
+            "[SingleInstance] Restore endpoint unavailable: "
+            f"{self.server.errorString()}"
+        )
 
     def _primary_is_reachable(self, timeout_ms: int) -> bool:
         probe = QLocalSocket()
@@ -58,7 +78,8 @@ class SingleInstance(QObject):
         if not socket.waitForConnected(timeout_ms):
             socket.abort()
             return False
-        socket.write(b"SHOW\\n")
+        _allow_primary_to_take_focus()
+        socket.write(_SHOW_REQUEST)
         if not socket.waitForBytesWritten(timeout_ms):
             socket.abort()
             return False
@@ -85,3 +106,4 @@ class SingleInstance(QObject):
         self.server.close()
         if self.is_primary:
             QLocalServer.removeServer(self.server_name)
+        self._lock.release()

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gui.app.chat_store import ChatStore
+from core.chat_store import ChatStore
 
 
 class ChatStoreResumeHandleTests(unittest.TestCase):

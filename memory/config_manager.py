@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
 
+from core import config_secrets
 from core.runtime_paths import PATHS
 from core.user_data import update_json
+from memory import computer_control
 
 
 def get_base_dir() -> Path:
@@ -63,7 +65,10 @@ def backup_and_reset_settings() -> Path:
     update_json(
         CONFIG_FILE,
         lambda data: data.update(
-            {"os_system": platform.system().lower(), CONFIG_SCHEMA_VERSION_KEY: CONFIG_SCHEMA_VERSION}
+            {
+                "os_system": platform.system().lower(),
+                CONFIG_SCHEMA_VERSION_KEY: CONFIG_SCHEMA_VERSION,
+            }
         ),
     )
     return backup_dir
@@ -74,10 +79,105 @@ def config_exists() -> bool:
 
 
 def save_api_keys(gemini_api_key: str) -> None:
-    _patch_config(gemini_api_key=gemini_api_key.strip())
+    _patch_config(gemini_api_key=sealed_gemini_key(gemini_api_key))
+
+
+def sealed_gemini_key(value: str) -> str:
+    """The text to store for a Gemini key, protected by the operating system."""
+    return config_secrets.seal(config_secrets.GEMINI_KEY, str(value or "").strip())
+
+
+def protect_stored_secrets() -> bool:
+    """Protect a key an older version stored in plain text. True if changed.
+
+    Runs once at start-up. The new form is read back before it replaces the old
+    one, under the config lock and through an atomic write, so a failure leaves
+    the file exactly as it was. No plain-text backup is made: it would keep the
+    exposure this removes. ``unprotect_stored_secrets`` is the way back.
+    """
+    stored = _read_raw_config()
+    if not any(
+        isinstance(stored.get(key), str)
+        and stored[key]
+        and not config_secrets.is_sealed(stored[key])
+        for key in config_secrets.PROTECTED_KEYS
+    ) and all(
+        config_secrets.is_sealed(place[config_secrets.PROVIDER_FIELD])
+        for place, _, _ in config_secrets.provider_keys(stored)
+    ):
+        return False
+    changed = []
+
+    def convert(data: dict) -> None:
+        for key in config_secrets.PROTECTED_KEYS:
+            value = data.get(key)
+            if isinstance(value, str) and value:
+                sealed = config_secrets.seal(key, value)
+                if sealed != value:
+                    data[key] = sealed
+                    changed.append(key)
+        changed.extend(_seal_provider_keys(data))
+
+    _update_config(convert)
+    return bool(changed)
+
+
+def unprotect_stored_secrets() -> bool:
+    """Undo ``protect_stored_secrets`` before returning to an older version.
+
+    A key that does not open on this computer is left alone, not erased.
+    """
+    changed = []
+
+    def convert(data: dict) -> None:
+        for key in config_secrets.PROTECTED_KEYS:
+            if config_secrets.is_sealed(data.get(key)):
+                value = config_secrets.open_value(key, data[key])
+                if value:
+                    data[key] = value
+                    changed.append(key)
+        for place, name, _ in config_secrets.provider_keys(data):
+            stored = place[config_secrets.PROVIDER_FIELD]
+            value = config_secrets.open_value(name, stored)
+            if value and value != stored:
+                place[config_secrets.PROVIDER_FIELD] = value
+                changed.append(name)
+
+    _update_config(convert, protect=False)
+    return bool(changed)
+
+
+def _seal_provider_keys(data: dict, before: dict | None = None) -> list[str]:
+    """Protect the keys of other models in `data`. With `before`, only those that
+    changed: a failing key store must not stop the saving of something else."""
+    field = config_secrets.PROVIDER_FIELD
+    old = {
+        where: place[field]
+        for place, _, where in config_secrets.provider_keys(before or {})
+    }
+    changed = []
+    for place, name, where in config_secrets.provider_keys(data):
+        if old.get(where) == place[field]:
+            continue
+        sealed = config_secrets.seal(name, place[field])
+        if sealed != place[field]:
+            place[field] = sealed
+            changed.append(name)
+    return changed
+
+
+def _read_raw_config() -> dict:
+    """The file as stored, secrets still protected. {} when unreadable."""
+    try:
+        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def load_api_keys() -> dict:
+    """Every setting, with secrets opened. For reading: save through a setter,
+    never by writing this dict back."""
     if not CONFIG_FILE.exists():
         return {}
     try:
@@ -90,12 +190,12 @@ def load_api_keys() -> dict:
         return {}
     if _config_version(data) < CONFIG_SCHEMA_VERSION:
         try:
-            return update_json(CONFIG_FILE, _migrate_config)
+            return config_secrets.revealed(update_json(CONFIG_FILE, _migrate_config))
         except (OSError, RuntimeError, ValueError):
             # A read-only profile remains usable with accessor defaults. The
             # next successful config write will persist the migration.
-            return data
-    return data
+            return config_secrets.revealed(data)
+    return config_secrets.revealed(data)
 
 
 def _config_version(data: dict) -> int:
@@ -183,6 +283,26 @@ def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
 
 
+def ready_to_start(path: Path | None = None) -> bool:
+    """Is there enough configuration to hold a conversation?"""
+    try:
+        data = json.loads(
+            Path(path or PATHS.api_config_file).read_text(encoding="utf-8")
+        )
+        if not isinstance(data, dict) or not data.get("os_system"):
+            return False
+        # A key copied from another computer does not open here; treat it as
+        # missing so setup asks for it instead of failing to connect.
+        if config_secrets.revealed(data).get("gemini_api_key"):
+            return True
+        # Gemini is not mandatory when another model pipeline is configured.
+        return get_provider_mode() == "pipeline" and bool(
+            get_pipeline(get_provider_environment()).get("llm")
+        )
+    except Exception:
+        return False
+
+
 def is_configured() -> bool:
     key = get_gemini_key()
     return bool(key and len(key) > 15)
@@ -216,6 +336,58 @@ def get_ui_language() -> str:
 
     value = load_api_keys().get("ui_language", "en")
     return value if isinstance(value, str) and value in LANGUAGES else "en"
+
+
+# ── How the windows of the desktop interface look ────────────────────────────
+
+LOOK_CHOICES = {
+    "theme": ("system", "light", "dark", "contrast"),
+    "accent": ("cyan", "blue", "violet", "green", "orange", "pink"),
+    "scale": (90, 100, 115, 130, 150),
+    "folds": (False, True),
+    "surface": ("glass", "solid"),
+    "density": (60, 72, 85),
+    "corners": ("round", "soft", "square"),
+    "tint": ("neutral", "accent", "warm", "cool"),
+    "offers": (False, True),
+    "sounds": (False, True),
+}
+LOOK_DEFAULTS = {
+    "theme": "system",
+    "accent": "cyan",
+    "scale": 100,
+    "folds": False,
+    "surface": "glass",
+    "density": 72,
+    "corners": "round",
+    "tint": "neutral",
+    "offers": True,
+    "sounds": True,
+}
+
+
+def get_look() -> dict:
+    """Return a complete look; anything unusable is as it was at first."""
+    stored = load_api_keys().get("look")
+    stored = stored if isinstance(stored, dict) else {}
+    look = {}
+    for name, first in LOOK_DEFAULTS.items():
+        value = stored.get(name, first)
+        usable = type(value) is type(first) and value in LOOK_CHOICES[name]
+        look[name] = value if usable else first
+    return look
+
+
+def save_look(**change) -> None:
+    for name, value in change.items():
+        if value not in LOOK_CHOICES[name]:
+            raise ValueError(f"Unsupported {name} of the look.")
+
+    def update(data: dict) -> None:
+        stored = data.get("look")
+        data["look"] = {**(stored if isinstance(stored, dict) else {}), **change}
+
+    _update_config(update)
 
 
 def get_country_code() -> str:
@@ -278,7 +450,7 @@ def save_gemini_key(api_key: str) -> None:
     value = str(api_key or "").strip()
     if not value:
         raise ValueError("Gemini API key cannot be empty.")
-    _patch_config(gemini_api_key=value)
+    _patch_config(gemini_api_key=sealed_gemini_key(value))
 
 
 def clear_gemini_key() -> None:
@@ -518,6 +690,21 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
     )
 
 
+ASSISTANT_STYLE = {
+    "assistant_personality": ("professional", "friendly", "technical", "minimal"),
+    "assistant_response_style": ("concise", "balanced", "detailed"),
+    "assistant_custom_instructions": None,
+}
+
+
+def save_assistant_style(key: str, value: str) -> None:
+    """Persist one of the preferences about how the assistant answers."""
+    allowed = ASSISTANT_STYLE[key]
+    if allowed is not None and value not in allowed:
+        raise ValueError(f"Unsupported {key}: {value}")
+    _patch_config(**{key: str(value).strip()[:1500]})
+
+
 # ── Assistant voice ──────────────────────────────────────────────────────────
 # Gemini Live prebuilt voices. Names are proper nouns — identical in every
 # language, so this list is safe to show verbatim in any locale.
@@ -563,6 +750,11 @@ def save_wake_word_threshold(threshold: float) -> float:
     value = round(value, 2)
     _patch_config(wake_word_threshold=value)
     return value
+
+
+def save_dashboard_https(enabled: bool) -> None:
+    """Whether the phone dashboard is encrypted. Read when it starts."""
+    _save_flag("dashboard_https", bool(enabled))
 
 
 def get_plugins_system_enabled() -> bool:
@@ -746,85 +938,61 @@ DEFAULT_CURSOR_MENU_ACTIONS = (
     "interrupt",
     "settings",
 )
-DEFAULT_COMPUTER_PERMISSIONS = {
-    "observe_screen": True,
-    "find_elements": False,
-    "move_mouse": False,
-    "click": False,
-    "type": False,
-    "clipboard": False,
-}
-COMPUTER_MODES = ("chat", "agent")
-COMPUTER_ACCESS_LEVELS = ("ask", "approve", "full")
+
+
+def get_computer_control() -> dict:
+    """The person's choice, Off, Ask or On (memory/computer_control)."""
+    return computer_control.read(load_api_keys())
+
+
+def save_computer_control(choice: str, minutes: int = 15) -> None:
+    _patch_config(**computer_control.chosen(choice, minutes))
 
 
 def get_computer_access_settings() -> dict[str, str | int | float]:
-    """Return the effective computer-access policy; Full Access always expires."""
-    cfg = load_api_keys()
-    mode = str(cfg.get("computer_mode", "chat")).lower()
-    access = str(cfg.get("computer_access_level", "approve")).lower()
-    try:
-        expires_at = max(0.0, float(cfg.get("computer_access_expires_at", 0) or 0))
-    except (TypeError, ValueError):
-        expires_at = 0.0
-    remaining = max(0.0, expires_at - time.time()) if expires_at else 0.0
-    # Legacy Full Access with no expiry is expired rather than indefinite.
-    if access == "full" and remaining <= 0:
-        access = "approve"
+    """The same choice in the words that the checks in the code use."""
+    control = get_computer_control()
+    level = {"on": "full"}.get(control["choice"], "approve")
     return {
-        "mode": mode if mode in COMPUTER_MODES else "chat",
-        "access_level": access if access in COMPUTER_ACCESS_LEVELS else "approve",
-        "expires_at": expires_at if access == "full" else 0.0,
-        "remaining_seconds": int(remaining) if access == "full" else 0,
+        "mode": "chat" if control["choice"] == "off" else "agent",
+        "access_level": "ask" if control["every_action"] else level,
+        "expires_at": control["expires_at"],
+        "remaining_seconds": control["remaining_seconds"],
     }
 
 
-def save_computer_access_settings(
-    mode: str | None = None,
-    access_level: str | None = None,
-    *,
-    temporary_minutes: int | None = None,
-) -> None:
-    """Persist settings and attach a bounded deadline to Full Access."""
-    updates = {}
-    if mode is not None:
-        mode = str(mode).lower()
-        if mode in COMPUTER_MODES:
-            updates["computer_mode"] = mode
-    if access_level is not None:
-        access_level = str(access_level).lower()
-        if access_level in COMPUTER_ACCESS_LEVELS:
-            updates["computer_access_level"] = access_level
-            if access_level != "full":
-                updates["computer_access_expires_at"] = 0.0
-    if access_level == "full":
-        if temporary_minutes is not None:
-            minutes = max(1, min(60, int(temporary_minutes)))
-            updates["computer_access_expires_at"] = time.time() + minutes * 60
-        else:
-            try:
-                expiry = float(
-                    load_api_keys().get("computer_access_expires_at", 0) or 0
-                )
-            except (TypeError, ValueError):
-                expiry = 0.0
-            if expiry <= time.time():
-                updates["computer_access_expires_at"] = time.time() + 15 * 60
-    elif temporary_minutes is not None:
-        # Changing a duration alone only renews an already elevated grant.
-        current = load_api_keys()
-        try:
-            expiry = float(current.get("computer_access_expires_at", 0) or 0)
-        except (TypeError, ValueError):
-            expiry = 0.0
-        if (
-            str(current.get("computer_access_level", "")).lower() == "full"
-            and expiry > time.time()
-        ):
-            minutes = max(1, min(60, int(temporary_minutes)))
-            updates["computer_access_expires_at"] = time.time() + minutes * 60
-    if updates:
-        _patch_config(**updates)
+def _computer_control_backup() -> Path:
+    return CONFIG_DIR / "backups" / "computer-control-before.json"
+
+
+def migrate_computer_control() -> bool:
+    """Write the one setting that replaces the old ones. True if changed.
+
+    Runs once at start-up. The old values are copied first and also stay where
+    they are. Until this has worked they are translated at every reading, so a
+    failure changes nothing about what is allowed.
+    """
+    if not any(key in _read_raw_config() for key in computer_control.OLD_KEYS):
+        return False
+    changed = []
+
+    def convert(data: dict) -> None:
+        if "computer_control" not in data:
+            computer_control.back_up(data, _computer_control_backup())
+            data.update(computer_control.from_old(data, time.time()))
+            changed.append(True)
+
+    _update_config(convert)
+    return bool(changed)
+
+
+def restore_old_computer_control() -> bool:
+    """The way back, before returning to an older JARVIS. True if restored."""
+    file = _computer_control_backup()
+    if not file.exists():
+        return False
+    _update_config(lambda data: computer_control.restore(data, file))
+    return True
 
 
 def get_cursor_assistant_settings() -> dict:
@@ -895,32 +1063,9 @@ def save_cursor_assistant_settings(values: dict) -> None:
     _patch_config(cursor_assistant=current)
 
 
-def get_configured_computer_permissions() -> dict:
-    """Return saved per-capability choices, without the temporary full-access override."""
-    api_cfg = load_api_keys()
-    cfg = api_cfg.get("computer_permissions")
-    cfg = cfg if isinstance(cfg, dict) else {}
-    return {
-        key: cfg.get(key) if isinstance(cfg.get(key), bool) else default
-        for key, default in DEFAULT_COMPUTER_PERMISSIONS.items()
-    }
-
-
-def get_computer_permissions() -> dict:
-    """Return effective permissions, including the explicit full-access override."""
-    if get_computer_access_settings()["access_level"] == "full":
-        return {key: True for key in DEFAULT_COMPUTER_PERMISSIONS}
-    return get_configured_computer_permissions()
-
-
-def save_computer_permissions(values: dict) -> None:
-    values = values if isinstance(values, dict) else {}
-    current = load_api_keys().get("computer_permissions")
-    current = dict(current) if isinstance(current, dict) else {}
-    for key in DEFAULT_COMPUTER_PERMISSIONS:
-        if isinstance(values.get(key), bool):
-            current[key] = values[key]
-    _patch_config(computer_permissions=current)
+def get_computer_permissions() -> dict[str, bool]:
+    """What the code may do at the moment. Follows from the one choice."""
+    return computer_control.capabilities(load_api_keys())
 
 
 def get_computer_safety_settings() -> dict:
@@ -1003,7 +1148,12 @@ def _patch_config(**fields) -> None:
     _update_config(lambda data: data.update(fields))
 
 
-def _update_config(update) -> dict:
+def update_settings(values: dict) -> None:
+    """Several settings in one write, so that a reader never sees half of them."""
+    _update_config(lambda data: data.update(values))
+
+
+def _update_config(update, *, protect: bool = True) -> dict:
     ensure_config_dir()
     previous = {}
 
@@ -1011,6 +1161,8 @@ def _update_config(update) -> dict:
         previous.update(copy.deepcopy(data))
         _migrate_config(data)
         update(data)
+        if protect:
+            _seal_provider_keys(data, previous)
         _migrate_config(data)
 
     saved = update_json(CONFIG_FILE, migrate_and_update)
@@ -1040,6 +1192,11 @@ def get_output_device() -> str:
 
 def save_output_device(name: str) -> None:
     _patch_config(output_device=(name or "").strip())
+
+
+def update_config(**fields) -> None:
+    """Store the settings of another module, such as `core/cameras.py`."""
+    _patch_config(**fields)
 
 
 # ── Built-in clap listener ───────────────────────────────────────────────────
@@ -1360,12 +1517,23 @@ def get_provider_config(
     scoped = block.get(f"creds_{target}")
     value = scoped.get(provider_id) if isinstance(scoped, dict) else None
     if isinstance(value, dict):
-        return dict(value)
+        return _opened(provider_id, value)
 
     # Read-only fallback for configurations created before profile separation.
     legacy = block.get("creds")
     value = legacy.get(provider_id) if isinstance(legacy, dict) else None
-    return dict(value) if isinstance(value, dict) else {}
+    return _opened(provider_id, value) if isinstance(value, dict) else {}
+
+
+def _opened(provider_id: str, values: dict) -> dict:
+    """A copy with the key usable. Whoever saves it back has it sealed again."""
+    field = config_secrets.PROVIDER_FIELD
+    if not values.get(field):
+        return dict(values)
+    key = config_secrets.open_value(
+        config_secrets.provider_name(provider_id), values[field]
+    )
+    return {**values, field: key}
 
 
 def merge_provider_catalog_defaults(
@@ -1417,6 +1585,15 @@ def save_provider_environment(environment: str) -> None:
     if value not in PROVIDER_ENVIRONMENTS:
         raise ValueError(f"Unsupported AI environment: {environment}")
     _patch_providers(environment=value, selection=value)
+
+
+def save_provider_selection(selection: str) -> None:
+    """Persist Online, Offline or Auto. Auto resolves itself when it connects."""
+    value = str(selection or "").strip().lower()
+    if value == "auto":
+        _patch_providers(selection=value)
+    else:
+        save_provider_environment(value)
 
 
 def save_provider_runtime_environment(environment: str) -> None:
@@ -1668,7 +1845,9 @@ def get_update_settings() -> dict:
     """Return normalized update preferences, including the legacy granular flags."""
     raw = load_api_keys().get("updates", {})
     raw = raw if isinstance(raw, dict) else {}
-    if "auto_update" in raw:
+    if not raw:  # nobody chose anything: JARVIS keeps itself up to date
+        automatic = auto_check = auto_download = auto_install = True
+    elif "auto_update" in raw:
         automatic = bool(raw.get("auto_update"))
         auto_check = bool(raw.get("auto_check", automatic))
         auto_download = bool(raw.get("auto_download", automatic))
@@ -1692,6 +1871,24 @@ def get_update_settings() -> dict:
     }
 
 
+def updates_wanted() -> str:
+    """The same in one word: install them, only tell, or off."""
+    chosen = get_update_settings()
+    if chosen["auto_update"]:
+        return "install"
+    return "tell" if chosen["auto_check"] else "off"
+
+
+def save_updates_wanted(wanted: str) -> None:
+    automatic = wanted == "install"
+    save_update_settings(
+        auto_update=automatic,
+        auto_check=wanted != "off",
+        auto_download=automatic,
+        auto_install=automatic,
+    )
+
+
 def save_update_settings(
     *,
     auto_update: bool | None = None,
@@ -1711,12 +1908,14 @@ def save_update_settings(
     }
     if auto_update is not None:
         enabled = bool(auto_update)
-        fields.update(
-            auto_update=enabled,
-            auto_check=enabled,
-            auto_download=enabled,
-            auto_install=enabled,
-        )
+        # A part that was named has the last word: one may want to be told only.
+        fields = {
+            "auto_update": enabled,
+            "auto_check": enabled,
+            "auto_download": enabled,
+            "auto_install": enabled,
+            **fields,
+        }
 
     def merge(data: dict) -> None:
         current = data.get("updates")

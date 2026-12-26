@@ -24,12 +24,24 @@ _engine = None
 _player = None
 
 
+def _data_root() -> Path:
+    """A separate profile keeps its own tasks: the engine resumes what it finds,
+    so a shared folder would restart the user's real ones."""
+    try:
+        from core.runtime_paths import PATHS
+    except ImportError:  # the cloud body is deployed without profiles
+        return _BASE
+    # An update replaces the folder of a packaged program.
+    ours = PATHS.isolated or PATHS.mode != "source"
+    return PATHS.user_data_root if ours else _BASE
+
+
 def tasks_dir() -> Path:
-    return _BASE / "memory" / "tasks"
+    return _data_root() / "memory" / "tasks"
 
 
 def reports_dir() -> Path:
-    return _BASE / "reports"
+    return _data_root() / "reports"
 
 
 def agents_dir() -> Path:

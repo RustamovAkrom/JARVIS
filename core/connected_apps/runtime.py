@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 from contextlib import AsyncExitStack
 from urllib.parse import urlsplit
 
+from core.tool_gateway import claim
+
 
 class RuntimeUnavailable(RuntimeError):
     pass
@@ -344,8 +346,10 @@ class MCPRuntime:
             return [dict(row) for row in self._tools.get(cid, [])]
 
     def call(self, cid, tool, args=None):
+        args = {} if args is None else args
+        claim(f"{cid}/{tool}", args)
         with self._connection_lock(cid):
-            return self._submit(self._call(cid, tool, args or {}), 120)
+            return self._submit(self._call(cid, tool, args), 120)
 
     def disconnect(self, cid):
         # Avoid creating a coroutine when the runtime is already stopped.

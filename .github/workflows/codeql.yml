@@ -42,7 +42,6 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          debug: true
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

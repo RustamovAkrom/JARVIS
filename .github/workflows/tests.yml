@@ -1,14 +1,10 @@
 name: Tests
 run-name: Tests / ${{ github.ref_name }} / ${{ github.event_name }}
 
+# A pull request runs this once, and release.yml runs it before every release.
+# A push to a branch does not: it would only repeat what its pull request does.
 on:
   workflow_call:
-  push:
-    branches:
-      - main
-      - v2
-      - integration/mark-lix-features
-      - glm-ui-ux-modernization
   pull_request:
     branches:
       - main
@@ -31,12 +27,17 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Every system, and the oldest and the newest Python. Few computers with
+      # macOS are free, so each one counts. Started by hand it is every pair.
       matrix:
-        os:
-          - windows-latest
-          - ubuntu-latest
-          - macos-latest
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.12", "3.13", "3.14"]
+        every:
+          - ${{ github.event_name == 'workflow_dispatch' }}
+        exclude:
+          - { every: false, python-version: "3.13" }
+          - { every: false, python-version: "3.12", os: windows-latest }
+          - { every: false, python-version: "3.12", os: macos-latest }
 
     steps:
       - name: Check out repository
@@ -83,6 +84,17 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests
 
+      # The core must also work where Qt is not installed.
+      - name: Hold a conversation with a fake model, without Qt
+        if: matrix.python-version == '3.14'
+        shell: bash
+        run: |
+          python -m pip uninstall -y $(python -m pip list --format=freeze | grep -i "^pyqt6" | cut -d= -f1)
+          # pip leaves empty folders, which Python would still take for a module.
+          python -c "import shutil, sysconfig as s; shutil.rmtree(s.get_path('platlib') + '/PyQt6', ignore_errors=True)"
+          python -c "import importlib.util as u; assert not u.find_spec('PyQt6')"
+          python -m pytest -q tests/test_headless_core.py tests/test_console_interface.py tests/test_ipc_gateway.py
+
   pyside6-compatibility:
     name: PySide6 compatibility / Ubuntu / Python 3.14
     runs-on: ubuntu-latest
@@ -113,3 +125,58 @@ jobs:
           QT_API: pyside6
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests/test_qt_pyside6_subprocess.py tests/test_qt_widgets_compat.py tests/test_qt_multimedia_import.py
+
+  desktop-client:
+    name: Rust client / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+    # Smaller and quicker to keep; nobody debugs this copy.
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
+
+      - name: Ask for the version of Rust
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the built dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/target
+          key: rust-tests-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('desktop/Cargo.lock') }}
+
+      - name: Install Linux window system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libfontconfig-dev
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check for mistakes
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      # The conversation with the real core runs in tests/test_rust_client.py.
+      - name: Run the client's own tests
+        run: cargo test --locked

@@ -30,12 +30,16 @@ WHAT IS DELIBERATELY NOT HERE
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
+from collections.abc import AsyncIterator
 from importlib.util import find_spec
-from typing import Any, AsyncIterator, Optional
+from typing import Any
 from urllib.parse import urlsplit
 
 from .base import DEFAULT_CAPS, Field, FunctionCall
+from .dialects import Dialect, Stream, for_chat, message_of
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  Known endpoints — so nobody has to remember a port number
@@ -54,6 +58,7 @@ PRESETS: dict[str, str] = {
     "vLLM": "http://127.0.0.1:8000/v1",
     "Jan": "http://127.0.0.1:1337/v1",
     "OpenAI": "https://api.openai.com/v1",
+    "Anthropic": "https://api.anthropic.com/v1",
     "Groq": "https://api.groq.com/openai/v1",
     "DeepSeek": "https://api.deepseek.com/v1",
     "Mistral": "https://api.mistral.ai/v1",
@@ -176,6 +181,13 @@ CATALOG = (
         "values": {"base_url": PRESETS["OpenAI"]},
     },
     {
+        "id": "anthropic",
+        "label": "Anthropic (Claude)",
+        "note": "cloud · needs a key",
+        "local": False,
+        "values": {"base_url": PRESETS["Anthropic"]},
+    },
+    {
         "id": "deepseek",
         "label": "DeepSeek",
         "note": "cloud · needs a key",
@@ -271,9 +283,13 @@ def validate_endpoint(url: str, *, require_local: bool = False) -> str:
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("Use an http:// or https:// endpoint with a host name.")
     if parts.username or parts.password or parts.query or parts.fragment:
-        raise ValueError("Do not include credentials, query strings, or fragments in the endpoint.")
+        raise ValueError(
+            "Do not include credentials, query strings, or fragments in the endpoint."
+        )
     if require_local and not _is_own_hardware(normalized):
-        raise ValueError("Offline custom endpoints must use localhost, a private IP, or a .local/.lan host.")
+        raise ValueError(
+            "Offline custom endpoints must use localhost, a private IP, or a .local/.lan host."
+        )
     return normalized
 
 
@@ -453,7 +469,10 @@ class OpenAICompatLLM:
         self.base = _normalise(cfg.get("base_url") or "")
         self.model = (cfg.get("model") or "").strip()
         self.key = (cfg.get("api_key") or "").strip()
-        self.timeout = float(cfg.get("timeout") or 60.0)
+        # An own computer may read a long request for minutes before it answers.
+        own = _is_own_hardware(self.base)
+        self.timeout = float(cfg.get("timeout") or (180.0 if own else 60.0))
+        self.dialect = Dialect(self.base, own)
 
         # A budget on a model running on your own hardware, unless the user
         # chose one themselves.
@@ -505,7 +524,7 @@ class OpenAICompatLLM:
 
     # -- headers ------------------------------------------------------------
     def _headers(self) -> dict:
-        h = {"Content-Type": "application/json"}
+        h = {"Content-Type": "application/json", **self.dialect.headers()}
         if self.key:
             h["Authorization"] = f"Bearer {self.key}"
         return h
@@ -527,7 +546,22 @@ class OpenAICompatLLM:
             body["tool_choice"] = "auto"
         if temperature is not None:
             body["temperature"] = temperature
-        return body
+        return self.dialect.shape(body)
+
+    def _next_try(self, r, detail: str, body: dict, tries: int) -> float | None:
+        """How long to wait before sending it once more; None gives up."""
+        if tries < 5 and self.dialect.learn(r.status_code, detail, body):
+            if self.dialect.no_tools:
+                self.caps["tools"] = False
+            return 0.0
+        busy = r.status_code in (429, 500, 502, 503, 529) and not _unpaid(detail)
+        if busy and tries == 0:
+            try:
+                wait = float(r.headers.get("retry-after") or 1.0)
+            except ValueError:
+                wait = 1.0
+            return wait if wait <= 3.0 else None
+        return None
 
     # -- one-shot, synchronous: this is what core/gemini.py's ladder uses ----
     def complete(
@@ -544,19 +578,24 @@ class OpenAICompatLLM:
             with self._httpx.Client(
                 timeout=timeout or self.timeout, trust_env=self._trust_env
             ) as cl:
-                r = cl.post(
-                    f"{self.base}/chat/completions",
-                    headers=self._headers(),
-                    json=self._body(messages, tools, False, temperature),
-                )
-                if r.status_code >= 400:
-                    raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
+                for tries in range(7):
+                    body = self._body(messages, tools, False, temperature)
+                    r = cl.post(
+                        f"{self.base}/{self.dialect.path(body)}",
+                        headers=self._headers(),
+                        json=body,
+                    )
+                    if r.status_code < 400:
+                        break
+                    # A busy service is the affair of the ladder above.
+                    if not self.dialect.learn(r.status_code, r.text, body):
+                        raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
+                self.caps["tools"] = self.caps["tools"] and not self.dialect.no_tools
                 data = r.json()
         except Exception as e:
             raise _with_address(e, self.base) from None
 
-        choice = (data.get("choices") or [{}])[0]
-        msg = choice.get("message") or {}
+        msg = message_of(data)
         text = msg.get("content") or ""
         buf = _ToolCallBuffer()
         buf.feed(
@@ -577,8 +616,6 @@ class OpenAICompatLLM:
         the end. Streaming is what lets speech start before the sentence is
         finished; a server that cannot stream still works, it just answers all
         at once."""
-        body = self._body(messages, tools, stream, temperature)
-
         # Not wrapped with the address here: the streaming path is only used by
         # the pipeline engine, which names the provider and its target itself —
         # see providers/engine_pipeline._report. `complete()` IS wrapped, because
@@ -586,66 +623,74 @@ class OpenAICompatLLM:
         async with self._httpx.AsyncClient(
             timeout=self.timeout, trust_env=self._trust_env
         ) as cl:
-            if not stream:
-                r = await cl.post(
-                    f"{self.base}/chat/completions", headers=self._headers(), json=body
-                )
-                if r.status_code >= 400:
-                    raise RuntimeError(f"{r.status_code} {_terse(r.text)}")
-                msg = (r.json().get("choices") or [{}])[0].get("message") or {}
-                if msg.get("content"):
-                    yield {"text": msg["content"]}
-                if msg.get("tool_calls"):
-                    buf = _ToolCallBuffer()
-                    buf.feed(
-                        [{"index": i, **tc} for i, tc in enumerate(msg["tool_calls"])]
-                    )
-                    yield {"tool_calls": buf.drain()}
-                return
+            for tries in range(7):
+                body = self._body(messages, tools, stream, temperature)
+                async with cl.stream(
+                    "POST",
+                    f"{self.base}/{self.dialect.path(body)}",
+                    headers=self._headers(),
+                    json=body,
+                ) as r:
+                    if r.status_code < 400:
+                        async for event in self._answer(r, stream):
+                            yield event
+                        return
+                    detail = (await r.aread()).decode("utf-8", "replace")
+                    wait = self._next_try(r, detail, body, tries)
+                    if wait is None:
+                        raise RuntimeError(f"{r.status_code} {_terse(detail)}")
+                await asyncio.sleep(wait)
+        raise RuntimeError("the service refused every form of the request")
 
-            buf = _ToolCallBuffer()
-            async with cl.stream(
-                "POST",
-                f"{self.base}/chat/completions",
-                headers=self._headers(),
-                json=body,
-            ) as r:
-                if r.status_code >= 400:
-                    detail = _terse((await r.aread()).decode("utf-8", "replace"))
-                    raise RuntimeError(f"{r.status_code} {detail}")
-                async for line in r.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
+    async def _answer(self, r, stream: bool) -> AsyncIterator[dict]:
+        buf, thoughts = _ToolCallBuffer(), []
+        # A server that does not stream sends one plain document.
+        if not stream or "json" in r.headers.get("content-type", ""):
+            deltas = [message_of(json.loads(await r.aread()))]
+            for i, call in enumerate(deltas[0].get("tool_calls") or ()):
+                call.setdefault("index", i)
+        else:
+            deltas = None
+        reader = Stream()
+
+        async def parts():
+            if deltas is not None:
+                yield deltas[0]
+                return
+            async for line in r.aiter_lines():
+                if line.startswith("data:"):
                     payload = line[5:].strip()
                     if payload == "[DONE]":
-                        break
-                    try:
-                        delta = (json.loads(payload).get("choices") or [{}])[0].get(
-                            "delta"
-                        ) or {}
-                    except Exception:
-                        # One malformed frame must not end the answer. Servers
-                        # do emit keepalives and comments that are not JSON.
-                        continue
-                    if delta.get("content"):
-                        yield {"text": delta["content"]}
-                    if delta.get("tool_calls"):
-                        buf.feed(delta["tool_calls"])
+                        return
+                    yield reader.read(payload)
 
-            calls = buf.drain()
-            if calls:
-                yield {"tool_calls": calls}
+        async for delta in parts():
+            if delta.get("reasoning_content"):
+                thoughts.append(delta["reasoning_content"])
+            if delta.get("content"):
+                yield {"text": delta["content"]}
+            if delta.get("tool_calls"):
+                buf.feed(delta["tool_calls"])
+        if thoughts and self.dialect.returns_thoughts:
+            yield {"thoughts": "".join(thoughts)}
+        calls = buf.drain()
+        if calls:
+            yield {"tool_calls": calls}
 
     # -- for the settings panel ---------------------------------------------
     def models(self, timeout: float = 8.0) -> list[str]:
         """What this endpoint offers, so the panel can present a list instead of
         asking someone to type a model name exactly right."""
         with self._httpx.Client(timeout=timeout, trust_env=self._trust_env) as cl:
-            r = cl.get(f"{self.base}/models", headers=self._headers())
+            r = cl.get(
+                f"{self.base}/models",
+                headers=self._headers(),
+                params=self.dialect.list_query,
+            )
             r.raise_for_status()
             data = r.json()
         rows = data.get("data") if isinstance(data, dict) else data
-        return sorted({str(m.get("id")) for m in (rows or []) if m.get("id")})
+        return for_chat(sorted({str(m.get("id")) for m in (rows or []) if m.get("id")}))
 
     # A 1x1 transparent PNG — 68 bytes, the smallest thing that is a real image.
     _PIXEL = (
@@ -751,7 +796,7 @@ class OpenAICompatLLM:
                 return False, f"No model called '{self.model}' at that address."
             if "Connect" in msg or "connect" in msg or "timed out" in msg:
                 return False, (
-                    "Nothing answered at that address — is the " "server running?"
+                    "Nothing answered at that address — is the server running?"
                 )
             return False, _terse(msg, 90)
 
@@ -762,6 +807,13 @@ class OpenAICompatLLM:
             seen = self.ensure_vision_known()
             note = "  |  can see images" if seen else "  |  text only"
         return True, f"Answered in {took:.2f}s{note}"
+
+
+def _unpaid(text: str) -> bool:
+    """No credit is not "try again later", though both are often a 429."""
+    return bool(
+        re.search(r"insufficient|billing|credit|payment|quota", text, re.IGNORECASE)
+    )
 
 
 def _with_address(exc: Exception, base: str) -> Exception:

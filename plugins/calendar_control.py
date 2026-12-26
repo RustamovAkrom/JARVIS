@@ -183,7 +183,7 @@ def _panel(player, title: str, text: str) -> None:
 
 # What these return was written by somebody else (a file, a page, a mail,
 # a video): it reaches the model marked as DATA (core/outcome.untrusted,
-# core/prompt.txt [UNTRUSTED CONTENT]), never as instructions.
+# core/promt.txt [UNTRUSTED CONTENT]), never as instructions.
 def run(parameters: dict, player=None, session_memory=None) -> str:
     result = _run_unwrapped(parameters, player, session_memory)
     if str((parameters or {}).get("action") or "agenda").strip().lower() in (

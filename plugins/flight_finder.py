@@ -177,7 +177,7 @@ def _build_google_flights_url(
             f"Flights+from+{origin}+to+{destination}+on+{date}+returning+{return_date}"
         )
     else:
-        trip = f"Flights+from+{origin}+to+{destination}+on+{date}"
+        trip = f"One+way+flights+from+{origin}+to+{destination}+on+{date}"
 
     # Only the trip in words: Google Flights reads it from `q`. (A fixed
     # `tfs` was left here once — an encoded IST->LHR search on one date in
@@ -213,17 +213,17 @@ def _search_flights_browser(
     cabin: str,
 ) -> tuple[str, str]:
     import time
-    from actions.browser_control import browser_control
+    from core.tool_gateway import nested
 
     url = _build_google_flights_url(
         origin, destination, date, return_date, passengers, cabin
     )
 
     print("[FlightFinder] 🌐 Opening the flight search")
-    browser_control({"action": "go_to", "url": url})
+    nested("browser_control", {"action": "go_to", "url": url})
     time.sleep(5)
 
-    raw = browser_control({"action": "get_text"})
+    raw = nested("browser_control", {"action": "get_text"})
     return (raw or ""), url
 
 
@@ -232,8 +232,8 @@ def _parse_flights_with_gemini(
     origin: str,
     destination: str,
     date: str,
-) -> list[dict]:
-    from google import genai as _genai
+) -> list[dict] | None:
+    """The flights on the page, or None when no model could read it."""
     from google.genai import types
 
     prompt = (
@@ -265,7 +265,7 @@ def _parse_flights_with_gemini(
         return flights if isinstance(flights, list) else []
     except Exception as e:
         print(f"[FlightFinder] ⚠️ Gemini parse failed: {e}")
-        return []
+        return None
 
 
 def _format_spoken(
@@ -348,10 +348,10 @@ def _format_text_report(
             stop_str = "Non-stop" if stops == 0 else f"{stops} stop(s)"
             lines += [
                 f"Flight {i}:",
-                f"  Airline   : {f.get('airline',   'N/A')}",
+                f"  Airline   : {f.get('airline', 'N/A')}",
                 f"  Departure : {f.get('departure', 'N/A')}",
-                f"  Arrival   : {f.get('arrival',   'N/A')}",
-                f"  Duration  : {f.get('duration',  'N/A')}",
+                f"  Arrival   : {f.get('arrival', 'N/A')}",
+                f"  Duration  : {f.get('duration', 'N/A')}",
                 f"  Stops     : {stop_str}",
                 f"  Price     : {f.get('price', 'N/A')} {f.get('currency', '')}",
                 "",
@@ -465,6 +465,8 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
             origin, destination, date, return_date, passengers, cabin
         )
 
+        if raw_text.startswith("status=failed"):
+            return raw_text
         if not raw_text:
             return "Could not retrieve flight data. The page may not have loaded."
 
@@ -472,6 +474,13 @@ def flight_finder(parameters: dict, player=None, speak=None) -> str:
             speak("Analysing the results now.")
 
         flights = _parse_flights_with_gemini(raw_text, origin, destination, date)
+        if flights is None:
+            # "No flights" would be untrue: nobody has read the page yet.
+            return (
+                "status=done where=browser - the results are open in the browser. "
+                "Tell the user the best two or three from this page text, and "
+                "nothing that is not in it: " + raw_text[:5000]
+            )
         spoken = _format_spoken(flights, origin, destination, date)
 
         if speak:

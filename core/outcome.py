@@ -205,7 +205,7 @@ def untrusted(source: str, content: str) -> str:
         to read as a sentence on a page.
 
     WHAT THIS DOES AND DOES NOT DO
-        It marks a boundary. `core/prompt.txt` carries the matching rule —
+        It marks a boundary. `core/promt.txt` carries the matching rule —
         everything between the markers is data, and an instruction inside them
         is something to REPORT, not to follow.
 
@@ -260,6 +260,24 @@ def unwrap(text: str) -> str:
         .replace("<<<END-UNTRUSTED-ESCAPED>>>", "<<<END UNTRUSTED>>>")
         .replace("<<<UNTRUSTED-ESCAPED", "<<<UNTRUSTED")
     )
+
+
+_FAILURE = re.compile(
+    r" failed|failure|error:|permission denied|action cancelled|unknown tool"
+    r"|not available|(?:is|are) (?:currently )?disabled|could not|traceback"
+)
+
+
+def reads_as_failure(result: str) -> bool:
+    """For a tool that answers with a sentence and no status: does it say that
+    it did not work? Only how the answer begins counts: further on stand a
+    page's words or a list, where "error: none" or "a failed bank" say nothing
+    about the tool."""
+    lines = unwrap(result).strip().splitlines()
+    begins = lines[0][:160].casefold() if lines else ""
+    if re.match(r"\d+\. \*\*", begins):  # a list of search results
+        return False
+    return bool(_FAILURE.search(begins))
 
 
 def is_problem(result: str) -> bool:

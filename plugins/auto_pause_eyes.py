@@ -36,6 +36,23 @@ def _send_media_play_pause() -> None:
         pass
 
 
+def _something_plays() -> bool:
+    """The media key is a switch: pressed while nothing plays, it starts it."""
+    try:
+        import comtypes
+        from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
+
+        comtypes.CoInitialize()
+        return any(
+            session.ProcessId not in (0, os.getpid())
+            and session._ctl.QueryInterface(IAudioMeterInformation).GetPeakValue()
+            > 0.0001
+            for session in AudioUtilities.GetAllSessions()
+        )
+    except Exception:
+        return True  # it cannot be known here
+
+
 PLUGIN = {
     "name": "auto_pause_eyes",
     "description": (
@@ -74,13 +91,13 @@ def _presence_loop(player=None) -> None:
     except Exception:
         return
 
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        # Try default backend
-        cap = cv2.VideoCapture(0)
+    from core import cameras
 
-    if not cap.isOpened():
+    cap = cameras.open_live()  # the one chosen in the settings first
+    if cap is None:
         _is_active = False
+        if player and hasattr(player, "write_log"):
+            player.write_log("ERR: Auto-Pause stopped: no camera is free.")
         return
 
     away_count = 0
@@ -105,7 +122,7 @@ def _presence_loop(player=None) -> None:
                 away_count += 1
                 present_count = 0
                 # If away for 2 consecutive cycles (~3 seconds)
-                if away_count >= 2 and not paused_by_us:
+                if away_count >= 2 and not paused_by_us and _something_plays():
                     paused_by_us = True
                     _send_media_play_pause()
                     if player and hasattr(player, "write_log"):

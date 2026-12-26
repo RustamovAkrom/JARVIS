@@ -3,14 +3,14 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication
+from tests.qt_app import qt_app
 import memory.config_manager as config
 import memory.conversations as conversations
 from gui.settings.categories.conversations import ConversationMemoryPage
 
 
 def test_conversation_settings_ui_persists(monkeypatch, tmp_path):
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "api_keys.json")
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(conversations, "DIR", tmp_path / "history")
@@ -29,7 +29,7 @@ def test_delete_all_only_removes_local_recall_history(monkeypatch, tmp_path):
     from PyQt6.QtWidgets import QMessageBox
     from gui.settings.categories import conversations as settings_module
 
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     recall_dir = tmp_path / "recall"
     recall_dir.mkdir()
     recall_file = recall_dir / "2026-11-21.jsonl"

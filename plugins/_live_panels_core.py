@@ -27,19 +27,13 @@ input and timer handler here catches everything.
 
 from __future__ import annotations
 
-import ctypes
-import json
 import math
-import os
 import random
 import re
 import threading
 import time
-import urllib.request
-from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import urlencode
 
 import psutil
 from PyQt6 import sip
@@ -68,6 +62,28 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QWidget
 
+try:
+    from plugins._live_panels_data import (  # noqa: F401 - other panel plugins use them from here
+        _WMO,
+        WEATHER_CREDIT,
+        _once,
+        _rain_text,
+        _Sampler,
+        compiled,
+        gpu_load,
+        system_drive,
+        weather_for,
+    )
+except ImportError:  # loaded outside the package
+    from _live_panels_data import (
+        _WMO,
+        WEATHER_CREDIT,
+        _once,
+        _rain_text,
+        _Sampler,
+        weather_for,
+    )
+
 W, H = 1600.0, 1000.0
 BG = (6, 10, 16)
 TEXT = (226, 238, 248)
@@ -76,28 +92,43 @@ WARN = (255, 196, 64)
 HOT = (255, 84, 96)
 SUN = (255, 206, 84)
 
+# Inside the window of the new interface (gui.stage) a board wears its look: flat
+# surfaces, one accent, no grid and no glow. In the old window nothing changes.
+PLAIN = False
+_FIRST = {"BG": BG, "TEXT": TEXT, "DIM": DIM, "WARN": WARN, "HOT": HOT}
+_FIRST["OK"] = (64, 230, 130)
+# Boards that keep these colours under the same names.
+_WEARERS = (
+    "_disk_map_core",
+    "_network_radar_core",
+    "_electricity_cost_panel",
+)
+
+
+def wear(look) -> None:
+    """The look of the window that boards open in; None for the old one."""
+    import sys
+
+    global PLAIN
+    PLAIN = look is not None
+    colours = dict(_FIRST)
+    if look is not None:
+        colours = {
+            "BG": look.surface,
+            "TEXT": look.ink,
+            "DIM": look.soft,
+            "WARN": look.warn,
+            "HOT": look.bad,
+            "OK": look.live,
+        }
+    globals().update(colours)
+    for name in _WEARERS:
+        for module in (sys.modules.get(f"plugins.{name}"), sys.modules.get(name)):
+            if module is not None:
+                vars(module).update(colours)
+
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-_errors: set = set()
-
-
-def system_drive() -> str:
-    """The drive the system is on — not always C:."""
-    if os.name == "nt":
-        return (os.environ.get("SystemDrive") or "C:").rstrip("\\") + "\\"
-    return "/"
-
-
-def compiled() -> bool:
-    """The packaged program: sys.executable is the program itself, not a
-    Python. A helper started as `[sys.executable, "-c", ...]` would start a
-    second copy of the program, so the work is done in this process instead."""
-    try:
-        from core.paths import is_compiled
-
-        return bool(is_compiled())
-    except Exception:
-        return False
 
 
 def accent() -> tuple[int, int, int]:
@@ -113,168 +144,6 @@ def accent() -> tuple[int, int, int]:
     except Exception:
         pass
     return (56, 214, 255)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Data: GPU load, weather
-# ─────────────────────────────────────────────────────────────────────────────
-
-_nvml: Any = None  # None = untried, False = unavailable, else (lib, handle, kind)
-
-
-def gpu_load() -> Optional[float]:
-    """NVIDIA GPU utilisation in %, None without an NVIDIA GPU. Initialised once."""
-    global _nvml
-    if _nvml is False:
-        return None
-    try:
-        if _nvml is None:
-            try:
-                import warnings
-
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    import pynvml  # type: ignore
-                pynvml.nvmlInit()
-                _nvml = (pynvml, pynvml.nvmlDeviceGetHandleByIndex(0), "py")
-            except Exception:
-                load = ctypes.WinDLL if hasattr(ctypes, "WinDLL") else ctypes.CDLL
-                lib = None
-                for name in (
-                    "nvml",
-                    r"C:\Windows\System32\nvml.dll",
-                    "libnvidia-ml.so.1",
-                ):
-                    try:
-                        lib = load(name)
-                        lib.nvmlInit_v2()
-                        break
-                    except Exception:
-                        lib = None
-                if lib is None:
-                    _nvml = False
-                    return None
-                dev = ctypes.c_void_p()
-                lib.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(dev))
-                _nvml = (lib, dev, "c")
-        lib, dev, kind = _nvml
-        if kind == "py":
-            return float(lib.nvmlDeviceGetUtilizationRates(dev).gpu)
-
-        class _Util(ctypes.Structure):
-            _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
-
-        u = _Util()
-        lib.nvmlDeviceGetUtilizationRates(dev, ctypes.byref(u))
-        return float(u.gpu)
-    except Exception:
-        _nvml = False
-        return None
-
-
-# The weather: MET Norway (open data, CC BY 4.0 - allowed in a paid product
-# with its credit), the place from OpenStreetMap, through core/cloud - the
-# same numbers the assistant's weather tool says. Open-Meteo was dropped: its
-# free service is for non-commercial use, so the product had no weather panel.
-WEATHER_CREDIT = "MET Norway · OpenStreetMap"
-
-
-def met_to_wmo(symbol: str) -> int:
-    """MET's symbol code ("lightrainshowers") as the WMO weather code the
-    board draws its icons from."""
-    s = (symbol or "").lower()
-    for tail in ("_day", "_night", "_polartwilight"):
-        s = s.removesuffix(tail)
-    light, heavy = s.startswith("light"), s.startswith("heavy")
-    showers = "showers" in s
-    if "thunder" in s:
-        return 95
-    if "snow" in s:
-        return (
-            (85 if light else 86) if showers else (71 if light else 75 if heavy else 73)
-        )
-    if "sleet" in s:
-        return 66 if light else 67
-    if "rain" in s:
-        return (
-            (80 if light else 82 if heavy else 81)
-            if showers
-            else (61 if light else 65 if heavy else 63)
-        )
-    return {"fog": 45, "cloudy": 3, "partlycloudy": 2, "fair": 1, "clearsky": 0}.get(
-        s, 3
-    )
-
-
-def weather_for(city: str) -> tuple[dict, dict]:
-    """(place, forecast) for the board, in the shape it draws: "current",
-    "hourly" from local midnight, "daily", "utc_offset_seconds". Rain is in
-    millimetres; a chance in percent only where MET publishes one."""
-    from core import cloud
-
-    fc = cloud.forecast_days(city)
-    now, hours, days = fc["now"], fc["hourly"], fc["daily"]
-    name, _, country = str(fc["place"]).partition(", ")
-    place = {
-        "name": name,
-        "country": country,
-        "query": city,
-        "latitude": fc["lat"],
-        "longitude": fc["lon"],
-    }
-    data = {
-        "utc_offset_seconds": fc["utc_offset_s"],
-        "current": {
-            "time": now["time"],
-            "temperature_2m": now["temp_c"] or 0.0,
-            "apparent_temperature": (
-                now["feels_c"] if now["feels_c"] is not None else (now["temp_c"] or 0.0)
-            ),
-            "relative_humidity_2m": round(now["humidity"] or 0),
-            "weather_code": met_to_wmo(now["symbol"]),
-            "wind_speed_10m": now["wind_kmh"] or 0,
-            "wind_direction_10m": now["wind_from"] or 0,
-            "is_day": 1 if now["is_day"] else 0,
-            "pressure_msl": now["pressure_hpa"] or 0.0,
-        },
-        "hourly": {
-            "time": [h["time"] for h in hours],
-            "temperature_2m": [
-                h["temp_c"] if h["temp_c"] is not None else 0.0 for h in hours
-            ],
-            "precipitation_probability": [h["rain_pct"] for h in hours],
-            "precipitation": [h["rain_mm"] or 0.0 for h in hours],
-        },
-        "daily": {
-            "time": [d["date"] for d in days],
-            "weather_code": [met_to_wmo(d["symbol"]) for d in days],
-            "temperature_2m_max": [d["max_c"] for d in days],
-            "temperature_2m_min": [d["min_c"] for d in days],
-            "precipitation_probability_max": [d["rain_pct"] for d in days],
-            "precipitation_sum": [d["rain_mm"] for d in days],
-            "sunrise": [
-                f"{d['date']}T{d['sunrise']}" if d["sunrise"] else "" for d in days
-            ],
-            "sunset": [
-                f"{d['date']}T{d['sunset']}" if d["sunset"] else "" for d in days
-            ],
-            "uv_index_max": [d["uv"] for d in days],
-        },
-    }
-    return place, data
-
-
-def _rain_text(pct, mm) -> str:
-    """A chance where one is published, else the amount."""
-    if pct is not None:
-        return f"{round(pct)}%"
-    return f"{mm:.1f} mm" if mm else "0 mm"
-
-
-def _once(where: str, exc: BaseException) -> None:
-    if where not in _errors:
-        _errors.add(where)
-        print(f"[HUD live] {where}: {type(exc).__name__}: {exc}")
 
 
 def _q(rgb, a: int = 255) -> QColor:
@@ -307,8 +176,9 @@ _calls: set = set()
 def _gui(job: Callable[[], Any], timeout: float = 10.0) -> Any:
     """Run `job` on the GUI thread and return its result (None on failure)."""
     from PyQt6.QtCore import QThread, pyqtSlot
+    from core import guithread
 
-    app = QGuiApplication.instance()
+    app = guithread.app()
     if app is None:
         return None
     if app.thread() is QThread.currentThread():
@@ -396,11 +266,13 @@ class Board(QWidget):
                 "display": "Bahnschrift",
                 "mono": "Consolas",
                 "body": "Segoe UI",
-            }.get(kind, "Segoe UI")
+            }.get("body" if PLAIN else kind, "Segoe UI")
             f = QFont(fam)
             f.setPixelSize(max(6, int(size)))
-            if kind == "mono":
+            if kind == "mono" and not PLAIN:
                 f.setBold(True)
+            if kind == "display" and PLAIN:
+                f.setWeight(QFont.Weight.DemiBold)
             self._fonts[key] = f
         return f
 
@@ -419,6 +291,7 @@ class Board(QWidget):
     ) -> float:
         """Draw text from a cache of rendered pixmaps: a glowing label is nine
         drawText calls, and most labels are the same from one frame to the next."""
+        glow = glow and not PLAIN
         fm = self._metrics.get(id(font))
         if fm is None:
             fm = self._metrics[id(font)] = QFontMetricsF(font)
@@ -450,20 +323,32 @@ class Board(QWidget):
             qp.end()
             if len(self._text_cache) > 600:
                 self._text_cache.clear()
-            hit = self._text_cache[key] = (pix, w, pad, lw / sc, lh / sc)
-        pix, w, pad, cw, ch = hit
+            hit = self._text_cache[key] = (pix, w, pad)
+        pix, w, pad = hit
         if align == "c":
             x -= w / 2
         elif align == "r":
             x -= w
         if valign == "top":
-            top = y
+            # The letters of the other font begin lower in their line.
+            top = y - font.pixelSize() * 0.14 if PLAIN else y
         elif valign == "mid":
             top = y + (asc - desc) / 2 - asc
         else:  # baseline
             top = y - asc
+        # Onto whole pixels of the screen, one to one. Between two pixels a row
+        # of the picture is left out: at 125 % the bar of an H was missing.
+        at = QPointF(x - pad, top - pad)
+        real = p.deviceTransform()
+        place = real.map(at)
+        across, down = real.m11() or 1.0, real.m22() or 1.0
         p.drawPixmap(
-            QRectF(x - pad, top - pad, cw, ch),
+            QRectF(
+                at.x() + (round(place.x()) - place.x()) / across,
+                at.y() + (round(place.y()) - place.y()) / down,
+                pix.width() / across,
+                pix.height() / down,
+            ),
             pix,
             QRectF(0, 0, pix.width(), pix.height()),
         )
@@ -479,7 +364,7 @@ class Board(QWidget):
         cap=Qt.PenCapStyle.RoundCap,
     ) -> None:
         p.setBrush(Qt.BrushStyle.NoBrush)
-        if glow:
+        if glow and not PLAIN:
             for extra, a in ((width * 2.2 + 8, 22), (width + 4, 55)):
                 p.setPen(
                     QPen(
@@ -499,6 +384,11 @@ class Board(QWidget):
     def panel(
         self, p: QPainter, r: QRectF, alpha: float = 0.10, active: bool = False
     ) -> None:
+        if PLAIN:
+            p.setPen(QPen(_q(_mix(BG, self.acc, 0.6)), 1.5) if active else _q(BG, 0))
+            p.setBrush(_q(_mix(BG, self.acc if active else TEXT, 0.05 + alpha / 5)))
+            p.drawRoundedRect(r, 14, 14)
+            return
         p.setPen(
             QPen(_q(_mix(BG, self.acc, 0.6 if active else 0.35)), 1.5 if active else 1)
         )
@@ -642,6 +532,8 @@ class Board(QWidget):
         return self._bg
 
     def _backdrop(self, p: QPainter) -> None:
+        if PLAIN:
+            return  # the surface alone
         g = QRadialGradient(QPointF(W * 0.5, H * 0.35), W * 0.75)
         g.setColorAt(0.0, _q(_mix(BG, self.acc, 0.16)))
         g.setColorAt(1.0, _q(BG))
@@ -671,9 +563,23 @@ class Board(QWidget):
 
     def _header(self, p: QPainter, now: float) -> None:
         title, sub = self.title()
-        self.text(p, 70, 48, title.upper(), self.font("display", 54), TEXT, glow=True)
+        if PLAIN:  # the window has a frame, a name and a way to close
+            self.text(p, 70, 44, title, self.font("display", 50), TEXT, valign="top")
+            if sub:
+                self.text(p, 72, 112, sub, self.font("mono", 23), DIM, valign="top")
+            return
+        self.text(
+            p,
+            70,
+            48,
+            title.upper(),
+            self.font("display", 54),
+            TEXT,
+            valign="top",
+            glow=True,
+        )
         if sub:
-            self.text(p, 72, 116, sub, self.font("mono", 22), DIM)
+            self.text(p, 72, 116, sub, self.font("mono", 22), DIM, valign="top")
         p.setPen(QPen(_q(_mix(BG, self.acc, 0.45)), 2))
         p.drawLine(QPointF(70, 160), QPointF(W - 70, 160))
         p.fillRect(QRectF(70, 157, 260, 5), _q(self.acc))
@@ -936,280 +842,6 @@ class Board(QWidget):
 # ─────────────────────────────────────────────────────────────────────────────
 # System diagnostics
 # ─────────────────────────────────────────────────────────────────────────────
-
-# WHY THE PROCESS LIST IS READ BY ANOTHER PROCESS
-#     psutil keeps Python's interpreter lock while Windows answers it, and a few
-#     processes (antivirus, protected services) take 20-30 ms each. the assistant's
-#     voice is written to the speaker from Python too, so a walk over ~300
-#     processes inside the assistant was heard as the voice stuttering. A separate
-#     process has its own interpreter lock: it can take as long as it likes.
-#     It prints one JSON line of the five busiest processes every 2.5 s and ends
-#     by itself when the assistant does (or when the board closes and it is killed).
-_PROC_SCRIPT = r"""
-import json, sys, time, psutil
-parent = int(sys.argv[1]); ncpu = psutil.cpu_count() or 1
-prev = {}; cache = {}
-while psutil.pid_exists(parent):
-    now = time.time(); rows = []; nxt = {}
-    for pid in psutil.pids():
-        if pid == 0:
-            continue
-        try:
-            p = cache.get(pid) or cache.setdefault(pid, psutil.Process(pid))
-            with p.oneshot():
-                name = p.name(); ct = p.cpu_times(); mi = p.memory_info()
-        except Exception:
-            cache.pop(pid, None); continue
-        if not name or name.lower() in ("system idle process", "idle"):
-            continue
-        tot = ct.user + ct.system; nxt[pid] = (tot, now); last = prev.get(pid); cpu = None
-        if last and now > last[1]:
-            cpu = max(0.0, (tot - last[0]) / (now - last[1]) * 100 / ncpu)
-        rows.append({"pid": pid, "name": name, "cpu": cpu, "mb": mi.rss / 1048576})
-    first = not prev; prev = nxt
-    for pid in list(cache):
-        if pid not in nxt:
-            cache.pop(pid, None)
-    rows.sort(key=(lambda r: r["mb"]) if first else (lambda r: (r["cpu"] or 0.0, r["mb"])), reverse=True)
-    try:
-        print(json.dumps(rows[:5]), flush=True)
-    except Exception:
-        break
-    time.sleep(0.3 if first else 2.5)
-"""
-
-
-class _Sampler:
-    """psutil in two threads while the board is open: the vitals once a second,
-    and the process list on its own — walking ~300 processes takes 1-2 s on
-    Windows, which must never hold the rings back."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.data: dict = {}
-        self.top: list = []
-        self.hist = {
-            k: deque([0.0] * 60, maxlen=60)
-            for k in ("cpu", "ram", "gpu", "disk", "down", "up")
-        }
-        self.stop = threading.Event()
-        self.threads: list = []
-        self.prev: dict = {}  # pid -> (cpu seconds, when)
-        self.procs: dict = {}  # pid -> psutil.Process, reused between walks
-        self.slow: set = set()  # pids too slow to ask (see _scan)
-
-    def start(self) -> None:
-        if not self.stop.is_set() and any(t.is_alive() for t in self.threads):
-            return
-        self.stop = stop = (
-            threading.Event()
-        )  # threads of an earlier open keep their own
-        self.threads = [
-            threading.Thread(
-                target=self._run, args=(stop,), name="hud-vitals", daemon=True
-            ),
-            threading.Thread(
-                target=self._run_procs, args=(stop,), name="hud-procs", daemon=True
-            ),
-        ]
-        for t in self.threads:
-            t.start()
-
-    def _run(self, stop: threading.Event) -> None:
-        psutil.cpu_percent(None)
-        psutil.cpu_percent(None, percpu=True)
-        net0, t0 = psutil.net_io_counters(), time.time()
-        stop.wait(0.35)  # a short first window: numbers at once
-        tick = 0
-        disk: dict = {}
-        while not stop.is_set():
-            try:
-                if tick % 10 == 0:
-                    du = psutil.disk_usage(system_drive())
-                    disk = {"disk": du.percent, "disk_free": du.free / 1024**3}
-                cpu = psutil.cpu_percent(None)
-                cores = psutil.cpu_percent(None, percpu=True)
-                vm = psutil.virtual_memory()
-                g = gpu_load()
-                gpu = g if g is not None else -1.0
-                net1, t1 = psutil.net_io_counters(), time.time()
-                dt = max(0.2, t1 - t0)
-                down = (net1.bytes_recv - net0.bytes_recv) * 8 / dt / 1e6
-                up = (net1.bytes_sent - net0.bytes_sent) * 8 / dt / 1e6
-                net0, t0 = net1, t1
-                freq = psutil.cpu_freq()
-                d = {
-                    "cpu": cpu,
-                    "cores": cores,
-                    "ram": vm.percent,
-                    "ram_used": vm.used / 1024**3,
-                    "ram_total": vm.total / 1024**3,
-                    "gpu": gpu if gpu >= 0 else None,
-                    "down": down,
-                    "up": up,
-                    "ghz": freq.current / 1000 if freq else None,
-                    "nproc": len(psutil.pids()),
-                    "uptime": time.time() - psutil.boot_time(),
-                    **disk,
-                }
-                try:
-                    b = psutil.sensors_battery()
-                    if b:
-                        d["batt"], d["plugged"] = b.percent, b.power_plugged
-                except Exception:
-                    pass
-                with self.lock:
-                    self.data = d
-                    if tick == 0:  # start the history level, not from zero
-                        for k, v in (
-                            ("cpu", cpu),
-                            ("ram", vm.percent),
-                            ("gpu", max(gpu, 0)),
-                            ("disk", disk.get("disk", 0)),
-                        ):
-                            self.hist[k].extend([v] * 59)
-                    self.hist["cpu"].append(cpu)
-                    self.hist["ram"].append(vm.percent)
-                    self.hist["gpu"].append(gpu if gpu >= 0 else 0)
-                    self.hist["disk"].append(disk.get("disk", 0))
-                    self.hist["down"].append(down)
-                    self.hist["up"].append(up)
-            except Exception as exc:
-                _once("sampler", exc)
-            tick += 1
-            stop.wait(1.0)
-
-    def _run_procs(self, stop: threading.Event) -> None:
-        """The process list comes from a small helper process (see _PROC_SCRIPT);
-        this thread only reads its lines. If the helper cannot start, the walk
-        runs here instead, pausing often so the voice still gets through."""
-        import json as _json
-        import subprocess
-        import sys
-
-        child = None
-        try:
-            if compiled():
-                raise RuntimeError("packaged program: no Python to start a helper with")
-            exe = sys.executable
-            if exe.lower().endswith("pythonw.exe"):
-                alt = exe[: -len("pythonw.exe")] + "python.exe"
-                exe = alt if Path(alt).exists() else exe
-            flags = 0x08000000 if psutil.WINDOWS else 0  # CREATE_NO_WINDOW
-            child = subprocess.Popen(
-                [exe, "-c", _PROC_SCRIPT, str(psutil.Process().pid)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                stdin=subprocess.DEVNULL,
-                creationflags=flags,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-
-            def reap():
-                stop.wait()
-                try:
-                    child.kill()
-                except Exception:
-                    pass
-
-            threading.Thread(target=reap, name="hud-procs-reaper", daemon=True).start()
-            for line in child.stdout:
-                if stop.is_set():
-                    break
-                try:
-                    rows = _json.loads(line)
-                    with self.lock:
-                        self.top = rows
-                except Exception:
-                    continue
-            if stop.is_set():
-                return
-        except Exception as exc:
-            _once("process helper", exc)
-        finally:
-            if child is not None and child.poll() is None:
-                try:
-                    child.kill()
-                except Exception:
-                    pass
-        # fallback: in this process, politely
-        while not stop.is_set():
-            try:
-                rows = self._scan(stop)
-                with self.lock:
-                    self.top = rows
-            except Exception as exc:
-                _once("processes", exc)
-            stop.wait(2.5)
-
-    def _scan(self, stop: Optional[threading.Event] = None) -> list:
-        """The five busiest processes.
-
-        WHY IT IS WRITTEN LIKE THIS
-            psutil keeps the interpreter locked while it asks Windows about a
-            process, and a few processes (antivirus, protected services) take
-            20-30 ms each to answer. Walked in one go, the ~300 of them held
-            the assistant's voice thread off the speaker long enough to be heard. So
-            the walk pauses every few processes to let the voice through, and a
-            process that is slow to answer once is not asked again.
-
-        CPU % comes from the change in each process's CPU time since the last
-        walk, so the very first walk (no history yet) is ordered by memory, and
-        shows at once.
-        """
-        ncpu = psutil.cpu_count() or 1
-        rows, prev, seen = [], {}, set()
-        for n, pid in enumerate(psutil.pids()):
-            if stop is not None and stop.is_set():
-                return self.top
-            if n % 8 == 7:
-                time.sleep(0.002)  # let the voice thread in
-            if pid == 0 or pid in self.slow:
-                continue
-            seen.add(pid)
-            t0 = time.perf_counter()
-            try:
-                proc = self.procs.get(pid)
-                if proc is None:
-                    proc = self.procs[pid] = psutil.Process(pid)
-                with proc.oneshot():
-                    name = proc.name()
-                    ct = proc.cpu_times()
-                    mi = proc.memory_info()
-            except Exception:
-                self.procs.pop(pid, None)
-                continue
-            finally:
-                if time.perf_counter() - t0 > 0.006:
-                    self.slow.add(pid)
-            if not name or name.lower() in ("system idle process", "idle"):
-                continue
-            now = time.time()
-            total = ct.user + ct.system
-            prev[pid] = (total, now)
-            last = self.prev.get(pid)
-            cpu = None
-            if last and now > last[1]:
-                cpu = max(0.0, (total - last[0]) / (now - last[1]) * 100 / ncpu)
-            rows.append({"pid": pid, "name": name, "cpu": cpu, "mb": mi.rss / 1024**2})
-        for pid in list(self.procs):
-            if pid not in seen:
-                self.procs.pop(pid, None)
-        first = not self.prev
-        self.prev = prev
-        if first:
-            rows.sort(key=lambda r: r["mb"], reverse=True)
-        else:
-            rows.sort(key=lambda r: (r["cpu"] or 0.0, r["mb"]), reverse=True)
-        return rows[:5]
-
-    def snapshot(self) -> tuple[dict, dict]:
-        with self.lock:
-            return {**self.data, "top": list(self.top)}, {
-                k: list(v) for k, v in self.hist.items()
-            }
 
 
 class SystemBoard(Board):
@@ -1480,37 +1112,6 @@ class SystemBoard(Board):
 # Weather
 # ─────────────────────────────────────────────────────────────────────────────
 
-_WMO = {
-    0: ("Clear", "sun"),
-    1: ("Mostly clear", "sun"),
-    2: ("Partly cloudy", "partly"),
-    3: ("Overcast", "cloud"),
-    45: ("Fog", "fog"),
-    48: ("Rime fog", "fog"),
-    51: ("Light drizzle", "rain"),
-    53: ("Drizzle", "rain"),
-    55: ("Heavy drizzle", "rain"),
-    56: ("Freezing drizzle", "rain"),
-    57: ("Freezing drizzle", "rain"),
-    61: ("Light rain", "rain"),
-    63: ("Rain", "rain"),
-    65: ("Heavy rain", "rain"),
-    66: ("Freezing rain", "rain"),
-    67: ("Freezing rain", "rain"),
-    71: ("Light snow", "snow"),
-    73: ("Snow", "snow"),
-    75: ("Heavy snow", "snow"),
-    77: ("Snow grains", "snow"),
-    80: ("Showers", "rain"),
-    81: ("Showers", "rain"),
-    82: ("Violent showers", "rain"),
-    85: ("Snow showers", "snow"),
-    86: ("Snow showers", "snow"),
-    95: ("Thunderstorm", "storm"),
-    96: ("Thunderstorm, hail", "storm"),
-    99: ("Thunderstorm, hail", "storm"),
-}
-
 
 class WeatherBoard(Board):
     def __init__(self, acc, parent=None):
@@ -1545,8 +1146,10 @@ class WeatherBoard(Board):
             try:
                 _place, fc = weather_for(place.get("query") or place.get("name", ""))
                 _gui(
-                    lambda: self.place.get("name") == place.get("name")
-                    and setattr(self, "fc", fc)
+                    lambda: (
+                        self.place.get("name") == place.get("name")
+                        and setattr(self, "fc", fc)
+                    )
                 )
             except Exception as exc:
                 _once("weather refresh", exc)
@@ -1833,7 +1436,7 @@ class WeatherBoard(Board):
                 lo,
                 hi,
                 self.acc,
-                lambda v: f"{v:.0f}°",
+                lambda v: f"{v:z.0f}°",
                 labels=labels,
                 bars=rain,
                 dots_every=3,
@@ -1974,14 +1577,17 @@ def _open(
         except Exception:
             pass
         host.setCurrentIndex(0)  # now, before the board shows, whatever the UI queued
-    acc = accent()
+    look = getattr(host.window(), "look", None)
+    wear(look)
+    acc = accent() if look is None else look.live
     b = _boards.get(kind)
-    if b is not None and (sip.isdeleted(b) or b.acc != acc):
+    if b is not None and (sip.isdeleted(b) or b.worn != (look, acc)):
         if not sip.isdeleted(b):
             b.deleteLater()
         b = None
     if b is None:
         b = factory(acc, host)
+        b.worn = look, acc
         _boards[kind] = b
     if _watch is None or sip.isdeleted(_watch):
         _watch = _HostWatch(host)

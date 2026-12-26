@@ -1,0 +1,635 @@
+{
+  "commands": [
+    {
+      "type": "hello",
+      "payload": {
+        "major": 1,
+        "minor": 1,
+        "secret": "Привет, o‘zbek",
+        "client": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "conversation.send",
+      "payload": {
+        "text": "Привет, o‘zbek",
+        "chat_id": null
+      }
+    },
+    {
+      "type": "conversation.new",
+      "payload": {}
+    },
+    {
+      "type": "conversation.open",
+      "payload": {
+        "chat_id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "assistant.interrupt",
+      "payload": {}
+    },
+    {
+      "type": "assistant.stop_everything",
+      "payload": {}
+    },
+    {
+      "type": "assistant.wake",
+      "payload": {}
+    },
+    {
+      "type": "assistant.mute",
+      "payload": {
+        "muted": true
+      }
+    },
+    {
+      "type": "assistant.shutdown",
+      "payload": {}
+    },
+    {
+      "type": "question.cancel",
+      "payload": {
+        "id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "question.approve",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "nonce": "Привет, o‘zbek",
+        "lasting": true
+      }
+    },
+    {
+      "type": "trust.end",
+      "payload": {}
+    },
+    {
+      "type": "panel.close",
+      "payload": {
+        "key": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "lesson.control",
+      "payload": {
+        "act": "close"
+      }
+    },
+    {
+      "type": "lesson.go",
+      "payload": {
+        "number": 1
+      }
+    },
+    {
+      "type": "settings.open",
+      "payload": {}
+    },
+    {
+      "type": "settings.change",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "value": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "records.open",
+      "payload": {
+        "page": "activity",
+        "id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "records.close",
+      "payload": {}
+    },
+    {
+      "type": "records.act",
+      "payload": {
+        "page": "activity",
+        "id": "Привет, o‘zbek",
+        "act": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek",
+        "when": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "copied.work",
+      "payload": {
+        "act": "reply",
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.open",
+      "payload": {
+        "language": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.check",
+      "payload": {
+        "model": "Привет, o‘zbek",
+        "key": "Привет, o‘zbek",
+        "address": "Привет, o‘zbek",
+        "name": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.finish",
+      "payload": {
+        "model": "Привет, o‘zbek",
+        "key": "Привет, o‘zbek",
+        "address": "Привет, o‘zbek",
+        "name": "Привет, o‘zbek",
+        "language": "Привет, o‘zbek",
+        "country": "Привет, o‘zbek",
+        "system": "Привет, o‘zbek",
+        "control": "Привет, o‘zbek",
+        "agreed": true,
+        "consent": true,
+        "confirmed": true
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "snapshot",
+      "payload": {
+        "name": "Привет, o‘zbek",
+        "language": "Привет, o‘zbek",
+        "state": "locked",
+        "muted": true,
+        "configured": true,
+        "chat_id": "Привет, o‘zbek",
+        "lines": [
+          {
+            "role": "assistant",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "chats": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "updated": "Привет, o‘zbek"
+          }
+        ],
+        "look": {
+          "theme": "contrast",
+          "accent": "pink",
+          "scale": 1,
+          "folds": true,
+          "surface": "solid",
+          "density": 1,
+          "corners": "square",
+          "tint": "cool",
+          "sounds": true,
+          "offers": true
+        }
+      }
+    },
+    {
+      "type": "state",
+      "payload": {
+        "state": "locked"
+      }
+    },
+    {
+      "type": "level",
+      "payload": {
+        "value": 0.5
+      }
+    },
+    {
+      "type": "muted",
+      "payload": {
+        "muted": true
+      }
+    },
+    {
+      "type": "said",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "line": {
+          "role": "assistant",
+          "text": "Привет, o‘zbek"
+        }
+      }
+    },
+    {
+      "type": "chat",
+      "payload": {
+        "chat_id": "Привет, o‘zbek",
+        "lines": [
+          {
+            "role": "assistant",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "chats": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "updated": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "notice",
+      "payload": {
+        "severity": "error",
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "content",
+      "payload": {
+        "key": "Привет, o‘zbek",
+        "title": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "panel",
+      "payload": {
+        "key": "Привет, o‘zbek",
+        "title": "Привет, o‘zbek",
+        "subtitle": "Привет, o‘zbek",
+        "meters": [
+          {
+            "label": "Привет, o‘zbek",
+            "value": 0.5,
+            "text": "Привет, o‘zbek",
+            "level": "critical"
+          }
+        ],
+        "curves": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek",
+            "points": [
+              0.5
+            ],
+            "low": 0.5,
+            "high": 0.5
+          }
+        ],
+        "rows": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek"
+          }
+        ],
+        "source": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "panel.closed",
+      "payload": {
+        "key": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "lesson",
+      "payload": {
+        "title": "Привет, o‘zbek",
+        "playing": "finished",
+        "number": 1,
+        "count": 1,
+        "heading": "Привет, o‘zbek",
+        "text": "Привет, o‘zbek",
+        "shapes": [
+          {
+            "id": "Привет, o‘zbek",
+            "kind": "text",
+            "points": [
+              0.5
+            ],
+            "text": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "tone": "faint",
+            "icon": "Привет, o‘zbek"
+          }
+        ],
+        "focus": [
+          "Привет, o‘zbek"
+        ],
+        "pictures": [
+          {
+            "path": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "author": "Привет, o‘zbek",
+            "license": "Привет, o‘zbek",
+            "link": "Привет, o‘zbek",
+            "width": 1,
+            "height": 1,
+            "marks": [
+              {
+                "name": "Привет, o‘zbek",
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
+              }
+            ]
+          }
+        ],
+        "searching": true,
+        "points": [
+          "Привет, o‘zbek"
+        ],
+        "quiz": [
+          {
+            "text": "Привет, o‘zbek",
+            "options": [
+              "Привет, o‘zbek"
+            ],
+            "right": 1,
+            "why": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "look",
+      "payload": {
+        "look": {
+          "theme": "contrast",
+          "accent": "pink",
+          "scale": 1,
+          "folds": true,
+          "surface": "solid",
+          "density": 1,
+          "corners": "square",
+          "tint": "cool",
+          "sounds": true,
+          "offers": true
+        }
+      }
+    },
+    {
+      "type": "lesson.closed",
+      "payload": {}
+    },
+    {
+      "type": "settings",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "pages": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "groups": [
+              {
+                "title": "Привет, o‘zbek",
+                "note": "Привет, o‘zbek",
+                "folded": true,
+                "headed": true,
+                "settings": [
+                  {
+                    "id": "Привет, o‘zbek",
+                    "kind": "swatches",
+                    "label": "Привет, o‘zbek",
+                    "help": "Привет, o‘zbek",
+                    "value": "Привет, o‘zbek",
+                    "options": [
+                      {
+                        "value": "Привет, o‘zbek",
+                        "label": "Привет, o‘zbek"
+                      }
+                    ],
+                    "filled": true,
+                    "confirm": "Привет, o‘zbek",
+                    "confirm_value": "Привет, o‘zbek"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "settings.told",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "updates",
+      "payload": {
+        "wanted": "off",
+        "now": true
+      }
+    },
+    {
+      "type": "settings.asked",
+      "payload": {}
+    },
+    {
+      "type": "records",
+      "payload": {
+        "language": "Привет, o‘zbek",
+        "page": "activity",
+        "records": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "mark": "failed",
+            "buttons": [
+              {
+                "act": "Привет, o‘zbek",
+                "label": "Привет, o‘zbek",
+                "confirm": "Привет, o‘zbek",
+                "takes": "Привет, o‘zbek",
+                "when": "Привет, o‘zbek"
+              }
+            ],
+            "opens": true
+          }
+        ],
+        "buttons": [
+          {
+            "act": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek",
+            "confirm": "Привет, o‘zbek",
+            "takes": "Привет, o‘zbek",
+            "when": "Привет, o‘zbek"
+          }
+        ],
+        "opened": [
+          {
+            "id": "Привет, o‘zbek",
+            "title": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "mark": "failed",
+            "buttons": [
+              {
+                "act": "Привет, o‘zbek",
+                "label": "Привет, o‘zbek",
+                "confirm": "Привет, o‘zbek",
+                "takes": "Привет, o‘zbek",
+                "when": "Привет, o‘zbek"
+              }
+            ],
+            "opens": true
+          }
+        ],
+        "parts": [
+          {
+            "label": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "records.asked",
+      "payload": {
+        "page": "activity"
+      }
+    },
+    {
+      "type": "windows.asked",
+      "payload": {
+        "act": "tour"
+      }
+    },
+    {
+      "type": "records.told",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "question",
+      "payload": {
+        "id": "Привет, o‘zbek",
+        "nonce": "Привет, o‘zbek",
+        "title": "Привет, o‘zbek",
+        "detail": "Привет, o‘zbek",
+        "danger": "privileged",
+        "trust": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "question.closed",
+      "payload": {
+        "id": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "trust",
+      "payload": {
+        "labels": [
+          "Привет, o‘zbek"
+        ]
+      }
+    },
+    {
+      "type": "refused",
+      "payload": {
+        "title": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup_needed",
+      "payload": {}
+    },
+    {
+      "type": "setup.shown",
+      "payload": {
+        "only_model": true,
+        "language": "Привет, o‘zbek",
+        "languages": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "country": "Привет, o‘zbek",
+        "system": "Привет, o‘zbek",
+        "systems": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "models": [
+          {
+            "id": "Привет, o‘zbek",
+            "name": "Привет, o‘zbek",
+            "note": "Привет, o‘zbek",
+            "local": true,
+            "found": true,
+            "key": "none",
+            "link": "Привет, o‘zbek",
+            "link_name": "Привет, o‘zbek",
+            "address": "Привет, o‘zbek",
+            "steps": [
+              "Привет, o‘zbek"
+            ],
+            "copy_text": "Привет, o‘zbek",
+            "consent": "Привет, o‘zbek"
+          }
+        ],
+        "terms": [
+          {
+            "title": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek"
+          }
+        ],
+        "agree": "Привет, o‘zbek",
+        "controls": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek",
+            "help": "Привет, o‘zbek",
+            "rights": [
+              {
+                "icon": "Привет, o‘zbek",
+                "title": "Привет, o‘zbek",
+                "text": "Привет, o‘zbek",
+                "access": "no"
+              }
+            ],
+            "confirm": "Привет, o‘zbek"
+          }
+        ]
+      }
+    },
+    {
+      "type": "setup.checked",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek",
+        "models": [
+          "Привет, o‘zbek"
+        ],
+        "name": "Привет, o‘zbek",
+        "warning": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.kept",
+      "payload": {
+        "ok": true,
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "closing",
+      "payload": {}
+    }
+  ]
+}

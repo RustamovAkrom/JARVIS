@@ -7,10 +7,21 @@ GUI-thread bridge.
 
 from __future__ import annotations
 
+from core import panels
+
 try:
-    from plugins import _live_panels_core as _live_panels
+    from plugins import _live_panels_data as _data
 except ImportError:  # Allows direct execution during plugin development.
-    import _live_panels_core as _live_panels  # type: ignore
+    import _live_panels_data as _data  # type: ignore
+
+
+def _boards():
+    """The panels of the Qt window. Only asked for there: it needs Qt."""
+    try:
+        from plugins import _live_panels_core as boards
+    except ImportError:
+        import _live_panels_core as boards  # type: ignore
+    return boards
 
 
 PLUGIN = {
@@ -36,8 +47,6 @@ PLUGIN = {
         },
         "required": [],
     },
-    "behavior": "NON_BLOCKING",
-    "scheduling": "SILENT",
 }
 
 
@@ -49,6 +58,9 @@ def _place_label(place: dict) -> str:
     )
 
 
+_last_city = ""  # what "refresh" means when no city is named
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     """Fetch weather using the shared MET Norway pipeline and open the HUD board."""
     params = parameters if isinstance(parameters, dict) else {}
@@ -56,7 +68,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     if action == "close":
         try:
-            _live_panels.close_all()
+            if panels.can_show(player):
+                panels.hide("weather")
+            else:
+                _boards().close_all()
             return "Weather dashboard closed."
         except Exception as exc:
             return (
@@ -66,7 +81,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action not in {"open", "refresh"}:
         return "Weather dashboard action must be open, refresh, or close."
 
+    global _last_city
     city = str(params.get("city") or "").strip()
+    if not city and action == "refresh":
+        city = _last_city
     if not city:
         return "Which city should I show in the weather dashboard?"
     if player is None:
@@ -84,23 +102,25 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     try:
         # The core API is weather_for(city), not the old Open-Meteo
         # geocode()/forecast() API. It uses the shared MET Norway pipeline.
-        place, forecast = _live_panels.weather_for(city)
+        place, forecast = _data.weather_for(city)
         current = forecast.get("current") or {}
         daily = forecast.get("daily") or {}
         if not current or not daily.get("time"):
             return f"I couldn't retrieve a complete forecast for {city}."
 
-        opened = _live_panels.show_weather(player, place, forecast)
+        shower = _data if panels.can_show(player) else _boards()
+        opened = shower.show_weather(player, place, forecast)
         if not opened:
             return (
                 f"I retrieved the forecast for {city}, but couldn't open the dashboard."
             )
 
         temperature = round(float(current.get("temperature_2m", 0)))
-        condition = _live_panels._WMO.get(
+        condition = _data._WMO.get(
             current.get("weather_code", 0), ("weather conditions", "cloud")
         )[0].lower()
         label = _place_label(place) or city
+        _last_city = city
         return f"Weather dashboard opened for {label}: {temperature}°C, {condition}."
     except Exception as exc:
         return f"I couldn't load the weather for {city}: {type(exc).__name__}: {exc}"

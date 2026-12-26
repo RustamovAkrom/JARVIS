@@ -12,6 +12,16 @@ from typing import Any
 from core.user_data import update_json
 
 
+_FAILURE_WORDS = (
+    "failed",
+    "failure",
+    "unavailable",
+    "timed out",
+    "could not",
+    "exception",
+)
+
+
 class ChatStore:
     """Stores chat history and replayable context outside replaceable app files."""
 
@@ -340,8 +350,112 @@ class ChatStore:
             self._write(data)
             return dict(normalised)
 
+    def record_line(
+        self,
+        text: str,
+        chat_id: str,
+        *,
+        assistant_name: str = "JARVIS",
+        from_conversation: bool = True,
+    ) -> dict[str, Any] | None:
+        """Add one log line to its chat when it is a request, answer or failure.
+
+        Returns the updated chat, or None when the line is not part of one.
+        """
+        line = str(text or "").strip()
+        low = line.lower()
+        with self._lock:
+            chat = self.get_chat(chat_id)
+            if chat is None:
+                return None
+            turns = list(chat.get("turns") or [])
+            context = list(chat.get("context") or [])
+            now = time.strftime("%Y-%m-%d %H:%M")
+            waiting = bool(turns) and turns[-1].get("status") == "pending"
+            if low.startswith("you:"):
+                request = line.split(":", 1)[1].strip()[:4000]
+                if (
+                    turns
+                    and turns[-1].get("request", "").casefold() == request.casefold()
+                    and not turns[-1].get("result")
+                ):
+                    return None
+                turns.append(
+                    {
+                        "id": uuid.uuid4().hex,
+                        "request": request,
+                        "result": "",
+                        "time": now,
+                        "status": "pending",
+                    }
+                )
+                context.append({"role": "user", "text": request})
+                if str(chat.get("title") or "New chat") == "New chat":
+                    chat["title"] = request[:52].rstrip() + (
+                        "…" if len(request) > 52 else ""
+                    )
+            elif waiting and low.startswith(
+                (assistant_name.lower() + ":", "jarvis:", "j.a.r.v.i.s:")
+            ):
+                result = line.split(":", 1)[1].strip()[:4000]
+                turns[-1].update(result=result, status="complete", response_time=now)
+                context.append({"role": "model", "text": result})
+            elif (
+                waiting
+                and from_conversation
+                and (
+                    low.startswith(("err:", "[stderr]"))
+                    or any(word in low for word in _FAILURE_WORDS)
+                )
+            ):
+                turns[-1].update(result=line[:4000], status="error", response_time=now)
+            else:
+                return None
+            chat["turns"] = turns[-self.MAX_TURNS :]
+            chat["context"] = context[-self.MAX_CONTEXT_MESSAGES :]
+            self.save_chat(chat, activate=False)
+            return chat
+
     def clear_all(self) -> dict[str, Any]:
         with self._lock:
             chat = self._new_chat_record()
             self._write({"active_chat_id": chat["id"], "chats": [chat]})
+            self._forget_copies(None)
             return dict(chat)
+
+    def delete_chat(self, chat_id: str) -> bool:
+        """Remove one chat for good. The next one to be opened is up to the caller."""
+        with self._lock:
+            data = self._read()
+            gone = next((c for c in data["chats"] if c["id"] == str(chat_id)), None)
+            if gone is None:
+                return False
+            data["chats"] = [c for c in data["chats"] if c is not gone]
+            if data.get("active_chat_id") == gone["id"]:
+                data["active_chat_id"] = ""
+            self._write(data)
+            self._forget_copies(gone["turns"])
+            return True
+
+    def _forget_copies(self, turns: list[dict[str, Any]] | None) -> None:
+        """The older files hold the same words; without this they would stay on
+        the disk. None means every turn."""
+
+        def name(turn: dict) -> Any:  # the oldest turns have no id
+            return turn.get("id") or (turn.get("request"), turn.get("result"))
+
+        gone = {name(turn) for turn in turns or []}
+
+        def drop(current: dict) -> None:
+            rows = current.get("turns")
+            if isinstance(rows, list):
+                current["turns"] = [
+                    row
+                    for row in rows
+                    if turns is not None
+                    and not (isinstance(row, dict) and name(row) in gone)
+                ]
+
+        for path in (self._legacy_chat_path, self._legacy_history_path):
+            if path is not None and path.is_file():
+                update_json(path, drop)

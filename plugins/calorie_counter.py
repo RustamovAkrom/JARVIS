@@ -65,8 +65,12 @@ _SCAN_CORE = (255, 235, 130)  # bright core line (BGR)
 
 
 def _config() -> dict:
+    from core import config_secrets
+
     try:
-        return json.loads(PATHS.api_config_file.read_text(encoding="utf-8"))
+        return config_secrets.revealed(
+            json.loads(PATHS.api_config_file.read_text(encoding="utf-8"))
+        )
     except Exception:
         return {}
 

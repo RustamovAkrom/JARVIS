@@ -4,7 +4,7 @@ This is the working checklist for the `glm-ui-ux-modernization` branch. Check
 off an item only after its implementation exists and its stated verification
 has passed. Revisit the unchecked items in order, keeping each change narrow and
 backward compatible. The project-wide scope and constraints remain in
-[`codex-promt.md`](../../codex-promt.md); architecture findings and historical
+`codex-promt.md`, which is no longer in the repository; architecture findings and historical
 verification are in [`current-architecture-audit.md`](current-architecture-audit.md).
 
 ## 1. Establish safe working practices and baselines

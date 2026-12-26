@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
+from core.tool_gateway import NotAuthorised, claim
+
 _NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 _DEFAULT_PARAMS = {"type": "OBJECT", "properties": {}}
 _CTX_KEYS = ("player", "speak", "response", "session_memory")
@@ -158,23 +160,30 @@ class ActionRegistry:
     def names(self) -> set[str]:
         return set(self._actions.keys())
 
-    # -- called by main.py from _execute_tool --
+    def schema(self, name: str) -> Optional[dict]:
+        rec = self._actions.get(name)
+        return rec.parameters if rec else None
+
+    # -- called through core/tool_gateway only --
     def run(self, name: str, parameters: dict, ctx: dict | None = None) -> str:
         rec = self._actions.get(name)
         if rec is None or not rec.valid:
             return f"Action '{name}' is not available."
         try:
-            return _call_handler(rec.handler, parameters, ctx or {}) or "Done."
+            return _call_handler(name, rec.handler, parameters, ctx or {}) or "Done."
+        except NotAuthorised:
+            raise
         except Exception as e:
             self._logger(f"Action '{name}' crashed during run(): {e}")
             traceback.print_exc()
             return f"Tool '{name}' failed: {e}"
 
 
-def _call_handler(fn: Callable, parameters: dict, ctx: dict) -> str:
+def _call_handler(name: str, fn: Callable, parameters: dict, ctx: dict) -> str:
     """Invoke the handler passing only the context kwargs it actually declares
     (or all of them if it has **kwargs), so each action's existing signature
-    works unchanged."""
+    works unchanged. Refuses a call that did not come through the gateway."""
+    claim(name, parameters)
     sig = inspect.signature(fn)
     has_var_kw = any(
         p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()

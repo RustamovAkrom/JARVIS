@@ -328,6 +328,15 @@ def own_exes(chain: Optional[set[int]] = None) -> set[str]:
     return _OWN_EXES
 
 
+# The window when it is a process of its own (jarvis_core --connect), else 0.
+interface_pid = 0
+
+
+def interface_pids() -> set[int]:
+    """The processes that draw the assistant's windows."""
+    return {os.getpid(), interface_pid} - {0}
+
+
 def _chain_pids() -> set[int]:
     """This process, its descendants and its ancestors — no full scan.
 
@@ -335,7 +344,7 @@ def _chain_pids() -> set[int]:
     `running()`, which is already walking the whole process table and can
     decide sibling membership in the same pass instead of a second one.
     """
-    pids = {os.getpid()}
+    pids = interface_pids()
     if not _PSUTIL:
         return pids
     try:
@@ -792,11 +801,9 @@ def request_close(match: Match, timeout: float = 6.0) -> tuple[bool, str]:
     # be tidied away later. A false negative here closes the assistant, or the
     # user's editor, and there is no undo for that.
     if match.is_self or match.pid == os.getpid():
-        return False, ("that is the assistant's own process, so nothing was " "closed")
+        return False, ("that is the assistant's own process, so nothing was closed")
     if match.pid in own_pids():
-        return False, (
-            "that process belongs to the assistant, so nothing was " "closed"
-        )
+        return False, ("that process belongs to the assistant, so nothing was closed")
     try:
         target_exe = psutil.Process(match.pid).exe()
         if target_exe and os.path.normcase(target_exe) in own_exes():

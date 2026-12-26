@@ -11,7 +11,6 @@ import os
 import platform
 import random
 import re
-import signal
 import shutil
 import subprocess
 import sys
@@ -22,11 +21,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
-
-if platform.system() == "Windows":
-    _WIN_HIDE: dict = {"creationflags": subprocess.CREATE_NO_WINDOW}
-else:
-    _WIN_HIDE: dict = {}
 
 # Qt's video backend prints the ffmpeg stream banner — codec, bitrate, the
 # whole signed googlevideo URL — to the console for every stream it opens. That
@@ -147,6 +141,7 @@ from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from memory.translations import LANGUAGES, translate as _translate
 from core.runtime_paths import PATHS
+from core.system.process import kill_tree
 from core.user_data import update_json
 
 
@@ -164,7 +159,10 @@ _UI_CHAT_FILE = CONFIG_DIR / "ui_chat.json"
 
 
 def _read_full_config() -> dict:
-    """Read api_keys.json config dict. Returns {} on any error."""
+    """The config as stored: secrets stay protected. {} on any error.
+
+    Callers write this dict back, so it must never hold an opened secret.
+    """
     try:
         return json.loads(API_FILE.read_text(encoding="utf-8"))
     except Exception:
@@ -2661,9 +2659,11 @@ class ConfirmBanner(_HudOverlay):
     tool round trips on every power command."""
 
     answered = pyqtSignal(bool)
+    allowed_longer = pyqtSignal()
     _OW = 430
+    ARM_MS = 600
 
-    def __init__(self, title: str, detail: str, parent=None):
+    def __init__(self, title: str, detail: str, parent=None, trust: str = ""):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -2684,18 +2684,34 @@ class ConfirmBanner(_HudOverlay):
         hdr.setStyleSheet(f"color: {C.ACC}; background: transparent;")
         lay.addWidget(hdr)
 
-        ttl = QLabel(title)
+        # Plain text: the words come from the model, and markup in them could
+        # hide or restyle what the person is asked to approve.
+        ttl = QLabel()
+        ttl.setTextFormat(Qt.TextFormat.PlainText)
+        ttl.setText(title)
         ttl.setWordWrap(True)
         ttl.setFont(QFont(FONT_MONO, 10, QFont.Weight.Bold))
         ttl.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
         lay.addWidget(ttl)
 
         if detail:
-            dtl = QLabel(detail)
+            dtl = QLabel()
+            dtl.setTextFormat(Qt.TextFormat.PlainText)
+            dtl.setText(detail)
             dtl.setWordWrap(True)
             dtl.setFont(QFont(FONT_MONO, 8))
             dtl.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
-            lay.addWidget(dtl)
+            if len(detail) > 400 or detail.count("\n") > 8:
+                # All of it stays readable, without a banner taller than the HUD.
+                area = QScrollArea()
+                area.setWidgetResizable(True)
+                area.setFrameShape(QFrame.Shape.NoFrame)
+                area.setStyleSheet("background: transparent;")
+                area.setFixedHeight(150)
+                area.setWidget(dtl)
+                lay.addWidget(area)
+            else:
+                lay.addWidget(dtl)
 
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -2710,7 +2726,32 @@ class ConfirmBanner(_HudOverlay):
             QPushButton:hover {{ background: {C.PRI_GHO}; }}
         """)
         yes.clicked.connect(lambda: self.answered.emit(True))
+        # A click already on its way to what was here before must not answer.
+        yes.setEnabled(False)
+        arm = QTimer(self)  # a child, so it cannot outlive the button
+        arm.setSingleShot(True)
+        arm.timeout.connect(lambda: yes.setEnabled(True))
+        arm.start(self.ARM_MS)
         row.addWidget(yes)
+
+        if trust:  # core/trust offers it for this question
+            longer = QPushButton("ALLOW UNTIL I LOCK OR QUIT")
+            longer.setObjectName("allow_longer")
+            longer.setFixedHeight(28)
+            longer.setFont(QFont(FONT_MONO, 8))
+            longer.setCursor(Qt.CursorShape.PointingHandCursor)
+            longer.setStyleSheet(yes.styleSheet())
+            longer.setEnabled(False)
+            arm.timeout.connect(lambda: longer.setEnabled(True))
+            longer.clicked.connect(self.allowed_longer.emit)
+            covers = QLabel()
+            covers.setTextFormat(Qt.TextFormat.PlainText)
+            covers.setText(f"Would cover {trust}, for one hour at most.")
+            covers.setWordWrap(True)
+            covers.setFont(QFont(FONT_MONO, 8))
+            covers.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+            lay.addWidget(covers)
+            lay.addWidget(longer)
 
         no = QPushButton("CANCEL")
         no.setFixedHeight(32)
@@ -8302,13 +8343,24 @@ class UpdatePanel(QWidget):
             self._status.setToolTip(str(exc))
 
 
+_COMPUTER_CHOICES = {
+    "off": "Off",
+    "ask": "Ask first",
+    "on": "On",
+    "plan": "Plan only",
+}
+
+
 class MainWindow(QMainWindow):
     _log_sig = pyqtSignal(str)
     _chat_log_sig = pyqtSignal(str, str)  # transcript text, originating chat ID
     _project_open_sig = pyqtSignal(str, str)
     _state_sig = pyqtSignal(str)
     _content_sig = pyqtSignal(str, str, str)  # (title, text, stable update key)
+    _settings_sig = pyqtSignal()  # open Settings from any thread
+    _records_sig = pyqtSignal(str)  # the same for chats, tasks, reminders, activity
     _reconfig_sig = pyqtSignal()  # trigger setup overlay from any thread
+    _restore_sig = pyqtSignal()  # bring the window to the front from any thread
     _camera_sig = pyqtSignal(bytes)  # show camera frame preview (small overlay)
     _cam_stream_sig = pyqtSignal(bool)  # True=start live stream, False=stop
     _cam_frame_sig = pyqtSignal(bytes)  # live camera frame → HUD area
@@ -8318,7 +8370,8 @@ class MainWindow(QMainWindow):
     _video_mute_sig = pyqtSignal(bool)
     _clipboard_sig = pyqtSignal(str)  # clipboard text changed (thread-safe)
     _region_analysis_sig = pyqtSignal(str, bool)
-    _confirm_sig = pyqtSignal(str, str)  # (title, detail) — irreversible-action gate
+    # (title, detail, request id) — irreversible-action gate
+    _confirm_sig = pyqtSignal(str, str, str)
     _confirm_hide_sig = pyqtSignal()
     _wake_dl_sig = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
     _quiz_sig = pyqtSignal(str, object, object)  # (topic, questions, grader)
@@ -8442,7 +8495,7 @@ class MainWindow(QMainWindow):
         _display = self._assistant_name.upper()
 
         # Chats live in user data, outside replaceable application files.
-        from gui.app.chat_store import ChatStore
+        from core.chat_store import ChatStore
 
         chat_store_path = CONFIG_DIR / "ui_chats.json"
         had_chat_store = chat_store_path.exists()
@@ -8507,6 +8560,7 @@ class MainWindow(QMainWindow):
         self.on_plan_mode_change = None
         self.on_remote_clicked = None  # callable: () -> (url, key) | None
         self.on_interrupt = None  # callable: () -> None — stop JARVIS mid-speech
+        self.on_stop_everything = None  # callable: () -> str — core/stop
         self.on_voice_change = (
             None  # callable: () -> None — rebuild session with new voice
         )
@@ -8514,11 +8568,13 @@ class MainWindow(QMainWindow):
             None  # callable: () -> None — reopen audio streams
         )
         self._confirm_overlay = None  # live ConfirmBanner, if one is on screen
+        self._confirm_approver = None  # proof of being the window (core/confirm)
         self.get_plugins = None  # callable: () -> list[dict], set by JarvisLive
         self.get_plugin_settings = (
             None  # callable: () -> list[dict] settings schemas, set by JarvisLive
         )
         self.get_plugin_status = None  # callable: () -> optional subsystem status
+        self.on_connected_apps_changed = None  # callable: () -> None
         self.on_wake_toggle = None  # callable: (enable: bool) -> str, set by JarvisLive
         self.on_wake_threshold_changed = None  # callable: (threshold: float) -> float
         self.on_presence_settings_changed = None  # callable: (settings: dict) -> None
@@ -9014,6 +9070,9 @@ class MainWindow(QMainWindow):
         self._state_sig.connect(self._apply_state)
         self._content_sig.connect(self._show_content)
         self._reconfig_sig.connect(self._show_reconfigure_setup)
+        self._settings_sig.connect(self._open_settings_center)
+        self._records_sig.connect(self._show_records)
+        self._restore_sig.connect(self._restore_from_tray)
         self._camera_sig.connect(self._show_camera_frame)
         self._confirm_sig.connect(self._show_confirm_banner)
         self._confirm_hide_sig.connect(self._hide_confirm_banner)
@@ -10502,7 +10561,10 @@ class MainWindow(QMainWindow):
             show_action.triggered.connect(self._restore_from_tray)
             exit_action = QAction(self._tr("Exit JARVIS"), self)
             exit_action.triggered.connect(self._close_for_assistant_shutdown)
+            stop_action = QAction(self._tr("Stop everything"), self)
+            stop_action.triggered.connect(self._do_stop_everything)
             self._tray_menu.addAction(show_action)
+            self._tray_menu.addAction(stop_action)
             self._tray_menu.addSeparator()
             self._tray_menu.addAction(exit_action)
             self._tray_icon.setContextMenu(self._tray_menu)
@@ -10578,7 +10640,9 @@ class MainWindow(QMainWindow):
         )
 
     def _restore_from_tray(self) -> None:
-        self.showNormal()
+        # Clear only the minimized flag: showNormal() would also shrink a
+        # window the user had maximized.
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -11869,8 +11933,7 @@ class MainWindow(QMainWindow):
         def _session_context_snapshot():
             """Read live, non-secret state from the same services used by JARVIS."""
             from memory.config_manager import (
-                get_computer_access_settings,
-                get_computer_permissions,
+                get_computer_control,
                 get_pipeline,
                 get_provider_environment,
                 get_provider_mode,
@@ -11913,14 +11976,7 @@ class MainWindow(QMainWindow):
             else:
                 provider_name = llm_id or "Provider pipeline"
 
-            access = get_computer_access_settings()
-            permissions = get_computer_permissions()
-            permission_count = sum(bool(value) for value in permissions.values())
-            permission_total = len(permissions)
-            access_level = (
-                str(access.get("access_level") or "approve").replace("_", " ").title()
-            )
-            computer_mode = str(access.get("mode") or "chat").title()
+            computer_choice = get_computer_control()["choice"].title()
 
             connections = connected_apps.connections()
             connection_rows = [row for row in connections if isinstance(row, dict)]
@@ -12061,8 +12117,6 @@ class MainWindow(QMainWindow):
                     "Execution engine": (
                         "Gemini Live" if engine == "gemini" else "Provider pipeline"
                     ),
-                    "Computer mode": computer_mode,
-                    "Access policy": access_level,
                 },
                 "WORKSPACE": {
                     "Active project": project_name,
@@ -12108,7 +12162,7 @@ class MainWindow(QMainWindow):
                     ),
                 },
                 "PERMISSIONS": {
-                    "Computer permissions": f"{permission_count}/{permission_total} enabled",
+                    "Computer control": computer_choice,
                 },
                 "AI ACTIONS": {
                     "Recent actions": recent_actions,
@@ -12206,13 +12260,11 @@ class MainWindow(QMainWindow):
         self._active_chat_goal = ""
         self._chat_plan_mode = False
         try:
-            from memory.config_manager import get_computer_access_settings
+            from memory.config_manager import get_computer_control
 
-            self._chat_interaction_mode = get_computer_access_settings().get(
-                "mode", "chat"
-            )
+            self._chat_interaction_mode = get_computer_control()["choice"]
         except Exception:
-            self._chat_interaction_mode = "chat"
+            self._chat_interaction_mode = "off"
         # Goal is an independent, removable context chip. Mode and permission
         # state remain in the access control inside the composer row.
         self._composer_context = QFrame()
@@ -12286,6 +12338,18 @@ class MainWindow(QMainWindow):
         """)
         self._interrupt_btn.clicked.connect(self._do_interrupt)
         action_row.addWidget(self._interrupt_btn)
+        self._stop_all_btn = QPushButton()
+        self._stop_all_btn.setObjectName("StopEverything")
+        self._stop_all_btn.setFixedSize(28, 28)
+        self._stop_all_btn.setIcon(
+            QIcon(str(BASE_DIR / "assets" / "icons" / "power.svg"))
+        )
+        self._stop_all_btn.setIconSize(QSize(14, 14))
+        self._stop_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._stop_all_btn.setToolTip(self._tr("Stop everything") + " · Ctrl+Alt+F9")
+        self._stop_all_btn.setAccessibleName(self._tr("Stop everything"))
+        self._stop_all_btn.clicked.connect(self._do_stop_everything)
+        action_row.addWidget(self._stop_all_btn)
 
         self._mute_btn = _HoverHintButton(self._tr("Mute"))
         self._mute_btn.setToolTip(self._tr("Mute · F4"))
@@ -12814,17 +12878,6 @@ class MainWindow(QMainWindow):
             self._cursor_visible_check.setChecked(True)
         else:
             self._save_cursor_controls()
-
-    def _save_computer_permission_controls(self, *_):
-        from memory.config_manager import save_computer_permissions
-
-        save_computer_permissions(
-            {
-                key: check.isChecked()
-                for key, check in self._computer_permission_checks.items()
-            }
-        )
-        self._refresh_access_status()
 
     def _refresh_cursor_assistant(self):
         from memory.config_manager import get_cursor_assistant_settings
@@ -13397,14 +13450,16 @@ class MainWindow(QMainWindow):
             )
         )
 
+    def _connected_apps_changed(self) -> None:
+        if self.on_connected_apps_changed:
+            self.on_connected_apps_changed()
+
     def _build_connected_apps_settings_page(self):
         try:
             from gui.settings.connected_apps_panel import ConnectedAppsPanel
 
             panel = ConnectedAppsPanel()
-            panel.connections_changed.connect(
-                lambda: getattr(self, "on_connected_apps_changed", lambda: None)()
-            )
+            panel.connections_changed.connect(self._connected_apps_changed)
         except Exception as exc:
             panel = QLabel(
                 self._tr(
@@ -13706,9 +13761,7 @@ class MainWindow(QMainWindow):
     def _build_permissions_settings_page(self):
         from gui.components.settings import SettingRow, SettingsSection
         from memory.config_manager import (
-            DEFAULT_COMPUTER_PERMISSIONS,
-            get_computer_access_settings,
-            get_computer_permissions,
+            get_computer_control,
             get_computer_safety_settings,
         )
 
@@ -13716,159 +13769,72 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        access = get_computer_access_settings()
-        current = get_computer_permissions()
+        control = get_computer_control()
         safety = get_computer_safety_settings()
-        labels = {
-            "observe_screen": (
-                "Screen observation",
-                "Allow screen capture only when you ask JARVIS to inspect the screen.",
-            ),
-            "find_elements": (
-                "Find interface elements",
-                "Allow JARVIS to identify visible controls before acting.",
-            ),
-            "move_mouse": (
-                "Move and scroll",
-                "Allow pointer movement and scrolling when requested.",
-            ),
-            "click": (
-                "Click and drag",
-                "Allow JARVIS to click, drag, or press visible controls.",
-            ),
-            "type": (
-                "Keyboard input",
-                "Allow JARVIS to type text or use keyboard shortcuts.",
-            ),
-            "clipboard": (
-                "Clipboard access",
-                "Allow JARVIS to read or replace clipboard contents.",
-            ),
-        }
-        mode_section = SettingsSection(
-            "Assistant mode",
-            "Chat keeps computer actions off. Agent can act within the access policy below.",
+        section = SettingsSection(
+            self._tr("Computer control"),
+            self._tr("Whether JARVIS may use your mouse, keyboard and programs."),
         )
-        self._computer_mode_combo = QComboBox()
-        self._computer_mode_combo.addItem("Chat", "chat")
-        self._computer_mode_combo.addItem("Agent", "agent")
-        self._computer_mode_combo.setItemData(
-            0,
-            "Conversational mode. Computer-changing actions stay paused.",
-            Qt.ItemDataRole.ToolTipRole,
+        self._computer_control_combo = QComboBox()
+        self._computer_control_combo.setObjectName("computer_control")
+        for choice in ("off", "ask", "on"):
+            self._computer_control_combo.addItem(
+                self._tr(_COMPUTER_CHOICES[choice]), choice
+            )
+        self._computer_control_combo.setCurrentIndex(
+            max(0, self._computer_control_combo.findData(control["choice"]))
         )
-        self._computer_mode_combo.setItemData(
-            1,
-            "Agent mode can use computer actions under the selected access policy.",
-            Qt.ItemDataRole.ToolTipRole,
+        # Also when the same entry is picked again: that ends the strict kind of
+        # Ask that older settings are carried over to.
+        self._computer_control_combo.activated.connect(
+            self._save_computer_control_choice
         )
-        self._computer_mode_combo.setObjectName("computer_mode")
-        self._computer_mode_combo.setCurrentIndex(
-            max(0, self._computer_mode_combo.findData(access["mode"]))
-        )
-        self._computer_mode_combo.currentIndexChanged.connect(
-            self._save_computer_access_controls
-        )
-        mode_section.add_row(
+        section.add_row(
             SettingRow(
-                "Current mode",
-                "Agent mode enables computer actions. Read-only inspection remains available in Chat mode.",
-                self._computer_mode_combo,
+                self._tr("JARVIS may control the computer"),
+                self._tr(
+                    "Off: JARVIS answers and reads, and changes nothing. Ask first: it asks "
+                    "before it uses the mouse and keyboard, once for each request. "
+                    "On: it does not ask for those until the time is over."
+                ),
+                self._computer_control_combo,
             )
         )
-        layout.addWidget(mode_section)
-
-        access_section = SettingsSection(
-            "Agent access level",
-            "Choose how JARVIS handles actions in Agent mode. Dangerous actions always keep a separate confirmation.",
-        )
-        self._computer_access_combo = QComboBox()
-        self._computer_access_combo.addItem("Ask for approval", "ask")
-        self._computer_access_combo.addItem("Approve for me", "approve")
-        self._computer_access_combo.addItem("Full access", "full")
-        self._computer_access_combo.setItemData(
-            0, "Ask before each computer action.", Qt.ItemDataRole.ToolTipRole
-        )
-        self._computer_access_combo.setItemData(
-            1,
-            "Run actions allowed by the individual permission switches.",
-            Qt.ItemDataRole.ToolTipRole,
-        )
-        self._computer_access_combo.setItemData(
-            2,
-            "Enable all computer permissions, including clipboard; high-impact actions still ask.",
-            Qt.ItemDataRole.ToolTipRole,
-        )
-        self._computer_access_combo.setObjectName("computer_access_level")
-        self._computer_access_combo.setCurrentIndex(
-            max(0, self._computer_access_combo.findData(access["access_level"]))
-        )
-        self._last_computer_access_level = access["access_level"]
-        self._computer_access_combo.currentIndexChanged.connect(
-            self._save_computer_access_controls
-        )
-        access_section.add_row(
-            SettingRow(
-                "Approval policy",
-                "Ask every time; use the allowed switches; or grant all computer permissions.",
-                self._computer_access_combo,
-            )
-        )
-        self._full_access_duration_combo = QComboBox()
-        self._full_access_duration_combo.setObjectName("full_access_duration")
+        self._computer_control_minutes = QComboBox()
+        self._computer_control_minutes.setObjectName("computer_control_minutes")
         for minutes in (5, 15, 30, 60):
-            self._full_access_duration_combo.addItem(f"{minutes} minutes", minutes)
-        remaining_minutes = max(
-            1, min(60, (int(access.get("remaining_seconds", 0)) + 59) // 60)
+            self._computer_control_minutes.addItem(
+                self._tr("{minutes} minutes", minutes=minutes), minutes
+            )
+        remaining = control["remaining_seconds"] / 60 or 15
+        self._computer_control_minutes.setCurrentIndex(
+            min(range(4), key=lambda i: abs((5, 15, 30, 60)[i] - remaining))
         )
-        closest = min((5, 15, 30, 60), key=lambda value: abs(value - remaining_minutes))
-        self._full_access_duration_combo.setCurrentIndex(
-            max(0, self._full_access_duration_combo.findData(closest))
+        self._computer_control_minutes.activated.connect(
+            self._save_computer_control_minutes
         )
-        self._full_access_duration_combo.currentIndexChanged.connect(
-            self._save_computer_temporary_access_duration
-        )
-        access_section.add_row(
+        section.add_row(
             SettingRow(
-                "Full access duration",
-                "Elevated access expires automatically. Choose the duration for each grant.",
-                self._full_access_duration_combo,
+                self._tr("On lasts for"),
+                self._tr("After that JARVIS asks again."),
+                self._computer_control_minutes,
             )
         )
-        self._full_access_warning = QLabel(
-            "Full access enables screen, pointer, click, keyboard, and clipboard capabilities. "
-            "It expires automatically after the selected duration. Shutdown, restart, Wi-Fi changes, "
-            "and closing apps still require confirmation."
-        )
-        self._full_access_warning.setWordWrap(True)
-        self._full_access_warning.setStyleSheet(
+        self._computer_control_note = QLabel()
+        self._computer_control_note.setWordWrap(True)
+        self._computer_control_note.setStyleSheet(
             f"color:{C.ACC2}; background:{C.PANEL2}; "
             f"border:1px solid {C.ACC2}; border-radius:7px; padding:8px;"
         )
-        self._full_access_warning.setVisible(access["access_level"] == "full")
-        access_section._layout.addWidget(self._full_access_warning)
-        layout.addWidget(access_section)
-
-        active = SettingsSection(
-            "Computer permissions",
-            "Fine-grained capabilities used by Agent mode. Full access temporarily overrides these switches.",
-        )
-        self._computer_permission_checks = {}
-        for index, permission in enumerate(DEFAULT_COMPUTER_PERMISSIONS):
-            title, description = labels[permission]
-            check = QCheckBox(self._tr("Allowed"))
-            check.setObjectName("computer_permissions" if index == 0 else permission)
-            check.setChecked(current[permission])
-            check.toggled.connect(self._save_computer_permission_controls)
-            self._computer_permission_checks[permission] = check
-            active.add_row(SettingRow(self._tr(title), self._tr(description), check))
-        for check in self._computer_permission_checks.values():
-            check.setEnabled(access["access_level"] != "full")
-        layout.addWidget(active)
+        section._layout.addWidget(self._computer_control_note)
+        self._show_computer_control()
+        layout.addWidget(section)
 
         future = SettingsSection(
             "High-impact actions",
-            "These actions are never covered by automatic approval or Full access.",
+            self._tr(
+                "JARVIS always asks about these, also when computer control is On."
+            ),
         )
         for title, description in (
             (
@@ -13988,7 +13954,7 @@ class MainWindow(QMainWindow):
         dashboard_https = QCheckBox(self._tr("Use HTTPS for phone remote control"))
         dashboard_https.setObjectName("dashboard_https")
         dashboard_https.setChecked(
-            bool(_read_full_config().get("dashboard_https", False))
+            _read_full_config().get("dashboard_https") is not False
         )
         dashboard_https.toggled.connect(self._save_dashboard_https_setting)
         remote_security.add_row(
@@ -14030,88 +13996,74 @@ class MainWindow(QMainWindow):
             "[Security] HTTPS preference saved. Restart JARVIS to apply it to the phone dashboard."
         )
 
-    def _save_computer_access_controls(self, *_):
-        from memory.config_manager import (
-            get_configured_computer_permissions,
-            save_computer_access_settings,
-        )
+    def _show_computer_control(self) -> None:
+        """Bring the setting, its note and the menu in line with what is saved."""
+        from memory.config_manager import get_computer_control
 
-        previous_level = self._last_computer_access_level
-        mode = self._computer_mode_combo.currentData()
-        access_level = self._computer_access_combo.currentData()
-        if access_level == "full" and self._last_computer_access_level != "full":
-            answer = QMessageBox.warning(
-                self,
-                self._tr("Enable full access?"),
-                self._tr(
-                    "This grants JARVIS screen, pointer, click, keyboard, and clipboard access. "
-                    "High-impact actions still require confirmation. Continue?"
-                ),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self._computer_access_combo.blockSignals(True)
-                self._computer_access_combo.setCurrentIndex(
-                    max(0, self._computer_access_combo.findData("approve"))
+        control = get_computer_control()
+        choice = control["choice"]
+        combo = getattr(self, "_computer_control_combo", None)
+        if combo is not None:
+            combo.setCurrentIndex(max(0, combo.findData(choice)))
+            note = ""
+            if choice == "on":
+                note = self._tr(
+                    "On for about {minutes} more minutes. Ctrl+Alt+F9 stops everything.",
+                    minutes=max(1, round(control["remaining_seconds"] / 60)),
                 )
-                self._computer_access_combo.blockSignals(False)
-                access_level = "approve"
-        save_computer_access_settings(
-            mode,
-            access_level,
-            temporary_minutes=(
-                int(self._full_access_duration_combo.currentData())
-                if access_level == "full" and previous_level != "full"
-                else None
-            ),
-        )
-        self._last_computer_access_level = access_level
+            elif control["every_action"]:
+                note = self._tr(
+                    "JARVIS asks before every action, as you had set it. "
+                    "Choose Ask first again to be asked less."
+                )
+            self._computer_control_note.setText(note)
+            self._computer_control_note.setVisible(bool(note))
         if not getattr(self, "_chat_plan_mode", False):
-            self._chat_interaction_mode = mode
-            for key, action in getattr(self, "_chat_mode_actions", {}).items():
-                action.setChecked(key == mode)
-            mode_menu = getattr(self, "_chat_mode_menu", None)
-            if mode_menu is not None:
-                mode_menu.setTitle(self._tr(f"Current mode: {mode.title()}"))
-            if hasattr(self, "_chat_add_button"):
-                self._chat_add_button.setToolTip(
-                    self._tr(f"Current mode: {mode.title()} - add a file or set a goal")
+            self._show_chat_mode(choice)
+
+    def _save_computer_control_choice(self, *_):
+        self._choose_computer_control(self._computer_control_combo.currentData())
+
+    def _save_computer_control_minutes(self, *_):
+        from memory.config_manager import get_computer_control, save_computer_control
+
+        if get_computer_control()["choice"] == "on":
+            save_computer_control("on", self._computer_control_minutes.currentData())
+            self._show_computer_control()
+            self._refresh_access_status()
+
+    def _choose_computer_control(self, choice: str) -> bool:
+        """The one way in this window to change the setting."""
+        from memory.config_manager import get_computer_control, save_computer_control
+
+        try:
+            already_on = get_computer_control()["choice"] == "on"
+            accepted = choice != "on" or already_on or self._confirm_computer_on()
+            if accepted and not (choice == "on" and already_on):
+                minutes = getattr(self, "_computer_control_minutes", None)
+                save_computer_control(
+                    choice, minutes.currentData() if minutes is not None else 15
                 )
-                self._refresh_composer_context()
-        is_full = access_level == "full"
-        self._full_access_warning.setVisible(is_full)
-        configured = (
-            get_configured_computer_permissions()
-            if previous_level == "full" and not is_full
-            else None
-        )
-        for permission, check in self._computer_permission_checks.items():
-            check.blockSignals(True)
-            if is_full:
-                check.setChecked(True)
-            elif configured is not None:
-                check.setChecked(configured[permission])
-            check.setEnabled(not is_full)
-            check.blockSignals(False)
+        except Exception as exc:
+            accepted = False
+            self._append_activity(f"ERR: Could not save computer control: {exc}")
+        self._show_computer_control()
         self._refresh_access_status()
+        return accepted
 
-    def _save_computer_temporary_access_duration(self, *_):
-        from memory.config_manager import (
-            get_computer_access_settings,
-            save_computer_access_settings,
+    def _confirm_computer_on(self) -> bool:
+        answer = QMessageBox.warning(
+            self,
+            self._tr("Turn computer control on?"),
+            self._tr(
+                "JARVIS will use the mouse, the keyboard and the clipboard without "
+                "asking until the time is over. It still asks before it deletes, "
+                "sends or closes something. Continue?"
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
         )
-
-        access = get_computer_access_settings()
-        if access["access_level"] != "full":
-            return
-        minutes = int(self._full_access_duration_combo.currentData() or 15)
-        save_computer_access_settings(temporary_minutes=minutes)
-        self._full_access_warning.setText(
-            f"Full access is active and will expire in approximately {minutes} minutes. "
-            "High-impact actions still require confirmation."
-        )
-        self._refresh_access_status()
+        return answer == QMessageBox.StandardButton.Yes
 
     def _save_computer_safety_controls(self, *_):
         from memory.config_manager import save_computer_safety_settings
@@ -14322,8 +14274,7 @@ class MainWindow(QMainWindow):
     def _diagnostic_snapshot(self) -> str:
         """Return actionable runtime/configuration details without credentials."""
         from memory.config_manager import (
-            get_computer_access_settings,
-            get_computer_permissions,
+            get_computer_control,
             get_project_open_mode,
             get_provider_config,
             get_provider_environment,
@@ -14333,10 +14284,6 @@ class MainWindow(QMainWindow):
             get_workspace_path,
         )
 
-        access = get_computer_access_settings()
-        permissions = get_computer_permissions()
-        allowed = sum(1 for enabled in permissions.values() if enabled)
-        total = len(permissions)
         environment = get_provider_environment()
         engine = get_provider_mode()
         pipeline = get_pipeline(environment)
@@ -14378,9 +14325,7 @@ class MainWindow(QMainWindow):
                 f"Workspace: {workspace}",
                 f"File opening preference: {get_project_open_mode()}",
                 f"Glass opacity: {get_ui_opacity()}%",
-                f"Computer mode: {access.get('mode', 'chat').title()}",
-                f"Approval policy: {access.get('access_level', 'ask')}",
-                f"Computer permissions: {allowed}/{total} enabled",
+                f"Computer control: {get_computer_control()['choice'].title()}",
                 f"Developer mode: {'On' if self._development_mode else 'Off'}",
                 "API keys, passwords and secret values: intentionally excluded",
             )
@@ -15125,20 +15070,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             if isinstance(pty, dict):
                 process = pty["process"]
                 if process.poll() is None:
-                    if os.name == "nt":
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
-                    else:
-                        os.killpg(process.pid, signal.SIGKILL)
+                    detail = kill_tree(process.pid, group=True)
+                    if os.name != "nt":
                         process.wait(timeout=1)
-                        detail = ""
                     if process.poll() is None:
                         raise OSError(
                             detail or f"taskkill could not stop PID {process.pid}"
@@ -15156,15 +15090,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     except (AttributeError, RuntimeError, TypeError, ValueError):
                         pid = None
                     if os.name == "nt" and pid:
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
+                        detail = kill_tree(pid)
                         if pty.isalive():
                             pty.kill()
                     else:
@@ -15179,19 +15105,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 except Exception:
                     alive = True
                 if alive:
-                    if os.name == "nt":
-                        result = subprocess.run(
-                            ["taskkill", "/PID", str(pty.pid), "/T", "/F"],
-                            capture_output=True,
-                            text=True,
-                            timeout=3,
-                            check=False,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        detail = result.stderr.strip()
-                    else:
-                        os.kill(pty.pid, signal.SIGKILL)
-                        detail = ""
+                    detail = kill_tree(pty.pid)
                     if isinstance(pty, _QProcessTerminal):
                         pty.wait_for_finished(1000)
                     if pty.isalive():
@@ -16149,18 +16063,20 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         )
         goal_action.triggered.connect(self._set_chat_goal)
         add_menu.addSeparator()
-        mode_menu = add_menu.addMenu(self._tr("Current mode"))
+        mode_menu = add_menu.addMenu(self._tr("Computer control"))
         self._chat_mode_menu = mode_menu
         mode_group = QActionGroup(mode_menu)
         mode_group.setExclusive(True)
         mode_specs = (
-            ("chat", "Chat", "chat.svg"),
-            ("agent", "Agent", "agent.svg"),
-            ("plan", "Plan", "plan.svg"),
+            ("off", "Off", "chat.svg"),
+            ("ask", "Ask first", "agent.svg"),
+            ("on", "On", "controls.svg"),
+            ("plan", "Plan only", "plan.svg"),
         )
         mode_hints = {
-            "chat": "Computer-changing actions stay paused.",
-            "agent": "Actions follow your permissions and approval policy.",
+            "off": "JARVIS answers and reads, and changes nothing.",
+            "ask": "JARVIS asks before it uses the mouse and keyboard.",
+            "on": "JARVIS does not ask for the mouse and keyboard for a while.",
             "plan": "Prepare steps without running tools.",
         }
         self._chat_mode_actions = {}
@@ -16179,14 +16095,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 )
             )
             self._chat_mode_actions[mode] = action
-        mode_menu.setTitle(
-            self._tr(f"Current mode: {self._chat_interaction_mode.title()}")
-        )
-        self._chat_add_button.setToolTip(
-            self._tr(
-                f"Current mode: {self._chat_interaction_mode.title()} - add a file or set a goal"
-            )
-        )
+        self._show_chat_mode(self._chat_interaction_mode)
         self._chat_add_button.setMenu(add_menu)
         self._chat_add_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         row.addWidget(self._chat_add_button)
@@ -16262,50 +16171,29 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._active_chat_goal = goal.strip()[:1000]
         self._refresh_composer_context()
 
-    def _set_chat_interaction_mode(self, mode: str):
-        mode = str(mode or "chat").lower()
-        if mode not in {"chat", "agent", "plan"}:
-            return
-
-        if mode in {"chat", "agent"}:
-            try:
-                from memory.config_manager import (
-                    get_computer_access_settings,
-                    save_computer_access_settings,
-                )
-
-                access = get_computer_access_settings()
-                save_computer_access_settings(mode, access.get("access_level", "ask"))
-            except Exception as exc:
-                for key, action in getattr(self, "_chat_mode_actions", {}).items():
-                    action.setChecked(key == self._chat_interaction_mode)
-                self._append_activity(f"ERR: Could not save assistant mode: {exc}")
-                return
-
+    def _show_chat_mode(self, mode: str) -> None:
         self._chat_interaction_mode = mode
+        name = self._tr(_COMPUTER_CHOICES[mode])
+        title = f"{self._tr('Computer control')}: {name}"
         mode_menu = getattr(self, "_chat_mode_menu", None)
         if mode_menu is not None:
-            mode_menu.setTitle(self._tr(f"Current mode: {mode.title()}"))
+            mode_menu.setTitle(title)
         if hasattr(self, "_chat_add_button"):
-            self._chat_add_button.setToolTip(
-                self._tr(f"Current mode: {mode.title()} - add a file or set a goal")
-            )
+            self._chat_add_button.setToolTip(title)
         for key, action in getattr(self, "_chat_mode_actions", {}).items():
             action.setChecked(key == mode)
 
+    def _set_chat_interaction_mode(self, mode: str):
         if mode == "plan":
+            self._show_chat_mode(mode)
             self._set_chat_plan_mode(True)
-            return
-
-        self._set_chat_plan_mode(False)
-        if mode == "agent":
-            self._append_activity(
-                "SYS: Agent mode enabled. Computer actions follow the configured permissions and approval policy."
-            )
-        else:
-            self._append_activity(
-                "SYS: Chat mode enabled. Computer-changing actions are paused."
-            )
+        elif mode in ("off", "ask", "on"):
+            was_planning, self._chat_plan_mode = self._chat_plan_mode, False
+            if self._choose_computer_control(mode):
+                self._set_chat_plan_mode(False)
+            elif was_planning:
+                self._show_chat_mode("plan")
+                self._set_chat_plan_mode(True)
 
     def _set_chat_plan_mode(self, enabled: bool):
         self._chat_plan_mode = bool(enabled)
@@ -16344,53 +16232,28 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             return
 
         from memory.config_manager import (
-            get_computer_access_settings,
-            get_computer_permissions,
-            get_configured_computer_permissions,
+            get_computer_control,
             get_provider_environment,
             get_ui_opacity,
         )
 
-        access = get_computer_access_settings()
+        control = get_computer_control()
         ai_environment = get_provider_environment().title()
-        glass_opacity = get_ui_opacity()
-        saved_permissions = get_configured_computer_permissions()
-        effective_permissions = get_computer_permissions()
-        full_access = access.get("access_level") == "full"
-        configured_count = sum(bool(value) for value in saved_permissions.values())
-        total = len(saved_permissions)
-        mode = (
-            "PLAN"
-            if self._chat_plan_mode
-            else str(
-                access.get("mode") or self._chat_interaction_mode or "chat"
-            ).upper()
-        )
-        if self._chat_plan_mode:
-            summary = "PLAN · PAUSED"
-        elif mode == "CHAT":
-            summary = "CHAT · READ ONLY"
-        elif full_access:
-            summary = "AGENT · FULL"
-        else:
-            summary = f"AGENT · {configured_count}/{total}"
-
-        button.setText(summary)
-        button.setAccessibleName(
-            f"{mode.title()} mode. {configured_count} of {total} saved computer permissions enabled."
-        )
-
-        policy_labels = {
-            "ask": "Confirm every action",
-            "approve": "Use enabled permissions",
-            "full": "Full access",
-        }
-        policy = policy_labels.get(
-            access.get("access_level"), "Use enabled permissions"
-        )
-        button.setToolTip(
-            f"{mode.title()} mode · {policy} · Open to inspect computer permissions"
-        )
+        choice = "plan" if self._chat_plan_mode else control["choice"]
+        hint = {
+            "off": "JARVIS answers and reads, and changes nothing.",
+            "ask": "JARVIS asks before it uses the mouse and keyboard.",
+            "on": "JARVIS does not ask for the mouse and keyboard for a while.",
+            "plan": "Prepare steps without running tools.",
+        }[choice]
+        if control["choice"] == "on":  # show it when the time is over
+            QTimer.singleShot(
+                (control["remaining_seconds"] + 1) * 1000, self._computer_control_over
+            )
+        title = f"{self._tr('Computer control')}: {self._tr(_COMPUTER_CHOICES[choice])}"
+        button.setText(title)
+        button.setAccessibleName(title)
+        button.setToolTip(self._tr(hint))
 
         menu = QMenu(button)
         # Force Qt to paint the popup with the application palette instead of
@@ -16405,56 +16268,16 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         menu_palette.setColor(QPalette.ColorRole.Text, QColor(C.TEXT))
         menu.setPalette(menu_palette)
         menu.setStyleSheet(menu_qss())
-        mode_action = menu.addAction(f"Current mode  ·  {mode.title()}")
-        mode_action.setEnabled(False)
-        policy_action = menu.addAction(f"Approval policy  ·  {policy}")
-        policy_action.setEnabled(False)
-        ai_action = menu.addAction(f"AI environment  ·  {ai_environment}")
-        ai_action.setEnabled(False)
-        if self._chat_plan_mode:
-            mode_hint = "Plan mode prepares actions. No computer action is executed."
-        elif mode == "CHAT":
-            mode_hint = "Chat mode is read-only. Computer actions are paused."
-        else:
-            mode_hint = (
-                "Agent mode can use only the capabilities shown as Allowed below."
-            )
-        hint_action = menu.addAction(mode_hint)
-        hint_action.setEnabled(False)
+        for line in (title, self._tr(hint), f"AI environment  ·  {ai_environment}"):
+            menu.addAction(line).setEnabled(False)
         menu.addSeparator()
-
-        labels = (
-            ("observe_screen", "Inspect screen"),
-            ("find_elements", "Find interface elements"),
-            ("move_mouse", "Move pointer and scroll"),
-            ("click", "Click and drag"),
-            ("type", "Keyboard input"),
-            ("clipboard", "Clipboard access"),
-        )
-        for key, label in labels:
-            saved = bool(saved_permissions.get(key, False))
-            effective = bool(effective_permissions.get(key, False))
-            if self._chat_plan_mode:
-                status = "Paused · Plan mode"
-            elif mode == "CHAT":
-                status = "Saved · Agent mode only" if saved else "Off"
-            elif effective:
-                status = "Allowed"
-            else:
-                status = "Off"
-            marker = "✓" if (effective if mode == "AGENT" else saved) else "–"
-            action = menu.addAction(f"{marker}  {label}  ·  {status}")
-            action.setEnabled(False)
-
-        if full_access:
-            override = menu.addAction(
-                "Full access temporarily overrides the saved switches."
-            )
-            override.setEnabled(False)
-        menu.addSeparator()
-        settings_action = menu.addAction("Open computer permissions…")
+        settings_action = menu.addAction(self._tr("Computer control settings…"))
         settings_action.triggered.connect(self._open_permissions_settings)
         button.setMenu(menu)
+
+    def _computer_control_over(self) -> None:
+        self._show_computer_control()
+        self._refresh_access_status()
 
     def _open_permissions_settings(self) -> None:
         self._open_settings_center()
@@ -16932,6 +16755,23 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._schedule_workspace_layout_save()
         self._update_advanced_telemetry_visibility()
         self._refresh_workspace_settings_state()
+
+    def _show_records(self, page: str) -> None:
+        """Bring one of the lists to the front, asked for in words."""
+        if page == "chats":
+            self._toggle_chat_switcher(True)
+            return
+        activity = page == "activity"
+        panel = self._left_panel if activity else self._right_panel
+        if not panel.isVisible():
+            self._toggle_side_panel(0 if activity else 2)
+        if activity:
+            self._left_tabs.setCurrentWidget(self._activity_panel)
+            return
+        self._work_tabs.setCurrentIndex(2)
+        self._task_subtabs.setCurrentWidget(
+            self._reminders_panel if page == "reminders" else self._task_panel
+        )
 
     def _toggle_content_panel(self):
         if self._reading_mode:
@@ -17707,94 +17547,27 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
     def _check_autostart(self) -> bool:
         """Returns True if auto-start is currently registered on this OS."""
-        try:
-            if _OS == "Windows":
-                import winreg
+        from core.system import autostart
 
-                key = winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    r"Software\Microsoft\Windows\CurrentVersion\Run",
-                    0,
-                    winreg.KEY_READ,
-                )
-                try:
-                    winreg.QueryValueEx(key, "JARVIS_AI")
-                    return True
-                except FileNotFoundError:
-                    return False
-                finally:
-                    winreg.CloseKey(key)
-            elif _OS == "Darwin":
-                return (
-                    Path.home()
-                    / "Library"
-                    / "LaunchAgents"
-                    / "com.jarvis.assistant.plist"
-                ).exists()
-            else:
-                return (
-                    Path.home() / ".config" / "autostart" / "jarvis.desktop"
-                ).exists()
-        except Exception:
-            return False
+        return bool(autostart.entry())
 
     def _toggle_autostart(self):
-        currently_on = self._check_autostart()
-        try:
-            script = str(PATHS.resource_root / "main.py")
-            if _OS == "Windows":
-                import winreg
+        from core.system import autostart
 
-                reg = winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    r"Software\Microsoft\Windows\CurrentVersion\Run",
-                    0,
-                    winreg.KEY_ALL_ACCESS,
+        enabled = not self._check_autostart()
+        try:
+            if enabled:
+                python = Path(sys.executable)
+                windowless = python.with_name("pythonw.exe")  # exists on Windows
+                autostart.turn_on(
+                    [
+                        str(windowless if windowless.exists() else python),
+                        str(PATHS.resource_root / "main.py"),
+                    ],
+                    self._assistant_name,
                 )
-                if currently_on:
-                    winreg.DeleteValue(reg, "JARVIS_AI")
-                else:
-                    pythonw = Path(sys.executable).parent / "pythonw.exe"
-                    exe = str(pythonw if pythonw.exists() else sys.executable)
-                    winreg.SetValueEx(
-                        reg, "JARVIS_AI", 0, winreg.REG_SZ, f'"{exe}" "{script}"'
-                    )
-                winreg.CloseKey(reg)
-            elif _OS == "Darwin":
-                plist_dir = Path.home() / "Library" / "LaunchAgents"
-                plist_dir.mkdir(parents=True, exist_ok=True)
-                plist = plist_dir / "com.jarvis.assistant.plist"
-                if currently_on:
-                    plist.unlink(missing_ok=True)
-                else:
-                    plist.write_text(
-                        '<?xml version="1.0" encoding="UTF-8"?>\n'
-                        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
-                        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                        '<plist version="1.0"><dict>\n'
-                        "  <key>Label</key><string>com.jarvis.assistant</string>\n"
-                        "  <key>ProgramArguments</key><array>\n"
-                        f"    <string>{sys.executable}</string>\n"
-                        f"    <string>{script}</string>\n"
-                        "  </array>\n"
-                        "  <key>RunAtLoad</key><true/>\n"
-                        "</dict></plist>\n"
-                    )
             else:
-                desk_dir = Path.home() / ".config" / "autostart"
-                desk_dir.mkdir(parents=True, exist_ok=True)
-                desk = desk_dir / "jarvis.desktop"
-                if currently_on:
-                    desk.unlink(missing_ok=True)
-                else:
-                    desk.write_text(
-                        "[Desktop Entry]\n"
-                        f"Name={self._assistant_name}\n"
-                        f"Exec={sys.executable} {script}\n"
-                        "Type=Application\nTerminal=false\n"
-                        "X-GNOME-Autostart-enabled=true\n"
-                    )
-            enabled = not currently_on
+                autostart.turn_off()
             self._update_autostart_btn(enabled)
             self._log.append_log(
                 f"SYS: Auto-start {'enabled' if enabled else 'disabled'}."
@@ -18240,10 +18013,21 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _open_memory_panel(self):
         self._show_settings_category("memory")
 
-    def _show_confirm_banner(self, title: str, detail: str):
+    def _show_confirm_banner(self, title: str, detail: str, request_id: str = ""):
         self._hide_confirm_banner()
-        ov = ConfirmBanner(title, detail, parent=self.centralWidget())
-        ov.answered.connect(self._on_confirm_answered)
+        from core.confirm import pending_for
+
+        asked = pending_for(self._confirm_approver) or {}
+        trust = asked.get("trust", "") if asked.get("id") == request_id else ""
+        ov = ConfirmBanner(title, detail, self.centralWidget(), trust=trust)
+        # Tied to the question this banner shows, not to whatever is waiting
+        # when the button is pressed.
+        ov.answered.connect(
+            lambda accepted: self._on_confirm_answered(accepted, request_id)
+        )
+        ov.allowed_longer.connect(
+            lambda: self._on_confirm_answered(True, request_id, lasting=True)
+        )
         self._centre_overlay(ov)
         self._confirm_overlay = ov
 
@@ -18254,7 +18038,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             ov.deleteLater()
             self._confirm_overlay = None
 
-    def _on_confirm_answered(self, accepted: bool):
+    def _on_confirm_answered(
+        self, accepted: bool, request_id: str = "", lasting: bool = False
+    ):
         # Tear the banner down first: core.confirm.resolve() may be about to
         # shut the machine down, and a live widget mid-callback is not where you
         # want to be when that happens.
@@ -18262,7 +18048,14 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         try:
             from core.confirm import resolve
 
-            resolve(bool(accepted))
+            answer = resolve(
+                bool(accepted),
+                request_id=request_id,
+                approver=self._confirm_approver,
+                lasting=lasting,
+            )
+            if accepted and not answer.ok:
+                self._log.append_log(f"SYS: Not performed — {answer.message}")
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
 
@@ -18469,6 +18262,10 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         if self.on_interrupt:
             self.on_interrupt()
 
+    def _do_stop_everything(self):
+        if self.on_stop_everything:
+            self.on_stop_everything()
+
     def _toggle_mute(self):
         # A deliberate press settles the question: whatever the video did, or is
         # about to do, the user has now said what they want.
@@ -18534,12 +18331,11 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self._append_activity(f"SYS: Lecture recording started. Saved to {path}")
 
     def _show_lecture_library(self):
-        from core.lecture_recorder import recordings_dir
+        from core.lecture_recorder import recording_roots, recordings_dir
 
         root = recordings_dir()
         root.mkdir(parents=True, exist_ok=True)
-        legacy_root = Path.home() / "Documents" / "JARVIS" / "Lectures"
-        roots = [root] + ([legacy_root] if legacy_root != root else [])
+        roots = dict.fromkeys(recording_roots())
         sessions = sorted(
             (
                 folder
@@ -18859,78 +18655,15 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         return list(self._active_chat.get("turns") or [])
 
     def _record_history_line(self, text: str, chat_id: str | None = None):
-        line = str(text or "").strip()
-        low = line.lower()
         target_id = str(chat_id or self._active_chat_id or "")
-        chat = self._chat_store.get_chat(target_id)
+        chat = self._chat_store.record_line(
+            text,
+            target_id,
+            assistant_name=self._assistant_name,
+            from_conversation=chat_id is not None,
+        )
         if chat is None:
             return
-
-        turns = list(chat.get("turns") or [])
-        context = list(chat.get("context") or [])
-        now = time.strftime("%Y-%m-%d %H:%M")
-        if low.startswith("you:"):
-            request = line.split(":", 1)[1].strip()[:4000]
-            if (
-                turns
-                and turns[-1].get("request", "").casefold() == request.casefold()
-                and not turns[-1].get("result")
-            ):
-                return
-            turns.append(
-                {
-                    "id": uuid.uuid4().hex,
-                    "request": request,
-                    "result": "",
-                    "time": now,
-                    "status": "pending",
-                }
-            )
-            context.append({"role": "user", "text": request})
-            if str(chat.get("title") or "New chat") == "New chat":
-                chat["title"] = request[:52].rstrip() + (
-                    "…" if len(request) > 52 else ""
-                )
-        elif (
-            low.startswith(
-                (self._assistant_name.lower() + ":", "jarvis:", "j.a.r.v.i.s:")
-            )
-            and turns
-            and turns[-1].get("status") == "pending"
-        ):
-            result = line.split(":", 1)[1].strip()[:4000]
-            turns[-1]["result"] = result
-            turns[-1]["status"] = "complete"
-            turns[-1]["response_time"] = now
-            context.append({"role": "model", "text": result})
-        elif (
-            chat_id is not None
-            and turns
-            and turns[-1].get("status") == "pending"
-            and (
-                low.startswith(("err:", "[stderr]"))
-                or any(
-                    word in low
-                    for word in (
-                        "failed",
-                        "failure",
-                        "unavailable",
-                        "timed out",
-                        "could not",
-                        "exception",
-                    )
-                )
-            )
-        ):
-            turns[-1]["result"] = line[:4000]
-            turns[-1]["status"] = "error"
-            turns[-1]["response_time"] = now
-        else:
-            return
-
-        chat["turns"] = turns[-self._chat_store.MAX_TURNS :]
-        chat["context"] = context[-self._chat_store.MAX_CONTEXT_MESSAGES :]
-        self._chat_store.save_chat(chat, activate=False)
         if target_id == self._active_chat_id:
             self._active_chat = chat
             _write_json_list(_UI_CHAT_FILE, "turns", chat["turns"][-100:])
@@ -19459,30 +19192,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         self.hud.set_activity_state(state)
 
     def _check_config(self) -> bool:
-        if not API_FILE.exists():
-            return False
-        try:
-            d = json.loads(API_FILE.read_text(encoding="utf-8"))
-            if not isinstance(d, dict) or not d.get("os_system"):
-                return False
-            if d.get("gemini_api_key"):
-                return True
+        from memory.config_manager import ready_to_start
 
-            # Gemini is not mandatory when the user has already configured
-            # another model pipeline. This lets users remove a Gemini key and
-            # continue with an Offline or alternative Online provider.
-            from memory.config_manager import (
-                get_pipeline,
-                get_provider_environment,
-                get_provider_mode,
-            )
-
-            environment = get_provider_environment()
-            return get_provider_mode() == "pipeline" and bool(
-                get_pipeline(environment).get("llm")
-            )
-        except Exception:
-            return False
+        return ready_to_start(API_FILE)
 
     def _show_setup(self, reconfigure: bool = False) -> None:
         """Show the first-run wizard, or only the API-key step when reconfiguring."""
@@ -19565,19 +19277,12 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
 
         updates = {"gemini_api_key": key}
         if not reconfigure:
-            permissions = payload.get("computer_permissions")
-            permissions = permissions if isinstance(permissions, dict) else {}
-            allowed_permissions = {
-                name: bool(permissions.get(name, False))
-                for name in (
-                    "observe_screen",
-                    "find_elements",
-                    "move_mouse",
-                    "click",
-                    "type",
-                    "clipboard",
-                )
-            }
+            from memory import computer_control
+
+            choice = payload.get("computer_control")
+            updates.update(
+                computer_control.chosen("ask" if choice == "ask" else "off")
+            )
             updates.update(
                 {
                     "os_system": detected_os,
@@ -19585,7 +19290,6 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                     "country_code": str(payload.get("country_code") or "")
                     .strip()
                     .upper(),
-                    "computer_permissions": allowed_permissions,
                     "terms_accepted": bool(payload.get("terms_accepted")),
                     "cloud_voice_consent": bool(payload.get("cloud_voice_consent")),
                     "agreement_version": str(payload.get("agreement_version") or ""),
@@ -19598,6 +19302,9 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             )
 
         try:
+            from memory.config_manager import sealed_gemini_key
+
+            updates["gemini_api_key"] = sealed_gemini_key(key)
             update_json(API_FILE, lambda current: current.update(updates))
         except Exception as exc:
             QMessageBox.critical(
@@ -20039,6 +19746,11 @@ class _RootShim:
 
 
 class JarvisUI:
+    """The Qt implementation of core.ui_port.UiPort."""
+
+    # Set by the core; see UiEvents.
+    request_say = None
+
     def __init__(self, face_path: str, size=None):
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
@@ -20173,6 +19885,40 @@ class JarvisUI:
             self._win._toggle_mute()
 
     @property
+    def plan_mode(self) -> bool:
+        return bool(self._win._chat_plan_mode)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._win._ready)
+
+    def show_settings(self) -> None:
+        """Thread-safe: open Settings."""
+        self._win._settings_sig.emit()
+
+    def show_records(self, page: str) -> None:
+        """Thread-safe: show chats, tasks, reminders or activity."""
+        self._win._records_sig.emit(page)
+
+    def arrange_windows(self, act: str) -> bool:
+        return False  # everything is inside this one window
+
+    def change_own_setting(self, id: str, value: str) -> str:
+        return "Not done here: the user changes it in the settings window."
+
+    def restore_window(self) -> None:
+        """Thread-safe: show the window again and bring it to the front."""
+        self._win._restore_sig.emit()
+
+    @property
+    def on_connected_apps_changed(self):
+        return self._win.on_connected_apps_changed
+
+    @on_connected_apps_changed.setter
+    def on_connected_apps_changed(self, cb):
+        self._win.on_connected_apps_changed = cb
+
+    @property
     def current_file(self) -> str | None:
         return self._win._drop_zone.current_file()
 
@@ -20215,6 +19961,14 @@ class JarvisUI:
     @on_interrupt.setter
     def on_interrupt(self, cb):
         self._win.on_interrupt = cb
+
+    @property
+    def on_stop_everything(self):
+        return self._win.on_stop_everything
+
+    @on_stop_everything.setter
+    def on_stop_everything(self, cb):
+        self._win.on_stop_everything = cb
 
     @property
     def on_voice_change(self):
@@ -20261,10 +20015,15 @@ class JarvisUI:
         target = str(chat_id or self._win._active_chat_id or "")
         self._win._chat_log_sig.emit(str(text or ""), target)
 
-    def show_confirm(self, title: str, detail: str) -> None:
+    def set_confirm_approver(self, approver) -> None:
+        self._win._confirm_approver = approver
+
+    def show_confirm(self, title: str, detail: str, request_id: str = "") -> None:
         """Thread-safe: raise the irreversible-action gate. Called from action
         handlers running in executor threads, so it goes through a signal."""
-        self._win._confirm_sig.emit(str(title)[:120], str(detail)[:300])
+        from core.confirm import clip
+
+        self._win._confirm_sig.emit(clip(title, 160), clip(detail), str(request_id))
 
     def hide_confirm(self) -> None:
         """Thread-safe: take the gate down."""

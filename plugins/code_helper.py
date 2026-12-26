@@ -747,23 +747,34 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         from core.i18n import t
 
         where = str(p.get("file_path") or p.get("output_path") or "").strip()
+        if action == "run" and not where:
+            # An empty question was shown first, and only then came this answer.
+            return (
+                "status=ask reason=only a file can be run; write the code to a "
+                "file first (action 'write'), then run that file_path"
+            )
         titles = {
-            "run": t("confirm.run_code", name=Path(where).name or where),
-            "build": t("confirm.build_code"),
-            "write": "WRITE CODE FILE",
-            "edit": "EDIT CODE FILE",
-            "optimize": "OPTIMIZE CODE FILE",
+            "run": t("Run code on this computer: {name}", name=Path(where).name or where),
+            "build": t("Write code and run it on this computer"),
+            "write": t("Write a file with code"),
+            "edit": t("Change a file with code"),
+            "optimize": t("Rewrite a file with code"),
         }
-        detail = (
-            str(p.get("description") or p.get("instruction") or "").strip() or where
-        )
-        if action in ("edit", "optimize"):
-            detail = f"File: {where}\n\n{detail}"
+        # Whoever answers has to see which file it is, not only its name.
+        wish = str(p.get("description") or p.get("instruction") or "").strip()
+        detail = "\n\n".join(part for part in (where, wish) if part)
         return confirm.request(
             key=f"code_helper.{action}",
             title=titles[action],
-            detail=detail[:600],
+            detail=confirm.clip(detail),
             run=lambda: code_helper(p, player=player, speak=_speaker(player)),
+            risk=(
+                confirm.Risk.DESTRUCTIVE
+                if action in ("edit", "optimize")
+                else confirm.Risk.HIGH
+            ),
+            action=f"code_helper.{action}",
+            args=p,
         )
     return code_helper(p, player=player, speak=_speaker(player))
 

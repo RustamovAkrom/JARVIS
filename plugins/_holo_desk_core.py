@@ -192,7 +192,9 @@ _calls: set = set()
 
 def on_gui(job: Callable[[], object], timeout: float = 10.0):
     """Run `job` on Qt's thread (windows are made and changed only there)."""
-    app = QApplication.instance()
+    from core import guithread
+
+    app = guithread.app()
     if app is None:
         return None
     if threading.current_thread() is threading.main_thread():

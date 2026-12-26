@@ -55,13 +55,12 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
-import sys
 import time
 import urllib.parse
 from datetime import datetime
 from difflib import get_close_matches
 from pathlib import Path
+from core.system.opening import open_target
 from memory.config_manager import get_assistant_name
 
 # A plugin is shared as ONE file and dropped into whatever Mark the person is
@@ -77,7 +76,7 @@ try:
 except ImportError:
     _HAS_UNDO = False
 
-    def push_undo(label, undo_fn):  # type: ignore[misc]
+    def push_undo(label, undo_fn, **_kw):  # type: ignore[misc]
         """No undo stack in this Mark — recording a reversal would be a lie."""
         return
 
@@ -584,7 +583,7 @@ def _do_create(vault: Path, note: str, content: str, player) -> str:
     except Exception:
         return "I couldn't create that note because the vault could not write the file."
 
-    push_undo(f"created note {path.stem}", _undo_created(path))
+    push_undo(f"created note {path.stem}", _undo_created(path), destructive=True)
     _log(player, f"{get_assistant_name()}: New note — {_rel(vault, path)}")
     return f"Created '{_rel(vault, path)}' in the vault." + _undo_caveat()
 
@@ -616,9 +615,9 @@ def _append_to(vault: Path, path: Path, content: str, player, what: str) -> str:
         )
 
     if existed:
-        push_undo(f"added to {path.stem}", _undo_restore(path, previous))
+        push_undo(f"added to {path.stem}", _undo_restore(path, previous), destructive=True)
     else:
-        push_undo(f"created note {path.stem}", _undo_created(path))
+        push_undo(f"created note {path.stem}", _undo_created(path), destructive=True)
     _log(
         player,
         f"{get_assistant_name()}: {'Appended to' if existed else 'Created'} {_rel(vault, path)}",
@@ -717,14 +716,7 @@ def _do_open(vault: Path, note: str, player) -> str:
         + urllib.parse.quote(_rel(vault, path)[:-3])
     )
     try:
-        if sys.platform.startswith("win"):
-            os.startfile(uri)  # noqa: S606
-        elif sys.platform == "darwin":
-            subprocess.run(["open", uri], check=True, timeout=10)
-        else:
-            subprocess.Popen(
-                ["xdg-open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
+        open_target(uri)
     except Exception:
         return (
             "I couldn't open Obsidian. Check that the app is installed and available."

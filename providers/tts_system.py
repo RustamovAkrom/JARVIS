@@ -420,6 +420,7 @@ PROVIDER = {
     "label": "System voice",
     "hint": "The voices already installed on this computer — nothing to download",
     "requires": (),
+    "engine": "espeak-ng" if _SYS == "Linux" else "",  # not a package of Python
     "catalog": (
         {
             "id": "system",

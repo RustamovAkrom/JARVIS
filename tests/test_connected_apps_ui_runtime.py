@@ -4,6 +4,7 @@ import copy
 import os
 
 import pytest
+from tests.qt_app import qt_app
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -105,11 +106,9 @@ class FakeConnectedAppsService:
             self.store.credentials.pop(key, None)
         return True
 
-    def call_native_tool(self, cid, tool_name, arguments):
-        self.tool_calls.append((cid, tool_name, arguments))
-        if tool_name == "telegram_list_chats":
-            return [{"chat_id": "1001", "name": "Allowed test chat"}]
-        return {}
+    def telegram_chats(self, cid):
+        self.tool_calls.append((cid, "telegram_list_chats", {"limit": 100}))
+        return [{"chat_id": "1001", "name": "Allowed test chat"}]
 
     def update_telegram_permissions(self, cid, *, permissions=None, allowed_chats=None):
         row = self.store.get_connection(cid)
@@ -131,9 +130,8 @@ class InlinePool:
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PyQt6.QtWidgets import QApplication
 
-    app = QApplication.instance() or QApplication([])
+    app = qt_app()
     yield app
 
 

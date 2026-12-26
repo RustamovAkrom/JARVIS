@@ -22,7 +22,8 @@ class RuntimePathTests(unittest.TestCase):
         self.assertEqual(paths.mode, "source")
         self.assertFalse(paths.debug)
         self.assertEqual(
-            paths.user_data_root, root / "local" / "JARVIS" / "profiles" / "development"
+            paths.user_data_root,
+            root / "local" / "JARVIS-data" / "profiles" / "development",
         )
 
     def test_source_debug_mode_uses_repository_config_and_memory(self):
@@ -74,7 +75,35 @@ class RuntimePathTests(unittest.TestCase):
                     },
                     system="win32",
                 )
-                self.assertEqual(paths.user_data_root, root / "local" / "JARVIS")
+                self.assertEqual(paths.user_data_root, root / "local" / "JARVIS-data")
+
+    def test_data_inside_the_installation_is_used_until_it_was_moved(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary).resolve() / "local"
+            old, new = local / "JARVIS", local / "JARVIS-data"
+
+            def where(system="win32"):
+                return _resolve_paths(
+                    source_root=local / "source",
+                    executable=old / "current" / "jarvis-core.exe",
+                    frozen=True,
+                    env={
+                        "LOCALAPPDATA": str(local),
+                        "XDG_DATA_HOME": str(local),
+                        "JARVIS_PROFILE": "shared",
+                    },
+                    system=system,
+                ).user_data_root
+
+            # Only the program is there.
+            (old / "current").mkdir(parents=True)
+            self.assertEqual(where(), new)
+            (old / "config").mkdir()
+            self.assertEqual(where(), old)
+            new.mkdir()
+            self.assertEqual(where(), new)
+            # Elsewhere nothing deletes that folder.
+            self.assertEqual(where("linux"), old)
 
     def test_explicit_data_directory_wins(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -106,11 +135,11 @@ class RuntimePathTests(unittest.TestCase):
                 system="win32",
             )
         self.assertEqual(installed.mode, "installed")
-        self.assertEqual(installed.user_data_root, root / "local" / "JARVIS")
+        self.assertEqual(installed.user_data_root, root / "local" / "JARVIS-data")
         self.assertEqual(portable.mode, "portable")
         self.assertEqual(
             portable.user_data_root,
-            root / "local" / "JARVIS" / "profiles" / "portable",
+            root / "local" / "JARVIS-data" / "profiles" / "portable",
         )
 
     def test_debug_mode_imports_legacy_appdata_files_into_checkout(self):
@@ -150,7 +179,7 @@ class RuntimePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             source = root / "source"
-            destination = root / "profile"
+            destination = root / "local" / "JARVIS-data"
             (source / "config").mkdir(parents=True)
             (source / "memory").mkdir()
             (source / "config" / "api_keys.json").write_text('{"key":"old"}')
@@ -158,9 +187,13 @@ class RuntimePathTests(unittest.TestCase):
             paths = _resolve_paths(
                 source_root=source,
                 frozen=False,
-                env={"JARVIS_PROFILE_DIR": str(destination)},
+                env={
+                    "LOCALAPPDATA": str(root / "local"),
+                    "JARVIS_PROFILE": "shared",
+                },
                 system="win32",
             )
+            self.assertEqual(paths.user_data_root, destination)
             paths.config_dir.mkdir(parents=True)
             (paths.api_config_file).write_text('{"key":"new"}')
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def collect_diagnostics() -> dict:
-    from core.platform_support import detect
+    from core.system.session import detect
 
     support = detect()
     checks = {}

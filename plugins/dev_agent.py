@@ -839,9 +839,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     return confirm.request(
         key="dev_agent",
-        title=t("confirm.dev_project"),
-        detail=description[:600],
+        title=t(
+            "Build a project and run it on this computer (it may install packages)"
+        ),
+        detail=confirm.clip(description),
         run=lambda: dev_agent(parameters, player=player, speak=_speaker(player)),
+        risk=confirm.Risk.HIGH,
+        action="project_builder",
+        args=parameters,
     )
 
 
