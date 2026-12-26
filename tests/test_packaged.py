@@ -74,8 +74,6 @@ def test_a_release_has_every_file_that_is_no_module():
     ).stdout.split("\n")
     spec = (root / "JARVIS.spec").read_text("utf-8")
     not_shipped = {"desktop", "docs", "tests", "tools", "config", "memory"}
-    # Only shown in the README.
-    not_shipped |= {"assets/images"}
     folders = set()
     for name in listed:
         parts = name.split("/")
