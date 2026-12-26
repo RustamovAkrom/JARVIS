@@ -90,6 +90,8 @@ jobs:
         shell: bash
         run: |
           python -m pip uninstall -y $(python -m pip list --format=freeze | grep -i "^pyqt6" | cut -d= -f1)
+          # pip leaves empty folders, which Python would still take for a module.
+          python -c "import shutil, sysconfig as s; shutil.rmtree(s.get_path('platlib') + '/PyQt6', ignore_errors=True)"
           python -c "import importlib.util as u; assert not u.find_spec('PyQt6')"
           python -m pytest -q tests/test_headless_core.py tests/test_console_interface.py tests/test_ipc_gateway.py
 
