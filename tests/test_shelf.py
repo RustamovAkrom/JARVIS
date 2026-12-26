@@ -1,5 +1,6 @@
 """The page of plugins speaks the language of the person."""
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +19,17 @@ SAME = {"label", "status", "jarvis", "bambu", "creality", "YYYY-MM-DD dddd"}
 
 @pytest.fixture(scope="module")
 def plugins():
-    return discover_plugins(ROOT / "plugins", set(), lambda *_: None)
+    # Reading the folder loads every plugin anew. Tests that hold an earlier copy
+    # must find that same copy afterwards.
+    before = {
+        name: module
+        for name, module in sys.modules.items()
+        if name.startswith("plugins.")
+    }
+    try:
+        return discover_plugins(ROOT / "plugins", set(), lambda *_: None)
+    finally:
+        sys.modules.update(before)
 
 
 def test_every_plugin_has_a_name_and_a_line_for_people(plugins):
