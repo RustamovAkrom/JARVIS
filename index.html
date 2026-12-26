@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS, a voice assistant for your computer</title>
+<meta name="description" content="An open-source desktop assistant for Windows. Speak or type: it opens programs, reads the screen, shows live panels, explains with drawings and reminds you.">
+<link rel="canonical" href="https://rustamovakrom.github.io/JARVIS/">
+<link rel="alternate" hreflang="en" href="https://rustamovakrom.github.io/JARVIS/"><link rel="alternate" hreflang="ru" href="https://rustamovakrom.github.io/JARVIS/ru/"><link rel="alternate" hreflang="uz" href="https://rustamovakrom.github.io/JARVIS/uz/"><link rel="alternate" hreflang="x-default" href="https://rustamovakrom.github.io/JARVIS/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JARVIS, a voice assistant for your computer">
+<meta property="og:description" content="An open-source desktop assistant for Windows. Speak or type: it opens programs, reads the screen, shows live panels, explains with drawings and reminds you.">
+<meta property="og:url" content="https://rustamovakrom.github.io/JARVIS/">
+<meta property="og:image" content="https://rustamovakrom.github.io/JARVIS/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}try{const w={ru:'ru/',uz:'uz/'}[localStorage.lang||navigator.language.slice(0,2)];if(w&&!location.hash)location.replace(w)}catch{}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <a class="brand" href="#top">JARVIS</a>
+  <nav id="nav" aria-label="Menu">
+    <a href="#try">Try it</a><a href="#can">What it does</a><a href="#safe">Safety</a><a href="#models">Models</a><a href="#faq">Questions</a>
+  </nav>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="Language"><a href="./" hreflang="en" lang="en" data-lang="en" title="English" aria-current="true">EN</a><a href="ru/" hreflang="ru" lang="ru" data-lang="ru" title="Русский">RU</a><a href="uz/" hreflang="uz" lang="uz" data-lang="uz" title="Oʻzbekcha">UZ</a></div>
+    <button class="icon" id="theme" aria-label="Light or dark theme" title="Light or dark theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+    <button class="icon burger" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<canvas id="orb" aria-hidden="true"></canvas>
+<main id="main">
+<section class="hero" id="top">
+  <div>
+    <h1>Talk to your computer. It does the work.</h1>
+    <p class="lead">JARVIS lives on your desktop as a drop of glass. It listens, looks at the screen when you ask, works in your programs and shows you the result.</p>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Download for Windows</a><a class="quiet" href="https://github.com/RustamovAkrom/JARVIS">Source on GitHub</a></p>
+    <p class="small">Free and open source, MIT licence<span data-version></span></p>
+  </div>
+  <div class="drop"><button class="slot" data-orb="listening" aria-label="Press the drop"><img src="assets/drop.webp" alt="" width="700" height="700"></button><p class="mood"><b data-mood>Listening</b><span>Press the drop</span></p></div>
+</section>
+
+<section class="stage" id="try" aria-labelledby="try-h">
+  <div class="wide">
+    <div class="intro"><h2 id="try-h">Ask it something right here</h2><p>This is a small rehearsal in your browser, without a model behind it. But what it does here is real: it changes this page and reads what the browser tells it.</p></div>
+    <div class="play">
+      <div class="asks" id="asks"><button data-ask="theme">Switch the theme</button><button data-ask="computer">Show how the computer is doing</button><button data-ask="engine">Explain with drawings how an engine works</button><button data-ask="screen">What is on my screen now?</button><button data-ask="remind">Remind me in 10 seconds to take a break</button><button data-ask="language">Speak another language</button></div>
+      <div class="talk">
+        <div class="slot" data-orb="listening" data-stage><img src="assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+        <div class="card"><p class="you" id="you" hidden></p><p id="said" role="status">Hello. Choose a request or write your own.</p><div id="shown"></div></div>
+        <form id="line"><input id="own" name="own" autocomplete="off" maxlength="160" placeholder="Write your own request" aria-label="Write your own request"><button aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="can">
+  <h2>One assistant instead of ten small programs</h2>
+  <div class="can"><article><h3>Works in your programs</h3><p>Opens programs and files, changes sound and brightness, explains what is on the screen. If you ask, it presses and types by itself.</p><q>Turn the sound down a little</q></article><article><h3>Shows it in windows</h3><p>Weather, the load of the computer, a map of the disk, a globe with earthquakes. Move the windows, stretch them, pin them above the others.</p><q>Show the weather in Tashkent</q></article><article><h3>Explains with drawings</h3><p>Draws step by step while it speaks. Stop it, go back, ask for it simpler. Under a picture it found stands where it is from.</p><q>Give me a quiz about space</q></article><article><h3>Remembers and reminds</h3><p>Reminds you in time, repeats something every day, and does longer work in the background while you are busy.</p><q>Tell me the weather every morning at 9</q></article><article><h3>Writes and sends</h3><p>Writes in the messengers on your computer, attaches files, and asks before anything goes out. Copy a text, and buttons to fix or translate it appear beside the pointer.</p><q>Send Anna the last downloaded file</q></article></div>
+  <div class="plugins"><h3>49 plugins for everything else</h3><p class="names"><span>Live Panels</span> <span>Weather Dashboard</span> <span>Disk Map</span> <span>Planet Watch</span> <span>God&#x27;s Eye View</span> <span>Network Radar</span> <span>Holo Desk</span> <span>Gmail Control</span> <span>Google Calendar</span> <span>Telegram Remote</span> <span>WhatsApp Call</span> <span>Notification Reader</span> <span>GitHub Sentinel</span> <span>Screen Agent</span> <span>Code Helper</span> <span>Project Builder</span> <span>Excel Writer</span> <span>Document Review</span> <span>Obsidian Vault</span> <span>Pomodoro</span> <span>Spaced Repetition</span> <span>Shopping List</span> <span>Water Reminder</span> <span>Posture Guard</span> <span>Push-up Counter</span> <span>Gesture Control</span> <span>Video Summarizer</span> <span>Media Downloader</span> <span>YouTube Controller</span> <span>Flight Finder</span> <span>Shop Assistant</span> <span>Smart Light</span> <span>Printer Control</span> </p><p><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/plugins.md">All plugins and what they need</a></p></div>
+</section>
+
+<section class="safe" id="safe">
+  <div class="wide">
+    <div class="rule">
+      <h2>You decide what it may do</h2><p>One setting for the whole computer. Try it:</p>
+      <div class="pick" id="pick" role="radiogroup" aria-label="You decide what it may do">
+        <label><input type="radio" name="control" value="off"><span>Off</span></label><label><input type="radio" name="control" value="ask" checked><span>Ask first</span></label><label><input type="radio" name="control" value="on"><span>Allow everything</span></label>
+      </div>
+      <p id="means" aria-live="polite">JARVIS works for you, and asks before it takes the mouse and keyboard.</p>
+      <ul id="rights"><li><span>Look and find out</span><b data-right="1" class="yes">may</b></li><li><span>Open programs and sites</span><b data-right="2" class="yes">may</b></li><li><span>Create and change files</span><b data-right="3" class="yes">may</b></li><li><span>Mouse, keyboard and clipboard</span><b data-right="4" class="asks">asks you</b></li><li><span>Send, delete, close, shut down</span><b data-right="5" class="asks">asks you</b></li></ul>
+    </div>
+    <div class="slot" data-orb="muted" data-safe><img src="assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div class="two">
+      <div><p class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd></p><h3>Stops everything at once</h3><p>In any program, on Windows. Your hand always comes first.</p></div>
+      <div><h3>What stays with you</h3><p>Settings, chats and memory are kept on your computer, and the keys of the models are protected by Windows. With a cloud model, what you say and show goes to that service. With a model on your computer it does not.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="models">
+  <h2>Choose who answers</h2>
+  <div class="models"><article><p class="note">Recommended</p><h3>Google Gemini</h3><p>Hears and speaks by itself and answers soonest. Needs a key; there is a free plan with limits.</p></article><article><p class="note">With your key</p><h3>ChatGPT, Claude, Grok, DeepSeek</h3><p>Also Groq, OpenRouter, Mistral and other services in the OpenAI format. Your computer does the hearing.</p></article><article><p class="note">On your computer</p><h3>Ollama, LM Studio</h3><p>No key and no internet for the conversation. Needs a computer with enough memory.</p></article></div>
+</section>
+
+<section class="get" id="get">
+  <div class="wide">
+    <h2>Ready in a few minutes</h2>
+    <ol><li><h3>Download and run</h3><p>One installer for 64-bit Windows. It is not signed yet, so Windows may warn: More info, then Run anyway.</p></li><li><h3>Choose a model</h3><p>The first start shows every step and tries the model before it is saved.</p></li><li><h3>Say hello</h3><p>A short tour has examples that really work. From then on JARVIS updates itself.</p></li></ol>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Download for Windows</a><span class="small" data-version></span></p>
+    <div class="code"><div><h3>macOS and Linux</h3><p>From source, with the previous window for now. Needs Python 3.12 or newer.</p></div>
+    <div class="pre"><pre tabindex="0"><code id="cmd">git clone https://github.com/RustamovAkrom/JARVIS.git
+cd JARVIS
+python3 -m venv .venv
+.venv/bin/python setup.py</code></pre><button id="copy" class="quiet">Copy</button></div></div>
+  </div>
+</section>
+
+<section class="wide band faq" id="faq">
+  <h2>Questions</h2>
+  <div><details open><summary>Does it cost anything?</summary><p>JARVIS is free. Some models cost money by use; Gemini has a free plan with limits, and a model on your computer costs nothing.</p></details><details><summary>Does it listen all the time?</summary><p>Only while it is awake, and the drop shows it. Press the drop to turn the microphone off. With the wake word it sleeps until it hears “Hey Jarvis”, and your computer recognises that by itself.</p></details><details><summary>Can it break something?</summary><p>Every model makes mistakes. That is why JARVIS asks before it deletes, sends or closes, and Ctrl+Alt+F9 stops everything. Start with “Ask first”.</p></details><details><summary>Which computer do I need?</summary><p>64-bit Windows and a processor with SSE4.1, which common ones of the last ten years have. A microphone helps, but typing is enough. A model on your computer needs more memory.</p></details><details><summary>Which languages does it know?</summary><p>Its windows are in English, Russian and Uzbek. Which languages you can speak with it depends on the model.</p></details></div>
+</section>
+</main>
+<footer>
+  <div class="wide">
+    <div class="slot" data-orb="sleeping"><img src="assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div><h2>It sleeps until you call it</h2><p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Download for Windows</a></p></div>
+    <p class="links"><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/user-guide.md">User guide</a><a href="https://github.com/RustamovAkrom/JARVIS/releases">All versions</a><a href="https://github.com/RustamovAkrom/JARVIS/issues">Report a problem</a><a href="https://github.com/RustamovAkrom/JARVIS">GitHub</a><span>Made by <a href="https://akrom-rustamov.vercel.app/">Akrom Rustamov</a>, MIT</span></p>
+  </div>
+</footer>
+<div id="note" role="alert" hidden></div>
+<script id="words" type="application/json">{"nav_try": "Try it", "nav_can": "What it does", "nav_safe": "Safety", "nav_models": "Models", "nav_faq": "Questions", "listening": "Listening", "thinking": "Thinking", "speaking": "Speaking", "sleeping": "Sleeping", "ask_theme": "Switch the theme", "ask_computer": "Show how the computer is doing", "ask_engine": "Explain with drawings how an engine works", "ask_screen": "What is on my screen now?", "ask_remind": "Remind me in 10 seconds to take a break", "ask_language": "Speak another language", "ask_line": "Write your own request", "ask_send": "Send", "say_hello": "Hello. Choose a request or write your own.", "say_dark": "Done, it is dark now. Ask again and I will bring the light back.", "say_light": "Done, it is light now. Ask again and it gets dark.", "say_computer": "This is what the browser lets me see. The program on your desktop also knows the load, temperatures and disks.", "say_engine": "Four strokes, over and over. Press a stroke to stop at it.", "say_screen": "You are on the JARVIS page, in the part “{part}”. The window is {w} by {h} points, and you have seen {n}% of the page.", "say_remind": "Fine, I will remind you. Look around meanwhile.", "say_reminded": "Time for a break. Look out of the window for a minute.", "say_language": "I speak three languages here. Choose one:", "say_risky": "I would ask you first, in a window with a button. Here there is nothing to delete or send.", "say_unknown": "In this rehearsal I know only the requests beside me. The program itself understands your own words.", "pc_cores": "Processor threads", "pc_memory": "Memory, at least", "pc_screen": "Screen", "pc_battery": "Battery", "pc_net": "Internet", "pc_time": "Local time", "pc_online": "connected", "pc_offline": "not connected", "gb": "GB", "st1": "Intake", "st2": "Compression", "st3": "Power", "st4": "Exhaust", "st1_p": "The left valve is open. The piston goes down and draws in air with fuel.", "st2_p": "Both valves are closed. The piston goes up and presses the mixture together.", "st3_p": "A spark lights the mixture. The hot gas pushes the piston down: this turns the wheels.", "st4_p": "The right valve is open. The piston goes up and pushes out the burnt gas.", "go_on": "Go on", "off_p": "JARVIS answers and reads, and changes nothing.", "ask_p": "JARVIS works for you, and asks before it takes the mouse and keyboard.", "on_p": "For one hour JARVIS does not ask for the mouse and keyboard. Then it asks first again.", "yes": "may", "asks": "asks you", "no": "may not", "get_h": "Ready in a few minutes", "copy": "Copy", "copied": "Copied"}</script>
+<script type="module" src="assets/site.js"></script>
+</body>
+</html>

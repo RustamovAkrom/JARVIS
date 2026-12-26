@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<link rel="canonical" href="{{home}}{{path}}">
+{{alternates}}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:url" content="{{home}}{{path}}">
+<meta property="og:image" content="{{home}}assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="{{up}}assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="{{up}}assets/icon.png">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}{{first}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@400;500&display=swap">
+<link rel="stylesheet" href="{{up}}assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="top">
+  <a class="brand" href="#top">JARVIS</a>
+  <nav id="nav" aria-label="{{menu}}">
+    <a href="#try">{{nav_try}}</a><a href="#can">{{nav_can}}</a><a href="#safe">{{nav_safe}}</a><a href="#models">{{nav_models}}</a><a href="#faq">{{nav_faq}}</a>
+  </nav>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="{{language}}">{{langs}}</div>
+    <button class="icon" id="theme" aria-label="{{theme}}" title="{{theme}}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+    <button class="icon burger" id="menu" aria-label="{{menu}}" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<canvas id="orb" aria-hidden="true"></canvas>
+<main id="main">
+<section class="hero" id="top">
+  <div>
+    <h1>{{h1}}</h1>
+    <p class="lead">{{lead}}</p>
+    <p class="actions"><a class="go" data-download href="{{repo}}/releases/latest">{{download}}</a><a class="quiet" href="{{repo}}">{{source}}</a></p>
+    <p class="small">{{free}}<span data-version></span></p>
+  </div>
+  <div class="drop"><button class="slot" data-orb="listening" aria-label="{{press}}"><img src="{{up}}assets/drop.webp" alt="" width="700" height="700"></button><p class="mood"><b data-mood>{{listening}}</b><span>{{press}}</span></p></div>
+</section>
+
+<section class="stage" id="try" aria-labelledby="try-h">
+  <div class="wide">
+    <div class="intro"><h2 id="try-h">{{try_h}}</h2><p>{{try_p}}</p></div>
+    <div class="play">
+      <div class="asks" id="asks">{{asks_buttons}}</div>
+      <div class="talk">
+        <div class="slot" data-orb="listening" data-stage><img src="{{up}}assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+        <div class="card"><p class="you" id="you" hidden></p><p id="said" role="status">{{say_hello}}</p><div id="shown"></div></div>
+        <form id="line"><input id="own" name="own" autocomplete="off" maxlength="160" placeholder="{{ask_line}}" aria-label="{{ask_line}}"><button aria-label="{{ask_send}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="can">
+  <h2>{{can_h}}</h2>
+  <div class="can">{{can}}</div>
+  <div class="plugins"><h3>{{plug_h}}</h3><p class="names">{{plugins}}</p><p><a href="{{repo}}/blob/main/docs/plugins.md">{{plug_all}}</a></p></div>
+</section>
+
+<section class="safe" id="safe">
+  <div class="wide">
+    <div class="rule">
+      <h2>{{safe_h}}</h2><p>{{safe_p}}</p>
+      <div class="pick" id="pick" role="radiogroup" aria-label="{{safe_h}}">
+        <label><input type="radio" name="control" value="off"><span>{{off}}</span></label><label><input type="radio" name="control" value="ask" checked><span>{{ask}}</span></label><label><input type="radio" name="control" value="on"><span>{{on}}</span></label>
+      </div>
+      <p id="means" aria-live="polite">{{ask_p}}</p>
+      <ul id="rights">{{rights}}</ul>
+    </div>
+    <div class="slot" data-orb="muted" data-safe><img src="{{up}}assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div class="two">
+      <div><p class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd></p><h3>{{stop_h}}</h3><p>{{stop_p}}</p></div>
+      <div><h3>{{data_h}}</h3><p>{{data_p}}</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="models">
+  <h2>{{models_h}}</h2>
+  <div class="models">{{models}}</div>
+</section>
+
+<section class="get" id="get">
+  <div class="wide">
+    <h2>{{get_h}}</h2>
+    <ol>{{steps}}</ol>
+    <p class="actions"><a class="go" data-download href="{{repo}}/releases/latest">{{download}}</a><span class="small" data-version></span></p>
+    <div class="code"><div><h3>{{src_h}}</h3><p>{{src_p}}</p></div>
+    <div class="pre"><pre tabindex="0"><code id="cmd">git clone {{repo}}.git
+cd JARVIS
+python3 -m venv .venv
+.venv/bin/python setup.py</code></pre><button id="copy" class="quiet">{{copy}}</button></div></div>
+  </div>
+</section>
+
+<section class="wide band faq" id="faq">
+  <h2>{{faq_h}}</h2>
+  <div>{{faq}}</div>
+</section>
+</main>
+<footer>
+  <div class="wide">
+    <div class="slot" data-orb="sleeping"><img src="{{up}}assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div><h2>{{end_h}}</h2><p class="actions"><a class="go" data-download href="{{repo}}/releases/latest">{{download}}</a></p></div>
+    <p class="links"><a href="{{repo}}/blob/main/docs/user-guide.md">{{f_docs}}</a><a href="{{repo}}/releases">{{f_rel}}</a><a href="{{repo}}/issues">{{f_issue}}</a><a href="{{repo}}">GitHub</a><span>{{f_by}} <a href="https://akrom-rustamov.vercel.app/">Akrom Rustamov</a>, MIT</span></p>
+  </div>
+</footer>
+<div id="note" role="alert" hidden></div>
+<script id="words" type="application/json">{{words}}</script>
+<script type="module" src="{{up}}assets/site.js"></script>
+</body>
+</html>

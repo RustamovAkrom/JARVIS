@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS, голосовой помощник для компьютера</title>
+<meta name="description" content="Открытый помощник для Windows. Говорите или пишите: он открывает программы, смотрит на экран, показывает живые панели, объясняет на рисунках и напоминает.">
+<link rel="canonical" href="https://rustamovakrom.github.io/JARVIS/ru/">
+<link rel="alternate" hreflang="en" href="https://rustamovakrom.github.io/JARVIS/"><link rel="alternate" hreflang="ru" href="https://rustamovakrom.github.io/JARVIS/ru/"><link rel="alternate" hreflang="uz" href="https://rustamovakrom.github.io/JARVIS/uz/"><link rel="alternate" hreflang="x-default" href="https://rustamovakrom.github.io/JARVIS/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JARVIS, голосовой помощник для компьютера">
+<meta property="og:description" content="Открытый помощник для Windows. Говорите или пишите: он открывает программы, смотрит на экран, показывает живые панели, объясняет на рисунках и напоминает.">
+<meta property="og:url" content="https://rustamovakrom.github.io/JARVIS/ru/">
+<meta property="og:image" content="https://rustamovakrom.github.io/JARVIS/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Перейти к содержанию</a>
+<header class="top">
+  <a class="brand" href="#top">JARVIS</a>
+  <nav id="nav" aria-label="Меню">
+    <a href="#try">Попробовать</a><a href="#can">Что умеет</a><a href="#safe">Безопасность</a><a href="#models">Модели</a><a href="#faq">Вопросы</a>
+  </nav>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="Язык"><a href=".././" hreflang="en" lang="en" data-lang="en" title="English">EN</a><a href="../ru/" hreflang="ru" lang="ru" data-lang="ru" title="Русский" aria-current="true">RU</a><a href="../uz/" hreflang="uz" lang="uz" data-lang="uz" title="Oʻzbekcha">UZ</a></div>
+    <button class="icon" id="theme" aria-label="Светлая или тёмная тема" title="Светлая или тёмная тема"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+    <button class="icon burger" id="menu" aria-label="Меню" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<canvas id="orb" aria-hidden="true"></canvas>
+<main id="main">
+<section class="hero" id="top">
+  <div>
+    <h1>Говорите с компьютером. Он всё сделает.</h1>
+    <p class="lead">JARVIS живёт на рабочем столе в виде стеклянной капли. Он слушает, смотрит на экран, когда вы просите, работает в ваших программах и показывает результат.</p>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Скачать для Windows</a><a class="quiet" href="https://github.com/RustamovAkrom/JARVIS">Код на GitHub</a></p>
+    <p class="small">Бесплатно, открытый код, лицензия MIT<span data-version></span></p>
+  </div>
+  <div class="drop"><button class="slot" data-orb="listening" aria-label="Нажмите на каплю"><img src="../assets/drop.webp" alt="" width="700" height="700"></button><p class="mood"><b data-mood>Слушает</b><span>Нажмите на каплю</span></p></div>
+</section>
+
+<section class="stage" id="try" aria-labelledby="try-h">
+  <div class="wide">
+    <div class="intro"><h2 id="try-h">Попросите его прямо здесь</h2><p>Это маленькая репетиция в браузере, без модели. Но всё, что он здесь делает, настоящее: он меняет эту страницу и читает то, что сообщает браузер.</p></div>
+    <div class="play">
+      <div class="asks" id="asks"><button data-ask="theme">Смени тему</button><button data-ask="computer">Покажи состояние компьютера</button><button data-ask="engine">Объясни наглядно, как работает двигатель</button><button data-ask="screen">Что сейчас у меня на экране?</button><button data-ask="remind">Напомни через 10 секунд сделать перерыв</button><button data-ask="language">Говори на другом языке</button></div>
+      <div class="talk">
+        <div class="slot" data-orb="listening" data-stage><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+        <div class="card"><p class="you" id="you" hidden></p><p id="said" role="status">Здравствуйте. Выберите просьбу или напишите свою.</p><div id="shown"></div></div>
+        <form id="line"><input id="own" name="own" autocomplete="off" maxlength="160" placeholder="Напишите свою просьбу" aria-label="Напишите свою просьбу"><button aria-label="Отправить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="can">
+  <h2>Один помощник вместо десятка программ</h2>
+  <div class="can"><article><h3>Работает в ваших программах</h3><p>Открывает программы и файлы, меняет звук и яркость, объясняет, что на экране. Если попросите, сам нажимает и печатает.</p><q>Сделай звук немного тише</q></article><article><h3>Показывает в окнах</h3><p>Погода, нагрузка компьютера, карта диска, глобус с землетрясениями. Окна можно двигать, растягивать и закреплять поверх других.</p><q>Покажи погоду в Ташкенте</q></article><article><h3>Объясняет на рисунках</h3><p>Рисует по шагам и рассказывает. Можно остановить, вернуться, попросить проще. Под найденной картинкой указан источник.</p><q>Проведи мне викторину о космосе</q></article><article><h3>Помнит и напоминает</h3><p>Напоминает вовремя, повторяет дела каждый день и делает долгую работу в фоне, пока вы заняты своим.</p><q>Каждое утро в 9 рассказывай мне погоду</q></article><article><h3>Пишет и отправляет</h3><p>Пишет в мессенджерах на вашем компьютере, прикладывает файлы и спрашивает перед отправкой. Скопируйте текст, и рядом с курсором появятся кнопки: исправить, перевести.</p><q>Отправь Анне последний скачанный файл</q></article></div>
+  <div class="plugins"><h3>49 плагинов для всего остального</h3><p class="names"><span>Live Panels</span> <span>Weather Dashboard</span> <span>Disk Map</span> <span>Planet Watch</span> <span>God&#x27;s Eye View</span> <span>Network Radar</span> <span>Holo Desk</span> <span>Gmail Control</span> <span>Google Calendar</span> <span>Telegram Remote</span> <span>WhatsApp Call</span> <span>Notification Reader</span> <span>GitHub Sentinel</span> <span>Screen Agent</span> <span>Code Helper</span> <span>Project Builder</span> <span>Excel Writer</span> <span>Document Review</span> <span>Obsidian Vault</span> <span>Pomodoro</span> <span>Spaced Repetition</span> <span>Shopping List</span> <span>Water Reminder</span> <span>Posture Guard</span> <span>Push-up Counter</span> <span>Gesture Control</span> <span>Video Summarizer</span> <span>Media Downloader</span> <span>YouTube Controller</span> <span>Flight Finder</span> <span>Shop Assistant</span> <span>Smart Light</span> <span>Printer Control</span> </p><p><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/plugins.md">Все плагины и что им нужно</a></p></div>
+</section>
+
+<section class="safe" id="safe">
+  <div class="wide">
+    <div class="rule">
+      <h2>Вы решаете, что ему можно</h2><p>Одна настройка на весь компьютер. Попробуйте:</p>
+      <div class="pick" id="pick" role="radiogroup" aria-label="Вы решаете, что ему можно">
+        <label><input type="radio" name="control" value="off"><span>Выкл</span></label><label><input type="radio" name="control" value="ask" checked><span>Спрашивать</span></label><label><input type="radio" name="control" value="on"><span>Разрешить всё</span></label>
+      </div>
+      <p id="means" aria-live="polite">JARVIS работает за вас и спрашивает, прежде чем взять мышь и клавиатуру.</p>
+      <ul id="rights"><li><span>Смотреть и узнавать</span><b data-right="1" class="yes">можно</b></li><li><span>Открывать программы и сайты</span><b data-right="2" class="yes">можно</b></li><li><span>Создавать и менять файлы</span><b data-right="3" class="yes">можно</b></li><li><span>Мышь, клавиатура и буфер обмена</span><b data-right="4" class="asks">спросит вас</b></li><li><span>Отправлять, удалять, закрывать, выключать</span><b data-right="5" class="asks">спросит вас</b></li></ul>
+    </div>
+    <div class="slot" data-orb="muted" data-safe><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div class="two">
+      <div><p class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd></p><h3>Сразу останавливает всё</h3><p>В любой программе, в Windows. Ваша рука всегда главнее.</p></div>
+      <div><h3>Что остаётся у вас</h3><p>Настройки, чаты и память хранятся на вашем компьютере, ключи моделей защищены Windows. С облачной моделью то, что вы говорите и показываете, уходит в этот сервис. С моделью на компьютере не уходит.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="models">
+  <h2>Выберите, кто отвечает</h2>
+  <div class="models"><article><p class="note">Рекомендуем</p><h3>Google Gemini</h3><p>Сам слышит и говорит, отвечает быстрее всех. Нужен ключ, есть бесплатный тариф с лимитом.</p></article><article><p class="note">С вашим ключом</p><h3>ChatGPT, Claude, Grok, DeepSeek</h3><p>А также Groq, OpenRouter, Mistral и другие сервисы в формате OpenAI. Речь распознаёт ваш компьютер.</p></article><article><p class="note">На вашем компьютере</p><h3>Ollama, LM Studio</h3><p>Для разговора не нужны ни ключ, ни интернет. Нужен компьютер с достаточной памятью.</p></article></div>
+</section>
+
+<section class="get" id="get">
+  <div class="wide">
+    <h2>Готово за несколько минут</h2>
+    <ol><li><h3>Скачайте и запустите</h3><p>Один установщик для 64-битной Windows. Он пока не подписан, поэтому Windows может предупредить: «Подробнее», затем «Выполнить в любом случае».</p></li><li><h3>Выберите модель</h3><p>Первый запуск покажет каждый шаг и проверит модель, прежде чем сохранить.</p></li><li><h3>Поздоровайтесь</h3><p>В коротком знакомстве есть примеры, которые работают по-настоящему. Дальше JARVIS обновляется сам.</p></li></ol>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Скачать для Windows</a><span class="small" data-version></span></p>
+    <div class="code"><div><h3>macOS и Linux</h3><p>Из исходного кода, пока с прежним окном. Нужен Python 3.12 или новее.</p></div>
+    <div class="pre"><pre tabindex="0"><code id="cmd">git clone https://github.com/RustamovAkrom/JARVIS.git
+cd JARVIS
+python3 -m venv .venv
+.venv/bin/python setup.py</code></pre><button id="copy" class="quiet">Копировать</button></div></div>
+  </div>
+</section>
+
+<section class="wide band faq" id="faq">
+  <h2>Вопросы</h2>
+  <div><details open><summary>Это платно?</summary><p>JARVIS бесплатный. Некоторые модели берут плату за использование; у Gemini есть бесплатный тариф с лимитом, а модель на вашем компьютере ничего не стоит.</p></details><details><summary>Он всё время слушает?</summary><p>Только пока не спит, и это видно по капле. Нажмите на неё, чтобы выключить микрофон. С ключевым словом он спит, пока не услышит «Hey Jarvis», и распознаёт это сам компьютер.</p></details><details><summary>Может ли он что-нибудь испортить?</summary><p>Любая модель ошибается. Поэтому JARVIS спрашивает перед удалением, отправкой и закрытием, а Ctrl+Alt+F9 останавливает всё. Начните с «Спрашивать».</p></details><details><summary>Какой нужен компьютер?</summary><p>64-битная Windows и процессор с SSE4.1, такие почти все за последние десять лет. Микрофон полезен, но можно и писать. Модели на компьютере нужно больше памяти.</p></details><details><summary>Какие языки он знает?</summary><p>Окна есть на русском, узбекском и английском. На каких языках с ним можно говорить, зависит от модели.</p></details></div>
+</section>
+</main>
+<footer>
+  <div class="wide">
+    <div class="slot" data-orb="sleeping"><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div><h2>Он спит, пока вы не позовёте</h2><p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Скачать для Windows</a></p></div>
+    <p class="links"><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/user-guide.md">Руководство</a><a href="https://github.com/RustamovAkrom/JARVIS/releases">Все версии</a><a href="https://github.com/RustamovAkrom/JARVIS/issues">Сообщить о проблеме</a><a href="https://github.com/RustamovAkrom/JARVIS">GitHub</a><span>Автор: <a href="https://akrom-rustamov.vercel.app/">Akrom Rustamov</a>, MIT</span></p>
+  </div>
+</footer>
+<div id="note" role="alert" hidden></div>
+<script id="words" type="application/json">{"nav_try": "Попробовать", "nav_can": "Что умеет", "nav_safe": "Безопасность", "nav_models": "Модели", "nav_faq": "Вопросы", "listening": "Слушает", "thinking": "Думает", "speaking": "Говорит", "sleeping": "Спит", "ask_theme": "Смени тему", "ask_computer": "Покажи состояние компьютера", "ask_engine": "Объясни наглядно, как работает двигатель", "ask_screen": "Что сейчас у меня на экране?", "ask_remind": "Напомни через 10 секунд сделать перерыв", "ask_language": "Говори на другом языке", "ask_line": "Напишите свою просьбу", "ask_send": "Отправить", "say_hello": "Здравствуйте. Выберите просьбу или напишите свою.", "say_dark": "Готово, теперь темно. Попросите ещё раз, и я верну свет.", "say_light": "Готово, теперь светло. Попросите ещё раз, и станет темно.", "say_computer": "Вот что мне показывает браузер. Программа на компьютере знает ещё нагрузку, температуру и диски.", "say_engine": "Четыре такта, снова и снова. Нажмите на такт, чтобы остановиться на нём.", "say_screen": "Вы на странице JARVIS, в части «{part}». Окно {w} на {h} точек, вы просмотрели {n}% страницы.", "say_remind": "Хорошо, напомню. Пока осмотритесь.", "say_reminded": "Пора сделать перерыв. Посмотрите минуту в окно.", "say_language": "Здесь я говорю на трёх языках. Выберите:", "say_risky": "Сначала я бы спросил вас в окне с кнопкой. Здесь мне нечего удалять или отправлять.", "say_unknown": "В этой репетиции я знаю только просьбы рядом. Сама программа понимает ваши слова.", "pc_cores": "Потоков процессора", "pc_memory": "Память, не меньше", "pc_screen": "Экран", "pc_battery": "Батарея", "pc_net": "Интернет", "pc_time": "Местное время", "pc_online": "есть", "pc_offline": "нет", "gb": "ГБ", "st1": "Впуск", "st2": "Сжатие", "st3": "Рабочий ход", "st4": "Выпуск", "st1_p": "Левый клапан открыт. Поршень идёт вниз и втягивает воздух с топливом.", "st2_p": "Оба клапана закрыты. Поршень идёт вверх и сжимает смесь.", "st3_p": "Искра зажигает смесь. Горячий газ толкает поршень вниз: это и крутит колёса.", "st4_p": "Правый клапан открыт. Поршень идёт вверх и выталкивает сгоревший газ.", "go_on": "Продолжить", "off_p": "JARVIS отвечает и читает, но ничего не меняет.", "ask_p": "JARVIS работает за вас и спрашивает, прежде чем взять мышь и клавиатуру.", "on_p": "Один час JARVIS не спрашивает про мышь и клавиатуру, потом снова начинает спрашивать.", "yes": "можно", "asks": "спросит вас", "no": "нельзя", "get_h": "Готово за несколько минут", "copy": "Копировать", "copied": "Скопировано"}</script>
+<script type="module" src="../assets/site.js"></script>
+</body>
+</html>

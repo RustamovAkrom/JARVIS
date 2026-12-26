@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS, kompyuter uchun ovozli yordamchi</title>
+<meta name="description" content="Windows uchun ochiq kodli yordamchi. Gapiring yoki yozing: dasturlarni ochadi, ekranga qaraydi, jonli panellarni koʻrsatadi, chizib tushuntiradi va eslatadi.">
+<link rel="canonical" href="https://rustamovakrom.github.io/JARVIS/uz/">
+<link rel="alternate" hreflang="en" href="https://rustamovakrom.github.io/JARVIS/"><link rel="alternate" hreflang="ru" href="https://rustamovakrom.github.io/JARVIS/ru/"><link rel="alternate" hreflang="uz" href="https://rustamovakrom.github.io/JARVIS/uz/"><link rel="alternate" hreflang="x-default" href="https://rustamovakrom.github.io/JARVIS/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="JARVIS, kompyuter uchun ovozli yordamchi">
+<meta property="og:description" content="Windows uchun ochiq kodli yordamchi. Gapiring yoki yozing: dasturlarni ochadi, ekranga qaraydi, jonli panellarni koʻrsatadi, chizib tushuntiradi va eslatadi.">
+<meta property="og:url" content="https://rustamovakrom.github.io/JARVIS/uz/">
+<meta property="og:image" content="https://rustamovakrom.github.io/JARVIS/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Asosiy qismga oʻtish</a>
+<header class="top">
+  <a class="brand" href="#top">JARVIS</a>
+  <nav id="nav" aria-label="Menyu">
+    <a href="#try">Sinab koʻrish</a><a href="#can">Imkoniyatlar</a><a href="#safe">Xavfsizlik</a><a href="#models">Modellar</a><a href="#faq">Savollar</a>
+  </nav>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="Til"><a href=".././" hreflang="en" lang="en" data-lang="en" title="English">EN</a><a href="../ru/" hreflang="ru" lang="ru" data-lang="ru" title="Русский">RU</a><a href="../uz/" hreflang="uz" lang="uz" data-lang="uz" title="Oʻzbekcha" aria-current="true">UZ</a></div>
+    <button class="icon" id="theme" aria-label="Yorugʻ yoki qorongʻi mavzu" title="Yorugʻ yoki qorongʻi mavzu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></button>
+    <button class="icon burger" id="menu" aria-label="Menyu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<canvas id="orb" aria-hidden="true"></canvas>
+<main id="main">
+<section class="hero" id="top">
+  <div>
+    <h1>Kompyuteringizga ayting. U bajaradi.</h1>
+    <p class="lead">JARVIS ish stolingizda shisha tomchi boʻlib yashaydi. U tinglaydi, soʻrasangiz ekranga qaraydi, dasturlaringizda ishlaydi va natijani koʻrsatadi.</p>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Windows uchun yuklab olish</a><a class="quiet" href="https://github.com/RustamovAkrom/JARVIS">GitHubdagi kod</a></p>
+    <p class="small">Bepul, ochiq kod, MIT litsenziyasi<span data-version></span></p>
+  </div>
+  <div class="drop"><button class="slot" data-orb="listening" aria-label="Tomchini bosing"><img src="../assets/drop.webp" alt="" width="700" height="700"></button><p class="mood"><b data-mood>Tinglayapti</b><span>Tomchini bosing</span></p></div>
+</section>
+
+<section class="stage" id="try" aria-labelledby="try-h">
+  <div class="wide">
+    <div class="intro"><h2 id="try-h">Shu yerning oʻzida soʻrab koʻring</h2><p>Bu brauzeringizdagi kichik mashq, ortida model yoʻq. Lekin bu yerdagi ishlari haqiqiy: u shu sahifani oʻzgartiradi va brauzer bergan maʼlumotni oʻqiydi.</p></div>
+    <div class="play">
+      <div class="asks" id="asks"><button data-ask="theme">Mavzuni almashtir</button><button data-ask="computer">Kompyuter holatini koʻrsat</button><button data-ask="engine">Dvigatel qanday ishlashini chizib tushuntir</button><button data-ask="screen">Hozir ekranimda nima bor?</button><button data-ask="remind">10 soniyadan keyin tanaffusni eslat</button><button data-ask="language">Boshqa tilda gapir</button></div>
+      <div class="talk">
+        <div class="slot" data-orb="listening" data-stage><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+        <div class="card"><p class="you" id="you" hidden></p><p id="said" role="status">Salom. Soʻrovni tanlang yoki oʻzingiz yozing.</p><div id="shown"></div></div>
+        <form id="line"><input id="own" name="own" autocomplete="off" maxlength="160" placeholder="Oʻz soʻrovingizni yozing" aria-label="Oʻz soʻrovingizni yozing"><button aria-label="Yuborish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="can">
+  <h2>Oʻnta dastur oʻrniga bitta yordamchi</h2>
+  <div class="can"><article><h3>Dasturlaringizda ishlaydi</h3><p>Dastur va fayllarni ochadi, ovoz va yorugʻlikni oʻzgartiradi, ekrandagini tushuntiradi. Soʻrasangiz, oʻzi bosadi va yozadi.</p><q>Ovozni biroz pasaytir</q></article><article><h3>Oynalarda koʻrsatadi</h3><p>Ob-havo, kompyuter yuklamasi, disk xaritasi, zilzilalar globusi. Oynalarni surish, choʻzish va boshqalar ustiga mahkamlash mumkin.</p><q>Toshkentdagi ob-havoni koʻrsat</q></article><article><h3>Chizib tushuntiradi</h3><p>Gapira turib qadam-baqadam chizadi. Toʻxtating, orqaga qayting, soddarogʻini soʻrang. Topilgan rasm ostida manbasi yoziladi.</p><q>Menga koinot haqida viktorina oʻtkaz</q></article><article><h3>Eslab qoladi va eslatadi</h3><p>Oʻz vaqtida eslatadi, ishni har kuni takrorlaydi va siz bandligingizda uzoq ishni fonda bajaradi.</p><q>Har kuni ertalab soat 9 da ob-havoni aytib ber</q></article><article><h3>Yozadi va yuboradi</h3><p>Kompyuteringizdagi messenjerlarda yozadi, fayl biriktiradi va yuborishdan oldin soʻraydi. Matnni nusxalang, kursor yonida tuzatish va tarjima tugmalari chiqadi.</p><q>Annaga oxirgi yuklangan faylni yubor</q></article></div>
+  <div class="plugins"><h3>Qolgan hammasi uchun 49 ta plagin</h3><p class="names"><span>Live Panels</span> <span>Weather Dashboard</span> <span>Disk Map</span> <span>Planet Watch</span> <span>God&#x27;s Eye View</span> <span>Network Radar</span> <span>Holo Desk</span> <span>Gmail Control</span> <span>Google Calendar</span> <span>Telegram Remote</span> <span>WhatsApp Call</span> <span>Notification Reader</span> <span>GitHub Sentinel</span> <span>Screen Agent</span> <span>Code Helper</span> <span>Project Builder</span> <span>Excel Writer</span> <span>Document Review</span> <span>Obsidian Vault</span> <span>Pomodoro</span> <span>Spaced Repetition</span> <span>Shopping List</span> <span>Water Reminder</span> <span>Posture Guard</span> <span>Push-up Counter</span> <span>Gesture Control</span> <span>Video Summarizer</span> <span>Media Downloader</span> <span>YouTube Controller</span> <span>Flight Finder</span> <span>Shop Assistant</span> <span>Smart Light</span> <span>Printer Control</span> </p><p><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/plugins.md">Barcha plaginlar va ularga nima kerakligi</a></p></div>
+</section>
+
+<section class="safe" id="safe">
+  <div class="wide">
+    <div class="rule">
+      <h2>Unga nima mumkinligini siz hal qilasiz</h2><p>Butun kompyuter uchun bitta sozlama. Sinab koʻring:</p>
+      <div class="pick" id="pick" role="radiogroup" aria-label="Unga nima mumkinligini siz hal qilasiz">
+        <label><input type="radio" name="control" value="off"><span>Oʻchiq</span></label><label><input type="radio" name="control" value="ask" checked><span>Soʻrash</span></label><label><input type="radio" name="control" value="on"><span>Hammasiga ruxsat</span></label>
+      </div>
+      <p id="means" aria-live="polite">JARVIS siz uchun ishlaydi va sichqoncha bilan klaviaturani olishdan oldin soʻraydi.</p>
+      <ul id="rights"><li><span>Koʻrish va bilish</span><b data-right="1" class="yes">mumkin</b></li><li><span>Dastur va saytlarni ochish</span><b data-right="2" class="yes">mumkin</b></li><li><span>Fayllarni yaratish va oʻzgartirish</span><b data-right="3" class="yes">mumkin</b></li><li><span>Sichqoncha, klaviatura va almashish buferi</span><b data-right="4" class="asks">sizdan soʻraydi</b></li><li><span>Yuborish, oʻchirish, yopish, kompyuterni oʻchirish</span><b data-right="5" class="asks">sizdan soʻraydi</b></li></ul>
+    </div>
+    <div class="slot" data-orb="muted" data-safe><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div class="two">
+      <div><p class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd></p><h3>Hammasini darhol toʻxtatadi</h3><p>Windowsda, istalgan dasturda. Sizning qoʻlingiz doim ustun.</p></div>
+      <div><h3>Sizda nima qoladi</h3><p>Sozlamalar, suhbatlar va xotira kompyuteringizda saqlanadi, model kalitlarini Windows himoya qiladi. Bulutli modelda aytgan va koʻrsatganlaringiz oʻsha xizmatga boradi. Kompyuterdagi modelda bormaydi.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wide band" id="models">
+  <h2>Kim javob berishini tanlang</h2>
+  <div class="models"><article><p class="note">Tavsiya etamiz</p><h3>Google Gemini</h3><p>Oʻzi eshitadi va gapiradi, eng tez javob beradi. Kalit kerak, cheklovli bepul tarifi bor.</p></article><article><p class="note">Oʻz kalitingiz bilan</p><h3>ChatGPT, Claude, Grok, DeepSeek</h3><p>Shuningdek Groq, OpenRouter, Mistral va OpenAI formatidagi boshqa xizmatlar. Nutqni kompyuteringiz taniydi.</p></article><article><p class="note">Oʻz kompyuteringizda</p><h3>Ollama, LM Studio</h3><p>Suhbat uchun kalit ham, internet ham kerak emas. Xotirasi yetarli kompyuter kerak.</p></article></div>
+</section>
+
+<section class="get" id="get">
+  <div class="wide">
+    <h2>Bir necha daqiqada tayyor</h2>
+    <ol><li><h3>Yuklab oling va ishga tushiring</h3><p>64 bitli Windows uchun bitta oʻrnatuvchi. U hali imzolanmagan, Windows ogohlantirishi mumkin: “Batafsil”, soʻng “Baribir ishga tushirish”.</p></li><li><h3>Modelni tanlang</h3><p>Birinchi ishga tushirish har qadamni koʻrsatadi va modelni saqlashdan oldin sinab koʻradi.</p></li><li><h3>Salom bering</h3><p>Qisqa tanishuvda haqiqatan ishlaydigan misollar bor. Keyin JARVIS oʻzi yangilanadi.</p></li></ol>
+    <p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Windows uchun yuklab olish</a><span class="small" data-version></span></p>
+    <div class="code"><div><h3>macOS va Linux</h3><p>Manba koddan, hozircha avvalgi oyna bilan. Python 3.12 yoki yangiroq kerak.</p></div>
+    <div class="pre"><pre tabindex="0"><code id="cmd">git clone https://github.com/RustamovAkrom/JARVIS.git
+cd JARVIS
+python3 -m venv .venv
+.venv/bin/python setup.py</code></pre><button id="copy" class="quiet">Nusxalash</button></div></div>
+  </div>
+</section>
+
+<section class="wide band faq" id="faq">
+  <h2>Savollar</h2>
+  <div><details open><summary>Bu pullikmi?</summary><p>JARVIS bepul. Ayrim modellar sarfga qarab pul oladi; Geminining cheklovli bepul tarifi bor, kompyuteringizdagi model esa bepul.</p></details><details><summary>U doim tinglaydimi?</summary><p>Faqat uygʻoqligida, bu tomchidan koʻrinadi. Mikrofonni oʻchirish uchun uni bosing. Uygʻotuvchi soʻz bilan u “Hey Jarvis”ni eshitguncha uxlaydi, buni kompyuterning oʻzi taniydi.</p></details><details><summary>U biror narsani buzib qoʻyishi mumkinmi?</summary><p>Har qanday model xato qiladi. Shuning uchun JARVIS oʻchirish, yuborish va yopishdan oldin soʻraydi, Ctrl+Alt+F9 esa hammasini toʻxtatadi. “Soʻrash”dan boshlang.</p></details><details><summary>Qanday kompyuter kerak?</summary><p>64 bitli Windows va SSE4.1 li protsessor, soʻnggi oʻn yildagilarning deyarli hammasida bor. Mikrofon foydali, lekin yozish ham yetarli. Kompyuterdagi modelga koʻproq xotira kerak.</p></details><details><summary>U qaysi tillarni biladi?</summary><p>Oynalari oʻzbek, rus va ingliz tillarida. U bilan qaysi tillarda gaplashish mumkinligi modelga bogʻliq.</p></details></div>
+</section>
+</main>
+<footer>
+  <div class="wide">
+    <div class="slot" data-orb="sleeping"><img src="../assets/drop.webp" alt="" width="700" height="700" loading="lazy"></div>
+    <div><h2>Siz chaqirguncha u uxlaydi</h2><p class="actions"><a class="go" data-download href="https://github.com/RustamovAkrom/JARVIS/releases/latest">Windows uchun yuklab olish</a></p></div>
+    <p class="links"><a href="https://github.com/RustamovAkrom/JARVIS/blob/main/docs/user-guide.md">Qoʻllanma</a><a href="https://github.com/RustamovAkrom/JARVIS/releases">Barcha versiyalar</a><a href="https://github.com/RustamovAkrom/JARVIS/issues">Muammo haqida xabar berish</a><a href="https://github.com/RustamovAkrom/JARVIS">GitHub</a><span>Muallif: <a href="https://akrom-rustamov.vercel.app/">Akrom Rustamov</a>, MIT</span></p>
+  </div>
+</footer>
+<div id="note" role="alert" hidden></div>
+<script id="words" type="application/json">{"nav_try": "Sinab koʻrish", "nav_can": "Imkoniyatlar", "nav_safe": "Xavfsizlik", "nav_models": "Modellar", "nav_faq": "Savollar", "listening": "Tinglayapti", "thinking": "Oʻylayapti", "speaking": "Gapiryapti", "sleeping": "Uxlayapti", "ask_theme": "Mavzuni almashtir", "ask_computer": "Kompyuter holatini koʻrsat", "ask_engine": "Dvigatel qanday ishlashini chizib tushuntir", "ask_screen": "Hozir ekranimda nima bor?", "ask_remind": "10 soniyadan keyin tanaffusni eslat", "ask_language": "Boshqa tilda gapir", "ask_line": "Oʻz soʻrovingizni yozing", "ask_send": "Yuborish", "say_hello": "Salom. Soʻrovni tanlang yoki oʻzingiz yozing.", "say_dark": "Tayyor, endi qorongʻi. Yana soʻrasangiz, yorugʻini qaytaraman.", "say_light": "Tayyor, endi yorugʻ. Yana soʻrasangiz, qorongʻi boʻladi.", "say_computer": "Brauzer menga shularni koʻrsatadi. Kompyuterdagi dastur yuklama, harorat va disklarni ham biladi.", "say_engine": "Toʻrt takt, qayta va qayta. Toʻxtash uchun taktni bosing.", "say_screen": "Siz JARVIS sahifasidasiz, “{part}” qismida. Oyna {w} ga {h} nuqta, sahifaning {n}% ini koʻrdingiz.", "say_remind": "Yaxshi, eslataman. Hozircha sahifani koʻring.", "say_reminded": "Tanaffus vaqti. Bir daqiqa derazadan tashqariga qarang.", "say_language": "Bu yerda uch tilda gapiraman. Tanlang:", "say_risky": "Avval tugmali oynada soʻragan boʻlardim. Bu yerda oʻchiradigan yoki yuboradigan narsa yoʻq.", "say_unknown": "Bu mashqda faqat yonimdagi soʻrovlarni bilaman. Dasturning oʻzi soʻzlaringizni tushunadi.", "pc_cores": "Protsessor oqimlari", "pc_memory": "Xotira, kamida", "pc_screen": "Ekran", "pc_battery": "Batareya", "pc_net": "Internet", "pc_time": "Mahalliy vaqt", "pc_online": "bor", "pc_offline": "yoʻq", "gb": "GB", "st1": "Soʻrish", "st2": "Siqish", "st3": "Ish yurishi", "st4": "Chiqarish", "st1_p": "Chap klapan ochiq. Porshen pastga tushib, havo bilan yoqilgʻini soʻradi.", "st2_p": "Ikkala klapan yopiq. Porshen koʻtarilib, aralashmani siqadi.", "st3_p": "Uchqun aralashmani yoqadi. Qizigan gaz porshenni pastga itaradi: gʻildiraklarni shu aylantiradi.", "st4_p": "Oʻng klapan ochiq. Porshen koʻtarilib, yongan gazni chiqarib yuboradi.", "go_on": "Davom etish", "off_p": "JARVIS javob beradi va oʻqiydi, hech narsani oʻzgartirmaydi.", "ask_p": "JARVIS siz uchun ishlaydi va sichqoncha bilan klaviaturani olishdan oldin soʻraydi.", "on_p": "Bir soat davomida JARVIS sichqoncha va klaviatura haqida soʻramaydi, keyin yana soʻraydi.", "yes": "mumkin", "asks": "sizdan soʻraydi", "no": "mumkin emas", "get_h": "Bir necha daqiqada tayyor", "copy": "Nusxalash", "copied": "Nusxalandi"}</script>
+<script type="module" src="../assets/site.js"></script>
+</body>
+</html>
