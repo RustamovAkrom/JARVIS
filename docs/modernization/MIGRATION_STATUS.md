@@ -113,6 +113,7 @@ Defects found and fixed in Phase 2:
 | B84 | "The updates could not be checked": GitHub answers 60 questions an hour for one address, which others may share | When it refuses, the files of the latest release are asked, which have no such limit: `core/update_service.py`, `update.rs`; tests, and tried with GitHub while the limit was spent |
 | B85 | The checks on GitHub waited for computers with macOS, ran everything twice, and a release was built from nothing each time | One run for a pull request, 8 jobs instead of 16 with 2 on macOS instead of 5, every pair of system and Python by hand; dependencies of Rust and the NumPy of the installer are kept; installer and tests at the same time |
 | B86 | Stopping plugins could report a worker as still running when the thread of the plugin reaped it first (Linux, macOS) | `core/plugin_isolation.py` looks again until the deadline; a test |
+| B87 | Version 2.0.0 was built but not published: GitHub had no computer with macOS. Running only the failed jobs again would not have found the installer, whose name held the number of the attempt | macOS is shown and holds nothing up; the name stays the same (`release.yml`, `tests.yml`) |
 
 **Which profiles take over older data**
 

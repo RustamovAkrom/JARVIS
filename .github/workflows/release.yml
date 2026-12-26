@@ -3,6 +3,7 @@ run-name: Release / ${{ github.ref_name }} / ${{ github.event_name }}
 
 # Every change on main becomes a release: all tests and, at the same time, one
 # installer with the window and the core; publication only when both succeeded.
+# macOS is tested too, but does not hold up a program for Windows.
 # Installed copies find it by themselves.
 on:
   push:
@@ -38,6 +39,17 @@ jobs:
     name: Cross-platform test suite
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/tests.yml
+    with:
+      macos: without
+
+  # GitHub often has no computer with macOS for a long time. The installer is for
+  # Windows, so this is shown, but publication does not wait for it.
+  macos:
+    name: macOS, shown only
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/tests.yml
+    with:
+      macos: only
 
   package:
     name: Build and validate Windows distribution
@@ -170,8 +182,11 @@ jobs:
       - name: Upload Windows build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Windows-${{ steps.release.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: JARVIS-Windows-${{ steps.release.outputs.version }}-${{ github.run_id }}
           path: release/*
+          # The name stays the same when failed jobs are run again, so that
+          # publication finds what was built before.
+          overwrite: true
           if-no-files-found: error
           retention-days: 30
 
@@ -198,7 +213,7 @@ jobs:
       - name: Download validated release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: JARVIS-Windows-${{ needs.package.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: JARVIS-Windows-${{ needs.package.outputs.version }}-${{ github.run_id }}
           path: release
 
       - name: Validate downloaded release artifacts

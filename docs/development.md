@@ -109,10 +109,11 @@ Started by hand (**Actions → Tests → Run workflow**) it covers Python 3.12, 
 
 `release.yml` makes a release from every change on `main`, except when only documents changed (`*.md`, `docs/`, `LICENSE`).
 
-1. The tests and the installer run at the same time. If one of them fails, nothing is published.
+1. The tests and the installer run at the same time. If one of them fails, nothing is published. Only macOS is an exception: it is tested and shown, but GitHub often has no computer for it, and the installer is for Windows.
 2. The version is the one in `pyproject.toml` when it was raised, otherwise the last released one plus a patch (`tools/release_version.py`).
 3. PyInstaller freezes the core, Cargo builds the window, and Velopack packs both into one installer. Before that, the window has to start the core and hear from it.
-4. The release gets `JARVIS-stable-Setup.exe`, the packages for updates and `SHA256SUMS.txt`.
+4. **Re-run failed jobs** on the page of the run goes on with the installer that was already built.
+5. The release gets `JARVIS-stable-Setup.exe`, the packages for updates and `SHA256SUMS.txt`.
 
 Installed copies find it [by themselves](user-guide.md#updates). The installer is not signed yet.
 

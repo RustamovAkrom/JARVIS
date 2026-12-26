@@ -5,6 +5,11 @@ run-name: Tests / ${{ github.ref_name }} / ${{ github.event_name }}
 # A push to a branch does not: it would only repeat what its pull request does.
 on:
   workflow_call:
+    inputs:
+      macos:
+        description: Nothing for every system, "only" or "without"
+        type: string
+        default: ""
   pull_request:
     branches:
       - main
@@ -14,7 +19,7 @@ on:
 
 # New commits supersede stale test runs for the same branch.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}-${{ inputs.macos }}
   cancel-in-progress: true
 
 permissions:
@@ -30,7 +35,10 @@ jobs:
       # Every system, and the oldest and the newest Python. Few computers with
       # macOS are free, so each one counts. Started by hand it is every pair.
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: >-
+          ${{ fromJSON(inputs.macos == 'only' && '["macos-latest"]'
+          || inputs.macos == 'without' && '["windows-latest", "ubuntu-latest"]'
+          || '["windows-latest", "ubuntu-latest", "macos-latest"]') }}
         python-version: ["3.12", "3.13", "3.14"]
         every:
           - ${{ github.event_name == 'workflow_dispatch' }}
@@ -97,6 +105,7 @@ jobs:
 
   pyside6-compatibility:
     name: PySide6 compatibility / Ubuntu / Python 3.14
+    if: inputs.macos != 'only'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -133,10 +142,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - windows-latest
-          - ubuntu-latest
-          - macos-latest
+        os: >-
+          ${{ fromJSON(inputs.macos == 'only' && '["macos-latest"]'
+          || inputs.macos == 'without' && '["windows-latest", "ubuntu-latest"]'
+          || '["windows-latest", "ubuntu-latest", "macos-latest"]') }}
     # Smaller and quicker to keep; nobody debugs this copy.
     env:
       CARGO_INCREMENTAL: "0"
