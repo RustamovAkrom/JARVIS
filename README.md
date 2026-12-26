@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests — main"></a>
+  <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml?query=branch%3Amain"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/release.yml/badge.svg?branch=main" alt="Tests and release — main"></a>
   <a href="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml?query=branch%3Aglm-ui-ux-modernization"><img src="https://github.com/RustamovAkrom/JARVIS/actions/workflows/tests.yml/badge.svg?branch=glm-ui-ux-modernization" alt="Tests — glm-ui-ux-modernization"></a>
   <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
   <img src="https://img.shields.io/badge/UI-PyQt6-41CD52?logo=qt&logoColor=white" alt="PyQt6">
@@ -353,13 +353,13 @@ The current Windows x64 release requires an x86-64 processor with **SSE4.1** bec
 | Linux X11 / Xorg | Source installation supported. | Desktop automation depends on the graphical session and utilities available on the distribution. |
 | Linux Wayland | Source application can run with limitations. | Wayland restricts cross-application capture, synthetic input and window control for security reasons. |
 
-Python **3.14** is the development and Windows release version. Python **3.12–3.14** are covered by the compatibility test matrix. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
+Python **3.14** is the development and Windows release version. Python **3.12–3.14** are covered by the compatibility test matrix started by hand. The current release workflow packages the Windows application; macOS and Linux users should follow the source installation path.
 
 ## Installation
 
 ### Requirements
 
-- Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI currently covers 3.12, 3.13 and 3.14).
+- Python 3.12 or newer (Python 3.14 is the recommended development and release version; CI covers 3.12 and 3.14, and 3.13 when started by hand).
 - Windows, macOS or Linux.
 - Internet access for initial dependency/browser installation and hosted AI services.
 - A Gemini API key for the default Gemini Live engine.
@@ -468,7 +468,7 @@ Back up the active profile to preserve settings, credentials, memory, conversati
 
 ### Development environment
 
-Use Python 3.14 for development and create a virtual environment using the installation steps above. The compatibility floor is Python 3.12; CI tests 3.12, 3.13 and 3.14. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
+Use Python 3.14 for development and create a virtual environment using the installation steps above. The compatibility floor is Python 3.12; CI tests 3.12 and 3.14, and 3.13 when started by hand. The project uses `requirements.txt` for the platform-aware setup path and `pyproject.toml` for project metadata and dependency declarations.
 
 ### Run tests
 
@@ -487,7 +487,7 @@ $env:QT_QPA_PLATFORM = "offscreen"
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q tests
 ```
 
-CI runs the test suite on Windows, Ubuntu and macOS with Python 3.12, 3.13 and 3.14. A separate compatibility job verifies the optional PySide6 Qt binding on Python 3.14. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
+CI runs the test suite on Windows, Ubuntu and macOS with Python 3.14, and on Ubuntu with 3.12, once for each pull request and before every release. Started by hand (Actions → Tests → Run workflow) it covers Python 3.12, 3.13 and 3.14 on all three. A separate compatibility job verifies the optional PySide6 Qt binding on Python 3.14. Some tests mock hardware, audio devices, cameras, network services or user configuration; passing tests do not replace validation on real hardware.
 
 ### Add a built-in action
 
@@ -520,7 +520,7 @@ A plugin declares a `PLUGIN` definition and exposes a `run(parameters, ...)` han
 The stable release workflow is defined in `.github/workflows/release.yml`.
 
 - Every change on `main` becomes a release, except changes of documents only.
-- All tests on Windows, Ubuntu and macOS must pass first. If one fails, nothing is published.
+- All tests on Windows, Ubuntu and macOS must pass first. If one fails, nothing is published. The installer is built at the same time, and a pull request builds it only when it changes how the installer is made.
 - The version is that of `pyproject.toml` when it was raised, otherwise the last released one plus a patch (`tools/release_version.py`).
 - One `Setup.exe` holds both parts: the window (`JARVIS.exe`, Rust) and the core (`jarvis-core.exe`, Python with everything it needs). Before it is packed, the window has to start the core and hear from it.
 - The package uses PyInstaller and Velopack. A SHA-256 manifest is published with the release.

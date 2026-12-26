@@ -297,6 +297,25 @@ def test_repeated_plugin_runs_do_not_leave_active_workers(tmp_path):
     } == existing_children
 
 
+def test_shutdown_waits_for_a_worker_that_another_thread_reaps(monkeypatch):
+    class Reaped:
+        """join() returns at once, but the end is seen only a little later."""
+
+        looks = 0
+
+        def is_alive(self):
+            self.looks += 1
+            return self.looks < 8
+
+        def join(self, timeout=None):
+            pass
+
+        terminate = kill = join
+
+    monkeypatch.setattr("core.plugin_isolation._active_workers", {Reaped()})
+    assert shutdown_plugin_workers(timeout=2)
+
+
 def test_shutdown_terminates_an_active_plugin_worker(tmp_path):
     plugin = tmp_path / "shutdown_plugin.py"
     plugin.write_text(

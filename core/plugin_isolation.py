@@ -235,12 +235,16 @@ def shutdown_plugin_workers(timeout: float = 2.5) -> bool:
                     pass
 
             # Reap workers using the remaining shared deadline.
+            # The thread that runs the plugin waits for the same process. When
+            # it is the one that reaps it, join() here returns while is_alive()
+            # is still true for a moment, so one look is not enough.
             for process in workers:
-                if not process.is_alive():
-                    continue
-                remaining = max(0.0, deadline - time.monotonic())
-                if remaining:
-                    process.join(remaining)
+                while process.is_alive():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    process.join(min(remaining, 0.05))
+                    time.sleep(0.001)
 
             return all(not process.is_alive() for process in workers)
         finally:

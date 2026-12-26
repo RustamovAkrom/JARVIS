@@ -131,7 +131,9 @@ def test_what_is_missing_is_installed_after_a_question(settings, monkeypatch):
     ran = []
 
     def run(command, **_):
-        ran.append(command)
+        # The system monitor of another test may still ask its own programs.
+        if command[0] == sys.executable:
+            ran.append(command)
         return subprocess.CompletedProcess(command, 0, b"")
 
     monkeypatch.setattr(settings_models, "find_spec", lambda name: None)

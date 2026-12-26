@@ -1,15 +1,10 @@
 name: Tests
 run-name: Tests / ${{ github.ref_name }} / ${{ github.event_name }}
 
+# A pull request runs this once, and release.yml runs it before every release.
+# A push to a branch does not: it would only repeat what its pull request does.
 on:
   workflow_call:
-  push:
-    branches:
-      - main
-      - v2
-      - integration/mark-lix-features
-      - glm-ui-ux-modernization
-      - modernization/v2
   pull_request:
     branches:
       - main
@@ -32,12 +27,17 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Every system, and the oldest and the newest Python. Few computers with
+      # macOS are free, so each one counts. Started by hand it is every pair.
       matrix:
-        os:
-          - windows-latest
-          - ubuntu-latest
-          - macos-latest
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.12", "3.13", "3.14"]
+        every:
+          - ${{ github.event_name == 'workflow_dispatch' }}
+        exclude:
+          - { every: false, python-version: "3.13" }
+          - { every: false, python-version: "3.12", os: windows-latest }
+          - { every: false, python-version: "3.12", os: macos-latest }
 
     steps:
       - name: Check out repository
@@ -84,6 +84,15 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests
 
+      # The core must also work where Qt is not installed.
+      - name: Hold a conversation with a fake model, without Qt
+        if: matrix.python-version == '3.14'
+        shell: bash
+        run: |
+          python -m pip uninstall -y $(python -m pip list --format=freeze | grep -i "^pyqt6" | cut -d= -f1)
+          python -c "import importlib.util as u; assert not u.find_spec('PyQt6')"
+          python -m pytest -q tests/test_headless_core.py tests/test_console_interface.py tests/test_ipc_gateway.py
+
   pyside6-compatibility:
     name: PySide6 compatibility / Ubuntu / Python 3.14
     runs-on: ubuntu-latest
@@ -115,38 +124,6 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests/test_qt_pyside6_subprocess.py tests/test_qt_widgets_compat.py tests/test_qt_multimedia_import.py
 
-  core-without-qt:
-    name: Core without Qt / ${{ matrix.os }} / Python 3.14
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - windows-latest
-          - ubuntu-latest
-          - macos-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: requirements.txt
-
-      - name: Install project dependencies except Qt
-        shell: bash
-        run: |
-          grep -vi "^pyqt6" requirements.txt > requirements-core.txt
-          python -m pip install -r requirements-core.txt pytest
-          python -c "import importlib.util as u; assert not u.find_spec('PyQt6')"
-
-      - name: Hold a conversation with a fake model
-        run: python -m pytest -q tests/test_headless_core.py tests/test_console_interface.py tests/test_ipc_gateway.py
-
   desktop-client:
     name: Rust client / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -158,6 +135,10 @@ jobs:
           - windows-latest
           - ubuntu-latest
           - macos-latest
+    # Smaller and quicker to keep; nobody debugs this copy.
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     defaults:
       run:
         working-directory: desktop
@@ -167,6 +148,20 @@ jobs:
 
       - name: Install the Rust toolchain
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update && rustup default stable
+
+      - name: Ask for the version of Rust
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the built dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/target
+          key: rust-tests-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('desktop/Cargo.lock') }}
 
       - name: Install Linux window system libraries
         if: runner.os == 'Linux'

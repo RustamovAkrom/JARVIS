@@ -1,15 +1,27 @@
 name: Release
 run-name: Release / ${{ github.ref_name }} / ${{ github.event_name }}
 
-# Every change on main becomes a release: all tests, then one installer with the
-# window and the core, then publication. Installed copies find it by themselves.
+# Every change on main becomes a release: all tests and, at the same time, one
+# installer with the window and the core; publication only when both succeeded.
+# Installed copies find it by themselves.
 on:
   push:
     branches: [main]
     # Words alone are no reason to update anybody.
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  # A pull request tries the installer only when it changes how that is made.
   pull_request:
     branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - JARVIS.spec
+      - pyproject.toml
+      - requirements.txt
+      - tools/build_release.py
+      - tools/release_version.py
+      - desktop/Cargo.lock
+      - "desktop/**/Cargo.toml"
+      - "desktop/**/build.rs"
   workflow_dispatch:
 
 # One release after another, so that two never take the same number. A build that
@@ -29,16 +41,12 @@ jobs:
 
   package:
     name: Build and validate Windows distribution
-    needs: tests
     permissions:
       contents: read
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       should_publish: ${{ steps.release.outputs.should_publish }}
-    if: >-
-      always() &&
-      (github.event_name == 'pull_request' || needs.tests.result == 'success')
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -47,6 +55,20 @@ jobs:
 
       - name: Install the Rust toolchain
         run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
+      - name: Ask for the version of Rust
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the built dependencies of the window
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/target
+          key: rust-release-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('desktop/Cargo.lock') }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -78,13 +100,24 @@ jobs:
             echo "should_publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
+      # NumPy's default x86-64 baseline is x86-64-v2 (SSE4.1/SSE4.2).
+      # Build on a clean Windows runner with no SIMD baseline while keeping
+      # NumPy's runtime-dispatched kernels enabled. The key names all of it.
+      - name: Keep the NumPy built here
+        id: numpy
+        uses: actions/cache@v6
+        with:
+          path: wheels
+          key: numpy-2.5.5-cp314-win-x64-no-baseline
+
+      - name: Build NumPy
+        if: steps.numpy.outputs.cache-hit != 'true'
+        run: python -m pip wheel --no-deps --no-binary=numpy --config-settings=setup-args=-Dcpu-baseline=none -w wheels "numpy==2.5.5"
+
       - name: Install application dependencies
         run: |
           python -m pip install --upgrade pip
-          # NumPy's default x86-64 baseline is x86-64-v2 (SSE4.1/SSE4.2).
-          # Build on a clean Windows runner with no SIMD baseline while keeping
-          # NumPy's runtime-dispatched kernels enabled.
-          python -m pip install --no-binary=numpy --config-settings=setup-args=-Dcpu-baseline=none "numpy==2.5.5"
+          python -m pip install --no-index --no-deps --find-links wheels "numpy==2.5.5"
           python -m pip install -r requirements.txt
           python -c "import numpy as np; assert np.__version__ == '2.5.5', np.__version__; print('Release NumPy:', np.__version__); np.show_runtime()"
 
@@ -144,8 +177,9 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: package
+    needs: [tests, package]
     if: >-
+      needs.tests.result == 'success' &&
       needs.package.result == 'success' &&
       needs.package.outputs.should_publish == 'true' &&
       github.ref == 'refs/heads/main' &&
