@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 13;
+pub const MINOR: i64 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -260,6 +260,18 @@ pub enum RecordPage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GroupMark {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "on")]
+    On,
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "problem")]
+    Problem,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordMark {
     #[serde(rename = "none")]
     None,
@@ -431,6 +443,11 @@ pub struct SettingGroup {
     pub folded: bool,
     pub headed: bool,
     pub settings: Vec<Setting>,
+    pub shelf: String,
+    pub state: String,
+    pub mark: GroupMark,
+    pub icon: String,
+    pub steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -438,6 +455,7 @@ pub struct SettingPage {
     pub id: String,
     pub title: String,
     pub groups: Vec<SettingGroup>,
+    pub shelves: Vec<Choice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -629,6 +647,13 @@ pub enum Command {
         act: CopiedAct,
         text: String,
     },
+    /// The person gave JARVIS these files, with what is to be done with them or
+    /// without a word.
+    #[serde(rename = "files.give")]
+    GiveFiles {
+        paths: Vec<String>,
+        text: String,
+    },
     /// Ask for the first start, in this language. The answer is `setup.shown`.
     #[serde(rename = "setup.open")]
     OpenSetup {
@@ -799,6 +824,16 @@ pub enum Event {
     #[serde(rename = "windows.asked")]
     WindowsAsked {
         act: WindowsAct,
+    },
+    /// Something of JARVIS fills the screen and has an orb of its own there: the
+    /// window goes into it, and comes back out of it at the end. The middle of that
+    /// orb and its radius are in points of the screen.
+    #[serde(rename = "stage")]
+    StageShown {
+        open: bool,
+        x: i64,
+        y: i64,
+        radius: i64,
     },
     /// How the last button went. The new list came before this.
     #[serde(rename = "records.told")]

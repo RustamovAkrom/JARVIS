@@ -93,9 +93,15 @@ def _page(page: Page) -> m.SettingPage:
                 folded=group.folded,
                 headed=group.headed,
                 settings=[message(one) for one in group.settings],
+                shelf=group.shelf,
+                state=group.state[:1000],
+                mark=group.mark,
+                icon=group.icon[:200],
+                steps=[step[:5000] for step in group.steps],
             )
             for group in page.groups
         ],
+        shelves=[m.Choice(value=v, label=label) for v, label in page.shelves],
     )
 
 
@@ -162,9 +168,10 @@ class RemoteUi(ConsoleUi):
         return self._new
 
     def core_started(self) -> None:
-        from core import trust
+        from core import situation, trust
 
         trust.listen(lambda labels, _: self._gateway.emit(m.Trusted(labels=labels)))
+        situation.watch_stage(self._show_stage)
         self._started = True
         if self._new:  # what the window was told is from before the setup
             with self._gateway.lock:
@@ -265,6 +272,30 @@ class RemoteUi(ConsoleUi):
                 if not self._copied.work(act, text):
                     raise CommandError("failed", _t("Three texts are being worked on."))
 
+            case m.GiveFiles(paths=paths, text=text):
+                self._not_locked()
+                self._take_files(paths, text)
+
+    def _take_files(self, paths: list[str], text: str) -> None:
+        """From now on "the file" is the first of these. The model is told where
+        they are; nothing in them is read before the person asks for it."""
+        given = [path for path in map(Path, paths) if path.exists()]
+        if not given:
+            raise CommandError("not_found", _t("The file is no longer there."))
+        self.current_file = next((str(p) for p in given if p.is_file()), None)
+        names = ", ".join(path.name for path in given)
+        listed = "\n".join(f"- {path}" for path in given)
+        text = text.strip()
+        wish = (
+            f"The user says about them: {text}"
+            if text
+            else "In one short sentence, say that you have them and ask what to do."
+        )
+        self.write_chat_log(f"You: {f'{text}\n' if text else ''}📎 {names}")
+        self.on_text_command(
+            f"[FILES] The user gave you:\n{listed}\n{wish}", self.active_chat_id
+        )
+
     def _not_locked(self) -> None:
         if self.auth_locked:
             raise CommandError("locked", "JARVIS is locked.")
@@ -306,6 +337,9 @@ class RemoteUi(ConsoleUi):
 
     def arrange_windows(self, act: str) -> bool:
         return self._gateway.emit(m.WindowsAsked(act=act))
+
+    def _show_stage(self, open_: bool, x: int, y: int, radius: int) -> None:
+        self._gateway.emit(m.StageShown(open=open_, x=x, y=y, radius=radius))
 
     def restore_window(self) -> None:
         self._gateway.emit(m.WindowsAsked(act="show"))

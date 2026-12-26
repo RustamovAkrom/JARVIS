@@ -9,7 +9,7 @@ import threading
 import urllib.parse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Callable
 
 
 @dataclass(slots=True)
@@ -322,6 +322,37 @@ def discover_mcp_oauth(resource_url: str) -> dict[str, Any]:
     }
 
 
+def register_client(
+    registration_url: str, redirect_uri: str, scopes: list[str], methods=()
+) -> tuple[str, str]:
+    """Introduce JARVIS to a server that takes new programs by itself (RFC 7591),
+    so that nobody has to make a client ID by hand. Its id, and its secret or ""."""
+    import httpx
+
+    _validate_metadata_url(registration_url)
+    _validate_redirect_uri(redirect_uri)
+    public = not methods or "none" in methods
+    asked = {
+        "client_name": "JARVIS",
+        "redirect_uris": [redirect_uri],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none" if public else "client_secret_post",
+    }
+    if scopes:
+        asked["scope"] = " ".join(_validate_scopes(scopes))
+    try:
+        response = httpx.post(registration_url, json=asked, timeout=30)
+        response.raise_for_status()
+        given = response.json()
+    except Exception:
+        raise RuntimeError("This app did not accept JARVIS; try again later") from None
+    id = given.get("client_id") if isinstance(given, dict) else None
+    if not isinstance(id, str) or not 0 < len(id) <= 1024:
+        raise RuntimeError("This app did not accept JARVIS; try again later")
+    return id, str(given.get("client_secret") or "")
+
+
 def exchange_code(
     config: OAuthConfig, code: str, verifier: str, redirect_uri: str
 ) -> dict[str, Any]:
@@ -398,9 +429,16 @@ def refresh_tokens(config: OAuthConfig, refresh_token: str) -> dict[str, Any]:
 
 
 def authorize(
-    config: OAuthConfig, *, timeout: float = 180, open_browser: bool = True
+    config: OAuthConfig,
+    *,
+    timeout: float = 180,
+    open_browser: bool = True,
+    register: Callable[[str], tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Run PKCE authorization in the user's browser and return token response."""
+    """Run PKCE authorization in the user's browser and return token response.
+
+    ``register`` gets the address to come back to, which is known only now, and
+    gives the client ID and secret for it; they are left in ``config``."""
     _validate_metadata_url(config.authorization_url)
     _validate_metadata_url(config.token_url)
     import webbrowser
@@ -410,8 +448,10 @@ def authorize(
     verifier, challenge = create_pkce()
     state.verifier = verifier
     config.redirect_uri = state.redirect_uri
-    url = build_authorization_url(config, state, challenge)
     try:
+        if register is not None:
+            config.client_id, config.client_secret = register(state.redirect_uri)
+        url = build_authorization_url(config, state, challenge)
         if open_browser and not webbrowser.open(url):
             raise RuntimeError("Could not open the authorization browser")
         result = callback.wait(timeout)

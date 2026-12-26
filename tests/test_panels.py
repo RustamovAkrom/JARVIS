@@ -175,7 +175,7 @@ def test_the_weather(language):
 
 
 def test_the_plugins_open_and_close_them(window, monkeypatch):
-    from plugins import live_panels, weather_dashboard
+    from plugins import live_panels
 
     monkeypatch.setattr(
         data,
@@ -186,7 +186,7 @@ def test_the_plugins_open_and_close_them(window, monkeypatch):
     assert "now on the screen" in said and window.shown[-1].title == "Tashkent"
     # The model has to be able to say it as well.
     assert "Now 3°C, light snow" in said and "2026-12-24: -2 to 5°C" in said
-    assert "opened" in weather_dashboard.run({"city": "Samarkand"}, window)
+    live_panels.run({"action": "weather", "city": "Samarkand"}, window)
     assert window.shown[-1].title == "Samarkand"
     live_panels.run({"action": "close"}, window)
     assert window.hidden == ["weather"] and not panels.is_open("weather")
@@ -195,7 +195,7 @@ def test_the_plugins_open_and_close_them(window, monkeypatch):
 def test_the_dashboards_load_without_qt():
     code = (
         "import sys; sys.modules['PyQt6'] = None\n"
-        "import plugins.live_panels, plugins.battery_dashboard, plugins.weather_dashboard"
+        "import plugins.live_panels, plugins._battery"
     )
     done = subprocess.run(
         [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True

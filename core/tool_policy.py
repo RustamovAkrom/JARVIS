@@ -22,7 +22,7 @@ A tool this file does not know (a plugin the user installed) is HIGH.
 
 Some shipped tools ask by themselves, with better wording than this file could
 give them: code_helper, gmail_control, printer_control (stop, home),
-project_builder, whatsapp_call, whatsapp_guard, cloud_agent (delete),
+whatsapp_call, whatsapp_guard, cloud_agent (delete),
 connected_apps (execute), window_control, screen_agent (each step), and
 computer_settings for restart, shutdown and Wi-Fi. They run at once here so the
 user is not asked twice; core/confirm applies the same rules to their questions.
@@ -124,6 +124,7 @@ RULES: dict[str, Rule] = {
     "reminder": _PLAIN,
     "video_player": _PLAIN,
     "weather_report": _PLAIN,
+    "use_skill": _PLAIN,  # reads a text that the person has added
     "web_search": _PLAIN,
     "explain_visually": _PLAIN,  # draws, reads aloud, looks for pictures
     "desktop_control": Rule(
@@ -147,16 +148,13 @@ RULES: dict[str, Rule] = {
     ),
     "window_control": _PLAIN,
     # -- plugins/ ------------------------------------------------------------
-    "audio_ripper": _PLAIN,
     "auto_pause_eyes": _PLAIN,
-    "battery_dashboard": _PLAIN,
     "build_guide": _PLAIN,
     "calendar_control": Rule(
         actions={"add": Risk.MEDIUM, "create": Risk.MEDIUM},
         target=("title",),
         detail="JARVIS will add events to your calendar.",
     ),
-    "calorie_counter": _PLAIN,
     "chat_takeover": Rule(risk=Risk.HIGH, default="start"),
     "cloud_agent": _PLAIN,
     "code_helper": _PLAIN,
@@ -171,7 +169,6 @@ RULES: dict[str, Rule] = {
     ),
     "disk_map": _PLAIN,
     "document_review": _PLAIN,
-    "ergonomic_guard": _PLAIN,
     "event_countdown": _PLAIN,
     "excel_writer": _PLAIN,
     "face_activation": _PLAIN,
@@ -194,7 +191,6 @@ RULES: dict[str, Rule] = {
         detail="JARVIS will bring remote changes into this local repository.",
     ),
     "gmail_control": _PLAIN,
-    "gods_eye_view": _PLAIN,
     "holo_desk": _PLAIN,
     "home_assistant": _PLAIN,
     "live_panels": _PLAIN,
@@ -216,8 +212,6 @@ RULES: dict[str, Rule] = {
         actions={"set_nozzle_temp": Risk.HIGH, "set_bed_temp": Risk.HIGH},
         detail="JARVIS will change a heater on your 3D printer.",
     ),
-    "project_builder": _PLAIN,
-    "pushup_counter": _PLAIN,
     "quiz": _PLAIN,
     "screen_agent": Rule(default="start"),
     "shop_assistant": _PLAIN,
@@ -229,8 +223,6 @@ RULES: dict[str, Rule] = {
     ),
     "trading_agent": _PLAIN,
     "video_summarizer": _PLAIN,
-    "water_reminder": _PLAIN,
-    "weather_dashboard": _PLAIN,
     "whatsapp_call": _PLAIN,
     "whatsapp_guard": _PLAIN,
     "youtube_controller": _PLAIN,
@@ -278,7 +270,6 @@ USES: dict[str, dict[str, dict]] = {
 # other tool, what the person allowed for the session asks again (core/trust).
 QUIET = frozenset(
     {
-        "battery_dashboard",
         "cancel_pending_action",
         "close_camera",
         "manage_monitor",
@@ -294,7 +285,6 @@ QUIET = frozenset(
         "shutdown_jarvis",
         "system_status",
         "undo",
-        "water_reminder",
     }
 )
 # Actions of the tools below whose answer repeats something from the computer.
@@ -338,9 +328,7 @@ _OBSERVERS = frozenset(
         "screen_process",
         "auto_pause_eyes",
         "build_guide",
-        "calorie_counter",
         "gesture_control",
-        "pushup_counter",
     }
 )
 # Actions that never need a permission: stopping, declining, asking about it.

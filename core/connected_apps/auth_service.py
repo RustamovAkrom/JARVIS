@@ -12,6 +12,7 @@ from core.connected_apps.oauth import (
     refresh_tokens,
     OAuthConfig,
     discover_mcp_oauth,
+    register_client,
 )
 
 
@@ -61,8 +62,9 @@ class OAuthService:
         }
 
     def authorize_mcp_connection(
-        self, connection_id, resource_url, client_id, scopes=None, client_secret=""
+        self, connection_id, resource_url, client_id="", scopes=None, client_secret=""
     ):
+        """Without a client ID the server is asked to give JARVIS one."""
         discovery = discover_mcp_oauth(resource_url)
         metadata = discovery["authorization_server"]
         selected_scopes = list(
@@ -77,7 +79,18 @@ class OAuthService:
             client_secret=client_secret,
             extra_authorize_params={"resource": resource_url},
         )
-        tokens = authorize(config)
+        register = None
+        if not client_id:
+            address = metadata.get("registration_endpoint")
+            if not isinstance(address, str):
+                raise RuntimeError("This app asks for an OAuth client ID of your own")
+            methods = metadata.get("token_endpoint_auth_methods_supported") or ()
+
+            def register(redirect_uri):
+                return register_client(address, redirect_uri, selected_scopes, methods)
+
+        tokens = authorize(config, register=register)
+        client_id, client_secret = config.client_id, config.client_secret
         self._save(connection_id, tokens)
         if not tokens.get("refresh_token"):
             self._delete_credential(connection_id, "refresh_token")

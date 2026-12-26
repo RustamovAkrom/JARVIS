@@ -66,28 +66,6 @@ def test_unknown_data_of_the_user_is_not_made_up(monkeypatch):
     assert "not known" in said and "@" not in said
 
 
-def test_refresh_means_the_city_on_the_board(monkeypatch):
-    pytest.importorskip("PyQt6")
-    from plugins import weather_dashboard as weather
-
-    asked = []
-
-    def weather_for(city):
-        asked.append(city)
-        now = {"temperature_2m": 5, "weather_code": 0}
-        return {"name": city}, {"current": now, "daily": {"time": ["2026-12-25"]}}
-
-    monkeypatch.setattr(weather, "_last_city", "")
-    monkeypatch.setattr(weather._data, "weather_for", weather_for)
-    monkeypatch.setattr(weather._data, "show_weather", lambda *a: True)
-    monkeypatch.setattr(weather.panels, "can_show", lambda player: True)
-    player = type("Player", (), {})()
-    assert "Which city" in weather.run({"action": "refresh"}, player)
-    weather.run({"city": "Tashkent"}, player)
-    assert "Tashkent" in weather.run({"action": "refresh"}, player)
-    assert asked == ["Tashkent", "Tashkent"]
-
-
 def test_a_project_opened_without_the_old_window_is_the_selected_one(
     monkeypatch, tmp_path
 ):

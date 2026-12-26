@@ -80,9 +80,11 @@ from core.qt.QtWidgets import QApplication, QWidget
 try:
     from plugins import _hands as H
     from plugins import _holo_look as L
+    from plugins import _shapes as S
 except ImportError:  # loaded outside the package
     import _hands as H  # type: ignore
     import _holo_look as L  # type: ignore
+    import _shapes as S  # type: ignore
 
 CYAN, CYAN_DIM, TEXT, TEXT_DIM = L.CYAN, L.CYAN_DIM, L.TEXT, L.TEXT_DIM
 GREEN, ORANGE, AMBER, RED = L.GREEN, L.ORANGE, L.AMBER, L.RED
@@ -550,6 +552,9 @@ class Panel:
 
     def point_at(self, pt: Optional[QPointF]) -> None:
         """The hand points at `pt` inside the panel (None: not any more)."""
+
+    def orbit(self, dx: float, dy: float) -> None:
+        """Moved over by a hand or the mouse inside the panel (a 3D model turns)."""
 
     def twist(self, angle: float) -> None:
         """The holding hand turned by `angle` radians."""
@@ -1147,119 +1152,221 @@ def _fallback_hologram_mesh() -> tuple[np.ndarray, np.ndarray]:
 
 
 class ModelPanel(Panel):
-    """An abstract 3D hologram or user-provided OBJ model."""
+    """A 3D model: one that JARVIS built of simple shapes (`_shapes`), an .obj
+    file, or, before there is one, an abstract sphere of lines. A hand or the
+    mouse in the picture turns it, a tap chooses one of its parts."""
 
-    kind, title, size, refresh = "model", "3D model", (420.0, 420.0), 0.0
+    kind, title, size, refresh = "model", "3D model", (460.0, 480.0), 0.0
 
     def __init__(self, x, y, **options):
         super().__init__(x, y, **options)
-        self.yaw = 0.0
-        self.pitch = -0.15
+        self.yaw = 0.45
+        self.pitch = 0.22
         self.spin = 0.35
-        self._mesh = None
+        self.zoom = 1.0
+        self.chosen = -1  # the part that was tapped
+        self.wish = ""  # what is being built at the moment
+        self.trouble = ""
+        self._drawn = None  # (corners on the screen, faces, their parts)
+
+    @property
+    def model(self) -> dict:
+        """The model made of shapes, {} for anything else."""
+        return (self.data or {}).get("model") or {}
 
     def load(self):
         """Built off the window's thread: a first frame that builds a mesh stutters."""
-        return {"mesh": self._load_mesh()}
-
-    def _load_mesh(self):
-        if self._mesh is not None:
-            return self._mesh
+        kept = str(self.options.get("model") or "")
         path = str(self.options.get("path") or "")
-        verts = edges = None
-        if path and Path(path).is_file():
-            verts, faces = _read_obj(Path(path))
-            if verts is not None:
-                edges = _edges(faces)
-                self.title = Path(path).stem
-        if verts is None:
-            # No avatar dependencies: use an abstract procedural hologram.
-            verts, edges = _fallback_hologram_mesh()
+        model, mesh = {}, {}
+        if kept:
+            try:
+                model = S.clean(json.loads(kept))
+            except ValueError:
+                model = {}
+        if model:
+            mesh, self.title = S.mesh(model), model["name"]
+        elif path and Path(path).is_file():
+            mesh, self.title = S.read_obj(Path(path)), Path(path).stem
+        if not mesh:
+            verts, lines = _fallback_hologram_mesh()
+            mesh = {"verts": verts, "edges": lines}
             self.title = "3D hologram"
-        verts = verts - verts.mean(axis=0)
-        verts /= max(1e-9, float(np.abs(verts).max()))
-        if len(edges) > 9000:  # keep it light to draw
-            edges = edges[np.linspace(0, len(edges) - 1, 9000).astype(int)]
-        self._mesh = (verts, edges)
-        return self._mesh
+        verts = mesh["verts"]
+        verts = verts - (verts.min(axis=0) + verts.max(axis=0)) / 2
+        mesh["verts"] = verts / max(1e-9, float(np.linalg.norm(verts, axis=1).max()))
+        faces = mesh.get("faces")
+        # A file with very many faces is drawn as lines: they can be thinned out.
+        if faces is not None and len(faces) > 2 * S.FACES:
+            mesh["edges"] = S.edges(mesh.pop("faces"))
+        if "edges" in mesh and len(mesh["edges"]) > 9000:
+            keep = np.linspace(0, len(mesh["edges"]) - 1, 9000).astype(int)
+            mesh["edges"] = mesh["edges"][keep]
+        if "faces" in mesh:
+            mesh = S.split(mesh, 0.07, 3 * S.FACES)
+            colors = [p["color"] for p in model["parts"]] if model else [S.COLOR]
+            mesh["paint"] = np.array(
+                [[int(c[k : k + 2], 16) for k in (5, 3, 1)] for c in colors], float
+            )
+        return {"mesh": mesh, "model": model}
+
+    def put(self, model: dict) -> None:
+        """Shows this model now, in the place of the one before."""
+        self.options.pop("path", None)
+        self.options["model"] = json.dumps(model, ensure_ascii=False)
+        self.wish = self.trouble = ""
+        if self.chosen >= len(model["parts"]):
+            self.chosen = -1
+        self.data = self.load()
 
     def twist(self, angle):
         self.yaw += angle * 1.6
         self.spin = 0.0
 
+    def orbit(self, dx: float, dy: float) -> None:
+        """Turned by a hand or the mouse that moves over the picture."""
+        self.yaw += dx / 130.0
+        self.pitch = max(-1.5, min(1.5, self.pitch + dy / 130.0))
+        self.spin = 0.0
+
+    def closer(self, times: float) -> None:
+        self.zoom = max(0.4, min(3.5, self.zoom * times))
+
+    def tap(self, pt):
+        """Chooses the part that is there; the same one again lets go of it."""
+        part = self._part_at(pt)
+        self.chosen = -1 if part == self.chosen else part
+
+    def _part_at(self, pt) -> int:
+        if self._drawn is None or not self.model:
+            return -1
+        corners, owners = self._drawn
+        at = (pt.x() - self.body().left(), pt.y() - self.body().top())
+        for face, owner in zip(corners[::-1], owners[::-1]):
+            if H.cv2.pointPolygonTest(face.astype(np.float32), at, False) >= 0:
+                return int(owner)
+        return -1
+
     def paint_body(self, p, body, t):
-        verts, edges = self.data["mesh"]
-        if not self.held_by:
+        if self.wish or self.trouble:
+            body = QRectF(body)
+            line = QRectF(body.left(), body.bottom() - 26, body.width(), 26)
+            body.setBottom(line.top())
+            p.setFont(_font(12))
+            p.setPen(QColor(CYAN) if self.wish else QColor(255, 170, 120))
+            words = _say("Building: {name}…", name=self.wish) if self.wish else self.trouble
+            words = p.fontMetrics().elidedText(
+                words, Qt.TextElideMode.ElideRight, int(line.width())
+            )
+            p.drawText(line, Qt.AlignmentFlag.AlignCenter, words)
+        elif self.chosen >= 0 or not (self.model or self.options.get("path")):
+            name = (
+                self.model["parts"][self.chosen]["name"]
+                if self.chosen >= 0
+                else _say('Say: "build a robot in 3D"')
+            )
+            p.setFont(_font(12))
+            p.setPen(QColor(CYAN))
+            p.drawText(
+                QRectF(body.left(), body.bottom() - 24, body.width(), 24),
+                Qt.AlignmentFlag.AlignCenter,
+                name,
+            )
+        mesh = self.data["mesh"]
+        if not self.held_by and self.chosen < 0:
             self.spin = min(0.35, self.spin + 0.002)
             self.yaw += self.spin / 60.0
-        if not len(edges):
-            return
         cy, sy = math.cos(self.yaw), math.sin(self.yaw)
         cp, sp = math.cos(self.pitch), math.sin(self.pitch)
-        rot = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array(
-            [[1, 0, 0], [0, cp, -sp], [0, sp, cp]]
+        rot = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array(
+            [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]
         )
-        v = verts @ rot.T
-        s = min(body.width(), body.height()) * 0.42
-        z = v[:, 2]
-        persp = 1.0 / (1.0 + 0.35 * z)
-        xs = body.center().x() + v[:, 0] * s * persp
-        ys = body.center().y() - v[:, 1] * s * persp
-        depth = (z[edges[:, 0]] + z[edges[:, 1]]) / 2
-        near = depth < np.percentile(depth, 55)
-        # Every line in one OpenCV call into a transparent picture: thousands of
-        # separate QPainter lines cost a whole frame.
-        w, h = int(body.width()), int(body.height())
+        v = mesh["verts"] @ rot.T  # z towards the viewer
+        s = min(body.width(), body.height()) * 0.47 * self.zoom / (1 + 0.1)
+        persp = 1.0 / (1.0 - 0.28 * v[:, 2])
+        w, h = max(1, int(body.width())), max(1, int(body.height()))
+        flat = np.c_[w / 2 + v[:, 0] * s * persp, h / 2 - v[:, 1] * s * persp]
+        # Everything in OpenCV calls into a transparent picture: thousands of
+        # separate QPainter shapes cost a whole frame.
         buf = np.zeros((h, w, 4), np.uint8)
-        seg = np.stack(
-            [
-                np.c_[xs[edges[:, 0]] - body.left(), ys[edges[:, 0]] - body.top()],
-                np.c_[xs[edges[:, 1]] - body.left(), ys[edges[:, 1]] - body.top()],
-            ],
-            axis=1,
-        )
-        seg = np.round(seg * 4).astype(np.int32)  # 2 bits of sub-pixel precision
-        cv2 = H.cv2
-        cv2.polylines(
-            buf, list(seg[~near]), False, (236, 208, 63, 60), 1, cv2.LINE_AA, shift=2
-        )
-        cv2.polylines(
-            buf, list(seg[near]), False, (236, 208, 63, 190), 1, cv2.LINE_AA, shift=2
-        )
-        img = QImage(buf.data, w, h, 4 * w, QImage.Format.Format_ARGB32).copy()
+        if "faces" in mesh:
+            self._paint_faces(buf, mesh, v, flat, t)
+        else:
+            self._paint_lines(buf, mesh["edges"], v[:, 2], flat)
+        img = QImage(
+            buf.data, w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied
+        ).copy()
         p.drawImage(QRectF(body.left(), body.top(), w, h), img)
+        if self.wish or "edges" in mesh:
+            self._paint_scan(p, body, t)
+
+    def _paint_faces(self, buf, mesh, v, flat, t) -> None:
+        cv2 = H.cv2
+        faces, owner = mesh["faces"], mesh["part"]
+        c = v[faces]
+        normal = np.cross(c[:, 2] - c[:, 0], c[:, 3] - c[:, 1])
+        thin = np.linalg.norm(normal, axis=1)
+        flipped = thin < 1e-12  # a triangle: its last corner is there twice
+        if flipped.any():
+            normal[flipped] = np.cross(
+                c[flipped, 1] - c[flipped, 0], c[flipped, 2] - c[flipped, 0]
+            )
+            thin = np.linalg.norm(normal, axis=1)
+        normal /= np.maximum(thin, 1e-12)[:, None]
+        middle = c.mean(axis=1)
+        eye = np.array([0.0, 0.0, 1 / 0.28]) - middle
+        facing = np.sum(normal * eye, axis=1)
+        seen = (thin > 1e-12) & (~mesh["closed"] | (facing > 0))
+        normal[facing < 0] *= -1
+        light = np.array([-0.3, 0.55, 0.78])
+        shade = 0.42 + 0.6 * np.clip(normal @ light, 0, 1)
+        rim = (1 - np.clip(np.abs(normal[:, 2]), 0, 1)) ** 3
+        paint = mesh["paint"][np.minimum(owner, len(mesh["paint"]) - 1)]
+        paint = paint * shade[:, None] + rim[:, None] * np.array([236, 208, 63]) * 0.45
+        if self.chosen >= 0:
+            glow = 0.45 + 0.15 * math.sin(t * 5)
+            mine = owner == self.chosen
+            paint[mine] = paint[mine] * (1 - glow) + 255 * glow
+            paint[~mine] *= 0.7
+        paint = np.clip(paint, 0, 255)
+        order = np.argsort(middle[:, 2])
+        order = order[seen[order]]
+        corners = np.round(flat[faces] * 8).astype(np.int32)[order]
+        for face, bgr in zip(corners, paint[order].tolist()):
+            cv2.fillConvexPoly(buf, face, (*bgr, 255), cv2.LINE_AA, shift=3)
+        self._drawn = (corners / 8.0, owner[order])
+
+    @staticmethod
+    def _paint_lines(buf, lines, z, flat) -> None:
+        cv2 = H.cv2
+        depth = z[lines].mean(axis=1)
+        near = depth > np.percentile(depth, 45)
+        seg = np.round(flat[lines] * 4).astype(np.int32)
+        for some, a in ((~near, 60), (near, 190)):
+            ink = tuple(int(c * a / 255) for c in (236, 208, 63)) + (a,)
+            cv2.polylines(buf, list(seg[some]), False, ink, 1, cv2.LINE_AA, shift=2)
+
+    @staticmethod
+    def _paint_scan(p, body, t) -> None:
         band = body.top() + body.height() * ((t * 0.35) % 1.0)
+        top = max(body.top(), band - 30)
         g = QLinearGradient(0, band - 30, 0, band + 4)
         c0, c1 = QColor(CYAN), QColor(CYAN)
         c0.setAlpha(0)
         c1.setAlpha(70)
         g.setColorAt(0, c0)
         g.setColorAt(1, c1)
-        p.fillRect(QRectF(body.left(), band - 30, body.width(), 34), QBrush(g))
+        end = min(body.bottom(), band + 4)
+        p.fillRect(QRectF(body.left(), top, body.width(), end - top), QBrush(g))
 
     def describe(self):
-        return f"A 3D model: {self.title}."
-
-
-def _read_obj(path: Path):
-    verts, faces = [], []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith("v "):
-            verts.append([float(x) for x in line.split()[1:4]])
-        elif line.startswith("f "):
-            idx = [int(tok.split("/")[0]) for tok in line.split()[1:]]
-            idx = [i - 1 if i > 0 else len(verts) + i for i in idx]
-            for k in range(1, len(idx) - 1):
-                faces.append([idx[0], idx[k], idx[k + 1]])
-    if not verts or not faces:
-        return None, None
-    return np.array(verts, np.float64), np.array(faces, np.int64)
-
-
-def _edges(faces: np.ndarray) -> np.ndarray:
-    e = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
-    e.sort(axis=1)
-    return np.unique(e, axis=0)
+        if not self.model:
+            return f"A 3D model: {self.title}."
+        parts = ", ".join(dict.fromkeys(q["name"] for q in self.model["parts"]))
+        said = f"A 3D model: {self.title}. Its parts: {parts}."
+        if self.chosen >= 0:
+            said += f" The user has chosen: {self.model['parts'][self.chosen]['name']}."
+        return said
 
 
 class ImagePanel(Panel):
@@ -1692,7 +1799,8 @@ GUIDE = (
     ("⏳", "Pinch and hold on empty space: a ring of panels opens around your hand"),
     ("👆", "A quick pinch presses buttons, headlines, notes and ✕"),
     ("👉", 'Point at a panel and say "close this", "read this" or "make this bigger"'),
-    ("🔄", "Turn your hand while holding the 3D model to rotate it"),
+    ("🔄", "Pinch inside the 3D model and move to turn it; a quick pinch chooses a part"),
+    ("◈", 'Say: "build a robot in 3D", then "make its head red"'),
     ("◐", "Overlay: the panels float over your own screen and the mouse is yours"),
     ("⌨", "Alt+Tab switches to other programs; Esc or ✕ leaves the desk"),
 )
@@ -1787,14 +1895,18 @@ class _Grip:
         self.at = (x, y)  # where it was aimed: what a tap presses
         self.target = target  # ("dock", kind) | ("close", panel) | (part, panel) | None
         self.panel: Optional[Panel] = None
-        self.mode = ""  # "move" | "scroll" | "dock" | "close"
+        self.mode = ""  # "move" | "scroll" | "orbit" | "dock" | "close"
         self.offset = (0.0, 0.0)
         self.moved = False
         self.roll = None
         self.size0 = None  # the hand's size at the grab (depth)
         self.scale0 = 1.0
         self.last_y = y
+        self.turned = None  # where a hand that turns a 3D model was
         self.pair = None
+
+
+DROP = 27  # the radius of JARVIS's orb on the desk
 
 
 class HoloDesk(QWidget):
@@ -2672,6 +2784,8 @@ class HoloDesk(QWidget):
                 pn = obj
                 grip.panel = pn
                 grip.mode = "scroll" if (kind == "body" and pn.can_scroll()) else "move"
+                if kind == "body" and pn.kind == "model" and not pn.held_by:
+                    grip.mode = "orbit"
                 grip.offset = (pn.x - x, pn.y - y)
                 grip.scale0 = pn.scale_target
                 pn.held_by.append(hand_id)
@@ -2723,6 +2837,16 @@ class HoloDesk(QWidget):
             return
         pn = grip.panel
         if pn is None or pn.closing:
+            return
+        if grip.mode == "orbit":
+            if len(pn.held_by) > 1:
+                grip.mode = "move"  # a second hand: together they size the panel
+                grip.offset = (pn.x - x, pn.y - y)
+                return
+            px, py = grip.turned or (x, y)
+            if grip.moved:
+                pn.orbit(x - px, y - py)
+            grip.turned = (x, y)
             return
         if grip.mode == "scroll":
             dy = y - grip.last_y
@@ -2796,7 +2920,7 @@ class HoloDesk(QWidget):
         if tap:
             self._tap(pn, *grip.at)
             return
-        if grip.mode == "scroll" or pn.held_by:
+        if grip.mode in ("scroll", "orbit") or pn.held_by:
             return
         lost = now - cur.get("seen", now) > 0.05
         throw = self._throw(cur, cur.get("seen", now) if lost else now)
@@ -3012,6 +3136,7 @@ class HoloDesk(QWidget):
             offset=(pn.x - x, pn.y - y) if pn else (0, 0),
             moved=False,
             scroll=scroll,
+            orbit=bool(pn and target[0] == "body" and pn.kind == "model"),
         )
         if pn is not None:
             pn.held_by.append(-1)
@@ -3031,6 +3156,8 @@ class HoloDesk(QWidget):
             if m.get("scroll"):
                 m["panel"].scroll -= (y - py) / m["panel"].shown_scale
                 m["panel"].scroll_v = -(y - py) / dt / m["panel"].shown_scale
+            elif m.get("orbit"):
+                m["panel"].orbit(x - px, y - py)
             elif e.buttons() & Qt.MouseButton.RightButton:
                 m["panel"].twist((x - px) / 160.0)
             m["vx"], m["vy"] = (x - px) / dt, (y - py) / dt
@@ -3045,7 +3172,7 @@ class HoloDesk(QWidget):
                 pn.held_by.remove(-1)
             if not m.get("moved"):
                 self._tap(pn, *m["pos"])
-            elif not m.get("scroll"):
+            elif not m.get("scroll") and not m.get("orbit"):
                 pn.vx, pn.vy = m.get("vx", 0.0), m.get("vy", 0.0)
                 if math.hypot(pn.vx, pn.vy) < 350:
                     self._snap(pn)
@@ -3066,6 +3193,10 @@ class HoloDesk(QWidget):
             e.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             pn.scroll -= e.angleDelta().y() / 2
+        elif pn.kind == "model" and not (
+            e.modifiers() & Qt.KeyboardModifier.ControlModifier
+        ):
+            pn.closer(1.1 if e.angleDelta().y() > 0 else 1 / 1.1)
         else:
             f = 1.1 if e.angleDelta().y() > 0 else 1 / 1.1
             pn.scale_target = max(MIN_SCALE, min(MAX_SCALE, pn.scale_target * f))
@@ -3169,7 +3300,9 @@ class HoloDesk(QWidget):
             holders = [
                 g for g in self.grips.values() if g.panel is pn and g.mode == "move"
             ]
-            if m["down"] and m.get("panel") is pn and not m.get("scroll"):
+            if m["down"] and m.get("panel") is pn and not (
+                m.get("scroll") or m.get("orbit")
+            ):
                 pn.x = _ease(pn.x, m["pos"][0] + m["offset"][0], FOLLOW, dt)
                 pn.y = _ease(pn.y, m["pos"][1] + m["offset"][1], FOLLOW, dt)
             elif holders:
@@ -3247,6 +3380,17 @@ class HoloDesk(QWidget):
             much = min(1.0, far / 260.0)
             gx, gy = dx / far * much, dy / far * much
         self._gaze = (_ease(self._gaze[0], gx, 9, dt), _ease(self._gaze[1], gy, 9, dt))
+
+    def drop_on_screen(self) -> tuple[int, int, int]:
+        """The orb in points of the screen, which Windows counts from the corner
+        of each screen at its own scale: x, y, radius."""
+        corner, scale = self.geometry().topLeft(), self.devicePixelRatioF()
+        at = self._drop_at()
+        return (
+            round(corner.x() + at.x() * scale),
+            round(corner.y() + at.y() * scale),
+            round(DROP * scale),
+        )
 
     def _drop_at(self) -> QPointF:
         return QPointF(self.width() / 2, 52.0)
@@ -3498,7 +3642,7 @@ class HoloDesk(QWidget):
             state = str(self.state() or "")
         except Exception:
             state = ""
-        L.drop(p, self._drop_at(), 27, t, state, self._gaze)
+        L.drop(p, self._drop_at(), DROP, t, state, self._gaze)
         p.setFont(_font(10, True))
         p.setPen(TEXT)
         p.drawText(QRectF(28, 18, 600, 24), Qt.AlignmentFlag.AlignLeft, "Holo Desk")

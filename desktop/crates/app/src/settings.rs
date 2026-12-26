@@ -20,6 +20,7 @@ use crate::desk::Desk;
 use crate::link::Link;
 use crate::look::{self, Colors, dp};
 use crate::platform;
+use crate::shelves::View;
 use crate::style::{dress_frame, follow_theme};
 use crate::words::{Language, Word};
 
@@ -124,6 +125,12 @@ pub struct Settings {
     desk: WeakEntity<Desk>,
     pages: Vec<SettingPage>,
     page: usize,
+    /// The page to turn to as soon as the core has sent it.
+    wanted: Option<&'static str>,
+    pub shelves: View,
+    /// What was pressed is gone from the page, and the keyboard with it.
+    pub regain: bool,
+    on_shelves: Entity<InputState>,
     query: Entity<InputState>,
     fields: BTreeMap<String, Field>,
     unfolded: BTreeSet<String>,
@@ -148,7 +155,13 @@ impl Settings {
     ) -> Settings {
         follow_theme(window, cx);
         let query = cx.new(|cx| InputState::new(window, cx));
+        let on_shelves = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
+            cx.subscribe(&on_shelves, |_, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
             cx.subscribe(&query, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     this.scroll.set_offset(point(px(0.0), px(0.0)));
@@ -177,6 +190,10 @@ impl Settings {
             desk,
             pages: vec![],
             page: 0,
+            wanted: None,
+            shelves: View::default(),
+            regain: false,
+            on_shelves,
             query,
             fields: BTreeMap::new(),
             unfolded: BTreeSet::new(),
@@ -193,7 +210,35 @@ impl Settings {
     pub fn show(&mut self, language: Language, pages: Vec<SettingPage>, cx: &mut Context<Self>) {
         (self.language, self.pages) = (language, pages);
         self.page = self.page.min(self.pages.len().saturating_sub(1));
+        if let Some(wanted) = self.wanted
+            && let Some(page) = self.pages.iter().position(|one| one.id == wanted)
+        {
+            (self.page, self.wanted) = (page, None);
+        }
         cx.notify();
+    }
+
+    pub fn go_to(&mut self, page: &'static str, cx: &mut Context<Self>) {
+        self.wanted = Some(page);
+        let pages = std::mem::take(&mut self.pages);
+        self.show(self.language, pages, cx);
+    }
+
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    pub fn shelf_search(&self) -> &Entity<InputState> {
+        &self.on_shelves
+    }
+
+    pub fn query_text(&self, cx: &App) -> String {
+        self.on_shelves.read(cx).value().trim().to_lowercase()
+    }
+
+    pub fn scroll_up(&mut self) {
+        self.asking = None;
+        self.scroll.set_offset(point(px(0.0), px(0.0)));
     }
 
     pub fn told(&mut self, id: String, ok: bool, text: String, cx: &mut Context<Self>) {
@@ -332,7 +377,7 @@ impl Settings {
                 query.set_value("", window, cx);
             };
             self.query.update(cx, clear);
-        } else {
+        } else if !self.step_back(cx) {
             self.leave(cx);
             window.remove_window();
         }
@@ -340,6 +385,9 @@ impl Settings {
 
     fn turn_to(&mut self, page: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.page = page;
+        self.shelves = View::default();
+        self.on_shelves
+            .update(cx, |query, cx| query.set_value("", window, cx));
         self.asking = None;
         self.query
             .update(cx, |query, cx| query.set_value("", window, cx));
@@ -518,7 +566,7 @@ impl Settings {
             }))
     }
 
-    fn group(
+    pub fn group(
         &mut self,
         page: &str,
         group: &SettingGroup,
@@ -945,7 +993,6 @@ fn page_icon(id: &str) -> &'static str {
         "control" => "icons/shield.svg",
         "schedules" => "icons/calendar-clock.svg",
         "memory" => "icons/brain.svg",
-        "apps" => "icons/link.svg",
         "plugins" => "icons/puzzle.svg",
         "about" => "icons/info.svg",
         _ => "icons/settings.svg",
@@ -1032,12 +1079,18 @@ pub fn small(colors: &Colors, text: &str) -> Div {
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         dress_frame(&mut self.is_glass, window);
+        if std::mem::take(&mut self.regain) {
+            self.focus.focus(window, cx);
+        }
         let colors = Colors::of(window);
         let language = self.language;
         let query = self.query.read(cx).value().trim().to_lowercase();
         if self.translated.replace(language) != Some(language) {
             window.set_window_title(Word::Settings.say(language));
             self.query.update(cx, |query, cx| {
+                query.set_placeholder(Word::Search.say(language), window, cx);
+            });
+            self.on_shelves.update(cx, |query, cx| {
                 query.set_placeholder(Word::Search.say(language), window, cx);
             });
         }
@@ -1052,7 +1105,17 @@ impl Render for Settings {
             Some(_) if !query.is_empty() => Word::Found.say(language).to_owned(),
             Some(page) => page.title.clone(),
         };
-        let shown = self.shown(&query);
+        let page = self.pages.get(self.page);
+        let shelves = page.filter(|page| query.is_empty() && !page.shelves.is_empty());
+        let shelves = shelves.cloned().map(|page| {
+            let side = if narrow { 60.0 } else { SIDE };
+            self.shelves_page(&page, width - dp(side), &colors, window, cx)
+        });
+        let shown = if shelves.is_some() {
+            vec![]
+        } else {
+            self.shown(&query)
+        };
         let nothing = (shown.is_empty() && !query.is_empty())
             .then(|| small(&colors, Word::NothingFound.say(language)));
         let groups: Vec<_> = shown
@@ -1091,12 +1154,15 @@ impl Render for Settings {
                             .flex()
                             .flex_col()
                             .when(narrow, |all| all.child(div().pb_4().child(self.search())))
-                            .child(
-                                div()
-                                    .text_size(dp(22.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(title),
-                            )
+                            .when(shelves.is_none(), |all| {
+                                all.child(
+                                    div()
+                                        .text_size(dp(22.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(title),
+                                )
+                            })
+                            .children(shelves)
                             .children(nothing)
                             .children(groups),
                     ),

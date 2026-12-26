@@ -141,12 +141,12 @@ Counted in `gui/settings/registry.py`: 48 settings in 15 categories. Proposal: 2
 
 ## Feature audit *(proposed)*
 
-69 tools: 20 actions and 49 plugins. The numbers of uses are not collected, so nothing is removed on the claim that nobody uses it.
+This was written for 20 actions and 49 plugins; since ADR-041 there are 40 plugins. The numbers of uses are not collected, so nothing is removed on the claim that nobody uses it.
 
 | Decision | Features | How the purpose is preserved |
 | --- | --- | --- |
-| Remove | `core/connected_apps.py` | Dead: the package with the same name hides it |
-| Merge | `project_builder` and `dev_agent` | Two tools for the same job confuse the model; keep the plugin, which asks before it runs |
+| Removed | `core/connected_apps.py` | Dead: the package with the same name hides it |
+| Merged | `project_builder` into `dev_agent` | Two tools for the same job confuse the model; the one that stays asks before it runs |
 | Merge | `weather_report` and `weather_dashboard` | One weather tool; the picture appears when asked for |
 | Merge | `media_downloader`, `audio_ripper`, `video_summarizer` | One media tool with three actions |
 | Merge | `planet_watch`, `gods_eye_view` | One globe with layers |

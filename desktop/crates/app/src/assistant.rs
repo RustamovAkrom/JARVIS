@@ -1,11 +1,13 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{Command, Event};
@@ -31,10 +33,15 @@ use crate::words::{Language, Word};
 
 actions!(assistant, [Escape]);
 
-const WIDTH: f32 = 560.0;
-const FOLDED_WIDTH: f32 = 190.0;
+const WIDTH: f32 = 440.0;
+const FOLDED_WIDTH: f32 = 150.0;
+/// The orb in the bar, and alone on the desktop.
+const ORB: f32 = 44.0;
+const BALL: f32 = 72.0;
 /// Before the first layout has been measured.
-const FIRST_HEIGHT: f32 = 76.0;
+const FIRST_HEIGHT: f32 = 56.0;
+/// So long a click on the ball waits for a second one.
+const SECOND_CLICK: Duration = Duration::from_millis(260);
 const LONGEST_BODY: f32 = 360.0;
 /// The line to type in, the buttons under a text and the margins.
 const AROUND_BODY: f32 = 220.0;
@@ -56,6 +63,9 @@ pub fn first_size() -> Size<Pixels> {
         dp(FIRST_HEIGHT) + margin() * 2.0,
     )
 }
+
+/// As many files as the core takes at once.
+const MOST_FILES: usize = 20;
 
 type Quit = Box<dyn FnOnce(&mut App)>;
 
@@ -105,6 +115,12 @@ pub struct Assistant {
     painted: Option<(Arc<RenderImage>, usize, Hsla)>,
     input: Entity<InputState>,
     pub folded: bool,
+    /// The less used buttons are in sight, with their names.
+    more: bool,
+    /// One click on the ball, which waits for a second one.
+    clicked: Option<Task<()>>,
+    /// Takes back what one click did, if a slow second one follows.
+    undo: Option<(Instant, Command)>,
     drawn: Option<Instant>,
     frame: Option<Task<()>>,
     eyes: Eyes,
@@ -124,6 +140,10 @@ pub struct Assistant {
     beside: Option<Shown>,
     /// Not on the screen; only the picture beside the clock is.
     away: bool,
+    /// The orb on something that fills the screen, while there is such a thing.
+    stage: Option<([f32; 2], f32)>,
+    /// The window went into that orb and will come back out of it.
+    on_stage: bool,
     /// None in a copy that was not installed.
     updater: Option<Updater>,
     /// What there is to say about a newer version, until it was read.
@@ -201,6 +221,9 @@ impl Assistant {
             painted: None,
             input,
             folded: false,
+            more: false,
+            clicked: None,
+            undo: None,
             drawn: None,
             frame: None,
             eyes: Eyes::new(),
@@ -216,6 +239,8 @@ impl Assistant {
             tray: None,
             beside: None,
             away: false,
+            stage: None,
+            on_stage: false,
             updater,
             version: None,
             link,
@@ -429,6 +454,7 @@ impl Assistant {
             return;
         }
         self.away = away;
+        self.on_stage = false;
         if away {
             self.places.borrow_mut().put_orb(None);
         }
@@ -446,6 +472,40 @@ impl Assistant {
             self.folded = false;
             self.used(window, cx);
         }
+        self.tell_beside();
+        cx.notify();
+    }
+
+    /// Something fills the screen, or no longer does.
+    fn stage(&mut self, orb: Option<([f32; 2], f32)>, window: &mut Window, cx: &mut Context<Self>) {
+        let before = std::mem::replace(&mut self.stage, orb);
+        match (orb, before) {
+            (Some(_), _) => self.go_on_stage(window, cx),
+            (None, Some(orb)) if self.on_stage => {
+                self.on_stage = false;
+                self.away = false;
+                self.placement.fly(orb, false, window, cx);
+                self.used(window, cx);
+                self.tell_beside();
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// Into the orb on what fills the screen, unless something must be answered.
+    fn go_on_stage(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(orb) = self.stage else { return };
+        if self.away || self.talk.question.is_some() || self.talk.stopped() {
+            return;
+        }
+        if !self.placement.fly(orb, true, window, cx) {
+            return self.fold(window, cx);
+        }
+        self.away = true;
+        self.on_stage = true;
+        self.places.borrow_mut().put_orb(None);
+        window.blur(cx);
         self.tell_beside();
         cx.notify();
     }
@@ -505,6 +565,10 @@ impl Assistant {
         {
             return self.go(false, window, cx);
         }
+        if let Update::Event(Event::StageShown { open, x, y, radius }) = update {
+            let orb = open.then_some(([x as f32, y as f32], radius as f32));
+            return self.stage(orb, window, cx);
+        }
         if let Update::Event(Event::LookChanged { look } | Event::Snapshot { look, .. }) = &update {
             sound::allow(look.sounds);
             if look::learn(look) {
@@ -537,6 +601,10 @@ impl Assistant {
         }
         if self.talk.language != language {
             self.translate(window, cx);
+        }
+        // Answered: back to where it was.
+        if shown.1.is_some() && self.talk.question.is_none() {
+            self.go_on_stage(window, cx);
         }
         // A question must be answered, a failure seen.
         if self.talk.question.is_some() || self.talk.stopped() {
@@ -687,6 +755,42 @@ impl Assistant {
             .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
+    /// Files from the button or dropped on the window or the ball. What was
+    /// typed meanwhile belongs to them.
+    fn give(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let paths = paths.iter().filter_map(|path| path.to_str());
+        let paths: Vec<String> = paths.take(MOST_FILES).map(str::to_owned).collect();
+        if paths.is_empty() {
+            return;
+        }
+        let text = self.input.read(cx).value().trim().to_owned();
+        self.link.send(Command::GiveFiles { paths, text });
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.folded = false;
+        if !self.still {
+            self.orb.please();
+        }
+        self.used(window, cx);
+        cx.notify();
+    }
+
+    fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            // Nothing when the person closes the dialog without choosing.
+            if let Ok(Ok(Some(paths))) = answer.await {
+                let _ = in_window(&this, cx, |this, window, cx| this.give(&paths, window, cx));
+            }
+        })
+        .detach();
+    }
+
     fn command(&mut self, command: Command) {
         if matches!(command, Command::Interrupt {} | Command::StopEverything {}) {
             self.talk.give_up();
@@ -695,10 +799,45 @@ impl Assistant {
         self.link.send(command);
     }
 
-    fn press_orb(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.folded {
+    /// The ball: one click is for the microphone, two open the window. The
+    /// keyboard has no second click, so there one press opens it.
+    fn press_ball(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.is_keyboard() || event.click_count() > 1 {
+            self.clicked = None;
+            // The system lets a second click come later than we wait for it.
+            if let Some((since, command)) = self.undo.take()
+                && !event.is_keyboard()
+                && since.elapsed() < Duration::from_secs(1)
+            {
+                self.link.send(command);
+            }
             self.folded = false;
-        } else if let Some((_, command)) = self.talk.press() {
+            self.used(window, cx);
+            cx.notify();
+            return;
+        }
+        self.clicked = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SECOND_CLICK).await;
+            let _ = this.update(cx, |this, cx| {
+                this.clicked = None;
+                let Some((_, command)) = this.talk.press_ball() else {
+                    return;
+                };
+                if let Command::SetMuted { muted } = command {
+                    let back = Command::SetMuted { muted: !muted };
+                    this.undo = Some((Instant::now(), back));
+                }
+                this.link.send(command);
+                if !this.still {
+                    this.orb.please();
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn press_orb(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some((_, command)) = self.talk.press() {
             self.command(command);
         }
         if !self.still {
@@ -759,6 +898,7 @@ impl Assistant {
 
     fn fold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.folded = true;
+        self.more = false;
         // Otherwise the text cursor would go on blinking out of sight.
         window.blur(cx);
         cx.notify();
@@ -830,12 +970,13 @@ impl Assistant {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let language = self.talk.language;
-        let does = if self.folded {
-            Some(Word::Open)
+        let folded = self.folded;
+        let status = self.talk.status().say(language);
+        let does = if folded {
+            Some(Word::BallClicks)
         } else {
             self.talk.press().map(|(word, _)| word)
         };
-        let status = self.talk.status().say(language);
         let label = match does {
             Some(word) => format!("JARVIS, {status}. {}", word.say(language)),
             None => format!("JARVIS, {status}"),
@@ -851,10 +992,18 @@ impl Assistant {
             .border_2()
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(live))
-            .on_click(cx.listener(|this, _, window, cx| this.press_orb(window, cx)))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                if this.folded {
+                    this.press_ball(event, window, cx);
+                } else {
+                    this.press_orb(window, cx);
+                }
+            }))
             .child(self.orb_view(side, colors.live, window, cx))
     }
 
+    /// The orb, one line to type in, and what is needed at any moment. The
+    /// rest is one press away, with its name beside it.
     fn bar(
         &mut self,
         colors: &Colors,
@@ -863,107 +1012,144 @@ impl Assistant {
     ) -> impl IntoElement {
         let language = self.talk.language;
         let (word, command) = self.talk.microphone();
-        let leaves = if self.tray.is_some() {
-            Word::Away
-        } else {
-            Word::Quit
-        };
         let microphone = if self.talk.muted {
             "icons/mic-off.svg"
         } else {
             "icons/mic.svg"
         };
+        let status = div()
+            .id("status")
+            .role(Role::Status)
+            .aria_label(self.talk.status().say(language))
+            .text_size(dp(11.5))
+            .text_color(if self.talk.busy() {
+                colors.live
+            } else {
+                colors.soft
+            })
+            .child(self.talk.status().say(language));
+        let input = Input::new(&self.input)
+            .appearance(false)
+            .small()
+            .px_0()
+            .aria_label(Word::Placeholder.say(language));
         div()
             .flex()
             .items_center()
-            .gap_1()
-            .pl(dp(6.0))
-            .pr(dp(10.0))
-            .py(dp(6.0))
-            .child(self.orb_button(64.0, colors, window, cx))
+            .gap(dp(2.0))
+            .px(dp(6.0))
+            .py(dp(4.0))
+            .child(self.orb_button(ORB, colors, window, cx))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .px(dp(6.0))
-                    .child(
-                        div()
-                            .id("status")
-                            .role(Role::Status)
-                            .aria_label(self.talk.status().say(language))
-                            .text_size(dp(13.0))
-                            .text_color(if self.talk.busy() {
-                                colors.live
-                            } else {
-                                colors.soft
-                            })
-                            .child(self.talk.status().say(language)),
-                    )
-                    .child(
-                        div().stays_put().child(
-                            Input::new(&self.input)
-                                .appearance(false)
-                                .px_0()
-                                .aria_label(Word::Placeholder.say(language)),
-                        ),
-                    ),
+                    .child(status)
+                    .child(div().stays_put().child(input)),
             )
             .when(!self.talk.trusted.is_empty(), |bar| {
                 let told = Word::AskAgain.say(language);
                 let label = format!("{told} {}", self.talk.trusted.join(", "));
                 bar.child(
-                    tool("trusted", "icons/shield-check.svg", label).on_click(
-                        cx.listener(|this, _, _, _| this.link.send(Command::EndTrust {})),
-                    ),
+                    tool("trusted", "icons/shield-check.svg", label)
+                        .small()
+                        .on_click(
+                            cx.listener(|this, _, _, _| this.link.send(Command::EndTrust {})),
+                        ),
                 )
             })
             .child(
+                tool("give", "icons/paperclip.svg", Word::GiveFile.say(language))
+                    .small()
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx))),
+            )
+            .child(
                 tool("microphone", microphone, word.say(language))
+                    .small()
                     .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
             )
             .child(
-                tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language)).on_click(
-                    cx.listener(|this, _, _, cx| {
+                tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language))
+                    .small()
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.command(Command::StopEverything {});
                         cx.notify();
-                    }),
-                ),
-            )
-            .when(self.desk.read(cx).has_windows(), |bar| {
-                bar.child(
-                    tool(
-                        "arrange",
-                        "icons/layout-grid.svg",
-                        Word::Arrange.say(language),
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.desk.update(cx, |desk, cx| desk.arrange(cx));
                     })),
-                )
-            })
-            .child(
-                tool("book", "icons/list-checks.svg", Word::Book.say(language)).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.desk.update(cx, |desk, cx| desk.open_book(None, cx));
-                    }),
-                ),
             )
             .child(
-                tool(
-                    "settings",
-                    "icons/settings.svg",
-                    Word::Settings.say(language),
-                )
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.desk.update(cx, |desk, cx| desk.open_settings(cx));
-                })),
+                tool("more", "icons/ellipsis.svg", Word::More.say(language))
+                    .small()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.more = !this.more;
+                        this.used(window, cx);
+                        cx.notify();
+                    })),
             )
             .child(
                 tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
+                    .small()
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
             )
+    }
+
+    /// What opens windows of its own, and the way out.
+    fn others(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let language = self.talk.language;
+        let (leaves, told) = if self.tray.is_some() {
+            (Word::AwayShort, Word::Away)
+        } else {
+            (Word::Quit, Word::Quit)
+        };
+        let named = |id: &'static str, icon: &'static str, word: Word| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(Icon::empty().path(icon))
+                .label(word.say(language))
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(dp(2.0))
+            .px(dp(8.0))
+            .py(dp(5.0))
+            .border_t_1()
+            .border_color(colors.rule)
             .child(
-                tool("quit", "icons/close.svg", leaves.say(language))
+                named("book", "icons/list-checks.svg", Word::Book).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.desk.update(cx, |desk, cx| desk.open_book(None, cx));
+                    },
+                )),
+            )
+            .child(
+                named("plugins", "icons/puzzle.svg", Word::Plugins).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let desk = &this.desk;
+                        desk.update(cx, |desk, cx| desk.open_settings_at("plugins", cx));
+                    },
+                )),
+            )
+            .child(
+                named("settings", "icons/settings.svg", Word::Settings).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.desk.update(cx, |desk, cx| desk.open_settings(cx));
+                    },
+                )),
+            )
+            .when(self.desk.read(cx).has_windows(), |all| {
+                all.child(
+                    named("arrange", "icons/layout-grid.svg", Word::ArrangeShort)
+                        .tooltip(Word::Arrange.say(language))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.desk.update(cx, |desk, cx| desk.arrange(cx));
+                        })),
+                )
+            })
+            .child(
+                named("quit", "icons/close.svg", leaves)
+                    .tooltip(told.say(language))
                     .on_click(cx.listener(|this, _, window, cx| this.leave(window, cx))),
             )
     }
@@ -1026,8 +1212,8 @@ impl Assistant {
             );
         Some(
             div()
-                .px(dp(20.0))
-                .pb(dp(16.0))
+                .px(dp(14.0))
+                .pb(dp(12.0))
                 .flex()
                 .flex_col()
                 .gap(dp(10.0))
@@ -1116,8 +1302,8 @@ impl Assistant {
                 }))
         });
         div()
-            .px(dp(20.0))
-            .pb(dp(16.0))
+            .px(dp(14.0))
+            .pb(dp(12.0))
             .flex()
             .flex_col()
             .gap(dp(10.0))
@@ -1176,20 +1362,22 @@ impl Render for Assistant {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap_1()
+                .gap(dp(3.0))
                 .child(
                     div()
                         .rounded_full()
-                        .child(self.orb_button(112.0, &colors, window, cx)),
+                        .child(self.orb_button(BALL, &colors, window, cx)),
                 )
                 .child(
                     div()
-                        .px(dp(10.0))
-                        .rounded(dp(9.0))
+                        .px(dp(8.0))
+                        .py(dp(1.0))
+                        .rounded_full()
                         .bg(colors.surface)
                         .border_1()
                         .border_color(colors.rule)
-                        .text_size(dp(13.0))
+                        .text_size(dp(11.0))
+                        .whitespace_nowrap()
                         .child(self.talk.status().say(self.talk.language)),
                 )
         } else {
@@ -1204,6 +1392,7 @@ impl Render for Assistant {
             card(&colors)
                 .w(self.width(screen))
                 .child(bar)
+                .when(self.more, |card| card.child(self.others(&colors, cx)))
                 .children(self.version_line(&colors, cx))
                 .children(body)
         };
@@ -1216,7 +1405,7 @@ impl Render for Assistant {
             .justify_end()
             .items_center()
             .pb(self.around())
-            .text_size(dp(15.0))
+            .text_size(dp(14.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
                 if let Some(&card) = cards.first() {
@@ -1226,6 +1415,13 @@ impl Render for Assistant {
             .child(
                 card.flex_shrink_0()
                     .moves_window()
+                    .rounded(look::now().corner())
+                    .drag_over::<ExternalPaths>(move |style, _, _, _| {
+                        style.bg(colors.live.opacity(0.25))
+                    })
+                    .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                        this.give(files.paths(), window, cx);
+                    }))
                     .on_mouse_move(cx.listener(|this, _, window, cx| this.used(window, cx))),
             )
     }
@@ -1420,6 +1616,85 @@ mod tests {
         bench.cx.simulate_keystrokes("escape");
         assert_eq!(shown(&mut bench), (false, true));
         assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn one_click_on_the_ball_is_for_the_microphone_and_two_open(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.tell(Event::StateChanged {
+            state: State::Listening,
+        });
+        (bench.sent)();
+        let click = |bench: &mut Bench<_>, count: usize| {
+            let event = ClickEvent::Mouse(MouseClickEvent {
+                down: MouseDownEvent {
+                    click_count: count,
+                    ..Default::default()
+                },
+                up: MouseUpEvent {
+                    click_count: count,
+                    ..Default::default()
+                },
+            });
+            bench.view.update_in(bench.cx, |view, window, cx| {
+                view.folded = true;
+                view.press_ball(&event, window, cx);
+            });
+        };
+        let wait = |bench: &mut Bench<_>| {
+            bench.cx.executor().advance_clock(SECOND_CLICK * 2);
+            bench.cx.run_until_parked();
+        };
+        let folded = |bench: &mut Bench<_>| bench.view.read_with(bench.cx, |view, _| view.folded);
+        click(&mut bench, 1);
+        assert_eq!((bench.sent)(), [], "it may still become a double click");
+        wait(&mut bench);
+        assert_eq!((bench.sent)(), [Command::SetMuted { muted: true }]);
+        assert!(folded(&mut bench));
+        // A slow second click takes back what the first one did.
+        click(&mut bench, 2);
+        assert_eq!((bench.sent)(), [Command::SetMuted { muted: false }]);
+        assert!(!folded(&mut bench));
+        click(&mut bench, 1);
+        click(&mut bench, 2);
+        wait(&mut bench);
+        assert_eq!((bench.sent)(), []);
+        assert!(!folded(&mut bench));
+    }
+
+    #[gpui_kit::test]
+    fn a_file_goes_to_the_core_with_what_was_typed(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench.write("shorten it");
+        (bench.sent)();
+        bench.view.update_in(bench.cx, |view, window, cx| {
+            view.folded = true;
+            view.give(&[], window, cx);
+            view.give(&["C:/a.pdf".into()], window, cx);
+            assert!(!view.folded);
+        });
+        let given = Command::GiveFiles {
+            paths: vec!["C:/a.pdf".into()],
+            text: "shorten it".into(),
+        };
+        assert_eq!((bench.sent)(), [given]);
+        assert_eq!(bench.written(), "");
+    }
+
+    #[gpui_kit::test]
+    fn where_windows_cannot_hide_the_stage_folds_it(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let stage = |open| Event::StageShown {
+            open,
+            x: 960,
+            y: 52,
+            radius: 27,
+        };
+        bench.tell(stage(true));
+        let shown = |view: &Assistant, _: &App| (view.away, view.folded, view.stage.is_some());
+        assert_eq!(bench.view.read_with(bench.cx, shown), (false, true, true));
+        bench.tell(stage(false));
+        assert_eq!(bench.view.read_with(bench.cx, shown), (false, true, false));
     }
 
     #[gpui_kit::test]
@@ -2358,12 +2633,18 @@ mod tests {
             folded,
             headed: folded,
             settings,
+            shelf: String::new(),
+            state: String::new(),
+            mark: jarvis_protocol::GroupMark::None,
+            icon: String::new(),
+            steps: vec![],
         };
         let lamp = vec![setting("lamp", SettingKind::Toggle, "on")];
         let page = |id: &str, group| SettingPage {
             id: id.into(),
             title: id.into(),
             groups: vec![group],
+            shelves: vec![],
         };
         Event::SettingsShown {
             language: "ru".into(),

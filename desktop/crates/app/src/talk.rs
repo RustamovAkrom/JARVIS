@@ -179,6 +179,7 @@ impl Talk {
             | Event::SettingsAsked {}
             | Event::RecordsAsked { .. }
             | Event::WindowsAsked { .. }
+            | Event::StageShown { .. }
             | Event::RecordTold { .. } => {}
             Event::Question {
                 id,
@@ -330,6 +331,17 @@ impl Talk {
                 Some((Word::Interrupt, Command::Interrupt {}))
             }
             Core::Running(State::Listening) => Some(self.microphone()),
+        }
+    }
+
+    /// One click on the ball is for the microphone, also while JARVIS speaks.
+    /// Where there is none to switch it does what the orb always does.
+    pub fn press_ball(&self) -> Option<(Word, Command)> {
+        match self.doing() {
+            Core::Running(State::Listening | State::Thinking | State::Speaking) => {
+                Some(self.microphone())
+            }
+            _ => self.press(),
         }
     }
 

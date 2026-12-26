@@ -73,6 +73,8 @@ class PluginRecord:
     #          is in force. Nothing is deleted: Gemini still gets the full text.
     tier: Optional[str] = None
     brief: Optional[str] = None
+    label: str = ""  # both for people, in the settings
+    summary: str = ""
     isolated: bool = False
     plugin_path: str = ""
     plugin_root: str = ""
@@ -196,6 +198,9 @@ class PluginRegistry:
                 {
                     "name": rec.name,
                     "description": rec.description,
+                    "label": rec.label,
+                    "summary": rec.summary,
+                    "external": bool(rec.plugin_root),
                     "file": rec.file,
                     "valid": rec.valid,
                     "error": rec.error,
@@ -307,6 +312,8 @@ def _validate(
         scheduling=_opt_upper(plugin_meta.get("scheduling"), _SCHEDULING),
         tier=_opt_tier(plugin_meta.get("tier")),
         brief=_opt_text(plugin_meta.get("brief")),
+        label=_opt_text(plugin_meta.get("label")) or "",
+        summary=_opt_text(plugin_meta.get("summary")) or "",
         isolated=isolated,
         plugin_path=plugin_path,
         plugin_root=plugin_root,

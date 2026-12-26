@@ -193,7 +193,7 @@ def test_chat_mode_and_capabilities_stop_every_tool_that_drives_the_computer(set
 
 def test_turning_observation_off_covers_plugins_that_look(settings):
     settings.grants["observe_screen"] = False
-    for name in ("screen_process", "pushup_counter", "calorie_counter"):
+    for name in ("screen_process", "auto_pause_eyes"):
         assert evaluate(name, {}).outcome == DENY
     assert evaluate("auto_pause_eyes", {"action": "stop"}).outcome == ALLOW
     assert evaluate("build_guide", {"action": "stop"}).outcome == DENY

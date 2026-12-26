@@ -40,6 +40,7 @@ _ENUMS = {
     m.Playing: "Playing",
     m.LessonAct: "LessonAct",
     m.RecordPage: "RecordPage",
+    m.GroupMark: "GroupMark",
     m.RecordMark: "RecordMark",
     m.KeyUse: "KeyUse",
     m.Access: "Access",

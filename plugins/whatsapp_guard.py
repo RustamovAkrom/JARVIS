@@ -57,7 +57,7 @@ IT ONLY WATCHES WHEN YOU SAY SO
     Plugins have no startup hook and this one deliberately does not want one:
     a background thread that reads your WhatsApp window should start because you
     asked, not because a file was in a folder. "Turn on the call guard" starts
-    it, the same way water_reminder starts its loop.
+    it, the way every watching plugin does.
 
 SPEAKING TO THE CALLER
     A plain "answer it" puts the call on your speakers and microphone exactly as

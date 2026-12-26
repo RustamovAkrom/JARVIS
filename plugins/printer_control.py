@@ -345,7 +345,7 @@ def _stop_monitor() -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 # Live camera — the printer's own camera where the avatar normally is, so the
 # user never has to open the maker's app to look inside. It feeds the HUD's
-# live-camera page (the same one pushup_counter uses), which means the page's
+# live-camera page (the HUD's own), which means the page's
 # ✕ CLOSE button, a video taking the centre, or 'camera_off' all end it.
 # ─────────────────────────────────────────────────────────────────────────────
 _cam_thread: threading.Thread | None = None

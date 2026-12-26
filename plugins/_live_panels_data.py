@@ -753,7 +753,7 @@ def weather_panel(place: dict, fc: dict):
 
 
 def battery_panel(d: dict):
-    """`d` is what the battery sampler of battery_dashboard.py measured."""
+    """`d` is what the battery sampler of _battery.py measured."""
     from core.panels import Meter, Panel, Row, level
 
     w = _words()

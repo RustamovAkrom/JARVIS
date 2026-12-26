@@ -326,3 +326,12 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Data.** Velopack owns `%LOCALAPPDATA%\JARVIS`: uninstalling and installing again delete all of it, and the profile was in there (B78). It is now `JARVIS-data` beside it. The window moves the old content when it is installed, updated or started: all of it or nothing, and nothing is overwritten. Until then the core reads the old place.
 **Release.** `release.yml` runs the whole test workflow, builds, has the packed window start the packed core, and only then publishes. The version is that of `pyproject.toml` when it was raised, else the last one plus a patch.
 **Limits.** Windows only. The files are not signed, so SmartScreen may warn. Going back to a version before 2.0 needs `JARVIS-data` to be renamed to its old place by hand.
+
+## ADR-041: One page for plugins, skills and apps; nine plugins removed. Accepted
+
+**Question.** The user wants one place as in Claude, connected apps as before, and no plugins that do the same or nothing.
+**Page.** Settings → Plugins holds three shelves: Apps (accounts), Skills (instructions in `SKILL.md`, read by the model only when they fit) and Plugins (programs). Names, descriptions and steps are in `jarvis_core/shelf.py`, in three languages; `test_shelf.py` fails when one is missing.
+**Apps.** Those that accept new programs by themselves (RFC 7591) need one press and a sign-in in the browser. The keys are kept by the store for connected apps. The access rules are the same as before.
+**Skills.** Text only. A copied folder may hold programs; they are never started.
+**Removed.** Nine plugins; `docs/plugins.md` names what replaces each. Three things have no replacement: counting push-ups, counting drunk water, and the posture check by camera. Their stored data is left in the profile.
+**Limits.** The sign-in of the nine apps in the browser was not tried with real accounts.

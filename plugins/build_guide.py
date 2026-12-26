@@ -417,7 +417,7 @@ def _emit(frame_sig, frame) -> None:
 
 
 class _CameraView:
-    """The HUD's camera surface, used the way calorie_counter uses it.
+    """The HUD's camera surface, used as the plugins with a camera do.
 
     Private window signals, present since Mark LI; missing signals cost the
     preview, never the photo. The scan animation stops itself after

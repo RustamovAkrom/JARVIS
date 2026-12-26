@@ -1,4 +1,4 @@
-"""A visual, live battery dashboard for the JARVIS HUD."""
+"""The battery for live_panels.py: the numbers, and the panel that follows them."""
 
 from __future__ import annotations
 
@@ -8,30 +8,6 @@ from collections import deque
 from typing import Optional
 
 import psutil
-
-
-PLUGIN = {
-    "name": "battery_dashboard",
-    "description": (
-        "Open a live battery dashboard in the JARVIS HUD. "
-        "Use this when the user asks to see, show, open or visualize "
-        "battery level, charge, remaining time, power status, "
-        "laptop battery or charging status. The answer has the numbers. For a "
-        "plain question such as how much charge is left use action status, "
-        "which opens nothing, and say the number."
-    ),
-    "parameters": {
-        "type": "OBJECT",
-        "properties": {
-            "action": {
-                "type": "STRING",
-                "enum": ["open", "close", "status"],
-                "description": "open (default), close, or status (numbers only).",
-            },
-        },
-        "required": [],
-    },
-}
 
 
 def _data():
@@ -171,64 +147,17 @@ def _show_panel(player) -> bool:
     )
 
 
-def run(parameters: dict, player=None, session_memory=None) -> str:
-    params = parameters if isinstance(parameters, dict) else {}
-    action = str(params.get("action") or "open").strip().lower()
-
+def show(player) -> str:
+    """Open the panel, and what it shows in words."""
     from core import panels
 
-    if action == "status":
-        try:
-            open_now = (
-                panels.is_open("battery")
-                if panels.can_show(player)
-                else _boards().panel_status("battery")
-            )
-        except Exception as exc:
-            return f"I couldn't check the battery dashboard: {exc}"
-        window = "open" if open_now else "closed"
-        return f"{_numbers()} The dashboard window is {window}."
-
-    if action == "close":
-        try:
-            closed = (
-                panels.hide("battery")
-                if panels.can_show(player)
-                else _boards().close_panel("battery")
-            )
-        except Exception as exc:
-            return f"I couldn't close the battery dashboard: {exc}"
-        return (
-            "Battery dashboard closed."
-            if closed
-            else "The battery dashboard is not open."
-        )
-
-    if action not in {"open", "refresh"}:
-        return "Battery dashboard action must be open, close, or status."
-
     if player is None:
-        return "The battery dashboard needs the JARVIS HUD to be running."
+        shown = False
+    elif panels.can_show(player):
+        shown = _show_panel(player)
+    else:
+        from plugins._battery_board import BatteryBoard
 
-    compact_state = getattr(
-        player, "is_compact_mode", getattr(player, "is_mini", False)
-    )
-    is_compact = compact_state() if callable(compact_state) else bool(compact_state)
-    if is_compact:
-        return (
-            "Battery dashboard is unavailable in Mini Orb or Top Dock mode. "
-            "Expand JARVIS with F9 or the FULL button first."
-        )
-
-    try:
-        if panels.can_show(player):
-            ok = _show_panel(player)
-        else:
-            from plugins._battery_board import BatteryBoard
-
-            ok = _boards().open_panel(player, "battery", BatteryBoard)
-        if not ok:
-            return "I couldn't open the battery dashboard."
-        return f"Battery dashboard opened. {_numbers()}"
-    except Exception as exc:
-        return f"I couldn't open the battery dashboard: {exc}"
+        shown = _boards().open_panel(player, "battery", BatteryBoard)
+    where = "A battery panel is now on the screen. " if shown else ""
+    return where + _numbers()

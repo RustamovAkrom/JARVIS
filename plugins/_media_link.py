@@ -1,4 +1,4 @@
-"""What audio_ripper and media_downloader are to fetch: a link or a name."""
+"""What media_downloader is to fetch: a link or a name."""
 
 from __future__ import annotations
 

@@ -22,6 +22,8 @@ WHY
 Any plugin may use it. A source that fails or is slow says nothing: each line
 is cut to LINE characters, and a source is asked only while registered.
 
+    watch_stage(fn) / stage(open, x, y, radius)   the screen is filled, or free again
+
 PANELS ON WHAT COVERS THE SCREEN (host / show_panel)
     The Holo Desk covers the HUD. Asked "open the weather panel" with it open,
     the model reached the HUD's own panel (live_panels, always in its tools)
@@ -63,6 +65,26 @@ def host(name: str, label: str, fn: Callable[..., bool]) -> None:
 def unhost(name: str) -> None:
     with _lock:
         _hosts.pop(str(name), None)
+
+
+_watchers: list[Callable[[bool, int, int, int], None]] = []
+
+
+def watch_stage(fn: Callable[[bool, int, int, int], None]) -> None:
+    """fn(open, x, y, radius) whenever something begins or ends to fill the
+    screen; x, y and radius say where JARVIS's orb is on it."""
+    with _lock:
+        _watchers.append(fn)
+
+
+def stage(open_: bool, x: int = 0, y: int = 0, radius: int = 0) -> None:
+    with _lock:
+        watchers = list(_watchers)
+    for fn in watchers:
+        try:
+            fn(open_, x, y, radius)
+        except Exception as e:
+            print(f"[Situation] the stage was not told: {type(e).__name__}: {e}")
 
 
 def show_panel(kind: str, **options) -> str:

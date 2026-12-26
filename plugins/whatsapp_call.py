@@ -318,7 +318,7 @@ def _run_unconfirmed(parameters: dict, player=None, session_memory=None) -> str:
     # was pending cancelled the exchange outright.
     #
     # So the tool returns in milliseconds and the phone is dialled behind it —
-    # the same shape screen_agent and water_reminder already use, with
+    # the same shape screen_agent already uses, with
     # request_say carrying anything that still needs saying. The user now hears
     # the sentence BEFORE the ringing starts, which is the whole point.
     with _lock:

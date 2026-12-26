@@ -17,7 +17,7 @@ specific notification and speak up the moment it appears — "let me know
 if I get a message from John", "alert me if Discord mentions the
 meeting" — via a background poller, following the same
 threaded-worker-with-persistent-state pattern as the pomodoro and
-water_reminder plugins.
+other watching plugins.
 
 WHY THIS APPROACH: reading a user's actual DMs/mentions inside an app
 like Discord requires being logged in as their account there. Scripting

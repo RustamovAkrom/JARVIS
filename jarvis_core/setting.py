@@ -18,6 +18,7 @@ Kind = Literal[
     "squares",
     "swatches",
 ]
+Mark = Literal["none", "on", "off", "problem"]
 Option = tuple[str, str]  # value, label
 ON, OFF = "on", "off"
 
@@ -49,6 +50,12 @@ class Group:
     note: str = ""
     folded: bool = False
     headed: bool = False  # the first setting stands beside the title
+    # Of a page with shelves; see SettingGroup in core/ipc/messages.py.
+    shelf: str = ""
+    state: str = ""
+    mark: Mark = "none"
+    icon: str = ""
+    steps: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,7 @@ class Page:
     id: str
     title: str
     groups: tuple[Group, ...]
+    shelves: tuple[Option, ...] = ()
 
 
 def _t(text: str, **values: Any) -> str:
