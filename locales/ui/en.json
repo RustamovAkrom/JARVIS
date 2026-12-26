@@ -1261,6 +1261,8 @@
     "Allow everything": "Allow everything",
     "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.",
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.",
-    "Confirm first that JARVIS may work without asking.": "Confirm first that JARVIS may work without asking."
+    "Confirm first that JARVIS may work without asking.": "Confirm first that JARVIS may work without asking.",
+    "The voice could not be started, so I answer in writing: {reason}": "The voice could not be started, so I answer in writing: {reason}",
+    "I cannot hear for now, please write to me: {reason}": "I cannot hear for now, please write to me: {reason}"
   }
 }

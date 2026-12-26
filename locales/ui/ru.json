@@ -1261,6 +1261,8 @@
     "Allow everything": "Разрешить всё",
     "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "Один час JARVIS не спрашивает про мышь и клавиатуру, потом снова начинает спрашивать. Ещё час можно разрешить в настройках.",
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Я понимаю: час JARVIS будет нажимать, печатать и вставлять в моих программах без вопросов.",
-    "Confirm first that JARVIS may work without asking.": "Сначала подтвердите, что JARVIS может работать без вопросов."
+    "Confirm first that JARVIS may work without asking.": "Сначала подтвердите, что JARVIS может работать без вопросов.",
+    "The voice could not be started, so I answer in writing: {reason}": "Голос не запустился, поэтому отвечаю письменно: {reason}",
+    "I cannot hear for now, please write to me: {reason}": "Пока я не слышу, напишите мне: {reason}"
   }
 }

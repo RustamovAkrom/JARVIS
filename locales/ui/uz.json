@@ -1261,6 +1261,8 @@
     "Allow everything": "Hammasiga ruxsat",
     "JARVIS does not ask for the mouse and keyboard, for one hour. Then it asks first again. You can allow another hour in the settings.": "Bir soat davomida JARVIS sichqoncha va klaviatura haqida so‘ramaydi, keyin yana so‘raydi. Yana bir soatga sozlamalarda ruxsat berish mumkin.",
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Tushunaman: bir soat davomida JARVIS dasturlarimda so‘ramasdan bosadi, yozadi va qo‘yadi.",
-    "Confirm first that JARVIS may work without asking.": "Avval JARVIS so‘ramasdan ishlashi mumkinligini tasdiqlang."
+    "Confirm first that JARVIS may work without asking.": "Avval JARVIS so‘ramasdan ishlashi mumkinligini tasdiqlang.",
+    "The voice could not be started, so I answer in writing: {reason}": "Ovoz ishga tushmadi, shuning uchun yozma javob beraman: {reason}",
+    "I cannot hear for now, please write to me: {reason}": "Hozircha eshitmayapman, menga yozing: {reason}"
   }
 }

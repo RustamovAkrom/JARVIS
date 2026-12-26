@@ -18,6 +18,7 @@ from typing import Any, Protocol
 
 from core import gemini
 from core.engine_choice import EngineChoice
+from core.i18n import t
 from core.lazyimport import LazyModule
 from core.live_session_errors import policy_close_reason
 from core.ui_port import UiPort
@@ -321,9 +322,23 @@ class LiveSession:
             if not pid:
                 return None
             # With `log` a provider can say that it is downloading a voice.
-            return registry.build(
-                pid, {**get_provider_config(pid), "log": self._ui.write_log}
-            )
+            try:
+                return registry.build(
+                    pid, {**get_provider_config(pid), "log": self._ui.write_log}
+                )
+            except Exception as exc:
+                if slot == "llm":
+                    raise
+                # Without a voice or ears it still answers in writing. Trying
+                # again and again would leave the person with nothing at all.
+                print(f"[Pipeline] no {slot}: {type(exc).__name__}: {exc}")
+                text = (
+                    "The voice could not be started, so I answer in writing: {reason}"
+                    if slot == "tts"
+                    else "I cannot hear for now, please write to me: {reason}"
+                )
+                self._ui.write_log("WARN: " + t(text, reason=exc))
+                return None
 
         pipeline = PipelineEngine(
             part("llm"),

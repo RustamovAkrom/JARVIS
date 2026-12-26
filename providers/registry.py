@@ -108,9 +108,11 @@ def build(provider_id: str, cfg: dict):
         if decl is None:
             raise LookupError(f"no provider called {provider_id!r}")
         if not decl.get("_available", True):
-            missing = ", ".join(decl.get("requires", ()))
+            missing = ", ".join(decl.get("requires", ())) or decl.get("engine", "")
             raise RuntimeError(
                 f"{decl['label']} needs {missing}, which is not installed"
+                if missing
+                else f"{decl['label']} is not available on this computer"
             )
 
         instance = decl["factory"](cfg)
