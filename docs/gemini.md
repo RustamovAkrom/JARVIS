@@ -8,14 +8,14 @@ Gemini Live is the default conversation engine. It combines the audio session, r
 
 1. Open [Google AI Studio](https://aistudio.google.com/apikey), select a project, and create a Gemini API key.
 2. Check which models are available to that project.
-3. Run `python main.py` and enter the key in setup, or update it through the UI.
-4. Keep `config/api_keys.json` local. Do not commit or share it in messages, issues, screenshots, or public backups.
+3. Enter the key at the first start, or later under **Settings → AI Providers**. JARVIS asks Google about it before it saves it.
+4. The key is stored in `config/api_keys.json` of your [profile](user-guide.md#your-data), protected by the system. Do not commit or share it in messages, issues, screenshots, or public backups.
 
 If a key is exposed, revoke it with Google and create a new one. Never embed a key in source files or plugins.
 
 ## Models and fallback
 
-The model list and retry order are defined by the current code in `core/gemini.py` and `main.py`; they may change with the API. Check current IDs and availability in Google's official catalogue for your project. Gemini Live and the regular REST API have different interfaces and capabilities: a REST model cannot simply replace a Live model.
+The model list and retry order are defined by the current code in `core/gemini.py`, `core/live_session.py` and `main.py`; they may change with the API. Check current IDs and availability in Google's official catalogue for your project. Gemini Live and the regular REST API have different interfaces and capabilities: a REST model cannot simply replace a Live model.
 
 Before changing source model lists, verify Google's documentation, required capabilities, tool calls, and fallback behaviour. Do not assume a preview model is available to every project.
 
@@ -23,10 +23,10 @@ Before changing source model lists, verify Google's documentation, required capa
 
 | Scenario | Components |
 |---|---|
-| Default conversation | Gemini Live in `main.py` |
+| Default conversation | Gemini Live in `core/live_session.py` |
 | Helper requests | Wrappers in `core/gemini.py` |
 | Computer tools | Schemas from `actions/` and enabled plugins; executed by local Python code |
-| MY OWN SETUP | `providers/`; a separate pipeline, not Gemini Live |
+| Another model | `providers/`; a separate pipeline, not Gemini Live |
 
 An API key does not guarantee free access or a fixed quota. Check Google's current limits and pricing.
 

@@ -1,6 +1,6 @@
 # Migration status
 
-Updated 2026-12-24. **Phase 1 is complete and committed. Phase 2 is in progress; results of each step are in `PHASE_2_PLAN.md`.**
+Updated 2026-12-26. **Version 2 is in `main` (pull request 105): one installer for Windows with the new window and the core. The previous window stays until the new one replaces all of it.** Results of each step are in `PHASE_2_PLAN.md`.
 
 ## Confirmed bugs
 

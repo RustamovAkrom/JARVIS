@@ -1,6 +1,6 @@
 # Modernization roadmap
 
-Branch `modernization/v2`. Revised 2026-12-23 for the owner's new product direction. A task is ticked only after its check has been run. The earlier `docs/architecture/modernization-roadmap.md` remains as history.
+Work happened on the branch `modernization/v2`, which was merged into `main` on 2026-12-26 (pull request 105). Revised 2026-12-23 for the owner's new product direction. A task is ticked only after its check has been run. The earlier `docs/architecture/modernization-roadmap.md` remains as history.
 
 Direction: `PRODUCT.md` · Systems: `CROSS_PLATFORM.md` · Reuse: `COMPONENTS.md` · Decisions: `DECISIONS.md` · Next: `PHASE_2_PLAN.md`
 

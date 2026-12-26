@@ -78,10 +78,10 @@ These plugins were removed; older versions of this page still listed them.
 
 ## Enabling and configuring plugins
 
-1. Open **SETUP → PLUGINS** in JARVIS.
-2. Enable the plugin you want to use.
-3. Open **PLUGIN SETTINGS** when the plugin declares a settings form.
-4. Supply the required local path, optional dependency, API key or account authorization.
+1. Open **Settings → Plugins** in JARVIS (in the previous window **SETUP → PLUGINS**).
+2. Switch on the plugin you want to use.
+3. Fill in its settings below the switch, when it has any (in the previous window **PLUGIN SETTINGS**).
+4. Supply the required local path, optional dependency, API key or account authorization. Keys of plugins are stored in your profile without encryption for now.
 5. Use the plugin's **TEST**, **CHECK** or **AUTHORIZE** action when provided.
 6. Try a small request first and review the activity/console output if the plugin reports an error.
 
@@ -103,8 +103,9 @@ The loader validates the declaration, checks for name collisions, records import
 Plugins are an optional extension layer. Built-in actions in `actions/` are
 independent and remain available when the plugin subsystem is disabled or fails.
 
-- Global switch: `plugins_subsystem_enabled` in runtime configuration
-  (`api_keys.json`), defaulting to `true` for backward compatibility.
+- Global switch: **Settings → Plugins → Use plugins** (`plugins_system_enabled` in
+  `api_keys.json`, on by default). An older second key,
+  `plugins_subsystem_enabled`, still counts: "off" in either one is off.
 - When disabled, JARVIS skips plugin discovery, registration, tool declarations,
   and startup hooks. The no-op registry keeps the Core interface stable.
 - Plugin loader import/discovery failures are caught by
@@ -122,8 +123,4 @@ independent and remain available when the plugin subsystem is disabled or fails.
   where supported. Keep reviewing plugin source and permissions; never claim
   this boundary is a full sandbox.
 
-The current implementation exposes the global setting through
-`memory.config_manager.get_plugins_subsystem_enabled()` and
-`save_plugins_subsystem_enabled()`. A Settings control should call these APIs
-and clearly report subsystem state (Enabled / Disabled / Unavailable). Do not
-couple this control to built-in Actions.
+The setting applies after a restart. Do not couple it to built-in Actions.

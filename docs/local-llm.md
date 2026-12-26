@@ -19,9 +19,9 @@ With every model but Gemini, hearing is done by Whisper on this computer; its mo
 
 Services differ in what they accept. JARVIS learns it from their answers (`providers/dialects.py`): the newest models of OpenAI are asked in their own format, a setting that a model refuses is left out, and a model that cannot use tools still talks, and JARVIS says that it cannot act.
 
-## By hand
+## By hand, in the previous window
 
-Configure providers in **SETUP -> ENGINE & PROVIDERS**. Online and Offline keep separate provider choices, endpoint URLs, models, and credentials. Switching tabs edits that profile; **SAVE & APPLY** saves the selected profile and reconnects JARVIS with that exact configuration. Offline provider failures are reported instead of silently switching to a cloud provider.
+This section and the next describe the previous window (`jarvis classic`). Configure providers in **SETUP -> ENGINE & PROVIDERS**. Online and Offline keep separate provider choices, endpoint URLs, models, and credentials. Switching tabs edits that profile; **SAVE & APPLY** saves the selected profile and reconnects JARVIS with that exact configuration. Offline provider failures are reported instead of silently switching to a cloud provider.
 
 ## Local LLM
 
