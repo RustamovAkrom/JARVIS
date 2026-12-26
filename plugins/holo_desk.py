@@ -22,7 +22,7 @@ videos, any text - float in it. You move them with your hands.
     grows. Two hands on one panel resize it. Two open hands pressed together put
     every panel away; pulled apart, they come back. Pinch and hold on empty
     space: a ring of panels opens round the hand. A quick pinch taps. The ?
-    button shows all of this (and opens by itself the first time). The mouse
+    button shows all of this (and opens after the first lesson). The mouse
     does it too; Alt+Tab goes to other programs; Esc closes.
 
 Hands: _hands.py (the camera chosen in AUDIO & CAMERA; local models). The
@@ -64,7 +64,8 @@ PLUGIN = {
     "setup": [
         "Needs a webcam - choose it in AUDIO & CAMERA.",
         'Say: "Open the holo desk."',
-        "Pinch a panel's title bar to move it, let go while moving to throw it, throw it off the screen to close it.",
+        'The first time it asks to see your hand: open it, then pinch three times. Say "learn my hand" to do it again.',
+        "Pinch a panel's title bar - or close your open hand into a fist over it - to move it, let go while moving to throw it, throw it off the screen to close it.",
         "Pinch inside a list to scroll it. Pull a held panel towards you to make it bigger.",
         "Pinch one panel with both hands and pull apart to make it bigger.",
         "Clap both open hands together fast, like catching a fly, to close every panel; pull them apart to bring them back.",
@@ -81,6 +82,24 @@ PLUGIN = {
         "News",
         "Notes",
         "Coming up",
+        "Timer",
+        "Teach",
+        "Teach me your hand",
+        "Show an open hand and hold it still",
+        "Bring the thumb and the index finger together and hold",
+        "Now open the fingers",
+        "Done. I know your hand now",
+        "I could not tell the pinch from the open hand. Turn the palm to the camera and show the open hand again",
+        "Only the distance between the fingers is kept, no pictures",
+        "Tap to start",
+        "Tap to pause",
+        "Time is up",
+        "3D hologram",
+        "Weather data is unavailable.",
+        "Camera: {n} frames a second",
+        "It is dark here. More light on your hands makes them easier to follow",
+        "Or close your open hand into a fist over a panel: it holds just as well",
+        "If a pinch is missed, press the hand button and show me your hand",
         "3D model",
         "Picture",
         "Video",
@@ -119,7 +138,8 @@ PLUGIN = {
         "action='open': 'open the holo desk'. action='close'. action='clear' removes every panel. "
         "action='show' puts a panel on it (opening the desk if needed): panel='clock' | "
         "'system' | 'weather' (city) | 'news' (topic) | 'notes' | 'routines' (what is coming "
-        "up) | 'model' (path to a .obj, or none for an abstract hologram) | 'image' (path) | "
+        "up) | 'timer' (minutes; a countdown that rings only while the desk is open - for a "
+        "reminder that must come whatever happens use the reminders) | 'model' (path to a .obj, or none for an abstract hologram) | 'image' (path) | "
         "'video' (path or link) | 'text' (title + text: anything the user asks to put on the "
         "desk - a recipe, a list, your answer). "
         "action='this' acts on the panel the user is pointing at or holding - use it whenever "
@@ -131,7 +151,8 @@ PLUGIN = {
         "action='restore' brings them back ('bring them back'). action='mode' with mode='overlay' "
         "floats the panels over the user's own screen ('put the desk over my screen') or "
         "mode='camera' shows the camera picture behind them. action='help' shows every gesture "
-        "('how do I use the desk?')."
+        "('how do I use the desk?'). action='teach' ('learn my hand', 'you do not see my pinch') "
+        "runs a short lesson after which this user's pinch is recognised better."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -139,14 +160,14 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "description": "'open', 'close', 'show', 'this', 'clear', "
-                "'restore', 'save', 'load', 'desks', 'mode' or "
-                "'help'",
+                "'restore', 'save', 'load', 'desks', 'mode', "
+                "'teach' or 'help'",
             },
             "mode": {"type": "STRING", "description": "for mode: overlay or camera"},
             "panel": {
                 "type": "STRING",
                 "description": "for show: clock, system, weather, news, notes, "
-                "routines, model, image, video or text",
+                "routines, timer, model, image, video or text",
             },
             "op": {
                 "type": "STRING",
@@ -156,6 +177,7 @@ PLUGIN = {
                 "type": "STRING",
                 "description": "weather: the city, in any language",
             },
+            "minutes": {"type": "NUMBER", "description": "timer: how long"},
             "topic": {
                 "type": "STRING",
                 "description": "news: what about (empty: top news)",
@@ -302,6 +324,22 @@ def _follow_lock(w, every: float = 0.25) -> None:
         time.sleep(every)
 
 
+def _doing() -> str:
+    """What JARVIS is doing, for its eyes on the desk: "speaking",
+    "listening", "thinking" or ""."""
+    try:
+        from core import inputlock
+
+        ui = inputlock.interface(0)
+        state = getattr(ui, "_state", None)  # the new window's side
+        if not isinstance(state, str):
+            hud = getattr(getattr(ui, "_win", None), "hud", None)
+            state = getattr(hud, "state", "")
+        return str(state or "").lower()
+    except Exception:
+        return ""
+
+
 def _situation() -> str:
     """For the model, with every request while the desk is open
     (core/situation): what the user sees and holds - it is not the
@@ -369,9 +407,6 @@ def open_desk() -> tuple[bool, str]:
         return False, H.SERVICE.error or "the hand models are missing"
     _gestures_captured(True)
 
-    seen_guide = _folder() / "guide_seen"
-    first = not seen_guide.exists()
-
     def make():
         w = D.HoloDesk(
             _folder() / "layout.json",
@@ -380,7 +415,9 @@ def open_desk() -> tuple[bool, str]:
             depth=_setting("depth", True),
             mode="overlay" if _setting("overlay", False) else "camera",
             on_focus=_gestures_captured,
-            show_help=first,
+            show_help=False,
+            teach=not H.load_taught(),
+            state=_doing,
         )
         w.open_on(_screen())
         return w
@@ -395,12 +432,6 @@ def open_desk() -> tuple[bool, str]:
     threading.Thread(
         target=_follow_lock, args=(w,), daemon=True, name="holo-lock"
     ).start()
-    if first:
-        try:
-            seen_guide.parent.mkdir(parents=True, exist_ok=True)
-            seen_guide.write_text("1", encoding="utf-8")
-        except OSError:
-            pass
     print("[HoloDesk] open", flush=True)
     return True, "open"
 
@@ -427,9 +458,18 @@ def show(kind: str, **options) -> bool:
     # One of each live kind (asked for the weather again, the weather panel
     # there shows it); what carries its own content - a note, a picture, a
     # video - may be there many times.
-    if kind in ("text", "image", "video"):
+    if kind in ("text", "image", "video", "timer"):
         return bool(D.on_gui(lambda: w.add(kind, **options) is not None))
     return bool(D.on_gui(lambda: w.show_kind(kind, **options) is not None))
+
+
+def _timer(p: dict) -> dict:
+    """A timer asked for with its minutes runs at once."""
+    try:
+        minutes = float(p.get("minutes") or 0)
+    except (TypeError, ValueError):
+        return {}
+    return {"minutes": minutes, "start": True} if minutes > 0 else {}
 
 
 def _video_source(src: str) -> tuple[str, str]:
@@ -510,6 +550,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             else "The camera picture is behind the panels again."
         )
         return said + " Confirm in a few words."
+    if action in ("teach", "learn", "calibrate"):
+        if not show("teach"):
+            return "status=failed reason=the desk could not be opened."
+        return (
+            "The lesson is on the desk. In one short sentence in the user's language: show an open "
+            "hand, then pinch thumb and index finger three times, holding each for a second."
+        )
     if action == "help":
         if not show("help"):
             return "status=failed reason=the desk could not be opened."
@@ -545,6 +592,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             title=p.get("title"),
             text=p.get("text"),
             path=path,
+            **(_timer(p) if kind == "timer" else {}),
         )
         if not ok:
             return "status=failed reason=the desk could not be opened."

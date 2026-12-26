@@ -26,6 +26,20 @@ WHAT A HAND IS DOING (Hand.pose, Hand.pinching)
       open, fist, point, thumbs_up, thumbs_down, two (index + middle), pinch, other
       pinching: thumb tip and index tip together, with hysteresis (it takes
       more to let go than to grab, so a held pinch does not flicker).
+      gripping: an open hand closed into a fist. A closed hand looks unlike an
+      open one from any side, so it is the surer way to take hold of a thing.
+      holding: either of the two.
+    Distances are measured in picture widths both ways: in fractions of the
+    picture a 16:9 camera would make every sideways gap look half as wide.
+
+EVERY HAND ITS OWN
+    How close the fingers come in a pinch, as the camera sees it, differs from
+    hand to hand. teach() keeps what a hand showed (the Holo Desk's lesson);
+    until then the levels are those that fit most hands.
+
+IN THE DARK
+    A dim picture is brightened for the models only (Brighten). Measured on
+    drawn hands at 15% light: found in 80% of the pictures instead of 38%.
 
 The picture is mirrored (as a mirror is): a hand moved to the user's right
 moves right on screen. Coordinates are 0..1 of the picture.
@@ -85,7 +99,20 @@ MAX_HANDS = 2
 HAND_CONF = 0.75  # the landmark model's own "this is a hand", for a new hand
 HAND_KEEP = 0.5  # ...for one already followed (a fast hand blurs; MediaPipe's own bar)
 PALM_SCORE = 0.55
-PINCH_ON, PINCH_OFF = 0.28, 0.42  # thumb-index gap / hand size
+# Thumb-index gap / hand size. Measured on 760 drawn hands, tilted up to 45
+# degrees: 0.28 saw 38% of the pinches, 0.35 sees 58%, and takes 4% of the
+# hands with fingers 2 cm apart or more for one.
+PINCH_ON, PINCH_OFF = 0.35, 0.50
+# Carried about, a pinch seems to open slowly (the hand turns, the model errs);
+# fingers that let go part at once. So what counts is the gap over that drift.
+DRIFT = 0.5  # s: how slowly the held gap may wander
+PARTED = 0.24  # over the held gap: let go
+WIDE = 0.9  # ...and this is open whatever came before
+# And a gap that fell this much at once is a pinch a little earlier.
+FELL, FELL_TIME, FELL_ON = 0.4, 0.45, 0.08
+CLOSED, REOPENED = 0.0, 0.12  # fingertip past its middle joint / hand size
+CLOSING_TIME = 0.9  # s: a fist takes hold only if the hand was open this lately
+DIM, LIGHT = 70.0, 90.0  # mean brightness: below DIM the picture is lifted to LIGHT
 PINCH_LET_GO = 0.07  # s the fingers must stay apart before a pinch ends
 LOST_KEEP = (
     0.4  # s a lost hand is remembered: found again near its way, it is the same hand
@@ -116,7 +143,7 @@ def models_present() -> bool:
 class OneEuro:
     """The One Euro filter over an array of any shape."""
 
-    # Tuned on picture-fraction units (tools/test_hands.py): a still hand's
+    # Tuned on picture-fraction units (tests/test_hands.py): a still hand's
     # jitter to ~40%, a fast hand followed within ~0.6% of the picture.
     def __init__(
         self, min_cutoff: float = 1.0, beta: float = 20.0, d_cutoff: float = 1.0
@@ -144,6 +171,28 @@ class OneEuro:
         a = 1.0 / (1.0 + (1.0 / (2 * math.pi * cutoff)) / dt)
         self._x = a * x + (1 - a) * self._x
         return self._x.copy()
+
+
+class Brighten:
+    """A dim picture lifted for the models; a bright one is left as it is.
+    The gain follows the room slowly, so the picture does not flicker."""
+
+    MOST = 4.0
+
+    def __init__(self):
+        self.level = None
+
+    def __call__(self, image: np.ndarray) -> np.ndarray:
+        seen = float(image[::8, ::8].mean())
+        self.level = seen if self.level is None else 0.9 * self.level + 0.1 * seen
+        if self.level >= DIM:
+            return image
+        gain = min(self.MOST, LIGHT / max(1.0, self.level))
+        ramp = np.clip(np.arange(256) / 255.0 * gain, 0, 1) ** 0.85
+        # the noise of a dark picture would be lifted with it
+        return cv2.LUT(
+            cv2.GaussianBlur(image, (3, 3), 0), (255 * ramp).astype(np.uint8)
+        )
 
 
 # ── the models ───────────────────────────────────────────────────────────────
@@ -308,7 +357,15 @@ class Hand:
         pinching: bool,
         pinch: float,
         confidence: float,
+        aspect: float = 1.0,
+        gripping: bool = False,
+        aim_velocity: np.ndarray | None = None,
     ):
+        self.aspect = aspect  # the picture's height / width
+        self.gripping = gripping  # an open hand closed into a fist
+        self.holding = pinching or gripping
+        # of the aim, which stays put while the fingers close
+        self.aim_velocity = velocity if aim_velocity is None else aim_velocity
         self.id = track_id
         self.side = side  # "left" / "right": the user's own hand
         self.pts = pts
@@ -318,9 +375,10 @@ class Hand:
         self.confidence = confidence
         self.let_go_at = None  # a pinch that just ended: when the fingers opened
         self.gap = 0.0  # s it was not seen before this frame (found again)
-        self.size = _hand_size(pts)
-        self.pose = _pose(pts, self.size)
-        self.extended = sum(_fingers_out(pts, self.size))  # index..pinky out: 0..4
+        sq = square(pts, aspect)
+        self.size = _hand_size(sq)
+        self.pose = _pose(sq, self.size, levels(side)[0])
+        self.extended = sum(_fingers_out(sq, self.size))  # index..pinky out: 0..4
 
     @property
     def point(self) -> tuple[float, float]:
@@ -335,7 +393,7 @@ class Hand:
         not move when the fingers do (wrist, knuckles), so it is the same point
         with the hand open, closing, pinched or opening again: a cursor that
         does not jump when you grab, nor push when you let go."""
-        return aim_point(self.pts, self.side)
+        return aim_point(self.pts, self.side, self.aspect)
 
     @property
     def knuckles(self) -> tuple[float, float]:
@@ -356,7 +414,8 @@ class Hand:
 
     def roll(self) -> float:
         """The hand's turn in the picture plane, radians (wrist -> middle finger)."""
-        d = self.pts[MIDDLE_MCP, :2] - self.pts[WRIST, :2]
+        sq = square(self.pts, self.aspect)
+        d = sq[MIDDLE_MCP, :2] - sq[WRIST, :2]
         return float(math.atan2(d[0], -d[1]))
 
 
@@ -366,6 +425,78 @@ class Hand:
 # that user's own (learn_aim), per hand.
 AIM_DEFAULT = (0.42, 0.62)
 _aim = {"left": list(AIM_DEFAULT), "right": list(AIM_DEFAULT)}
+_levels: dict[str, tuple[float, float]] = {}  # what a hand was taught
+
+
+def square(pts, aspect: float) -> np.ndarray:
+    """Points in picture widths both ways, so that a distance is a distance."""
+    return np.asarray(pts, dtype=np.float64) * np.array([1.0, aspect, 1.0])
+
+
+def levels(side_name: str) -> tuple[float, float]:
+    """(a pinch begins below, ends above) for this hand."""
+    return _levels.get(side_name, (PINCH_ON, PINCH_OFF))
+
+
+def levels_from(open_gap: float, closed: list[float]) -> tuple[float, float] | None:
+    """The levels for a hand that showed itself open and pinching a few times,
+    or None when the two look too much alike to be told apart."""
+    if not closed:
+        return None
+    usual, widest = float(np.median(closed)), float(np.percentile(closed, 90))
+    if usual > 0.5 * open_gap:
+        return None
+    on = min(max(usual + 0.12, widest + 0.05, 0.26), 0.55, 0.6 * open_gap)
+    return round(on, 3), round(min(on + 0.15, 0.8 * open_gap), 3)
+
+
+def _taught_file() -> Path:
+    from core.paths import data_dir
+
+    return Path(data_dir()) / "holo_desk" / "hands.json"
+
+
+def teach(
+    side_name: str, on_off: tuple[float, float], file: Path | None = None
+) -> None:
+    """Keep a hand's levels. The other hand gets them too until it has shown
+    its own: two hands of one person are more alike than hands of two."""
+    other = "left" if side_name == "right" else "right"
+    kept = _read_taught(file)
+    kept[side_name] = {"on": on_off[0], "off": on_off[1], "own": True}
+    if not (kept.get(other) or {}).get("own"):
+        kept[other] = {"on": on_off[0], "off": on_off[1], "own": False}
+    _use(kept)
+    target = file or _taught_file()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(kept), encoding="utf-8")
+    except OSError as e:
+        print(f"[Hands] what the hand showed is not saved: {e}", flush=True)
+
+
+def _read_taught(file: Path | None = None) -> dict:
+    try:
+        kept = json.loads((file or _taught_file()).read_text(encoding="utf-8"))
+        return {k: v for k, v in kept.items() if k in ("left", "right")}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _use(kept: dict) -> None:
+    for side_name, row in kept.items():
+        try:
+            on, off = float(row["on"]), float(row["off"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0.2 <= on <= 0.6 and on < off <= 1.0:
+            _levels[side_name] = (on, off)
+
+
+def load_taught(file: Path | None = None) -> bool:
+    """Use what the hands were taught before; whether there was anything."""
+    _use(_read_taught(file))
+    return bool(_levels)
 
 
 def _hand_frame(pts):
@@ -381,16 +512,19 @@ def _hand_frame(pts):
     return origin, side, up, size
 
 
-def aim_point(pts, side_name: str = "right") -> tuple[float, float]:
-    origin, side, up, size = _hand_frame(pts)
+def aim_point(
+    pts, side_name: str = "right", aspect: float = 1.0
+) -> tuple[float, float]:
+    origin, side, up, size = _hand_frame(square(pts, aspect))
     a, b = _aim.get(side_name, AIM_DEFAULT)
     p = origin + size * (a * side + b * up)
-    return float(p[0]), float(p[1])
+    return float(p[0]), float(p[1] / aspect)
 
 
-def learn_aim(pts, side_name: str) -> None:
+def learn_aim(pts, side_name: str, aspect: float = 1.0) -> None:
     """A real pinch: where thumb and index actually met, in the hand's frame,
     nudges this hand's aim point (slowly - one odd frame changes nothing)."""
+    pts = square(pts, aspect)
     origin, side, up, size = _hand_frame(pts)
     pinch = (pts[THUMB_TIP, :2] + pts[INDEX_TIP, :2]) / 2 - origin
     a, b = float(pinch @ side) / size, float(pinch @ up) / size
@@ -402,8 +536,30 @@ def learn_aim(pts, side_name: str) -> None:
 
 
 def _hand_size(pts) -> float:
-    """Wrist to middle-finger knuckle: steady whatever the fingers do."""
-    return max(1e-4, _dist(pts[WRIST], pts[MIDDLE_MCP]))
+    """Wrist to middle-finger knuckle: steady whatever the fingers do. A hand
+    leaning towards the camera shows that length shortened, and one turned
+    sideways its breadth, so the one that is shortened least counts."""
+    return max(
+        1e-4,
+        _dist(pts[WRIST], pts[MIDDLE_MCP]),
+        0.75 * _dist(pts[WRIST], pts[INDEX_MCP]),
+        1.25 * _dist(pts[INDEX_MCP], pts[PINKY_MCP]),
+    )
+
+
+def _curls(pts, size) -> list[float]:
+    """For index..pinky, how far the tip is beyond its middle joint as seen
+    from the wrist, in hand sizes: below zero the finger is folded."""
+    w = pts[WRIST]
+    return [
+        (_dist(pts[tip], w) - _dist(pts[pip], w)) / size
+        for tip, pip in (
+            (INDEX_TIP, INDEX_PIP),
+            (MIDDLE_TIP, MIDDLE_PIP),
+            (RING_TIP, RING_PIP),
+            (PINKY_TIP, PINKY_PIP),
+        )
+    ]
 
 
 def _extended(pts, tip, pip, mcp, size) -> bool:
@@ -430,14 +586,14 @@ def _fingers_out(pts, size) -> list[bool]:
     ]
 
 
-def _pose(pts, size) -> str:
+def _pose(pts, size, pinch_on: float = PINCH_ON) -> str:
     fingers = _fingers_out(pts, size)
     thumb_out = (
         _dist(pts[THUMB_TIP], pts[INDEX_MCP]) > 0.75 * size
         and _dist(pts[THUMB_TIP], pts[PINKY_MCP]) > 1.0 * size
     )
     n = sum(fingers)
-    if _dist(pts[THUMB_TIP], pts[INDEX_TIP]) < PINCH_ON * size and _index_out(pts):
+    if _dist(pts[THUMB_TIP], pts[INDEX_TIP]) < pinch_on * size and _index_out(pts):
         return "pinch"  # fingers may be out: still not an open palm
     if n == 4 and thumb_out:
         return "open"
@@ -460,13 +616,13 @@ class _Track:
         self.id = track_id
         self.filter = OneEuro()
         self.speed = OneEuro(min_cutoff=3.0, beta=0.0)
+        self.aim_speed = OneEuro(min_cutoff=3.0, beta=0.0)
+        self.last_aim = None
+        self.grip = Grip()
         self.raw = None  # last points, image pixels (for the next crop)
         self.t = 0.0  # when they were seen
         self.vel_px = np.zeros(2)  # the palm's speed, pixels per second
         self.side_votes = 0.0
-        self.pinching = False
-        self.apart_since = None  # a pinch's fingers apart since (PINCH_LET_GO)
-        self.let_go_at = None  # the pinch just ended: its fingers opened then
         self.gap = 0.0  # s unseen before this frame
         self.lost_at = None
         self.last_point = None
@@ -498,6 +654,67 @@ class _Track:
         return np.r_[k.min(axis=0), k.max(axis=0), k.reshape(-1), 1.0]
 
 
+class Grip:
+    """Whether a hand holds, from its points over time: by a pinch, or by
+    closing from open into a fist. It ends when the thumb and the index finger
+    have stayed apart for PINCH_LET_GO: one blurred frame drops nothing."""
+
+    def __init__(self):
+        self.pinching = False
+        self.fist = False
+        self.open_at = -99.0  # when the hand was last seen open
+        self.closed_n = 0  # frames running that it has been closed
+        self.apart_since = None
+        self.let_go_at = None  # the hold just ended: its fingers opened then
+        self.held_gap = 0.0  # what the gap has been while held, slowly
+        self.last_t = 0.0
+        self.gaps: list[tuple[float, float]] = []  # the last FELL_TIME
+
+    def _ended(self, open_now: bool, t: float) -> bool:
+        if not open_now:
+            self.apart_since = None
+        elif self.apart_since is None:
+            self.apart_since = t
+        elif t - self.apart_since >= PINCH_LET_GO:
+            self.let_go_at, self.apart_since = self.apart_since, None
+            return True
+        return False
+
+    def update(self, pts, size: float, gap: float, on_off, t: float) -> None:
+        """`pts` in picture widths (square)."""
+        curls = _curls(pts, size)
+        if min(curls) > REOPENED and gap > on_off[1]:
+            self.open_at = t
+        closed = max(curls) < CLOSED
+        self.closed_n = self.closed_n + 1 if closed else 0
+        dt, self.last_t = min(0.1, max(0.0, t - self.last_t)), t
+        self.gaps = [g for g in self.gaps if t - g[0] <= FELL_TIME] + [(t, gap)]
+        if self.pinching or self.fist:
+            # Both end by the thumb and the index finger parting: a hand that
+            # opens parts them too, and one misread finger lets nothing go.
+            open_now = gap > WIDE or gap > max(on_off[1], self.held_gap + PARTED)
+            if self._ended(open_now, t):
+                self.pinching = self.fist = False
+            elif not open_now:
+                self.held_gap += (gap - self.held_gap) * (1 - math.exp(-dt / DRIFT))
+                if self.pinching and self.closed_n >= 2 and self._was_open(t):
+                    # on its way to a fist a hand passes through a pinch
+                    self.fist, self.pinching = True, False
+            return
+        if self.closed_n >= 2 and self._was_open(t):
+            self.fist, self.apart_since, self.held_gap = True, None, gap
+            return
+        fell = max(g for _t, g in self.gaps) - gap > FELL
+        # still falling: it may be on its way to a fist, or to no pinch at all
+        settled = len(self.gaps) > 1 and abs(self.gaps[-2][1] - gap) < 0.06
+        on = on_off[0] + (FELL_ON if fell and settled else 0.0)
+        if gap < on and _index_out(pts) and not closed:
+            self.pinching, self.apart_since, self.held_gap = True, None, gap
+
+    def _was_open(self, t: float) -> bool:
+        return t - self.open_at < CLOSING_TIME
+
+
 class Tracker:
     """Frames in, hands out (process). Up to MAX_HANDS, each followed.
 
@@ -517,6 +734,7 @@ class Tracker:
         self._lost: list[_Track] = []
         self._next_id = 1
         self._since_search = 0
+        self._brighten = Brighten()
         self.stats = {"frames": 0, "lost": 0, "found_again": 0, "seconds": 0.0}
 
     @staticmethod
@@ -534,6 +752,7 @@ class Tracker:
                 interpolation=cv2.INTER_AREA,
             )
             h, w = frame.shape[:2]
+        frame = self._brighten(frame)
         kept, conf, lost_now = [], {}, False
         for tr in sorted(self._tracks, key=lambda tr: tr.id):
             got = self._hand(frame, tr.roi(t), HAND_KEEP)
@@ -594,32 +813,39 @@ class Tracker:
                 conf[tr.id] = got[2]
         hands = []
         scale = np.array([w, h, w], dtype=np.float64)
+        aspect = h / w
         for tr in self._tracks:
             pts = tr.filter(tr.raw / scale, t)
-            size = _hand_size(pts)
-            gap = _dist(pts[THUMB_TIP], pts[INDEX_TIP]) / size
-            if not tr.pinching:
-                tr.pinching = gap < PINCH_ON and _index_out(pts)
-                tr.apart_since = None
-            elif gap <= PINCH_OFF:
-                tr.apart_since = None
-            elif tr.apart_since is None:
-                tr.apart_since = t
-            elif t - tr.apart_since >= PINCH_LET_GO:
-                tr.pinching, tr.let_go_at, tr.apart_since = False, tr.apart_since, None
-            p = (pts[THUMB_TIP, :2] + pts[INDEX_TIP, :2]) / 2
-            if tr.last_point is None:
-                vel = np.zeros(2)
-            else:
-                vel = tr.speed((p - tr.last_point) / max(1e-3, t - tr.last_t), t)
-            tr.last_point, tr.last_t = p, t
             side_name = "right" if tr.side_votes > 0 else "left"
-            if gap < PINCH_ON * 0.8 and _index_out(pts):
-                learn_aim(pts, side_name)
+            sq = square(pts, aspect)
+            size = _hand_size(sq)
+            gap = _dist(sq[THUMB_TIP], sq[INDEX_TIP]) / size
+            on_off = levels(side_name)
+            tr.grip.update(sq, size, gap, on_off, t)
+            p = (pts[THUMB_TIP, :2] + pts[INDEX_TIP, :2]) / 2
+            aim = np.array(aim_point(pts, side_name, aspect))
+            if tr.last_point is None:
+                vel = aim_vel = np.zeros(2)
+            else:
+                dt = max(1e-3, t - tr.last_t)
+                vel = tr.speed((p - tr.last_point) / dt, t)
+                aim_vel = tr.aim_speed((aim - tr.last_aim) / dt, t)
+            tr.last_point, tr.last_aim, tr.last_t = p, aim, t
+            if tr.grip.pinching and gap < on_off[0] * 0.8:
+                learn_aim(pts, side_name, aspect)
             hd = Hand(
-                tr.id, side_name, pts, vel, tr.pinching, gap, conf.get(tr.id, 1.0)
+                tr.id,
+                side_name,
+                pts,
+                vel,
+                tr.grip.pinching,
+                gap,
+                conf.get(tr.id, 1.0),
+                aspect,
+                tr.grip.fist,
+                aim_vel,
             )
-            hd.let_go_at, tr.let_go_at = tr.let_go_at, None
+            hd.let_go_at, tr.grip.let_go_at = tr.grip.let_go_at, None
             hd.gap, tr.gap = tr.gap, 0.0
             hd.frame_t = t
             hands.append(hd)
@@ -635,7 +861,7 @@ class Recorder:
     """ASSISTANT_HANDS_RECORD=<file> (set before starting, from source): every
     frame's hands as one JSON line - time, id, side, pose, pinch and the 21
     points, rounded. Points only, never a picture. What a gesture that "does
-    not work" really looked like, to replay in tools/test_hands.py."""
+    not work" really looked like, to replay in tests/test_hands.py."""
 
     def __init__(self, path: str):
         self.f = open(path, "a", encoding="utf-8")
@@ -706,6 +932,7 @@ class HandService:
         self._new = threading.Event()
         self._latest = ([], None, 0.0)
         self.fps = 0.0
+        self.light = None  # the picture's mean brightness, 0..255
         self.error = ""
         self.camera = None
 
@@ -713,6 +940,7 @@ class HandService:
         if not models_present():
             self.error = "the hand models are missing from this installation"
             return False
+        load_taught()
 
         # A quick off/on must not attach a new holder to a worker that is
         # already exiting. Wait outside the lock, then start a fresh worker.
@@ -872,6 +1100,7 @@ class HandService:
                 try:
                     frame = cv2.flip(frame, 1)
                     hands = tracker.process(frame, t)
+                    self.light = tracker._brighten.level
                 except Exception as exc:
                     print(
                         f"[Hands] frame processing failed: {type(exc).__name__}: {exc}",

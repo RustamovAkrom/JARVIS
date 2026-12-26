@@ -56,6 +56,7 @@ import re
 import threading
 import time
 import traceback
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -78,17 +79,13 @@ from core.qt.QtWidgets import QApplication, QWidget
 
 try:
     from plugins import _hands as H
+    from plugins import _holo_look as L
 except ImportError:  # loaded outside the package
     import _hands as H  # type: ignore
+    import _holo_look as L  # type: ignore
 
-CYAN = QColor(0, 212, 255)
-CYAN_DIM = QColor(0, 122, 153)
-TEXT = QColor(200, 248, 255)
-TEXT_DIM = QColor(120, 190, 210)
-GREEN = QColor(0, 255, 136)
-ORANGE = QColor(255, 140, 0)
-AMBER = QColor(255, 204, 0)
-RED = QColor(255, 51, 85)
+CYAN, CYAN_DIM, TEXT, TEXT_DIM = L.CYAN, L.CYAN_DIM, L.TEXT, L.TEXT_DIM
+GREEN, ORANGE, AMBER, RED = L.GREEN, L.ORANGE, L.AMBER, L.RED
 
 FOLLOW = 24.0  # how fast a held panel reaches the hand (1/s)
 FRICTION = 3.0  # how fast a thrown panel slows (1/s)
@@ -138,7 +135,10 @@ THROWN_FRICTION = 1.6  # a thrown panel glides further than one put down
 RING_HOLD = 0.45  # s: a pinch held still on empty space opens the panel ring
 RING_R = 150.0  # px: the ring's radius
 PAIR_FAR, PAIR_NEAR = 0.40, 0.16  # of the width: two open hands apart / together
-TAP_SECONDS = 0.45  # from the pinch to the fingers opening
+AIMING = 0.7  # thumb-index gap / hand size from which a hand still aims
+AIM_KEEP = 0.7  # s it then takes to close, at most
+SLIP = 0.12  # of the width: how far a closing hand may seem to slip
+TAP_SECONDS = 0.55  # from the pinch to the fingers opening
 TAP_MOVE = 0.022  # of the screen's width
 HEADER = 38.0
 MIN_SCALE, MAX_SCALE = 0.5, 2.6
@@ -151,7 +151,9 @@ FOCUS_SECONDS = 5.0  # "this" stays the last panel pointed at this long
 DEPTH = 1.4  # how strongly pulling a held panel towards you grows it (past DEPTH_DEAD)
 
 
+@lru_cache(maxsize=128)
 def _font(size: float, bold: bool = False) -> QFont:
+    """Kept: looked up for every word, it took a good part of each frame."""
     try:
         from gui.style import hud_font
 
@@ -163,14 +165,20 @@ def _font(size: float, bold: bool = False) -> QFont:
         return f
 
 
-def _say(english: str, **values) -> str:
-    """English in the interface language (core/i18n.phrase), placeholders filled."""
+@lru_cache(maxsize=512)
+def _translated(english: str, _now: int) -> str:
+    """Asked anew every two seconds, so a changed language shows at once."""
     try:
         from core import i18n
 
-        text = i18n.phrase(english)
+        return i18n.t(english)
     except Exception:
-        text = english
+        return english
+
+
+def _say(english: str, **values) -> str:
+    """English in the interface language (core/i18n.t), placeholders filled."""
+    text = _translated(english, int(time.monotonic() / 2))
     try:
         return text.format(**values) if values else text
     except Exception:
@@ -451,57 +459,44 @@ class Panel:
         return ""
 
     # drawing
-    def paint(self, p: QPainter, t: float, hot: bool, focus: bool) -> None:
+    def paint(self, p: QPainter, t: float, hot: bool, focus: bool, frost=None) -> None:
         r = self.rect()
         s = self.shown_scale
+        round_ = L.RADIUS * s
         p.save()
         p.setOpacity(max(0.0, min(1.0, self.alpha)))
-        if self.lift > 0.02:  # it rises: a shadow under it
-            sh = QPainterPath()
-            sh.addRoundedRect(r.translated(0, 10 * self.lift), 14 * s, 14 * s)
-            p.fillPath(sh, QColor(0, 0, 0, int(90 * self.lift)))
-        path = QPainterPath()
-        path.addRoundedRect(r, 14 * s, 14 * s)
-        grad = QLinearGradient(r.topLeft(), r.bottomRight())
-        grad.setColorAt(0, QColor(10, 40, 60, 190))
-        grad.setColorAt(1, QColor(2, 14, 24, 170))
-        p.fillPath(path, QBrush(grad))
-        edge = QColor(GREEN if self.held_by else AMBER if focus else CYAN)
-        edge.setAlpha(255 if (hot or self.held_by or focus) else 140)
-        p.setPen(QPen(edge, 2.4 if (hot or self.held_by or focus) else 1.3))
-        p.drawPath(path)
+        L.shadow(p, r, round_, self.lift)
+        L.glass(p, r, round_, frost)
+        edge = GREEN if self.held_by else AMBER if focus else CYAN if hot else None
+        L.rim(p, r, round_, edge)
         if focus:  # "this": a pulse around it
-            pulse = QColor(AMBER)
-            pulse.setAlpha(int(70 + 60 * math.sin(t * 6)))
-            p.setPen(QPen(pulse, 1.5))
-            p.drawRoundedRect(r.adjusted(-7, -7, 7, 7), 18 * s, 18 * s)
+            p.setPen(QPen(L.tone(AMBER, 0.28 + 0.2 * math.sin(t * 5)), 1.5))
+            p.drawRoundedRect(r.adjusted(-7, -7, 7, 7), round_ + 7, round_ + 7)
         p.translate(r.topLeft())
         p.scale(s, s)
-        # header: the grip, the title, the ✕
-        p.setPen(QPen(CYAN_DIM, 1))
-        p.drawLine(QPointF(14, HEADER), QPointF(self.size[0] - 14, HEADER))
-        p.setBrush(QBrush(CYAN_DIM))
-        p.setPen(Qt.PenStyle.NoPen)
-        for i in range(3):
-            for j in range(2):
-                p.drawEllipse(QPointF(16 + j * 6, 13 + i * 6), 1.6, 1.6)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(CYAN)
+        # header: the panel's icon, its title, the ✕
+        if not L.icon(p, self.kind, QPointF(25, HEADER / 2 + 3), 17, CYAN):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QBrush(CYAN))
+            p.drawEllipse(QPointF(25, HEADER / 2 + 3), 4, 4)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(TEXT)
         p.setFont(_font(10, True))
         p.drawText(
-            QRectF(34, 0, self.size[0] - 80, HEADER),
+            QRectF(42, 3, self.size[0] - 90, HEADER),
             Qt.AlignmentFlag.AlignVCenter,
-            _say(self.title).upper(),
+            p.fontMetrics().elidedText(
+                _say(self.title),
+                Qt.TextElideMode.ElideRight,
+                int(self.size[0] - 90),
+            ),
         )
-        cx, cy = self.size[0] - HEADER / 2, HEADER / 2
-        if getattr(self, "_close_hot", False):
-            p.setBrush(QBrush(QColor(255, 51, 85, 70)))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.drawEllipse(QPointF(cx, cy), 14, 14)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(RED if getattr(self, "_close_hot", False) else TEXT_DIM, 1.8))
-        p.drawLine(QPointF(cx - 6, cy - 6), QPointF(cx + 6, cy + 6))
-        p.drawLine(QPointF(cx - 6, cy + 6), QPointF(cx + 6, cy - 6))
+        c = QPointF(self.size[0] - HEADER / 2 - 3, HEADER / 2 + 3)
+        close_hot = getattr(self, "_close_hot", False)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(L.tone(RED, 0.4) if close_hot else QColor(255, 255, 255, 22)))
+        p.drawEllipse(c, 13, 13)
+        L.icon(p, "__close__", c, 15, TEXT if close_hot else TEXT_DIM)
         body = self.body()
         p.setClipRect(body.adjusted(-4, -4, 4, 4))
         try:
@@ -524,7 +519,14 @@ class Panel:
             frac = max(0.0, min(1.0, self.scroll / top))
             bar_h = max(24.0, body.height() * body.height() / self.content_height())
             y = body.top() + (body.height() - bar_h) * frac
-            p.setPen(QPen(CYAN_DIM, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.setPen(
+                QPen(
+                    QColor(255, 255, 255, 90),
+                    3,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                )
+            )
             p.drawLine(
                 QPointF(self.size[0] - 8, y), QPointF(self.size[0] - 8, y + bar_h)
             )
@@ -596,7 +598,9 @@ class ListPanel(Panel):
                 continue
             r = QRectF(body.left(), top, body.width() - 10, self.row_h)
             if i == self.focus_row:
-                p.fillRect(r.adjusted(-6, 1, 6, -1), QColor(255, 204, 0, 28))
+                p.fillPath(
+                    L.rounded(r.adjusted(-8, 1, 6, -2), 10), QColor(255, 255, 255, 26)
+                )
             self.paint_row(p, r, row)
 
     def empty(self) -> str:
@@ -631,39 +635,59 @@ class ClockPanel(Panel):
         try:
             from core.qt.QtCore import QLocale
 
-            loc = QLocale.system()
+            from core import i18n
+
+            loc = QLocale(i18n.current())
         except Exception:
             loc = None
         now = datetime.now()
+        c = QPointF(body.left() + 74, body.center().y())
+        for i in range(60):  # the seconds, as light round the dial
+            a = 2 * math.pi * i / 60 - math.pi / 2
+            gone = (now.second + now.microsecond / 1e6 - i) % 60
+            big = i % 5 == 0
+            p.setPen(
+                QPen(
+                    L.tone(CYAN, 0.18 + 0.82 * max(0.0, 1 - gone / 22)),
+                    2.6 if big else 1.6,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                )
+            )
+            x, y = math.cos(a), math.sin(a)
+            inner = 56 if big else 60
+            p.drawLine(
+                QPointF(c.x() + inner * x, c.y() + inner * y),
+                QPointF(c.x() + 66 * x, c.y() + 66 * y),
+            )
+        for turn, length, width in (
+            ((now.hour % 12 + now.minute / 60) / 12, 28, 4),
+            ((now.minute + now.second / 60) / 60, 42, 2.6),
+        ):
+            a = 2 * math.pi * turn - math.pi / 2
+            p.setPen(QPen(TEXT, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(
+                c, QPointF(c.x() + length * math.cos(a), c.y() + length * math.sin(a))
+            )
+        left = body.left() + 158
         p.setPen(TEXT)
-        p.setFont(_font(40, True))
+        p.setFont(_font(32, True))
         p.drawText(
-            QRectF(body.left(), body.top(), body.width(), 86),
-            Qt.AlignmentFlag.AlignCenter,
+            QRectF(left, c.y() - 52, body.right() - left, 56),
+            int(Qt.AlignmentFlag.AlignVCenter) | int(Qt.AlignmentFlag.AlignLeft),
             now.strftime("%H:%M"),
         )
         p.setPen(TEXT_DIM)
-        p.setFont(_font(11))
+        p.setFont(_font(10))
         date = (
             loc.toString(now.date(), QLocale.FormatType.LongFormat)
             if loc
             else now.strftime("%A, %d %B %Y")
         )
         p.drawText(
-            QRectF(body.left(), body.top() + 86, body.width(), 30),
-            Qt.AlignmentFlag.AlignCenter,
+            QRectF(left, c.y() + 8, body.right() - left, 52),
+            int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap),
             date,
-        )
-        frac = (now.second + now.microsecond / 1e6) / 60.0
-        r = QRectF(body.center().x() - 120, body.bottom() - 26, 240, 8)
-        p.setPen(QPen(CYAN_DIM, 2))
-        p.drawLine(
-            QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y())
-        )
-        p.setPen(QPen(CYAN, 4))
-        p.drawLine(
-            QPointF(r.left(), r.center().y()),
-            QPointF(r.left() + r.width() * frac, r.center().y()),
         )
 
     def describe(self):
@@ -675,7 +699,7 @@ class ClockPanel(Panel):
 def _ring(
     p: QPainter, c: QPointF, radius: float, value: float, label: str, text: str
 ) -> None:
-    p.setPen(QPen(QColor(0, 60, 80), 7))
+    p.setPen(QPen(QColor(255, 255, 255, 28), 7))
     p.drawEllipse(c, radius, radius)
     col = RED if value > 0.9 else ORANGE if value > 0.75 else CYAN
     p.setPen(QPen(col, 7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -692,7 +716,7 @@ def _ring(
         text,
     )
     p.setPen(TEXT_DIM)
-    p.setFont(_font(7))
+    p.setFont(_font(8))
     p.drawText(
         QRectF(c.x() - radius - 10, c.y() + radius + 6, 2 * radius + 20, 16),
         Qt.AlignmentFlag.AlignCenter,
@@ -701,7 +725,7 @@ def _ring(
 
 
 class SystemPanel(Panel):
-    kind, title, size, refresh = "system", "System", (460.0, 230.0), 1.0
+    kind, title, size, refresh = "system", "System", (460.0, 262.0), 1.0
 
     def load(self):
         import psutil
@@ -719,19 +743,34 @@ class SystemPanel(Panel):
                 out["gpu"] = g / 100.0
         except Exception:
             pass
+        self.past = (getattr(self, "past", []) + [(out["cpu"], out["ram"])])[-60:]
         return out
+
+    def _past(self, p, body) -> None:
+        """The last minute of the processor and the memory."""
+        past = getattr(self, "past", [])
+        if len(past) < 2:
+            return
+        r = QRectF(body.left() + 4, body.bottom() - 40, body.width() - 8, 38)
+        for which, color in ((1, TEXT_DIM), (0, CYAN)):
+            path = QPainterPath()
+            for i, row in enumerate(past):
+                x = r.right() - r.width() * (len(past) - 1 - i) / 59
+                y = r.bottom() - r.height() * max(0.0, min(1.0, row[which]))
+                path.moveTo(x, y) if i == 0 else path.lineTo(x, y)
+            p.setPen(QPen(L.tone(color, 0.9 if which == 0 else 0.5), 1.8))
+            p.drawPath(path)
 
     def paint_body(self, p, body, t):
         d = self.data or {}
+        self._past(p, body)
         items = [(k, d.get(k.lower())) for k in ("CPU", "RAM", "GPU", "DISK")]
         items = [(k, v) for k, v in items if v is not None]
         if not items:
             return
         step = body.width() / len(items)
         for i, (label, v) in enumerate(items):
-            c = QPointF(
-                body.left() + step * (i + 0.5), body.top() + body.height() * 0.42
-            )
+            c = QPointF(body.left() + step * (i + 0.5), body.top() + 56)
             _ring(p, c, min(46.0, step * 0.36), v, label, f"{v * 100:.0f}%")
 
     def describe(self):
@@ -830,7 +869,10 @@ class WeatherPanel(Panel):
         ]
         if len(temps) >= 2:
             g = QRectF(
-                body.left() + 6, body.top() + 86, body.width() - 12, body.height() - 112
+                body.left() + 20,
+                body.top() + 86,
+                body.width() - 40,
+                body.height() - 112,
             )
             lo, hi = min(temps), max(temps)
             span = max(1.0, hi - lo)
@@ -839,9 +881,17 @@ class WeatherPanel(Panel):
                 x = g.left() + g.width() * i / (len(temps) - 1)
                 y = g.bottom() - g.height() * (v - lo) / span
                 path.moveTo(x, y) if i == 0 else path.lineTo(x, y)
+            under = QPainterPath(path)
+            under.lineTo(g.right(), g.bottom() + 2)
+            under.lineTo(g.left(), g.bottom() + 2)
+            under.closeSubpath()
+            fade = QLinearGradient(g.topLeft(), g.bottomLeft())
+            fade.setColorAt(0, L.tone(CYAN, 0.34))
+            fade.setColorAt(1, L.tone(CYAN, 0.0))
+            p.fillPath(under, QBrush(fade))
             p.setPen(QPen(CYAN, 2.4))
             p.drawPath(path)
-            p.setFont(_font(7))
+            p.setFont(_font(8))
             p.setPen(TEXT_DIM)
             for i, h in enumerate(d["hours"][: len(temps)]):
                 if i % 3:
@@ -915,7 +965,7 @@ class NewsPanel(ListPanel):
         return _say("No news right now.")
 
     def paint_row(self, p, r, row):
-        p.setPen(QPen(CYAN_DIM, 1))
+        p.setPen(QPen(QColor(255, 255, 255, 26), 1))
         p.drawLine(
             QPointF(r.left(), r.bottom() - 1), QPointF(r.right(), r.bottom() - 1)
         )
@@ -927,7 +977,7 @@ class NewsPanel(ListPanel):
             row["title"],
         )
         p.setPen(TEXT_DIM)
-        p.setFont(_font(7))
+        p.setFont(_font(8))
         p.drawText(
             QRectF(r.left(), r.bottom() - 17, r.width(), 14),
             Qt.AlignmentFlag.AlignLeft,
@@ -992,7 +1042,7 @@ class NotesPanel(ListPanel):
             row["name"],
         )
         p.setPen(TEXT_DIM)
-        p.setFont(_font(7))
+        p.setFont(_font(8))
         p.drawText(
             QRectF(r.left(), r.top() + 20, r.width(), r.height() - 22),
             int(Qt.AlignmentFlag.AlignLeft) | int(Qt.TextFlag.TextWordWrap),
@@ -1171,10 +1221,10 @@ class ModelPanel(Panel):
         seg = np.round(seg * 4).astype(np.int32)  # 2 bits of sub-pixel precision
         cv2 = H.cv2
         cv2.polylines(
-            buf, list(seg[~near]), False, (255, 212, 0, 60), 1, cv2.LINE_AA, shift=2
+            buf, list(seg[~near]), False, (236, 208, 63, 60), 1, cv2.LINE_AA, shift=2
         )
         cv2.polylines(
-            buf, list(seg[near]), False, (255, 212, 0, 170), 1, cv2.LINE_AA, shift=2
+            buf, list(seg[near]), False, (236, 208, 63, 190), 1, cv2.LINE_AA, shift=2
         )
         img = QImage(buf.data, w, h, 4 * w, QImage.Format.Format_ARGB32).copy()
         p.drawImage(QRectF(body.left(), body.top(), w, h), img)
@@ -1370,8 +1420,267 @@ class TextPanel(Panel):
         return f"{self.title}: {self.options.get('text') or ''}"
 
 
+class TimerPanel(Panel):
+    """A countdown. A tap on the dial starts and stops it, the buttons under it
+    change it. It goes on by the clock, so a desk closed and opened again finds
+    it where it should be; it can ring only while the desk is open."""
+
+    kind, title, size, refresh = "timer", "Timer", (320.0, 340.0), -1
+    RINGS = 30.0  # s
+
+    def __init__(self, x, y, **options):
+        super().__init__(x, y, **options)
+        self.total = max(1.0, min(24 * 60.0, self._number("minutes", 5.0))) * 60
+        self.left = min(self.total, max(0.0, self._number("left", self.total)))
+        ends = self._number("ends_at", 0.0)
+        self.ends_at = ends if ends > 0 else None  # time.time(); None: stopped
+        if options.get("start") and self.ends_at is None:
+            self.ends_at = time.time() + self.left
+
+    def _number(self, key: str, default: float) -> float:
+        try:
+            v = float(self.options.get(key, default))
+        except (TypeError, ValueError):
+            return default
+        return v if math.isfinite(v) else default
+
+    def remaining(self) -> float:
+        return self.left if self.ends_at is None else self.ends_at - time.time()
+
+    def ringing(self) -> bool:
+        return self.ends_at is not None and -self.RINGS < self.remaining() <= 0
+
+    def buttons(self) -> list[tuple[str, QRectF]]:
+        b = self.body()
+        w = (b.width() - 20) / 3
+        return [
+            (k, QRectF(b.left() + i * (w + 10), b.bottom() - 40, w, 38))
+            for i, k in enumerate(("−1", "0", "+1"))
+        ]
+
+    def _set(self, seconds: float) -> None:
+        seconds = max(60.0, min(24 * 3600.0, seconds))
+        self.total = max(self.total, seconds)
+        if self.ends_at is None:
+            self.left = seconds
+        else:
+            self.ends_at = time.time() + seconds
+
+    def tap(self, pt):
+        now = self.remaining()
+        for key, r in self.buttons():
+            if r.adjusted(-4, -8, 4, 8).contains(pt):
+                if key == "0" or now <= 0:
+                    self.left, self.ends_at = self.total, None
+                else:
+                    self._set(now + (60 if key == "+1" else -60))
+                return
+        if now <= 0:
+            self.left, self.ends_at = self.total, None
+        elif self.ends_at is None:
+            self.ends_at = time.time() + self.left
+        else:
+            self.left, self.ends_at = now, None
+
+    def paint_body(self, p, body, t):
+        now = self.remaining()
+        c = QPointF(body.center().x(), body.top() + 104)
+        over = now <= 0
+        color = RED if over else AMBER if now < 60 else CYAN
+        p.setPen(QPen(QColor(255, 255, 255, 28), 8))
+        p.drawEllipse(c, 90, 90)
+        share = 1.0 if over else max(0.0, min(1.0, now / max(1.0, self.total)))
+        shown = 0.55 + 0.45 * math.sin(t * 8) if self.ringing() else 1.0
+        p.setPen(
+            QPen(
+                L.tone(color, shown),
+                8,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+            )
+        )
+        p.drawArc(
+            QRectF(c.x() - 90, c.y() - 90, 180, 180), 90 * 16, int(360 * 16 * share)
+        )
+        whole = int(math.ceil(max(0.0, now)))
+        hours, rest = divmod(whole, 3600)
+        text = f"{rest // 60:02d}:{rest % 60:02d}"
+        p.setPen(TEXT)
+        p.setFont(_font(20 if hours else 26, True))
+        p.drawText(
+            QRectF(c.x() - 84, c.y() - 34, 168, 48),
+            Qt.AlignmentFlag.AlignCenter,
+            f"{hours}:{text}" if hours else text,
+        )
+        p.setPen(TEXT_DIM)
+        p.setFont(_font(8))
+        p.drawText(
+            QRectF(c.x() - 70, c.y() + 16, 140, 34),
+            int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+            _say(
+                "Time is up"
+                if over
+                else "Tap to start" if self.ends_at is None else "Tap to pause"
+            ),
+        )
+        for key, r in self.buttons():
+            p.fillPath(L.rounded(r, 12), QColor(255, 255, 255, 24))
+            p.setPen(TEXT)
+            p.setFont(_font(11, True))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, "↺" if key == "0" else key)
+
+    def describe(self):
+        now = self.remaining()
+        if now <= 0:
+            return "The timer: time is up."
+        how = "stopped at" if self.ends_at is None else "running,"
+        return f"The timer: {how} {int(now // 60)} min {int(now % 60)} s left."
+
+    def state(self):
+        out = {"minutes": self.total / 60, "left": max(0.0, self.remaining())}
+        if self.ends_at is not None and self.remaining() > 0:
+            out["ends_at"] = self.ends_at
+        return out
+
+
+class TeachPanel(Panel):
+    """A short lesson the other way round: the user shows an open hand and a
+    few pinches, and the desk learns how close the fingers of this hand come
+    (_hands.teach). While it runs, a pinch takes hold of nothing."""
+
+    kind, title, size, refresh = "teach", "Teach me your hand", (520.0, 300.0), -1
+    PINCHES = 3
+    HOLD = 0.8  # s each must be held
+
+    def __init__(self, x, y, **options):
+        super().__init__(x, y, **options)
+        self.stage = "open"  # open | pinch | apart | done | again
+        self.side = ""
+        self.open_gap = 0.0
+        self.closed: list[float] = []
+        self.count = 0
+        self.ended = 0.0
+        self._run: list[tuple[float, float]] = []  # (frame's time, gap), steady
+        self._seen = 0.0
+
+    def busy(self) -> bool:
+        return self.stage != "done" and not self.closing
+
+    def _steady(self, t: float, gap: float) -> bool:
+        """The gap has stayed about the same for HOLD."""
+        self._run.append((t, gap))
+        while self._run and abs(self._run[0][1] - gap) > 0.16:
+            self._run.pop(0)
+        return len(self._run) >= 5 and t - self._run[0][0] >= self.HOLD
+
+    def watch(self, hands: list, t: float) -> None:
+        """The hands of one camera frame."""
+        if not self.busy() or t <= self._seen:
+            return
+        self._seen = t
+        hand = next((h for h in hands if h.side == self.side), None)
+        if hand is None and self.stage in ("open", "again"):
+            hand = hands[0] if hands else None
+        if hand is None:
+            self._run.clear()
+            return
+        gap = hand.pinch
+        if self.stage in ("open", "again"):
+            if hand.extended < 3 or gap < 0.7:
+                self._run.clear()
+            elif self._steady(t, gap):
+                self.side = hand.side
+                self.open_gap = float(np.median([g for _t, g in self._run]))
+                self.stage, self.closed, self.count = "pinch", [], 0
+                self._run.clear()
+        elif self.stage == "pinch":
+            if gap > 0.6 * self.open_gap:
+                self._run.clear()
+            elif self._steady(t, gap):
+                self.closed += [g for _t, g in self._run]
+                self.count += 1
+                self._run.clear()
+                self.stage = "apart"
+        elif self.stage == "apart" and gap > 0.7 * self.open_gap:
+            if self.count < self.PINCHES:
+                self.stage = "pinch"
+                return
+            found = H.levels_from(self.open_gap, self.closed)
+            if found is None:
+                self.stage = "again"
+                return
+            H.teach(self.side, found)
+            self.stage, self.ended = "done", time.monotonic()
+
+    def held(self) -> float:
+        if len(self._run) < 2:
+            return 0.0
+        return min(1.0, (self._run[-1][0] - self._run[0][0]) / self.HOLD)
+
+    def said(self) -> str:
+        return {
+            "open": "Show an open hand and hold it still",
+            "pinch": "Bring the thumb and the index finger together and hold",
+            "apart": "Now open the fingers",
+            "done": "Done. I know your hand now",
+            "again": "I could not tell the pinch from the open hand. Turn the palm to the camera and show the open hand again",
+        }[self.stage]
+
+    def paint_body(self, p, body, t):
+        steps = self.PINCHES + 1
+        done = steps if self.stage == "done" else self.count + bool(self.open_gap)
+        for i in range(steps):
+            c = QPointF(body.center().x() + (i - (steps - 1) / 2) * 76, body.top() + 44)
+            p.setPen(QPen(QColor(255, 255, 255, 34), 5))
+            p.drawEllipse(c, 25, 25)
+            share = 1.0 if i < done else self.held() if i == done else 0.0
+            if share:
+                p.setPen(
+                    QPen(
+                        GREEN if i < done else CYAN,
+                        5,
+                        Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap,
+                    )
+                )
+                p.drawArc(
+                    QRectF(c.x() - 25, c.y() - 25, 50, 50),
+                    90 * 16,
+                    int(-360 * 16 * share),
+                )
+            if i == 0:
+                L.icon(p, "teach", c, 24, TEXT if done else TEXT_DIM)
+            else:
+                p.setPen(TEXT if i <= done else TEXT_DIM)
+                p.setFont(_font(11, True))
+                p.drawText(
+                    QRectF(c.x() - 20, c.y() - 14, 40, 28),
+                    Qt.AlignmentFlag.AlignCenter,
+                    str(i),
+                )
+        p.setPen(GREEN if self.stage == "done" else TEXT)
+        p.setFont(_font(13, True))
+        p.drawText(
+            QRectF(body.left(), body.top() + 88, body.width(), 88),
+            int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+            _say(self.said()),
+        )
+        p.setPen(TEXT_DIM)
+        p.setFont(_font(9))
+        p.drawText(
+            QRectF(body.left(), body.bottom() - 40, body.width(), 38),
+            int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
+            _say("Only the distance between the fingers is kept, no pictures"),
+        )
+
+    def describe(self):
+        return self.said()
+
+
 GUIDE = (
     ("🤏", "Pinch a panel's title bar to pick it up, open your fingers to let go"),
+    ("✊", "Or close your open hand into a fist over a panel: it holds just as well"),
+    ("✋", "If a pinch is missed, press the hand button and show me your hand"),
     ("💨", "Fling it while holding - off the screen, it closes"),
     ("↕", "Pinch inside a list and move up or down to scroll"),
     ("🙌", "Pinch one panel with both hands, pull apart or together to resize"),
@@ -1448,15 +1757,18 @@ for _cls, _icon in (
     (NotesPanel, "✎"),
     (RoutinesPanel, "⏰"),
     (ModelPanel, "◈"),
+    (TimerPanel, "◔"),
 ):
     register_panel(_cls.kind, _cls.title, _icon, _cls)
 register_panel("image", "Picture", "▧", ImagePanel, in_dock=False)
 register_panel("video", "Video", "▶", VideoPanel, in_dock=False)
 register_panel("text", "Note", "▤", TextPanel, in_dock=False)
 register_panel("help", "Guide", "?", GuidePanel, in_dock=False)
+register_panel("teach", "Teach", "✋", TeachPanel, in_dock=False)
 
 # The dock's own buttons, after the panel kinds.
 DOCK_EXTRA = (
+    ("__teach__", "✋", "Teach"),
     ("__help__", "?", "Guide"),
     ("__mode__", "◐", "Overlay"),
     ("__close__", "✕", "Close"),
@@ -1472,6 +1784,7 @@ class _Grip:
     def __init__(self, hand_id, x, y, t, target):
         self.hand_id = hand_id
         self.start = (x, y, t)
+        self.at = (x, y)  # where it was aimed: what a tap presses
         self.target = target  # ("dock", kind) | ("close", panel) | (part, panel) | None
         self.panel: Optional[Panel] = None
         self.mode = ""  # "move" | "scroll" | "dock" | "close"
@@ -1495,12 +1808,19 @@ class HoloDesk(QWidget):
         mode: str = "camera",
         on_focus: Optional[Callable[[bool], None]] = None,
         show_help: bool = False,
+        teach: bool = False,
+        state: Optional[Callable[[], str]] = None,
     ):
         super().__init__(None)
         self.setWindowTitle("Holo Desk")
         self.mode = mode if mode in ("camera", "overlay") else "camera"
         self.on_focus = on_focus
         self.show_help = show_help
+        self.teach_first = teach
+        self.state = state or (lambda: "")  # what JARVIS is doing, for its eyes
+        self._gaze = (0.0, 0.0)
+        self._frost: Optional[QImage] = None  # the background, blurred
+        self._rang = 0.0
         self._active = True
         self._stash: list[dict] = []  # what the two-hand squeeze put away
         self._stash_at = 0.0
@@ -1611,6 +1931,8 @@ class HoloDesk(QWidget):
         self._restore()
         if self.show_help:
             self.add("help", self.width() / 2, self.height() * 0.42, sound=False)
+        elif self.teach_first:
+            self.add("teach", self.width() / 2, self.height() * 0.42, sound=False)
         H.SERVICE.subscribe(self._on_camera)
         # open_on may be called more than once during UI re-entry.
         self._bg_stop.clear()
@@ -1663,7 +1985,7 @@ class HoloDesk(QWidget):
                 },
             }
             for pn in self.panels
-            if not pn.closing and pn.kind in KINDS
+            if not pn.closing and pn.kind in KINDS and pn.kind != "teach"
         ]
 
     def _save(self, path: Optional[Path] = None) -> None:
@@ -1880,15 +2202,16 @@ class HoloDesk(QWidget):
         yy, xx = np.mgrid[0:H_, 0:W].astype(np.float32)
         d = np.hypot(xx - W / 2, yy - H_ / 2) / (max(W, H_) * 0.7)
         vig = 1.0 - np.clip((d - 0.55) / 0.45, 0, 1) * 0.78
-        keep = 0.53 * vig
+        keep = 0.62 * vig
         mul = np.repeat((keep * 255).astype(np.uint8)[:, :, None], 3, axis=2)
         add = np.zeros((H_, W, 3), np.float32)
-        add[:] = np.array([18, 10, 0], np.float32) * 0.47  # BGR tint
+        add[:] = np.array([14, 11, 8], np.float32) * 0.6  # BGR tint
         add *= vig[:, :, None]
-        grid = np.zeros((H_, W), bool)
-        grid[:, ::64] = True
-        grid[::64, :] = True
-        add[grid] += np.array([255, 212, 0], np.float32) * 0.07
+        dots = np.zeros((H_, W), bool)
+        for a in (0, 1):
+            for b in (0, 1):
+                dots[32 + a :: 64, 32 + b :: 64] = True
+        add[dots] += np.array([236, 208, 63], np.float32) * 0.2
         self._shade = (mul, np.clip(add, 0, 255).astype(np.uint8))
         return self._shade
 
@@ -1934,8 +2257,21 @@ class HoloDesk(QWidget):
         out = cv2.add(cv2.multiply(big, mul, scale=1 / 255), add)
         bgra = cv2.cvtColor(out, cv2.COLOR_BGR2BGRA)
         img = QImage(bgra.data, W, H_, 4 * W, QImage.Format.Format_RGB32).copy()
+        # Frosted glass: blurred small, where it costs next to nothing, and
+        # stretched back.
+        small = cv2.resize(
+            out, (max(1, W // 12), max(1, H_ // 12)), interpolation=cv2.INTER_AREA
+        )
+        small = cv2.GaussianBlur(small, (0, 0), 2.2)
+        # dark as the glass is, so that a panel is one fill and not three
+        small = cv2.addWeighted(small, 0.42, np.full_like(small, (30, 27, 24)), 0.6, 0)
+        soft = cv2.cvtColor(
+            cv2.resize(small, (W, H_), interpolation=cv2.INTER_LINEAR),
+            cv2.COLOR_BGR2BGRA,
+        )
+        frost = QImage(soft.data, W, H_, 4 * W, QImage.Format.Format_RGB32).copy()
         with self._bg_lock:
-            self._bg = img
+            self._bg, self._frost = img, frost
             self._frame_hw = (h, w)
             self._map = (s * w, (W - s * w) / 2, (H_ - s * h) / 2)
 
@@ -1949,7 +2285,7 @@ class HoloDesk(QWidget):
                 (
                     hd,
                     *self._to_screen(
-                        ax + hd.velocity[0] * ahead, ay + hd.velocity[1] * ahead
+                        ax + hd.aim_velocity[0] * ahead, ay + hd.aim_velocity[1] * ahead
                     ),
                 )
             )
@@ -2026,6 +2362,12 @@ class HoloDesk(QWidget):
     def _update_hands(self, now: float, dt: float) -> None:
         seen = set()
         pointing = None
+        lesson = next(
+            (pn for pn in self.panels if pn.kind == "teach" and pn.busy()), None
+        )
+        if lesson is not None:
+            hands, _frame, at = H.SERVICE.latest()
+            lesson.watch(hands, at)
         for hd, sx, sy in self._hands_now(now):
             seen.add(hd.id)
             cur = self.cursors.setdefault(
@@ -2050,7 +2392,9 @@ class HoloDesk(QWidget):
                 y=ry,
                 mx=mx,
                 my=my,
-                pinch=hd.pinching,
+                pinch=hd.holding,
+                fist=hd.gripping,
+                near=H.levels(hd.side),
                 gap=hd.pinch,
                 roll=hd.roll(),
                 pts=hd.pts,
@@ -2087,14 +2431,22 @@ class HoloDesk(QWidget):
                 and hd.pinch > 0.7
             ):
                 cur["open_at"] = now
-            if hd.pinching:
-                cur["pinch_at"] = now
             if not self.grips.get(hd.id):
                 cur["target"] = self._target_at(mx, my, cur.get("target"))
-            cur["pinch_n"] = cur["pinch_n"] + 1 if hd.pinching else 0
+                # What an open hand is over. Closing, it seems to slip away
+                # from there, and would take or press the neighbour.
+                if hd.pinch > AIMING:
+                    cur["aimed"] = (now, cur["target"], mx, my)
+            # counted in the camera's frames: the screen draws each of them
+            # twice or more, and a blink of the tracker would pass for a grab
+            if not hd.holding:
+                cur["pinch_n"] = 0
+            elif ft > cur.get("held_ft", 0.0):
+                cur["pinch_n"] += 1
+                cur["held_ft"] = ft
             # a pinch born at speed is blur: it waits until the hand settles
             W = max(1, self.width())
-            if not hd.pinching:
+            if not hd.holding:
                 cur["ghost"] = False
             elif cur["pinch_n"] == 1:
                 cur["ghost"] = (
@@ -2116,9 +2468,12 @@ class HoloDesk(QWidget):
                 and cur["pinch_n"] >= 2
                 and not cur.get("ghost")
                 and now - cur.get("flung", -9) > 0.4
+                and (lesson is None or (cur["target"] or ("",))[0] == "close")
             ):
-                self._grab(hd.id, mx, my, now, hd.roll(), hd.size, cur["target"])
-            elif grip is not None and not hd.pinching:
+                target, at = self._aimed(cur, mx, my, now)
+                self._grab(hd.id, mx, my, now, hd.roll(), hd.size, target)
+                self.grips[hd.id].at = at
+            elif grip is not None and not hd.holding:
                 opened = getattr(hd, "let_go_at", None)
                 self._release(grip, min(now, opened) if opened else now)
             elif grip is not None:
@@ -2133,6 +2488,17 @@ class HoloDesk(QWidget):
         self._clap(now)
         self._pair(now)
         self._point(pointing, now)
+
+    def _aimed(self, cur: dict, x: float, y: float, now: float):
+        """(target, place) a closing hand means: those it had while still open,
+        unless that was long ago or it has gone well away since."""
+        t, target, ax, ay = cur.get("aimed") or (-9.0, None, x, y)
+        gone = math.hypot(x - ax, y - ay)
+        if target is None or now - t > AIM_KEEP or gone > SLIP * self.width():
+            return cur["target"], (x, y)
+        if target[0] != "dock" and (target[1].closing or target[1] not in self.panels):
+            return cur["target"], (x, y)
+        return target, (ax, ay)
 
     def _clap(self, now: float) -> None:
         """Both hands clapped together fast - catching a fly: every panel is
@@ -2292,7 +2658,9 @@ class HoloDesk(QWidget):
         grip = _Grip(hand_id, x, y, now, target)
         grip.roll, grip.size0 = roll, size
         if target is None:
-            grip.mode = "empty"  # held still here, it opens the ring
+            # held still here, a pinch opens the ring; a fist at rest does not
+            fist = self.cursors.get(hand_id, {}).get("fist")
+            grip.mode = "" if fist else "empty"
         if target is not None:
             kind, obj = target
             if kind == "dock":
@@ -2426,7 +2794,7 @@ class HoloDesk(QWidget):
         if grip.hand_id in pn.held_by:
             pn.held_by.remove(grip.hand_id)
         if tap:
-            self._tap(pn, sx, sy)
+            self._tap(pn, *grip.at)
             return
         if grip.mode == "scroll" or pn.held_by:
             return
@@ -2439,6 +2807,12 @@ class HoloDesk(QWidget):
         ):
             self._fling(pn, *throw)
             return
+        # Opening, the hand seems to move as well: the panel stays where it was
+        # when the fingers began to part.
+        before = [h for h in cur.get("hist", []) if h[0] < now - 1e-6]
+        if before and not lost:
+            pn.x = before[-1][1] + grip.offset[0]
+            pn.y = before[-1][2] + grip.offset[1]
         vx, vy = (0.0, 0.0) if lost else self._recent_speed(cur, now)
         speed = math.hypot(vx, vy)
         pn.vx, pn.vy = vx * GLIDE, vy * GLIDE
@@ -2701,11 +3075,11 @@ class HoloDesk(QWidget):
         kinds = [k for k, v in KINDS.items() if v["dock"]] + [
             k for k, _i, _l in DOCK_EXTRA
         ]
-        size = min(78.0, self.width() / (len(kinds) * 1.45))
+        size = min(72.0, self.width() / (len(kinds) * 1.45))
         gap = size * 0.3
         total = len(kinds) * size + (len(kinds) - 1) * gap
         x0 = (self.width() - total) / 2
-        y = self.height() * 0.80
+        y = self.height() * 0.815
         return [
             (k, QRectF(x0 + i * (size + gap), y, size, size))
             for i, k in enumerate(kinds)
@@ -2720,6 +3094,12 @@ class HoloDesk(QWidget):
                 self._close(live[0])
             else:
                 self.add("help", self.width() / 2, self.height() * 0.42)
+        elif key == "__teach__":
+            live = [pn for pn in self.panels if pn.kind == "teach" and not pn.closing]
+            if live:
+                self._close(live[0])
+            else:
+                self.add("teach", self.width() / 2, self.height() * 0.42)
         elif key == "__mode__":
             QTimer.singleShot(
                 0,
@@ -2829,6 +3209,16 @@ class HoloDesk(QWidget):
                     self._keep_on_screen(pn)
             if pn.closing and pn.alpha < 0.03:
                 self.panels.remove(pn)
+            if pn.kind == "teach" and pn.stage == "done" and now - pn.ended > 2.5:
+                self._close(pn, sound=False)
+                if self.teach_first:  # the first time: what the hands can do
+                    self.teach_first = False
+                    self.add("help", self.width() / 2, self.height() * 0.42)
+            if pn.kind == "timer" and not pn.closing and pn.ringing():
+                if now - self._rang > 1.3:
+                    self._rang = now
+                    self.sounds.play("open")
+        self._look(dt)
         for s in self.sparks:
             s["x"] += s["vx"] * dt
             s["y"] += s["vy"] * dt
@@ -2840,6 +3230,27 @@ class HoloDesk(QWidget):
         self._waves = [w for w in self._waves if now - w["t"] < 0.7]
         self.update()
 
+    def _look(self, dt: float) -> None:
+        """The eyes follow a hand that holds something, else the nearest one."""
+        eyes = self._drop_at()
+        near = sorted(
+            self.cursors.values(),
+            key=lambda c: (
+                not c.get("pinch"),
+                math.hypot(c["x"] - eyes.x(), c["y"] - eyes.y()),
+            ),
+        )
+        gx = gy = 0.0
+        if near:
+            dx, dy = near[0]["x"] - eyes.x(), near[0]["y"] - eyes.y()
+            far = max(1.0, math.hypot(dx, dy))
+            much = min(1.0, far / 260.0)
+            gx, gy = dx / far * much, dy / far * much
+        self._gaze = (_ease(self._gaze[0], gx, 9, dt), _ease(self._gaze[1], gy, 9, dt))
+
+    def _drop_at(self) -> QPointF:
+        return QPointF(self.width() / 2, 52.0)
+
     def _keep_on_screen(self, pn: Panel) -> None:
         """A panel let go slowly never stays half off the screen: it comes back in."""
         r = pn.rect()
@@ -2850,8 +3261,11 @@ class HoloDesk(QWidget):
             else pn.x
         )
         ty = (
-            min(max(pn.y, r.height() / 2 + m), self.height() * 0.82 - r.height() / 2)
-            if r.height() < self.height() * 0.8
+            min(
+                max(pn.y, r.height() / 2 + m),
+                self._dock_items()[0][1].top() - 24 - r.height() / 2,
+            )
+            if r.height() < self.height() * 0.74
             else pn.y
         )
         if abs(tx - pn.x) > 1 or abs(ty - pn.y) > 1:
@@ -2866,7 +3280,7 @@ class HoloDesk(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         with self._bg_lock:
-            bg = self._bg
+            bg, frost = self._bg, self._frost
         if self.mode == "overlay":
             p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
             p.fillRect(self.rect(), Qt.GlobalColor.transparent)
@@ -2878,7 +3292,10 @@ class HoloDesk(QWidget):
         ):
             p.drawImage(0, 0, bg)
         else:
-            p.fillRect(self.rect(), QColor(0, 6, 10))
+            p.fillRect(self.rect(), QColor(16, 18, 20))
+            frost = None
+        if self.mode == "overlay":
+            frost = None
         hover = [
             (c.get("mx", c["x"]), c.get("my", c["y"])) for c in self.cursors.values()
         ]
@@ -2893,12 +3310,12 @@ class HoloDesk(QWidget):
             hot = id(pn) in hot_targets or (
                 bool(self._mouse.get("hover")) and pn.contains(*self._mouse["hover"])
             )
-            pn.paint(p, t, hot, focus=pn is self.focus and not pn.held_by)
+            pn.paint(p, t, hot, focus=pn is self.focus and not pn.held_by, frost=frost)
         self._paint_effects(p, now)
         self._paint_ring(p, now)
-        self._paint_dock(p, hover)
+        self._paint_dock(p, hover, frost)
         self._paint_cursors(p, t)
-        self._paint_status(p)
+        self._paint_status(p, t)
         p.end()
 
     def _paint_ring(self, p: QPainter, now: float) -> None:
@@ -2910,8 +3327,8 @@ class HoloDesk(QWidget):
             cx, cy, _t = g.start
             k = min(1.0, (now - getattr(g, "ring_t", now)) / 0.18)
             r = RING_R * (0.4 + 0.6 * k)
-            p.setPen(QPen(QColor(0, 212, 255, int(90 * k)), 2))
-            p.setBrush(QBrush(QColor(0, 20, 32, int(140 * k))))
+            p.setPen(QPen(QColor(255, 255, 255, int(70 * k)), 1.4))
+            p.setBrush(QBrush(QColor(18, 21, 23, int(190 * k))))
             p.drawEllipse(QPointF(cx, cy), r + 44, r + 44)
             p.setBrush(Qt.BrushStyle.NoBrush)
             for i, (kind, ang) in enumerate(self._ring_items()):
@@ -2924,14 +3341,9 @@ class HoloDesk(QWidget):
                 p.setPen(QPen(GREEN if sel else CYAN, 2.4 if sel else 1.4))
                 p.drawEllipse(QPointF(x, y), rad, rad)
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.setPen(TEXT)
-                p.setFont(_font(15))
-                p.drawText(
-                    QRectF(x - rad, y - rad, 2 * rad, 2 * rad),
-                    Qt.AlignmentFlag.AlignCenter,
-                    KINDS[kind]["icon"],
-                )
+                self._icon(p, kind, QPointF(x, y), 26 if sel else 22, TEXT)
                 if sel:
+                    p.setPen(TEXT)
                     p.setFont(_font(8, True))
                     p.drawText(
                         QRectF(x - 80, y + rad + 2, 160, 18),
@@ -2961,53 +3373,75 @@ class HoloDesk(QWidget):
             p.setPen(QPen(c, 2))
             p.drawEllipse(QPointF(r["x"], r["y"]), 10 + 40 * k, 10 + 40 * k)
 
-    def _paint_dock(self, p: QPainter, hover):
-        for k, r in self._dock_items():
+    @staticmethod
+    def _icon(p: QPainter, key: str, c: QPointF, size: float, color) -> None:
+        """The line icon of a button; the sign another plugin gave its panel."""
+        if L.icon(p, key, c, size, color):
+            return
+        p.setPen(color)
+        p.setFont(_font(size * 0.62))
+        p.drawText(
+            QRectF(c.x() - size, c.y() - size, 2 * size, 2 * size),
+            Qt.AlignmentFlag.AlignCenter,
+            KINDS[key]["icon"] if key in KINDS else "·",
+        )
+
+    def _paint_dock(self, p: QPainter, hover, frost=None):
+        items = self._dock_items()
+        if not items:
+            return
+        first, last = items[0][1], items[-1][1]
+        bar = QRectF(first.topLeft(), last.bottomRight()).adjusted(-20, -14, 20, 34)
+        L.glass(p, bar, 30, frost)
+        L.rim(p, bar, 30)
+        extra = {key: label for key, _icon, label in DOCK_EXTRA}
+        for k, r in items:
             d = min(
                 (math.hypot(r.center().x() - x, r.center().y() - y) for x, y in hover),
                 default=1e9,
             )
-            grow = 1 + 0.3 * max(0.0, 1 - d / 170)  # buttons near the hand grow
-            rr = QRectF(
-                r.center().x() - r.width() * grow / 2,
-                r.center().y() - r.height() * grow / 2,
-                r.width() * grow,
-                r.height() * grow,
-            )
+            grow = 1 + 0.22 * max(0.0, 1 - d / 170)  # buttons near the hand grow
+            half = r.width() * grow / 2
+            c = QPointF(r.center().x(), r.center().y() - r.height() * (grow - 1) / 2)
             hot = d < r.width() / 2 + 14
-            extra = {key: (icon, label) for key, icon, label in DOCK_EXTRA}
             col = RED if k == "__close__" else CYAN
-            p.setPen(QPen(col if hot else CYAN_DIM, 2.4 if hot else 1.4))
-            fill = QColor(col)
-            fill.setAlpha(70 if hot else 25)
-            p.setBrush(QBrush(fill))
-            p.drawEllipse(rr)
+            p.setPen(QPen(col, 2) if hot else QPen(QColor(255, 255, 255, 36), 1.2))
+            p.setBrush(QBrush(L.tone(col, 0.26) if hot else QColor(255, 255, 255, 18)))
+            p.drawRoundedRect(
+                QRectF(c.x() - half, c.y() - half, 2 * half, 2 * half),
+                half * 0.62,
+                half * 0.62,
+            )
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(TEXT if hot else TEXT_DIM)
-            p.setFont(_font(16 * grow))
-            icon = extra[k][0] if k in extra else KINDS[k]["icon"]
-            p.drawText(rr, Qt.AlignmentFlag.AlignCenter, icon)
-            p.setFont(_font(7))
+            self._icon(p, k, c, 30 * grow, TEXT if hot or k in KINDS else TEXT_DIM)
             if k == "__mode__":
-                label = _say("Camera" if self.mode == "overlay" else "Overlay")
+                label = "Camera" if self.mode == "overlay" else "Overlay"
             else:
-                label = _say(extra[k][1]) if k in extra else _say(KINDS[k]["label"])
+                label = extra[k] if k in extra else KINDS[k]["label"]
+            p.setPen(TEXT if hot else TEXT_DIM)
+            p.setFont(_font(8, hot))
             p.drawText(
-                QRectF(rr.left() - 24, rr.bottom() + 4, rr.width() + 48, 16),
+                QRectF(r.left() - 12, r.bottom() + 7, r.width() + 24, 18),
                 Qt.AlignmentFlag.AlignCenter,
-                label,
+                p.fontMetrics().elidedText(
+                    _say(label), Qt.TextElideMode.ElideRight, int(r.width() + 22)
+                ),
             )
 
     def _paint_cursors(self, p: QPainter, t: float):
         for cur in self.cursors.values():
             pts = cur.get("pts")
             if pts is not None:
-                col = QColor(CYAN)
-                col.setAlpha(60)
+                col = L.tone(GREEN if cur.get("pinch") else TEXT, 0.34)
                 p.setPen(QPen(col, 2))
                 sp = [QPointF(*self._to_screen(pt[0], pt[1])) for pt in pts]
                 for a, b in H.BONES:
                     p.drawLine(sp[a], sp[b])
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QBrush(L.tone(CYAN, 0.8)))
+                for tip in (4, 8, 12, 16, 20):
+                    p.drawEllipse(sp[tip], 3.2, 3.2)
+                p.setBrush(Qt.BrushStyle.NoBrush)
                 if cur.get("pose") == "point":  # pointing: a beam from the fingertip
                     tip = sp[H.INDEX_TIP]
                     c = QColor(AMBER)
@@ -3023,7 +3457,7 @@ class HoloDesk(QWidget):
                     0.0,
                     min(
                         1.0,
-                        1 - (cur.get("gap", 1.0) - H.PINCH_ON) / (H.PINCH_OFF * 1.6),
+                        1 - (cur.get("gap", 1.0) - cur["near"][0]) / 0.6,
                     ),
                 )
             )
@@ -3048,22 +3482,45 @@ class HoloDesk(QWidget):
                 int(-360 * 16 * close),
             )
 
-    def _paint_status(self, p: QPainter):
-        p.setFont(_font(8, True))
-        p.setPen(CYAN)
-        p.drawText(QRectF(28, 18, 600, 24), Qt.AlignmentFlag.AlignLeft, "◈  HOLO DESK")
+    def _hint(self) -> str:
+        """What keeps the hands from being seen well, or how to begin."""
+        light = H.SERVICE.light
+        if light is not None and light < 28:
+            return (
+                "It is dark here. More light on your hands makes them easier to follow"
+            )
+        if self.cursors:
+            return ""
+        return "Raise your hand - pinch a panel to move it, pinch a button to open one"
+
+    def _paint_status(self, p: QPainter, t: float = 0.0):
+        try:
+            state = str(self.state() or "")
+        except Exception:
+            state = ""
+        L.drop(p, self._drop_at(), 27, t, state, self._gaze)
+        p.setFont(_font(10, True))
+        p.setPen(TEXT)
+        p.drawText(QRectF(28, 18, 600, 24), Qt.AlignmentFlag.AlignLeft, "Holo Desk")
+        if H.SERVICE.fps and not H.SERVICE.error:
+            p.setFont(_font(8))
+            p.setPen(TEXT_DIM)
+            p.drawText(
+                QRectF(self.width() - 328, 20, 300, 20),
+                Qt.AlignmentFlag.AlignRight,
+                _say("Camera: {n} frames a second", n=f"{H.SERVICE.fps:.0f}"),
+            )
         note = H.SERVICE.error
         if note:
             p.setPen(ORANGE)
             p.drawText(
                 QRectF(28, 40, self.width() - 56, 22), Qt.AlignmentFlag.AlignLeft, note
             )
-        elif not self.cursors:
+        elif self._hint():
             p.setPen(TEXT_DIM)
+            p.setFont(_font(10))
             p.drawText(
-                QRectF(0, self.height() * 0.80 - 30, self.width(), 22),
+                QRectF(0, self._dock_items()[0][1].top() - 50, self.width(), 24),
                 Qt.AlignmentFlag.AlignCenter,
-                _say(
-                    "Raise your hand - pinch a panel to move it, pinch a button to open one"
-                ),
+                _say(self._hint()),
             )
