@@ -84,7 +84,7 @@ def test_every_direct_reader_opens_the_key(config_file, monkeypatch):
     from actions import computer_control
     from core import gemini
     from dashboard import server
-    from plugins import calorie_counter, chat_takeover
+    from plugins import chat_takeover
 
     config.save_gemini_key(KEY)
     paths = SimpleNamespace(api_config_file=config_file)
@@ -92,12 +92,11 @@ def test_every_direct_reader_opens_the_key(config_file, monkeypatch):
     monkeypatch.setattr(gemini, "_cached_key", None)
     monkeypatch.setattr(computer_control, "_CONFIG_PATH", config_file)
     monkeypatch.setattr(config_package, "_CONFIG_PATH", config_file)
-    for module in (server, calorie_counter, chat_takeover):
+    for module in (server, chat_takeover):
         monkeypatch.setattr(module, "PATHS", paths)
     assert gemini.api_key(refresh=True) == KEY
     assert computer_control._get_api_key() == KEY
     assert server._get_gemini_key() == KEY
-    assert calorie_counter._config()["gemini_api_key"] == KEY
     assert chat_takeover._config()["gemini_api_key"] == KEY
     assert config_package.get_config()["gemini_api_key"] == KEY
 

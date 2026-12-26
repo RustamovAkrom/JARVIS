@@ -30,8 +30,10 @@ from jarvis_core.setting import (
     _text,
     _toggle,
 )
-from jarvis_core.settings_apps import Apps
+from jarvis_core.settings_apps import Apps, page_button
 from jarvis_core.settings_models import Models
+from jarvis_core.settings_skills import Skills
+from jarvis_core.shelf import ADD, CONNECTOR, PAGES, PLUGIN, SHELF, SKILL, About
 
 _SECRET = re.compile(r"password|passcode|passphrase|secret|token|api_?key", re.I)
 
@@ -57,6 +59,18 @@ def check_gemini_key(key: str) -> str:
         return _t("Google could not be reached, so the key was not checked.")
 
 
+def _about(plugin: dict) -> About:
+    """What a plugin is called here. One of the person says it itself."""
+    name = plugin["name"]
+    if name in SHELF and not plugin.get("external"):
+        return SHELF[name]
+    return About(
+        str(plugin.get("label") or name.replace("_", " ").capitalize())[:80],
+        str(plugin.get("summary") or _first_sentence(plugin["description"]))[:300],
+        "puzzle",
+    )
+
+
 class Settings:
     """Built from the settings file at every reading; keeps nothing but what a
     button needs once."""
@@ -66,6 +80,7 @@ class Settings:
         self._once: dict[tuple[str, str], str] = {}
         self._models = Models(self.engine_changed, getattr(ui, "show_setup", None))
         self._apps = Apps(lambda: self._tell("on_connected_apps_changed"))
+        self._skills = Skills(lambda: self._tell("on_connected_apps_changed"))
         self._phone: tuple[float, tuple] = (0.0, ())  # until when, what to show
 
     def pages(self) -> list[Page]:
@@ -77,8 +92,7 @@ class Settings:
             Page("control", _t("Security & Permissions"), self._control()),
             Page("schedules", _t("Schedules"), self._schedules()),
             Page("memory", _t("Memory"), self._memory()),
-            Page("apps", _t("Connected Apps"), self._apps.groups()),
-            Page("plugins", _t("Plugins"), self._plugins()),
+            self._shelves(),
             Page("about", _t("About JARVIS"), self._about()),
         ]
 
@@ -1149,6 +1163,19 @@ class Settings:
 
     # ── plugins ──────────────────────────────────────────────────────────────
 
+    def _shelves(self) -> Page:
+        """Apps, skills and plugins: all that adds something to JARVIS."""
+        return Page(
+            "plugins",
+            _t("Plugins"),
+            (*self._apps.groups(), *self._skills.groups(), *self._plugins()),
+            (
+                (CONNECTOR, _t("Apps")),
+                (SKILL, _t("Skills")),
+                (PLUGIN, _t("Plugins")),
+            ),
+        )
+
     def _plugins(self) -> tuple[Group, ...]:
         from memory import config_manager as c
 
@@ -1158,6 +1185,7 @@ class Settings:
                 c.save_plugins_subsystem_enabled(True)
 
         groups = [
+            self._own_plugins(),
             Group(
                 "",
                 (
@@ -1170,16 +1198,32 @@ class Settings:
                         "Applies after a restart.",
                     ),
                 ),
-            )
+            ),
         ]
+        cards = []
         sections = {
             one["namespace"]: one for one in self._tell("get_plugin_settings") or []
         }
         for plugin in self._tell("get_plugins") or []:
             name = plugin["name"]
+            about = _about(plugin)
             if not plugin["valid"]:
                 note = f"{_t('It could not be loaded.')} {plugin['error']}"
-                groups.append(Group(name, (), note, folded=True))
+                cards.append(
+                    Group(
+                        _t(about.label),
+                        (),
+                        note,
+                        folded=True,
+                        shelf=about.shelf,
+                        state=_t("Does not work"),
+                        mark="problem",
+                        icon=about.icon,
+                    )
+                )
+                continue
+            # Only shown while it is off, for then the connected apps are idle.
+            if name == "connected_apps" and plugin["enabled"]:
                 continue
             switch = _toggle(
                 f"plugin:{name}",
@@ -1189,16 +1233,69 @@ class Settings:
             )
             # Several plugins may share one form; it stands with the first.
             form = sections.pop(plugin["settings_namespace"], None)
-            groups.append(
+            missing = about.needs and not all(
+                (form or {}).get("values", {}).get(key) for key in about.needs
+            )
+            state, mark = "", "on" if plugin["enabled"] else "off"
+            if plugin["enabled"] and missing:
+                state, mark = _t("Has to be set up"), "none"
+            steps = tuple(_t(one) for one in about.steps)
+            if about.say:
+                steps += (_t("Say: “{example}”", example=_t(about.say)),)
+            page = PAGES.get(name)
+            cards.append(
                 Group(
-                    name.replace("_", " ").capitalize(),
-                    (switch, *(self._form(form) if form else ())),
-                    _first_sentence(plugin["description"]),
+                    _t(about.label),
+                    (
+                        switch,
+                        *((page_button(f"plugin:{name}!page", page),) if page else ()),
+                        *(self._form(form) if form else ()),
+                    ),
+                    _t(about.about),
                     folded=True,
                     headed=True,
+                    shelf=about.shelf,
+                    state=state,
+                    mark=mark,
+                    icon=about.icon,
+                    steps=steps,
                 )
             )
-        return tuple(groups)
+        cards.sort(key=lambda one: one.title.casefold())
+        return (*cards, *groups)
+
+    @staticmethod
+    def _own_plugins() -> Group:
+        """A plugin is a program, so a window may not bring one in: whoever speaks
+        for the window could then run anything. The person puts it into the folder."""
+        from core.runtime_paths import PATHS
+
+        def show(_: str) -> None:
+            from core.system.opening import open_target
+
+            PATHS.plugins_dir.mkdir(parents=True, exist_ok=True)
+            open_target(PATHS.plugins_dir)
+
+        return Group(
+            _t("Add a plugin of your own"),
+            (
+                Setting(
+                    "new:plugin!",
+                    "action",
+                    _t("Open the folder"),
+                    str(PATHS.plugins_dir),
+                    write=show,
+                ),
+            ),
+            _t("A plugin is a program in Python. Add only one that you trust."),
+            folded=True,
+            shelf=ADD,
+            icon="puzzle",
+            steps=(
+                _t("Open the folder and put the file of the plugin into it."),
+                _t("Start JARVIS again. The plugin then stands under Plugins."),
+            ),
+        )
 
     def _form(self, form: dict) -> list[Setting]:
         from memory import config_manager as c
@@ -1215,13 +1312,11 @@ class Settings:
             def save(value: Any, key: str = key) -> None:
                 c.save_plugin_config(space, {key: value})
 
-            if kind == "toggle":
+            if kind in ("toggle", "boolean"):
                 settings.append(_toggle(id, label, value, save, help))
             elif kind == "choice":
                 options = [(str(o), str(o)) for o in one.get("options", [])]
-                settings.append(
-                    _choice(id, label, value, options, save, help, translated=False)
-                )
+                settings.append(_choice(id, label, value, options, save, help))
             elif kind in ("password", "passcode") or _SECRET.search(key):
                 once = (space, key) if one.get("transient") else None
                 settings.append(

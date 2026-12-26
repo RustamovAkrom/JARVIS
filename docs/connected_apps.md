@@ -7,6 +7,10 @@ JARVIS Connected Apps has two separate integration layers:
 
 Native Apps use the shared connection store, protected credential storage, connection lifecycle, tool validation, permission checks, confirmation flow and AI tool registry. MCP remains optional and isolated from the core.
 
+## Apps with one button
+
+Settings → Plugins → Apps lists apps whose servers introduce new programs by themselves (OAuth dynamic client registration, RFC 7591): Notion, Todoist, Canva, Dropbox, Miro, monday.com, Linear, Zapier and Sentry. **Connect** opens their page in the browser; nothing has to be copied. Hugging Face, Microsoft Learn, Context7 and DeepWiki need no account. The list is `jarvis_core/app_directory.py`.
+
 ## Native adapter contract
 
 Native adapters live under `core/connected_apps/adapters/<app_id>/` and implement:

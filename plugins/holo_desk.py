@@ -12,6 +12,7 @@ videos, any text - float in it. You move them with your hands.
       "close this", "make this bigger / smaller", "bring this to the middle"
       "read this", "what is this?", "summarize this"   (a headline, a note...)
     "Save this desk as work" / "Open my work desk"
+    "Build a robot in 3D" / "Make its head red" / "Give it wings"   a 3D model (_shapes.py)
     "Close everything" / "Bring them back"     the same as the two-hand squeeze / spread
     "Put the desk over my screen"              overlay: panels over your own programs
     "Close the holo desk"
@@ -32,6 +33,7 @@ desk: _holo_desk_core.py - other plugins can add their own panel kinds there
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -50,6 +52,7 @@ if not installed("cv2"):  # pragma: no cover
 # modules: that masks the real dependency failure as 'pip install _hands'.
 from plugins import _hands as H
 from plugins import _holo_desk_core as D
+from plugins import _shapes as S
 
 _NAME = "holo_desk"
 _NS = "holo_desk"
@@ -59,7 +62,7 @@ PLUGIN = {
     "label": "Holo Desk",
     "summary": (
         "Your camera fills the screen and glass panels float in it - clock, system, "
-        "weather, news, notes, an abstract 3D hologram - and you move them with your hands."
+        "weather, news, notes, 3D models that JARVIS builds from your words - and you move them with your hands."
     ),
     "setup": [
         "Needs a webcam - choose it in AUDIO & CAMERA.",
@@ -72,6 +75,8 @@ PLUGIN = {
         "Pinch and hold on empty space: a ring of panels opens around your hand.",
         "Pinch a button at the bottom to pull out a new panel; ? shows every gesture.",
         'Say: "Put the desk over my screen" - the panels float over your own programs.',
+        'Say: "Build a robot in 3D", then "make its head red" or "give it wings".',
+        "Pinch inside a 3D model and move to turn it; a quick pinch chooses a part.",
         'Point at a panel and say "close this", "read this" or "make this bigger".',
         'Say: "Save this desk as work" and later "Open my work desk."',
     ],
@@ -121,7 +126,11 @@ PLUGIN = {
         "Pinch and hold on empty space: a ring of panels opens around your hand",
         "A quick pinch presses buttons, headlines, notes and ✕",
         'Point at a panel and say "close this", "read this" or "make this bigger"',
-        "Turn your hand while holding the 3D model to rotate it",
+        "Pinch inside the 3D model and move to turn it; a quick pinch chooses a part",
+        'Say: "build a robot in 3D", then "make its head red"',
+        'Say: "build a robot in 3D"',
+        "Building: {name}…",
+        "This model did not work out. Say it again in other words",
         "Overlay: the panels float over your own screen and the mouse is yours",
         "Alt+Tab switches to other programs; Esc or ✕ leaves the desk",
         "Raise your hand - pinch a panel to move it, pinch a button to open one",
@@ -131,7 +140,7 @@ PLUGIN = {
         "This picture could not be opened.",
     ],
     "name": "holo_desk",
-    "brief": "Holo Desk: a full-screen camera view with floating panels moved by hand; 'this' = the panel pointed at.",
+    "brief": "Holo Desk: a full-screen camera view with floating panels moved by hand; builds and changes 3D models of anything (robot, toy, mask) as holograms; 'this' = the panel pointed at.",
     "description": (
         "The Holo Desk: the camera picture fills the screen and glass panels float in it, "
         "moved by the user's hands. "
@@ -139,9 +148,17 @@ PLUGIN = {
         "action='show' puts a panel on it (opening the desk if needed): panel='clock' | "
         "'system' | 'weather' (city) | 'news' (topic) | 'notes' | 'routines' (what is coming "
         "up) | 'timer' (minutes; a countdown that rings only while the desk is open - for a "
-        "reminder that must come whatever happens use the reminders) | 'model' (path to a .obj, or none for an abstract hologram) | 'image' (path) | "
+        "reminder that must come whatever happens use the reminders) | 'model' (name of a model built before, or path to a .obj) | 'image' (path) | "
         "'video' (path or link) | 'text' (title + text: anything the user asks to put on the "
         "desk - a recipe, a list, your answer). "
+        "action='build' creates a NEW 3D model of anything the user names - a toy, a mask, a "
+        "robot, a house - and shows it as a hologram they can turn: object = what it is, how = "
+        "every wish about its look. action='change' changes the 3D model on the desk: for one "
+        "simple change give part (a name from its parts; empty = the part the user has chosen, "
+        "'all' = everything) with color (#rrggbb), scale (1.5 = bigger), move, turn or "
+        "remove=true; for anything else (add wings, make it scarier) give only how. "
+        "action='undo' takes the last change back, action='models' lists the models built "
+        "before, action='export' writes the model as an .obj file for 3D programs and printers. "
         "action='this' acts on the panel the user is pointing at or holding - use it whenever "
         "the desk is open and they say this / that / it about something on screen: op='close' "
         "| 'bigger' | 'smaller' | 'center' | 'read' (returns what the panel shows, so you can "
@@ -161,7 +178,7 @@ PLUGIN = {
                 "type": "STRING",
                 "description": "'open', 'close', 'show', 'this', 'clear', "
                 "'restore', 'save', 'load', 'desks', 'mode', "
-                "'teach' or 'help'",
+                "'teach', 'help', 'build', 'change', 'undo', 'models' or 'export'",
             },
             "mode": {"type": "STRING", "description": "for mode: overlay or camera"},
             "panel": {
@@ -190,8 +207,27 @@ PLUGIN = {
             },
             "name": {
                 "type": "STRING",
-                "description": "save / load: the desk's name, e.g. 'work'",
+                "description": "save / load: the desk's name, e.g. 'work'; show model: the model's name",
             },
+            "object": {"type": "STRING", "description": "build: what to build"},
+            "how": {
+                "type": "STRING",
+                "description": "build / change: the wishes in the user's own words",
+            },
+            "part": {"type": "STRING", "description": "change: which part, or all"},
+            "color": {"type": "STRING", "description": "change: #rrggbb"},
+            "scale": {"type": "NUMBER", "description": "change: how many times bigger"},
+            "move": {
+                "type": "ARRAY",
+                "items": {"type": "NUMBER"},
+                "description": "change: x right, y up, z to the viewer; the model is about 4 high",
+            },
+            "turn": {
+                "type": "ARRAY",
+                "items": {"type": "NUMBER"},
+                "description": "change: degrees around x, y, z",
+            },
+            "remove": {"type": "BOOLEAN", "description": "change: takes the part away"},
         },
         "required": ["action"],
     },
@@ -392,10 +428,14 @@ def _tell_situation(on: bool) -> None:
         situation.register(_NAME, _situation)
         if hasattr(situation, "host"):
             situation.host(_NAME, "Holo Desk", _host_panel)
+        if hasattr(situation, "stage"):
+            situation.stage(True, *D.on_gui(_desk["window"].drop_on_screen))
     else:
         situation.unregister(_NAME)
         if hasattr(situation, "unhost"):
             situation.unhost(_NAME)
+        if hasattr(situation, "stage"):
+            situation.stage(False)
 
 
 def open_desk() -> tuple[bool, str]:
@@ -496,6 +536,191 @@ def _video_source(src: str) -> tuple[str, str]:
     return "", "that file was not found"
 
 
+# ── 3D models ────────────────────────────────────────────────────────────────
+
+
+def _model_file(name: str) -> Path:
+    return _folder() / "models" / _desk_file(name).name
+
+
+def saved_models() -> list[str]:
+    """The names of the models built before, the newest first."""
+    d = _folder() / "models"
+    files = sorted(d.glob("*.json"), key=lambda f: -f.stat().st_mtime) if d.is_dir() else []
+    return [f.stem for f in files]
+
+
+def _kept_model(name: str) -> dict:
+    try:
+        return S.clean(json.loads(_model_file(name).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return {}
+
+
+def _keep_model(model: dict) -> None:
+    try:
+        file = _model_file(model["name"])
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
+    except OSError as e:
+        print(f"[HoloDesk] the model was not kept: {type(e).__name__}", flush=True)
+
+
+def _model_panel(new: bool = False):
+    """The panel with the 3D model on the open desk; with `new`, one is made."""
+    w = _desk["window"]
+    if w is None:
+        return None
+
+    def find():
+        live = [pn for pn in w.panels if pn.kind == "model" and not pn.closing]
+        this = w.focused()
+        if this in live:
+            return this
+        return live[-1] if live else (w.show_kind("model") if new else None)
+
+    return D.on_gui(find)
+
+
+def _designed(wish: str) -> dict:
+    """One request to the text model. {} when nothing usable came back."""
+    from core import gemini
+
+    return S.clean(
+        gemini.as_json(
+            f"{S.ASK}\n{wish}", tier=gemini.SMART, timeout_ms=90000, default={}
+        )
+    )
+
+
+def _shown_model(pn, model: dict) -> None:
+    before = getattr(pn, "before", [])
+    if pn.model:
+        before = [*before, pn.model][-20:]
+    pn.before = before
+    D.on_gui(lambda: pn.put(model))
+    _keep_model(model)
+
+
+def _parts_said(model: dict) -> str:
+    return ", ".join(dict.fromkeys(p["name"] for p in model["parts"]))
+
+
+def _make(wish: str, name: str) -> str:
+    """Has a model designed while its panel says so."""
+    pn = _model_panel(new=True)
+    if pn is None:
+        return "status=failed reason=there is no room for the model on the desk."
+    pn.wish, pn.trouble = name, ""
+    try:
+        model = _designed(wish)
+    finally:
+        pn.wish = ""
+    if not model:
+        pn.trouble = D._say("This model did not work out. Say it again in other words")
+        return (
+            "status=failed reason=no usable model came back; what was on the desk is "
+            "unchanged. Say so and offer to try again."
+        )
+    if pn.closing:
+        _keep_model(model)
+        return f"The panel was closed meanwhile. The model '{model['name']}' is kept."
+    pn.chosen = -1
+    _shown_model(pn, model)
+    return (
+        f"The 3D model '{model['name']}' is on the Holo Desk. Its parts: "
+        f"{_parts_said(model)}. In one or two short sentences in the user's language: it is "
+        "ready, a pinch inside it turns it, and they can ask for any change."
+    )
+
+
+def _build(p: dict) -> str:
+    thing = " ".join(str(p.get("object") or p.get("title") or "").split())[:200]
+    how = " ".join(str(p.get("how") or p.get("text") or "").split())[:1500]
+    if not (thing or how):
+        return "status=failed reason=object is missing: what should be built?"
+    if not is_open():
+        ok, why = open_desk()
+        if not ok:
+            return f"status=failed reason={why}. Say so briefly in the user's language."
+    return _make(f"Build: {thing or how}\nWishes: {how or 'none'}", thing or how)
+
+
+def _change(p: dict) -> str:
+    pn = _model_panel()
+    if pn is None or not pn.model:
+        return (
+            "status=failed reason=there is no model on the desk that can be changed; "
+            "action='build' makes one."
+        )
+    model = pn.model
+    how = " ".join(str(p.get("how") or "").split())[:1500]
+    what = {k: p[k] for k in ("color", "scale", "move", "turn", "remove") if p.get(k)}
+    part = str(p.get("part") or "").strip()
+    if what:
+        if part.lower() == "all":
+            which = list(range(len(model["parts"])))
+        elif part:
+            which = S.find(model, part)
+        else:
+            which = [pn.chosen] if pn.chosen >= 0 else []
+        if not which:
+            return (
+                "status=failed reason=no such part. The parts are: "
+                f"{_parts_said(model)}. Use one of these names, or 'all'."
+            )
+        new = S.change(model, which, **what)
+        if not new:
+            return "status=failed reason=nothing would be left of the model."
+        if new == model:
+            return "status=failed reason=that changes nothing; color must be #rrggbb."
+        if what.get("remove"):
+            pn.chosen = -1
+        _shown_model(pn, new)
+        return "The model is changed. Confirm in a few words."
+    if not how:
+        return "status=failed reason=say in 'how' what should change."
+    chosen = model["parts"][pn.chosen]["name"] if pn.chosen >= 0 else ""
+    return _make(
+        "Change this model and answer with the whole new one. Keep every part that the "
+        "wish does not touch exactly as it is.\n"
+        f"Model: {json.dumps(model, ensure_ascii=False)}\n"
+        f"Wish: {how}" + (f"\nThe wish is about the part: {chosen}" if chosen else ""),
+        model["name"],
+    )
+
+
+def _undo() -> str:
+    pn = _model_panel()
+    before = getattr(pn, "before", None)
+    if not before:
+        return "status=failed reason=there is nothing to take back."
+    model = before.pop()
+    D.on_gui(lambda: pn.put(model))
+    _keep_model(model)
+    return "The model is as it was before. Confirm in a few words."
+
+
+def _export() -> str:
+    pn = _model_panel()
+    if pn is None or not pn.model:
+        return "status=failed reason=there is no built model on the desk."
+    name = re.sub(r"[^\w -]+", "", pn.model["name"]).strip() or "model"
+    folder = Path.home() / "Desktop"
+    if not folder.is_dir():
+        folder = Path.home()
+    file = folder / f"{name}.obj"
+    n = 2
+    while file.exists():
+        file = folder / f"{name} {n}.obj"
+        n += 1
+    try:
+        S.write_obj(pn.model, file)
+    except OSError as e:
+        return f"status=failed reason=the file could not be written ({type(e).__name__})."
+    return f"The model is saved: {file} (its colours are in the .mtl beside it). Say where."
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "").strip().lower()
@@ -580,6 +805,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             path, why = _video_source(path)
             if not path:
                 return f"status=failed reason={why}. Say so briefly in the user's language."
+        name = str(p.get("name") or "").strip()
+        kept = _kept_model(name) if kind == "model" and name else {}
+        if kind == "model" and name and not kept:
+            return (
+                "status=failed reason=no model of that name was built. Built before: "
+                f"{', '.join(saved_models()) or 'none'}. action='build' makes a new one."
+            )
         if kind == "model" and path and not _is_obj(path):
             return (
                 "status=failed reason=there is no .obj file at that path, so no other "
@@ -592,15 +824,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             title=p.get("title"),
             text=p.get("text"),
             path=path,
+            model=json.dumps(kept, ensure_ascii=False) if kept else ("{}" if path else None),
             **(_timer(p) if kind == "timer" else {}),
         )
         if not ok:
             return "status=failed reason=the desk could not be opened."
-        if kind == "model" and not path:
+        if kind == "model" and not (path or kept):
             return (
-                "On the Holo Desk is the abstract hologram, a sphere of lines. It is "
-                "always the same one: another model needs the path of an .obj file. To "
-                "explain how something is built, use explain_visually. Tell the user so."
+                "The panel for 3D models is on the desk. Tell the user in one sentence that "
+                "they can name anything and you build it (action='build')."
             )
         return f"A {kind} panel is on the Holo Desk. Confirm in a few words."
     if action == "this":
@@ -645,7 +877,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return f"status=failed reason={why}."
         D.on_gui(lambda: _desk["window"].open_saved(_desk_file(name)))
         return f"The '{name}' desk is open. Confirm in a few words."
+    if action in ("build", "create", "make"):
+        return _build(p)
+    if action in ("change", "edit"):
+        return _change(p)
+    if action == "undo":
+        return _undo()
+    if action == "export":
+        return _export()
+    if action == "models":
+        have = saved_models()
+        return "Models built before: " + (", ".join(have) if have else "none yet") + "."
     if action in ("desks", "list"):
         have = saved_desks()
         return "Saved desks: " + (", ".join(have) if have else "none yet") + "."
-    return "status=failed reason=unknown action; use open, close, show, this, clear, save, load or desks."
+    return "status=failed reason=unknown action; use open, close, show, build, change, this, clear, save, load or desks."

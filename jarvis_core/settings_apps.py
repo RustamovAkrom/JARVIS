@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from jarvis_core.app_directory import DIRECTORY, DirectoryApp, connection_id
 from jarvis_core.setting import (
     Group,
     Refused,
@@ -23,6 +24,7 @@ from jarvis_core.setting import (
     _text,
     _toggle,
 )
+from jarvis_core.shelf import ADD, CONNECTOR
 
 _SIGN_IN = {"github": "github", "google_calendar": "google"}
 _TELEGRAM = "telegram_personal"
@@ -48,6 +50,26 @@ _STATUS = {
 }
 # A connection string holds a password and would be stored as it was typed.
 _LEFT_OUT = {"postgres"}
+_ICONS = {"github": "git-branch", "google_calendar": "calendar", _TELEGRAM: "send"}
+# The page where the first key is given out, and how to get there.
+_FIRST = {
+    "github": (
+        "https://github.com/settings/personal-access-tokens/new",
+        (
+            "Press “Open the page” and sign in to GitHub.",
+            "Give the token a name, choose the projects JARVIS may see and what it may do there, and press “Generate token”.",
+            "Copy the token into the field “Or an access token”. The two OAuth fields may stay empty.",
+        ),
+    ),
+    _TELEGRAM: (
+        "https://my.telegram.org/apps",
+        (
+            "Press “Open the page”, sign in with your phone number and create an app with any name.",
+            "Copy the API ID and the API hash into the fields below and add your phone number.",
+            "Press “Send me a code” and enter the code that Telegram sends you.",
+        ),
+    ),
+}
 _ASKED = {
     "<allowed-path>": ("folder", "Folder it may use"),
     "<database-path>": ("text", "Database file"),
@@ -74,11 +96,78 @@ def _plain(error: str) -> str:
     return error[:300]
 
 
-class Apps:
+def _sign_in_to(service, one: DirectoryApp) -> Any:
+    from core.connected_apps.models import AppDescriptor, TransportType
+
+    cid, headers = connection_id(one), {}
+    if one.sign_in == "browser":
+        from core.connected_apps.auth_service import OAuthService
+
+        sign = OAuthService(service.store)
+        sign.authorize_mcp_connection(cid, one.url, scopes=list(one.scopes) or None)
+        kind = service.store.get_credential(cid, "token_type") or "Bearer"
+        headers = {"Authorization": f"{kind} {sign.get_access_token(cid)}"}
+    return service.connect_http(
+        AppDescriptor(
+            id=one.id,
+            name=one.name,
+            description=one.about,
+            source="directory",
+            transport=TransportType.HTTP,
+            endpoint=one.url,
+        ),
+        connection_id=cid,
+        headers=headers,
+    )
+
+
+class Typed:
+    """Fields that are typed first and used by a button."""
+
     def __init__(self, changed: Callable[[], Any]) -> None:
-        self._changed = changed  # the model learns of the tools
-        # What was typed for a connection that does not exist yet.
+        self._changed = changed  # the model learns of it
         self._typed: dict[str, str] = {}
+
+    def _type(
+        self, id: str, label: str, kind="text", help="", stored="", limit=4000
+    ) -> Setting:
+        value = self._typed.get(id, stored)
+
+        def keep(text: str) -> str:
+            self._typed[id] = text
+            return _t("Kept until you connect.") if kind == "secret" else ""
+
+        if kind == "secret":
+            one = _text(id, label, "", keep, help, limit=limit, kind=kind)
+            return Setting(
+                id, kind, one.label, one.help, filled=bool(value), write=one.write
+            )
+        return _text(id, label, value, keep, help, limit=limit, kind=kind)
+
+    def _need(self, id: str, stored: str = "") -> str:
+        if not (value := self._typed.get(id, stored).strip()):
+            raise Refused(_t("Fill in every field first."))
+        return value
+
+    def _forget(self, prefix: str) -> None:
+        for id in [id for id in self._typed if id.startswith(prefix)]:
+            del self._typed[id]
+
+
+def page_button(id: str, address: str) -> Setting:
+    """Opens one address that ships with JARVIS."""
+
+    def show(_: str) -> None:
+        import webbrowser
+
+        webbrowser.open(address)
+
+    return Setting(id, "action", _t("Open the page"), address, write=show)
+
+
+class Apps(Typed):
+    def __init__(self, changed: Callable[[], Any]) -> None:
+        super().__init__(changed)
         self._chats: list[tuple[str, str]] = []
         self._code_sent = False
 
@@ -97,37 +186,19 @@ class Apps:
         there = {str(row.get("app_id") or "").casefold(): row for row in rows}
         groups = [self._connection(service, row) for row in rows]
         for app in service.native_catalog():
+            # Gmail and Calendar sign in to Google on cards of their own.
+            if app.id == "google_calendar" and app.id not in there:
+                continue
             ready = there.get(app.id, {}).get("status") == "connected"
             if not ready:
                 groups.append(self._native(service, app, there.get(app.id)))
+        known = {str(row["id"]) for row in rows}
+        for one in DIRECTORY:
+            if connection_id(one) not in known:
+                groups.append(self._listed(service, one))
         groups.append(self._catalog(service))
         groups.append(self._address(service))
         return tuple(groups)
-
-    # ── what is typed first and used by a button ─────────────────────────────
-
-    def _type(self, id: str, label: str, kind="text", help="", stored="") -> Setting:
-        value = self._typed.get(id, stored)
-
-        def keep(text: str) -> str:
-            self._typed[id] = text
-            return _t("Kept until you connect.") if kind == "secret" else ""
-
-        if kind == "secret":
-            one = _text(id, label, "", keep, help, limit=4000, kind=kind)
-            return Setting(
-                id, kind, one.label, one.help, filled=bool(value), write=one.write
-            )
-        return _text(id, label, value, keep, help, limit=4000, kind=kind)
-
-    def _need(self, id: str, stored: str = "") -> str:
-        if not (value := self._typed.get(id, stored).strip()):
-            raise Refused(_t("Fill in every field first."))
-        return value
-
-    def _forget(self, prefix: str) -> None:
-        for id in [id for id in self._typed if id.startswith(prefix)]:
-            del self._typed[id]
 
     def _connect(self, prefix: str, connect: Callable[[], Any]):
         def write(_: str) -> str:
@@ -151,6 +222,7 @@ class Apps:
         cid = row["id"]
         id = f"app:{_short(cid)}"
         about = row.get("metadata") or {}
+        listed = next((one for one in DIRECTORY if connection_id(one) == cid), None)
 
         def enable(on: bool) -> str:
             done = service.set_enabled(cid, on) or {}
@@ -173,6 +245,8 @@ class Apps:
 
         def check(_: str) -> str:
             row = service.reconnect(cid, attempts=1) or {}
+            if row.get("status") != "connected" and listed:
+                return self._connect(id, lambda: _sign_in_to(service, listed))("")
             self._changed()
             if row.get("status") != "connected":
                 raise Refused(_plain(str(row.get("last_error") or _t("Not connected"))))
@@ -228,13 +302,20 @@ class Apps:
             )
         )
         status = _t(_STATUS.get(str(row.get("status")), "Not connected"))
-        error = _plain(str(row.get("last_error") or ""))
+        error = _plain(str(row.get("last_error") or "")) if row.get("last_error") else ""
+        mark = "on" if row.get("status") == "connected" else "problem"
+        if not row.get("enabled", True):
+            mark, error = "off", ""
         return Group(
             str(row.get("display_name") or row.get("app_id"))[:120],
             tuple(settings),
-            f"{status}. {error}" if error else f"{status}.",
+            error or (_t(listed.about) if listed else ""),
             folded=True,
             headed=True,
+            shelf=CONNECTOR,
+            state=status if row.get("enabled", True) else _t("Switched off"),
+            mark=mark,
+            icon=_ICONS.get(str(row.get("app_id")).casefold(), ""),
         )
 
     def _block(self, service, cid: str, name: str, blocked: bool) -> None:
@@ -299,11 +380,44 @@ class Apps:
             settings = self._telegram_login(service, id)
         else:
             settings = self._sign_in(service, id, app, row)
+        page, steps = _FIRST.get(app.id, ("", ()))
+        if page:
+            settings = (page_button(f"{id}!page", page), *settings)
         return Group(
-            _t("Connect {name}", name=app.name),
+            app.name,
             tuple(settings),
             _t(app.description),
             folded=True,
+            shelf=CONNECTOR,
+            state=_t("Not connected"),
+            icon=_ICONS.get(app.id, ""),
+            steps=tuple(_t(one) for one in steps),
+        )
+
+    def _listed(self, service, one: DirectoryApp) -> Group:
+        """An app of the directory, which one button connects."""
+        id = f"new:{one.id}"
+        browser = one.sign_in == "browser"
+        return Group(
+            one.name,
+            (
+                Setting(
+                    f"{id}!",
+                    "action",
+                    _t("Connect"),
+                    _t(
+                        "The page of the app opens. Sign in there and allow JARVIS; nothing has to be copied."
+                        if browser
+                        else "No account is needed."
+                    ),
+                    write=self._connect(id, lambda: _sign_in_to(service, one)),
+                    slow=True,
+                ),
+            ),
+            _t(one.about),
+            folded=True,
+            shelf=CONNECTOR,
+            state=_t("Not connected"),
         )
 
     def _sign_in(self, service, id: str, app, row: dict | None):
@@ -478,6 +592,8 @@ class Apps:
             tuple(settings),
             _t("Programs that give JARVIS more tools."),
             folded=True,
+            shelf=ADD,
+            icon="terminal",
         )
 
     def _address(self, service) -> Group:
@@ -576,4 +692,6 @@ class Apps:
             tuple(settings),
             _t("An MCP server in the network."),
             folded=True,
+            shelf=ADD,
+            icon="link",
         )

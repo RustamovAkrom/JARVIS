@@ -79,7 +79,7 @@ const PAGES: [Page; 8] = [
             (Word::TourDarkTheme, Act::Write),
         ],
     },
-    // needs: live_panels, weather_dashboard, disk_map, planet_watch, arrange_my_windows
+    // needs: live_panels, disk_map, planet_watch, arrange_my_windows
     Page {
         icon: "icons/gauge.svg",
         title: Word::TourPanels,

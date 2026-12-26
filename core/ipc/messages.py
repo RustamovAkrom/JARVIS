@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 13
+MINOR = 15
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -50,6 +50,7 @@ LessonAct = Literal[
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
+GroupMark = Literal["none", "on", "off", "problem"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 KeyUse = Literal["needed", "optional", "none"]
 Updates = Literal["install", "tell", "off"]
@@ -253,6 +254,15 @@ class WorkOnCopied(Message):
     type = "copied.work"
     act: CopiedAct
     text: Annotated[str, StringConstraints(min_length=1, max_length=20_000)]
+
+
+class GiveFiles(Message):
+    """The person gave JARVIS these files, with what is to be done with them or
+    without a word."""
+
+    type = "files.give"
+    paths: Annotated[list[Text], Field(min_length=1, max_length=20)]
+    text: Text
 
 
 # ── events: core to interface ────────────────────────────────────────────────
@@ -499,6 +509,13 @@ class SettingGroup(BaseModel):
     folded: bool
     headed: bool  # its first setting, a toggle, stands beside the title
     settings: list[Setting]
+    # On a page with shelves a group with one is a card that opens; the others
+    # follow below the cards. What is on the shelf "add" is shown when asked for.
+    shelf: Short
+    state: Text  # in words, such as "Connected"
+    mark: GroupMark
+    icon: Short  # a name of Lucide, or "" for the first letter of the title
+    steps: list[Text]  # what to do before it works
 
 
 class SettingPage(BaseModel):
@@ -506,6 +523,7 @@ class SettingPage(BaseModel):
     id: Short
     title: Text
     groups: list[SettingGroup]
+    shelves: list[Choice]  # none on an ordinary page
 
 
 class SettingsShown(Message):
@@ -592,6 +610,18 @@ class WindowsAsked(Message):
 
     type = "windows.asked"
     act: WindowsAct
+
+
+class StageShown(Message):
+    """Something of JARVIS fills the screen and has an orb of its own there: the
+    window goes into it, and comes back out of it at the end. The middle of that
+    orb and its radius are in points of the screen."""
+
+    type = "stage"
+    open: bool
+    x: int
+    y: int
+    radius: int
 
 
 class RecordTold(Message):
@@ -755,6 +785,7 @@ COMMANDS: tuple[type[Message], ...] = (
     CloseRecords,
     ActOnRecord,
     WorkOnCopied,
+    GiveFiles,
     OpenSetup,
     CheckModel,
     FinishSetup,
@@ -780,6 +811,7 @@ EVENTS: tuple[type[Message], ...] = (
     RecordsShown,
     RecordsAsked,
     WindowsAsked,
+    StageShown,
     RecordTold,
     Question,
     QuestionClosed,

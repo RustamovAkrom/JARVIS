@@ -117,6 +117,9 @@ Defects found and fixed in Phase 2:
 | B88 | Holo Desk often did not take a panel, or dropped it on the way. Distances were measured in fractions of the picture, so in a wide one a sideways gap looked half as wide; a slowly drifting measurement counted as letting go; one camera frame drawn twice passed for two | Distances in picture widths; a hold ends when the fingers part at once; frames of the camera are counted; a fist closed from an open hand holds too; a dim picture is brightened for the models; a lesson learns the user's own pinch. Drawn hands taking, carrying and dropping a panel: pinch 36% to 75% (36 tries), fist 57% to 97% (37), fingers 2.5 cm apart taken for a pinch 2% to 7% (61). Not yet tried with real hands. `test_hands.py` |
 | B89 | A closing hand seems to slip by a tenth of the screen, so the neighbour was taken or the panel jumped when let go | What an open hand was aimed at is taken; the panel stays where the fingers began to part; `test_hands.py` |
 | B90 | Holo Desk was in English in every language: it called a translation function that does not exist | `i18n.t`, with Russian and Uzbek texts; `test_hands.py` |
+| B91 | A setting of the type "boolean" of Network Intelligence was a text field | A switch; `settings.py` `_form` |
+| B92 | The 3D model of Holo Desk was always the same sphere of lines, whatever was asked for | JARVIS builds models of simple shapes and changes them; `_shapes.py`, `test_shapes.py`. Drawn and timed with made-up models (3 to 11 ms a picture); not yet built by a real model |
+| B93 | The new window lay over Holo Desk, beside the orb that is on it | It goes into that orb and comes back out of it (IPC 1.15 `stage`); tried with the real window |
 
 **Which profiles take over older data**
 

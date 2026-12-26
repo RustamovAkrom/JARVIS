@@ -60,6 +60,7 @@ pub struct Desk {
     /// core confirms, and must not open it again.
     closing: BTreeSet<String>,
     settings: Option<Office<Settings>>,
+    settings_page: Option<&'static str>,
     book: Option<Office<Book>>,
     lesson: Option<Class>,
     /// Closed by the person; older steps may still arrive until the core agrees.
@@ -111,6 +112,7 @@ impl Desk {
             opened: 0,
             closing: BTreeSet::new(),
             settings: None,
+            settings_page: None,
             book: None,
             lesson: None,
             lesson_closing: false,
@@ -266,6 +268,7 @@ impl Desk {
                 self.language = Language::from_code(&language);
                 let language = self.language;
                 self.with_settings(cx, |view, cx| view.show(language, pages, cx));
+                self.turn_settings(cx);
             }
             Event::SettingTold { id, ok, text } => {
                 self.with_settings(cx, |view, cx| view.told(id, ok, text, cx));
@@ -477,6 +480,22 @@ impl Desk {
     ) {
         if let Some(view) = self.settings.as_ref().and_then(|one| one.view.as_ref()) {
             view.update(cx, what);
+        }
+    }
+
+    pub fn open_settings_at(&mut self, page: &'static str, cx: &mut Context<Self>) {
+        self.settings_page = Some(page);
+        self.open_settings(cx);
+        self.turn_settings(cx);
+    }
+
+    /// The window may still be on its way when it is asked for a page.
+    fn turn_settings(&mut self, cx: &mut Context<Self>) {
+        let view = self.settings.as_ref().and_then(|one| one.view.clone());
+        if let Some(view) = view
+            && let Some(page) = self.settings_page.take()
+        {
+            view.update(cx, |view, cx| view.go_to(page, cx));
         }
     }
 

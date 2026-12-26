@@ -124,6 +124,15 @@
       }
     },
     {
+      "type": "files.give",
+      "payload": {
+        "paths": [
+          "Привет, o‘zbek"
+        ],
+        "text": "Привет, o‘zbek"
+      }
+    },
+    {
       "type": "setup.open",
       "payload": {
         "language": "Привет, o‘zbek"
@@ -408,7 +417,20 @@
                     "confirm": "Привет, o‘zbek",
                     "confirm_value": "Привет, o‘zbek"
                   }
+                ],
+                "shelf": "Привет, o‘zbek",
+                "state": "Привет, o‘zbek",
+                "mark": "problem",
+                "icon": "Привет, o‘zbek",
+                "steps": [
+                  "Привет, o‘zbek"
                 ]
+              }
+            ],
+            "shelves": [
+              {
+                "value": "Привет, o‘zbek",
+                "label": "Привет, o‘zbek"
               }
             ]
           }
@@ -502,6 +524,15 @@
       "type": "windows.asked",
       "payload": {
         "act": "tour"
+      }
+    },
+    {
+      "type": "stage",
+      "payload": {
+        "open": true,
+        "x": 1,
+        "y": 1,
+        "radius": 1
       }
     },
     {

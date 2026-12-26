@@ -1367,6 +1367,16 @@ def save_plugin_enabled(plugin_name: str, enabled: bool) -> None:
     _update_config(merge)
 
 
+def save_skill_enabled(skill_id: str, enabled: bool) -> None:
+    def merge(data: dict) -> None:
+        chosen = data.get("skills_enabled")
+        chosen = dict(chosen) if isinstance(chosen, dict) else {}
+        chosen[skill_id] = bool(enabled)
+        data["skills_enabled"] = chosen
+
+    _update_config(merge)
+
+
 # ── Providers: local STT/LLM/TTS and non-Gemini APIs ─────────────────────────
 # Stored here rather than in a file of their own, for the same reason plugin
 # settings are: one config to back up, one already in .gitignore, one place a

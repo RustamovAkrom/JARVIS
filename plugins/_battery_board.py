@@ -1,4 +1,4 @@
-"""The battery board of the Qt window, opened by battery_dashboard.py."""
+"""The battery board of the Qt window, opened by _battery.py."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QWidget
 
 from plugins import _live_panels_core as _live_panels
-from plugins.battery_dashboard import _BatterySampler
+from plugins._battery import _BatterySampler
 
 
 class BatteryBoard(_live_panels.Board):

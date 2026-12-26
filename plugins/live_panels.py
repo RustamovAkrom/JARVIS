@@ -68,7 +68,7 @@ PLUGIN = {
     "name": "live_panels",
     "brief": (
         "A live, clickable panel of the computer's load (CPU, RAM, GPU, disk, network, "
-        "busiest processes) or of a city's weather."
+        "busiest processes), of a city's weather or of the battery."
     ),
     "description": (
         "Shows a LIVE, interactive panel on the HUD and returns the facts behind it. "
@@ -80,7 +80,10 @@ PLUGIN = {
             if _WEATHER
             else ""
         )
-        + "action='close': close the panel. "
+        + "action='battery': the charge of the laptop, whether it is plugged in and the time "
+        "left, as a panel. action='battery_status': the same in words, and nothing opens; for "
+        "a plain question such as how much charge is left. "
+        "action='close': close the panel. "
         "Prefer this over system_status for any question about the computer's performance, "
         "load, memory, disk or temperature — it answers the same question AND shows the panel. "
         + (
@@ -96,7 +99,7 @@ PLUGIN = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "'system', 'weather' or 'close'",
+                "description": "'system', 'weather', 'battery', 'battery_status' or 'close'",
             },
             "city": {
                 "type": "STRING",
@@ -293,6 +296,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     when = str(parameters.get("when") or "").strip()
     if not action:
         action = "weather" if city else "system"
+    if action in ("battery", "battery_status"):
+        try:
+            from plugins import _battery
+
+            if action == "battery":
+                return _battery.show(player)
+            return _battery._numbers()
+        except Exception as e:
+            return f"status=failed reason=the battery: {type(e).__name__}: {e}"
     try:
         lb = _boards(player)
         if not isinstance(lb, _InterfacePanels):

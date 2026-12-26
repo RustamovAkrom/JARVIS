@@ -309,16 +309,46 @@ impl Placement {
     /// Between the orb and the card of a window with these edges.
     fn way(&self, edges: Area, window: &Window) -> Option<Way> {
         let orb = self.places.borrow().orb()?;
+        Some(self.way_to(orb, edges, window))
+    }
+
+    fn way_to(&self, orb: ([f32; 2], f32), edges: Area, window: &Window) -> Way {
         let scale = window.scale_factor();
         let colors = Colors::of(window);
         let around = (f32::from(margin()) * scale).round() as i32;
-        Some(Way {
+        Way {
             orb,
             card: edges.wider(-around),
             round: f32::from(look::now().corner()) * scale,
             accent: colors.live,
             surface: colors.surface,
-        })
+        }
+    }
+
+    /// From the screen into an orb that is not ours, or back out of it. False
+    /// where windows cannot be hidden.
+    pub fn fly(&self, orb: ([f32; 2], f32), away: bool, window: &Window, cx: &mut App) -> bool {
+        let Some(edges) = platform::edges(window) else {
+            return false;
+        };
+        let way = self.way_to(orb, edges, window);
+        let move_it = platform::away(window, away);
+        let handle = window.window_handle();
+        if !away {
+            platform::veil(window, true);
+        }
+        cx.defer(move |cx| {
+            if away {
+                drop::fall(way, false, move |_| move_it(), cx);
+            } else {
+                move_it();
+                let seen = move |cx: &mut App| {
+                    let _ = handle.update(cx, |_, window, _| platform::veil(window, false));
+                };
+                drop::fall(way, true, seen, cx);
+            }
+        });
+        true
     }
 
     /// The size of the card that the person chose.

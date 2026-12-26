@@ -1906,6 +1906,10 @@ class JarvisLive:
             print(
                 f"[Situation] context build failed: {type(_situation_exc).__name__}: {_situation_exc}"
             )
+        if "use_skill" in _names:
+            from core import skills
+
+            parts.append(skills.for_prompt())
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)

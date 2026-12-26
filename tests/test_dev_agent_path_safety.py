@@ -2,14 +2,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from plugins.dev_agent import _safe_project_path
+from actions.dev_agent import _resolve_project_file
 
 
 class DevAgentPathSafetyTests(unittest.TestCase):
     def test_resolves_normal_nested_project_file(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            target = _safe_project_path(root, "src/main.py")
+            target = _resolve_project_file(root, "src/main.py")
             self.assertEqual(target, (root / "src" / "main.py").resolve())
 
     def test_rejects_parent_traversal(self):
@@ -18,7 +18,7 @@ class DevAgentPathSafetyTests(unittest.TestCase):
             for path in ("../outside.py", "src/../../outside.py", "..\\outside.py"):
                 with self.subTest(path=path):
                     with self.assertRaises(ValueError):
-                        _safe_project_path(root, path)
+                        _resolve_project_file(root, path)
 
     def test_rejects_absolute_and_drive_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -26,7 +26,7 @@ class DevAgentPathSafetyTests(unittest.TestCase):
             for path in ("/tmp/outside.py", "C:\\outside.py"):
                 with self.subTest(path=path):
                     with self.assertRaises(ValueError):
-                        _safe_project_path(root, path)
+                        _resolve_project_file(root, path)
 
     def test_rejects_symlink_escape_when_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -39,7 +39,7 @@ class DevAgentPathSafetyTests(unittest.TestCase):
                 self.skipTest("symlink creation is unavailable")
             try:
                 with self.assertRaises(ValueError):
-                    _safe_project_path(root, "link/escaped.py")
+                    _resolve_project_file(root, "link/escaped.py")
             finally:
                 outside.rmdir()
 

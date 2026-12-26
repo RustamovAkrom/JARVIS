@@ -219,6 +219,7 @@ def test_the_list_of_commands_is_closed():
         "records.open",
         "records.close",
         "records.act",  # only a button that the list has at that moment
+        "files.give",  # the person chose them; read only when asked
         "copied.work",  # five fixed tasks for a model without tools
     }
 
@@ -751,3 +752,37 @@ def test_a_lesson_reaches_the_window_and_its_buttons_the_core(
     peer.ask("lesson.control", act="close")
     ui.auth_locked = True
     assert not ui.show_lesson(view)
+
+
+def test_a_file_is_told_to_the_model_and_kept_for_the_tools(ui, endpoint, tmp_path):
+    heard = []
+    ui.on_text_command = lambda text, chat: heard.append(text)
+    ui.core_started()
+    peer = Peer(endpoint)
+    file = tmp_path / "bill.pdf"
+    file.write_bytes(b"x")
+    paths = [str(tmp_path / "gone.pdf"), str(file)]
+    assert peer.ask("files.give", paths=paths, text="total?")["kind"] == "ok"
+    assert ui.current_file == str(file)
+    assert str(file) in heard[0] and "total?" in heard[0] and "gone" not in heard[0]
+    said = [one["payload"] for one in peer.events if one["type"] == "said"]
+    assert said[0]["line"]["text"] == "total?\n📎 bill.pdf"
+    gone = peer.ask("files.give", paths=paths[:1], text="")
+    assert gone["payload"]["code"] == "not_found"
+    ui.auth_locked = True
+    assert peer.ask("files.give", paths=paths, text="")["payload"]["code"] == "locked"
+    assert len(heard) == 1
+
+
+def test_the_window_is_told_where_the_orb_on_the_desk_is(ui, endpoint, monkeypatch):
+    from core import situation
+
+    monkeypatch.setattr(situation, "_watchers", [])
+    ui.core_started()
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    situation.stage(True, 960, 52, 27)
+    told = {"open": True, "x": 960, "y": 52, "radius": 27}
+    assert peer.event("stage")["payload"] == told
+    situation.stage(False)
+    assert peer.event("stage")["payload"]["open"] is False

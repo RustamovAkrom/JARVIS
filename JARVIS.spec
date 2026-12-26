@@ -17,6 +17,7 @@ for folder in (
     "dashboard",
     "actions",
     "locales",
+    "skills",
 ):
     candidate = root / folder
     if candidate.exists():

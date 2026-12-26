@@ -666,7 +666,7 @@ def test_the_holo_desk_does_not_claim_a_model_it_has_not(tmp_path, monkeypatch):
     monkeypatch.setattr(holo, "show", lambda kind, **_: True)
     show = lambda path: holo.run({"action": "show", "panel": "model", "path": path})  # noqa: E731
     assert "status=failed" in show(str(tmp_path / "car.obj"))
-    assert "always the same" in show(None)
+    assert "action='build'" in show(None)
     (tmp_path / "car.obj").write_text("v 0 0 0")
     assert "is on the Holo Desk" in show(str(tmp_path / "car.obj"))
 

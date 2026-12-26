@@ -426,7 +426,7 @@ def test_every_text_is_translated(settings, monkeypatch, language):
     assert not missing
 
 
-PLUGIN_TEXTS = {field["label"] for field in FORM["fields"]} | {"TEST"}
+PLUGIN_TEXTS = {field["label"] for field in FORM["fields"]} | {"TEST", "Lamp", "A lamp", "Broken", "1", "2"}
 
 
 # ── over the connection ──────────────────────────────────────────────────────

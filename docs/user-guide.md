@@ -38,7 +38,8 @@ Its face shows what it is doing.
 | Eyes closed | Sleeping |
 | Grey | Without the microphone, or not connected |
 
-- **Press it** to wake it, to interrupt it, or to turn the microphone off and on.
+- **Press it** once to turn the microphone off and on, or to wake it. **Press it twice** to open the window.
+- **Drop a file on it**, or press the paper clip in the window. Then say what to do with the file.
 - **Pull it** to any place on the screen. It stays there.
 - **`Esc`** stops an answer, then clears it, then folds the window into the drop.
 - **The icon beside the clock** calls JARVIS back, silences it, stops everything, opens the settings or the tour, and closes it.
@@ -50,6 +51,12 @@ Speak or type. Under **Settings → Voice & Audio** you can switch on a wake wor
 ### Panels
 
 Ask to see something, and a window with live figures, a map or a text comes out of the drop. Move it, stretch it, pin it above the others. Say “arrange the windows” or “close all windows” when there are too many.
+
+### Holo Desk and 3D models
+
+Say “open the holo desk”: panels float over the picture of your camera, and you move them with your hands. The window of JARVIS goes into the drop at the top and comes back when the desk closes.
+
+Say “build a robot in 3D”, or name anything else. Turn the model with a pinch or the mouse inside it, come closer with the mouse wheel, press a part to choose it. Then say what to change: “make this red”, “give it wings”, “take that back”. “Save the model as a file” puts an `.obj` file on the desktop for 3D programs and printers. The models are made of simple shapes, so they are recognisable, not lifelike.
 
 ### Lessons
 
@@ -145,6 +152,10 @@ A separate profile starts empty. JARVIS copies nothing into it: no keys, account
 With a cloud model, what you say, type and show can be sent to that service: text, sound, pictures, the screen when you ask about it, files, and results of tools. The wake word is recognised on your computer.
 
 With a model on your computer, local speech recognition and a local voice, these three stay with you. Searching the web, connected apps, remote access and some plugins still use the network.
+
+### Plugins, skills and apps
+
+They are together under **Settings → Plugins**, or behind the three dots of the window. *Apps* are your accounts, *Skills* are instructions that JARVIS follows for a kind of work, *Plugins* are programs. Press **Add** for a skill of your own, a folder with a `SKILL.md`, an MCP server or a plugin.
 
 ### Plugins and MCP servers
 

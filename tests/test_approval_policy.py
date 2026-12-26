@@ -356,7 +356,7 @@ def test_every_question_states_its_risk_and_what_it_covers():
                     named = {keyword.arg for keyword in node.keywords}
                     assert {"risk", "action", "args"} <= named, (path, node.lineno)
                     checked += 1
-    assert checked >= 14
+    assert checked >= 12
 
 
 def test_mcp_server_cannot_talk_its_tool_down_to_remote_approval(gate, phone):
