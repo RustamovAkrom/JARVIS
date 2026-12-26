@@ -56,6 +56,29 @@ class UpdateServiceTests(unittest.TestCase):
         self.assertFalse(is_newer_version("1.2.3", "1.2.3"))
         self.assertFalse(is_newer_version("2.0.0", "1.99.0"))
 
+    def test_a_spent_limit_of_github_does_not_stop_the_check(self):
+        import httpx
+
+        from core import update_service as service
+
+        spent = httpx.Response(403, request=httpx.Request("GET", "https://x"))
+
+        def leads_to(place):
+            answer = httpx.Response(
+                302,
+                headers={"location": place},
+                request=httpx.Request("HEAD", "https://x"),
+            )
+            return patch.object(service.httpx, "head", return_value=answer)
+
+        ours = f"{service.GITHUB_REPOSITORY}/releases/tag/"
+        with patch.object(service.httpx, "get", return_value=spent):
+            with leads_to(ours + "v2.1.0"):
+                self.assertEqual(service.fetch_latest_release().version, "2.1.0")
+            for wrong in ("https://attacker.invalid/v9.9.9", ours + "v3.0.0-rc.1"):
+                with leads_to(wrong), self.assertRaises((ValueError, httpx.HTTPError)):
+                    service.fetch_latest_release()
+
     def test_checksum_verification(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "package.bin"
@@ -125,7 +148,9 @@ class UpdatePreferenceTests(unittest.TestCase):
         stored = {}
         with (
             patch.object(c, "load_api_keys", side_effect=lambda: stored),
-            patch.object(c, "_update_config", side_effect=lambda change: change(stored)),
+            patch.object(
+                c, "_update_config", side_effect=lambda change: change(stored)
+            ),
         ):
             self.assertEqual(c.updates_wanted(), "install")
             for wanted in ("tell", "off", "install"):

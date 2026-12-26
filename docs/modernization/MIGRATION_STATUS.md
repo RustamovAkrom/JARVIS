@@ -110,6 +110,7 @@ Defects found and fixed in Phase 2:
 | B81 | "Only check for updates" was stored as "off" | The part that was named has the last word; test |
 | B82 | The packaged JARVIS had no GitHub, no Google Calendar, no recognition of faces and hands, and could not tell the language of typed text: parts named only in strings, and folders, were left out | `JARVIS.spec`; a test compares it with the repository, and a build ends when its core misses a module |
 | B83 | The double clap never opened JARVIS from source on Windows: a virtual environment runs Python as two processes, and the listener took the other half of itself for an open JARVIS and kept the microphone closed | `_is_listener` in `cli/commands/clap_listener.py`; test, and tried with the real listener and a made-up microphone, twice in a row. It also listens again sooner after JARVIS has closed |
+| B84 | "The updates could not be checked": GitHub answers 60 questions an hour for one address, which others may share | When it refuses, the files of the latest release are asked, which have no such limit: `core/update_service.py`, `update.rs`; tests, and tried with GitHub while the limit was spent |
 
 **Which profiles take over older data**
 

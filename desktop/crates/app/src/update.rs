@@ -11,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use jarvis_protocol::Updates;
-use velopack::sources::{FileSource, GithubSource, UpdateSource};
+use velopack::sources::{FileSource, GithubSource, HttpSource, UpdateSource};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
 
 use crate::link::Update;
@@ -72,18 +72,21 @@ impl Updater {
 
 /// None for a copy that was not installed: there is nothing to replace.
 pub fn start(tell: async_channel::Sender<Update>) -> Option<Updater> {
-    let source: Box<dyn UpdateSource> = match TRIAL {
-        Some(folder) => Box::new(FileSource::new(folder)),
-        None => Box::new(GithubSource::new(PROJECT, None, false)),
+    let ask = |source: Box<dyn UpdateSource>| UpdateManager::new_boxed(source, None, None).ok();
+    let (manager, latest) = match TRIAL {
+        Some(folder) => (ask(Box::new(FileSource::new(folder)))?, None),
+        None => (
+            ask(Box::new(GithubSource::new(PROJECT, None, false)))?,
+            ask(Box::new(latest_files())),
+        ),
     };
-    let manager = UpdateManager::new_boxed(source, None, None).ok()?;
     let version = manager.get_current_version_as_string();
     if let Some(folder) = crate::places::folder()
         && is_new(&folder.join("window-version.txt"), &version)
     {
         let _ = tell.send_blocking(Update::Version(News::Done(version)));
     }
-    let store = Installed(manager);
+    let store = Installed { manager, latest };
     let (sender, wishes) = channel();
     thread::spawn(move || {
         let tell = move |news| {
@@ -117,13 +120,41 @@ trait Store {
     fn install(&self, found: &Self::Found) -> Result<(), String>;
 }
 
-struct Installed(UpdateManager);
+/// The files of the latest release, without asking GitHub what there is.
+fn latest_files() -> HttpSource {
+    HttpSource::new(format!("{PROJECT}/releases/latest/download"))
+}
+
+struct Installed {
+    /// Knows the last ten releases, so that several small steps can be taken.
+    manager: UpdateManager,
+    /// GitHub answers 60 questions an hour for one address, which a whole
+    /// provider may share. Plain files have no such limit.
+    latest: Option<UpdateManager>,
+}
+
+impl Installed {
+    fn either<R>(
+        &self,
+        what: impl Fn(&UpdateManager) -> Result<R, velopack::Error>,
+    ) -> Result<R, String> {
+        let first = match what(&self.manager) {
+            Ok(done) => return Ok(done),
+            Err(error) => error.to_string(),
+        };
+        let Some(latest) = &self.latest else {
+            return Err(first);
+        };
+        eprintln!("trying the latest release only: {first}");
+        what(latest).map_err(|error| error.to_string())
+    }
+}
 
 impl Store for Installed {
     type Found = Box<UpdateInfo>;
 
     fn look(&self) -> Result<Option<(String, Self::Found)>, String> {
-        match self.0.check_for_updates().map_err(|e| e.to_string())? {
+        match self.either(UpdateManager::check_for_updates)? {
             UpdateCheck::UpdateAvailable(found) => {
                 Ok(Some((found.TargetFullRelease.Version.clone(), found)))
             }
@@ -134,19 +165,20 @@ impl Store for Installed {
     fn fetch(&self, found: &Self::Found, percent: &mut dyn FnMut(i16)) -> Result<(), String> {
         let (sender, arriving) = channel();
         thread::scope(|scope| {
-            let fetching = scope.spawn(|| self.0.download_updates(found, Some(sender)));
+            let fetching = scope.spawn(move || {
+                self.either(|from| from.download_updates(found, Some(sender.clone())))
+            });
             for value in arriving {
                 percent(value);
             }
-            let fetched = fetching.join().map_err(|_| "stopped".to_owned())?;
-            fetched.map_err(|e| e.to_string())
+            fetching.join().map_err(|_| "stopped".to_owned())?
         })
     }
 
     fn install(&self, found: &Self::Found) -> Result<(), String> {
         let nothing: [&str; 0] = [];
         let begun = self
-            .0
+            .manager
             .wait_exit_then_apply_updates(found.as_ref(), false, true, nothing);
         begun.map_err(|e| e.to_string())
     }
@@ -331,6 +363,39 @@ mod tests {
             self.installed.set(self.installed.get() + 1);
             Ok(())
         }
+    }
+
+    /// The way around a spent limit, with GitHub itself.
+    #[test]
+    #[ignore = "needs the network"]
+    fn the_latest_release_is_found_without_the_limited_service() {
+        let root = std::env::temp_dir().join(format!("jarvis-look-{}", std::process::id()));
+        let current = root.join("current");
+        fs::create_dir_all(&current).unwrap();
+        fs::create_dir_all(root.join("packages")).unwrap();
+        fs::write(root.join("Update.exe"), "").unwrap();
+        let manifest = current.join("sq.version");
+        let about = "<id>JARVIS</id><version>1.0.0</version><channel>stable</channel>\
+            <mainExe>JARVIS.exe</mainExe>";
+        let about = format!("<package><metadata>{about}</metadata></package>");
+        fs::write(&manifest, about).unwrap();
+        let here = || velopack::locator::VelopackLocatorConfig {
+            RootAppDir: root.clone(),
+            UpdateExePath: root.join("Update.exe"),
+            PackagesDir: root.join("packages"),
+            ManifestPath: manifest.clone(),
+            CurrentBinaryDir: current.clone(),
+            IsPortable: false,
+        };
+        let nowhere = HttpSource::new("http://127.0.0.1:9");
+        let store = Installed {
+            manager: UpdateManager::new(nowhere, None, Some(here())).unwrap(),
+            latest: UpdateManager::new(latest_files(), None, Some(here())).ok(),
+        };
+        let (version, _) = store.look().unwrap().expect("a newer one");
+        println!("found {version}");
+        assert_ne!(version, "1.0.0");
+        fs::remove_dir_all(root).unwrap();
     }
 
     fn two(version: &str) -> String {
