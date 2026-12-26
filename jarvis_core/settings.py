@@ -362,7 +362,21 @@ class Settings:
                     start,
                 )
             )
+        from memory import config_manager as c
+
         settings += [
+            _choice(
+                "auto_updates",
+                "Automatic updates",
+                c.updates_wanted(),
+                [
+                    ("install", "Install by itself"),
+                    ("tell", "Only tell me"),
+                    ("off", "Off"),
+                ],
+                c.save_updates_wanted,
+                "A new version is downloaded while you work and installed when JARVIS starts again. Your keys, chats and memory stay.",
+            ),
             Setting(
                 "updates",
                 "action",
@@ -397,10 +411,13 @@ class Settings:
         except Exception:  # ended, or the system does not tell
             return ""
 
-    @staticmethod
-    def _updates(_: str) -> str:
+    def _updates(self, _: str) -> str:
+        from core.runtime_paths import PATHS
         from core.update_service import UpdateService
 
+        if PATHS.mode != "source":  # the window looks, and shows what it finds
+            self._tell("look_for_updates")
+            return _t("Checking for updates…")
         try:
             found = UpdateService().check_for_updates()
         except Exception as exc:

@@ -1,7 +1,8 @@
 # PyInstaller onedir build consumed by Velopack. User config and data are
-# intentionally excluded: all mutable state lives in LocalAppData/JARVIS.
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+# intentionally excluded: all mutable state lives in LocalAppData/JARVIS-data.
 from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 root = Path(SPECPATH)
 datas = []
@@ -11,6 +12,8 @@ datas = []
 for folder in (
     "assets/icons",
     "assets/vendor",
+    "agents",
+    "models",
     "dashboard",
     "actions",
     "locales",
@@ -32,12 +35,16 @@ for folder in ("providers", "plugins"):
     for path in candidate.rglob("*"):
         if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
             continue
+        # Voices that this computer has downloaded; everybody gets their own.
+        if path.relative_to(candidate).parts[0] == "voices":
+            continue
         if (folder, path.name) in {
             ("providers", "_tests.py"),
             ("plugins", "_template.py"),
         }:
             continue
         datas.append((str(path), str(path.relative_to(root).parent)))
+datas.extend(collect_data_files("py3langid"))
 datas.extend([
     (str(root / "core" / "promt.txt"), "core"),
     (str(root / "pyproject.toml"), "."),
@@ -79,8 +86,12 @@ for package in ("faster_whisper", "ctranslate2", "piper"):
     binaries.extend(package_binaries)
     speech_hiddenimports.extend(package_hiddenimports)
 
-hiddenimports = ["PyQt6.QtNetwork", *playwright_hiddenimports, *speech_hiddenimports]
-for package in ("actions", "plugins", "providers", "google.genai", "sounddevice"):
+# "main" is this program itself; the core of the new window and some plugins
+# import it by that name.
+hiddenimports = ["PyQt6.QtNetwork", "main", *playwright_hiddenimports, *speech_hiddenimports]
+# Named only in strings, see core/lazyimport.py.
+hiddenimports += ["cv2", "psutil", "pyautogui", "pyperclip"]
+for package in ("core", "jarvis_core", "memory", "cli", "actions", "plugins", "providers", "google.genai", "sounddevice"):
     try:
         hiddenimports += runtime_submodules(package)
     except (ImportError, ModuleNotFoundError):
@@ -107,7 +118,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="JARVIS",
+    name="jarvis-core",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

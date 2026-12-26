@@ -11,6 +11,8 @@ use jarvis_protocol::{
     Client, Command, CoreProcess, ErrorCode, Event, Events, Launch, Problem, Received,
 };
 
+use crate::update::News;
+
 /// What the window learns.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
@@ -21,6 +23,10 @@ pub enum Update {
     Stopped(Reason),
     /// The person told JARVIS to go, and it went.
     Left,
+    /// About a newer version of the program, from update.rs.
+    Version(News),
+    /// JARVIS was started once more: this window is the one to be seen.
+    Called,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,8 +83,7 @@ const STOP_PATIENCE: Duration = Duration::from_secs(10);
 const RETRY_AFTER: Duration = Duration::from_millis(200);
 
 /// Starts working at once. The thread ends after `quit`, when the core has.
-pub fn start() -> (Link, async_channel::Receiver<Update>, JoinHandle<()>) {
-    let (updates, for_window) = async_channel::unbounded();
+pub fn start(updates: async_channel::Sender<Update>) -> (Link, JoinHandle<()>) {
     let (sender, inputs) = channel();
     let link = Link(sender.clone());
     let worker = thread::spawn(move || {
@@ -119,7 +124,7 @@ pub fn start() -> (Link, async_channel::Receiver<Update>, JoinHandle<()>) {
             failures = 0;
         }
     });
-    (link, for_window, worker)
+    (link, worker)
 }
 
 /// Any request of the person is a reason to try again. False means quit.
@@ -252,8 +257,47 @@ fn forward(mut events: Events, sender: Sender<Input>) -> JoinHandle<()> {
     })
 }
 
-/// The project folder: around this program, or around the current folder.
+/// Whether the core of this copy starts and answers, for tools/build_release.py.
+pub fn try_core() -> Result<(), String> {
+    let launch = find_core().ok_or("there is no core")?;
+    let mut core = CoreProcess::start(launch).map_err(|error| error.to_string())?;
+    let (endpoint, secret) = (core.endpoint.clone(), core.secret.clone());
+    // A computer that has just unpacked it may still be reading all of it.
+    let patience = START_PATIENCE * 3;
+    let connected = Client::connect(&endpoint, &secret, patience, || core.ended().is_none());
+    let answer = match connected {
+        Ok((_client, mut events)) => events.next().map_err(|error| format!("{error:?}")),
+        Err(error) => Err(format!("{error:?}, ended: {:?}", core.ended())),
+    };
+    core.stop(STOP_PATIENCE);
+    match answer? {
+        Received::Event(Event::Snapshot { .. }) => Ok(()),
+        other => Err(format!("unexpected: {other:?}")),
+    }
+}
+
+/// The core of a release, beside this program.
+pub fn packaged_core() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "jarvis-core.exe"
+    } else {
+        "jarvis-core"
+    };
+    let core = std::env::current_exe().ok()?.with_file_name(name);
+    core.is_file().then_some(core)
+}
+
+/// Otherwise the project folder: around this program, or around the current folder.
 fn find_core() -> Option<Launch> {
+    let log = || std::env::var_os("JARVIS_CORE_LOG").and_then(|path| File::create(path).ok());
+    if let Some(program) = packaged_core() {
+        return Some(Launch {
+            folder: program.parent()?.to_path_buf(),
+            program,
+            arguments: vec!["--connect".into()],
+            log: log(),
+        });
+    }
     let program = std::env::current_exe().ok();
     let here = std::env::current_dir().ok();
     let folder = [program, here].into_iter().flatten().find_map(|start| {
@@ -276,6 +320,6 @@ fn find_core() -> Option<Launch> {
         program: python,
         arguments: ["-m", "jarvis_core", "--connect"].map(str::to_owned).into(),
         folder,
-        log: std::env::var_os("JARVIS_CORE_LOG").and_then(|path| File::create(path).ok()),
+        log: log(),
     })
 }

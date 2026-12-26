@@ -41,12 +41,13 @@ def data_dir() -> Path:
     """The folder the program writes to — where config/ and memory/ are.
 
     A separate profile has its own; otherwise a plugin that asks here would
-    read the real keys and logins beside the program."""
+    read the real keys and logins beside the program. A packaged program must
+    not write beside itself: an update replaces that folder."""
     try:
         from core.runtime_paths import PATHS
     except ImportError:  # the cloud body is deployed without profiles
         return app_dir()
-    return PATHS.user_data_root if PATHS.isolated else app_dir()
+    return PATHS.user_data_root if PATHS.isolated or is_compiled() else app_dir()
 
 
 def resource(*parts: str) -> Path:

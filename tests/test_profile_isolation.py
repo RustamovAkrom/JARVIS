@@ -45,10 +45,10 @@ SEPARATE = [
 ]
 # How the program runs, and the profile that run uses unless told otherwise.
 RUNS = {
-    "source": "local/JARVIS/profiles/development",
+    "source": "local/JARVIS-data/profiles/development",
     "source-debug": "app",
-    "portable": "local/JARVIS/profiles/portable",
-    "installed": "local/JARVIS",
+    "portable": "local/JARVIS-data/profiles/portable",
+    "installed": "local/JARVIS-data",
 }
 
 
@@ -125,7 +125,7 @@ def test_default_and_shared_profiles_still_migrate(machine, tmp_path, run, env):
 
     expected = RUNS[run]
     if env and run != "source-debug":
-        expected = "local/JARVIS"
+        expected = "local/JARVIS-data"
     assert not paths.isolated
     assert paths.user_data_root == tmp_path / expected
     for name in (*PRIVATE, *FROM_HOME.values()):

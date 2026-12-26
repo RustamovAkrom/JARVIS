@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 12;
+pub const MINOR: i64 = 13;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -293,6 +293,16 @@ pub enum Access {
     Asks,
     #[serde(rename = "no")]
     No,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Updates {
+    #[serde(rename = "install")]
+    Install,
+    #[serde(rename = "tell")]
+    Tell,
+    #[serde(rename = "off")]
+    Off,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -757,6 +767,13 @@ pub enum Event {
         id: String,
         ok: bool,
         text: String,
+    },
+    /// What the window does about newer versions; it is the program that is
+    /// replaced, so it looks for them itself. With `now` the person asked to look.
+    #[serde(rename = "updates")]
+    UpdatesWanted {
+        wanted: Updates,
+        now: bool,
     },
     /// The person asked, in words, to see the settings.
     #[serde(rename = "settings.asked")]

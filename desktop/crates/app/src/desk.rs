@@ -127,6 +127,7 @@ impl Desk {
     pub fn learn(&mut self, update: &Update, cx: &mut Context<Self>) {
         match update {
             Update::Event(event) => self.happen(event.clone(), cx),
+            Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(_) => {
                 self.ready = false;
                 self.tell_tour(cx);

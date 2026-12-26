@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 12
+MINOR = 13
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -52,6 +52,7 @@ WindowsAct = Literal["arrange", "close", "show", "tour"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
 KeyUse = Literal["needed", "optional", "none"]
+Updates = Literal["install", "tell", "off"]
 Danger = Literal["low", "medium", "high", "destructive", "privileged"]
 ErrorCode = Literal[
     "bad_message", "unknown_command", "not_ready", "not_found", "locked", "failed"
@@ -521,6 +522,15 @@ class SettingsAsked(Message):
     type = "settings.asked"
 
 
+class UpdatesWanted(Message):
+    """What the window does about newer versions; it is the program that is
+    replaced, so it looks for them itself. With `now` the person asked to look."""
+
+    type = "updates"
+    wanted: Updates
+    now: bool
+
+
 class SettingTold(Message):
     """How a change went. The new list came before this."""
 
@@ -765,6 +775,7 @@ EVENTS: tuple[type[Message], ...] = (
     LessonHidden,
     SettingsShown,
     SettingTold,
+    UpdatesWanted,
     SettingsAsked,
     RecordsShown,
     RecordsAsked,

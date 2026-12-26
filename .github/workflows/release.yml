@@ -1,15 +1,23 @@
 name: Release
 run-name: Release / ${{ github.ref_name }} / ${{ github.event_name }}
 
+# Every change on main becomes a release: all tests, then one installer with the
+# window and the core, then publication. Installed copies find it by themselves.
 on:
   push:
     branches: [main]
+    # Words alone are no reason to update anybody.
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
-# Do not cancel a running release build. Each successful main push should
-# retain its own artifact; duplicate version publication is handled below.
+# One release after another, so that two never take the same number. A build that
+# is running is finished; of those that wait only the newest is made.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -37,6 +45,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -49,64 +60,23 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Validate version and determine release eligibility
+      # The number of pyproject.toml when it was raised, else the next patch.
+      - name: Decide which version this is
         id: release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-
-          $version = (python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])").Trim()
-          if ($LASTEXITCODE -ne 0) {
-            throw "Could not read the project version from pyproject.toml."
-          }
-          if ($version -notmatch '^\d+\.\d+\.\d+$') {
-            throw "Expected a stable MAJOR.MINOR.PATCH version, got '$version'."
-          }
-
-          $tag = "v$version"
-          $shouldPublish = "false"
-          $isMainRef = $env:GITHUB_REF -eq "refs/heads/main"
-          $isReleaseEvent = $env:GITHUB_EVENT_NAME -in @("push", "workflow_dispatch")
-
-          if ($isMainRef -and $isReleaseEvent) {
-            $tagUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag"
-            $headers = @{
-              Accept = "application/vnd.github+json"
-              Authorization = "Bearer $env:GH_TOKEN"
-              "X-GitHub-Api-Version" = "2022-11-28"
-            }
-
-            try {
-              $null = Invoke-RestMethod -Method Get -Uri $tagUri -Headers $headers
-              Write-Host "Version $version is already released as $tag. The build artifact will still be uploaded; duplicate publication is skipped."
-            }
-            catch {
-              $statusCode = 0
-              if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
-                $statusCode = [int]$_.Exception.Response.StatusCode
-              }
-
-              if ($statusCode -eq 404) {
-                $shouldPublish = "true"
-                Write-Host "Version $version has not been released. This main-branch build is eligible to publish $tag."
-              }
-              else {
-                throw "Could not verify release tag '$tag' (HTTP status $statusCode). Refusing to publish without a reliable tag check. $($_.Exception.Message)"
-              }
-            }
-          }
-          else {
-            Write-Host "This is a validation build. GitHub Releases are published only from main."
-          }
-
-          $outputs = @(
-            "version=$version"
-            "tag=$tag"
-            "should_publish=$shouldPublish"
-          ) -join "`n"
-          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "$outputs`n")
+          set -euo pipefail
+          python tools/release_version.py | tee version.txt
+          source version.txt
+          publish=false
+          if [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            publish="$new"
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "should_publish=$publish"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Install application dependencies
         run: |
@@ -125,8 +95,11 @@ jobs:
       - name: Install Velopack CLI
         run: dotnet tool install --global vpk --version 1.2.161
 
-      - name: Build the JARVIS application
-        run: python tools/build_release.py --output release
+      # Ends with the packed window starting the packed core and hearing from it.
+      - name: Build the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/build_release.py --output release --version ${{ steps.release.outputs.version }}
 
       - name: Verify Windows release package
         shell: pwsh

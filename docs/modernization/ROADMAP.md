@@ -74,7 +74,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults
 - [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, developer mode with diagnostics, the built-in editor
 - [ ] Double clap: its listener starts the old window, so it moves when it can start the new one
-- [ ] Installing an update from the new window. It only looks for one and gives the link, because the installer does not contain the new window yet
+- [x] Installing an update from the new window, by itself or when asked (ADR-040)
 - Only in Qt on purpose: adding an own MCP program by its command (ADR-021), and the PostgreSQL template, whose connection string with the password would be stored unprotected
 - [x] The other plugins that draw work with the new window: disk map, network radar, planet watch, diagrams, electricity cost, Holo Desk, network intelligence. The core shows their own Qt boards in one window (ADR-022)
 - [ ] The same boards drawn in the new style, by the Rust window

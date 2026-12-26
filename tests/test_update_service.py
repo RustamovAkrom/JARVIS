@@ -119,6 +119,19 @@ class UpdatePreferenceTests(unittest.TestCase):
         self.assertFalse(settings["auto_download"])
         self.assertFalse(settings["auto_install"])
 
+    def test_updates_are_automatic_until_somebody_chooses(self):
+        from memory import config_manager as c
+
+        stored = {}
+        with (
+            patch.object(c, "load_api_keys", side_effect=lambda: stored),
+            patch.object(c, "_update_config", side_effect=lambda change: change(stored)),
+        ):
+            self.assertEqual(c.updates_wanted(), "install")
+            for wanted in ("tell", "off", "install"):
+                c.save_updates_wanted(wanted)
+                self.assertEqual(c.updates_wanted(), wanted)
+
 
 if __name__ == "__main__":
     unittest.main()

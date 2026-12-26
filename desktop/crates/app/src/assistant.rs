@@ -26,6 +26,7 @@ use crate::style::{
 };
 use crate::talk::{Answer, Body, Talk};
 use crate::tray::{self, Choice, Light, Order, Shown, Tray};
+use crate::update::{self, News, Updater, Wish};
 use crate::words::{Language, Word};
 
 actions!(assistant, [Escape]);
@@ -123,6 +124,10 @@ pub struct Assistant {
     beside: Option<Shown>,
     /// Not on the screen; only the picture beside the clock is.
     away: bool,
+    /// None in a copy that was not installed.
+    updater: Option<Updater>,
+    /// What there is to say about a newer version, until it was read.
+    version: Option<News>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -141,6 +146,7 @@ impl Assistant {
     pub fn new(
         link: Link,
         updates: async_channel::Receiver<Update>,
+        updater: Option<Updater>,
         places: SharedPlaces,
         quit: impl FnOnce(&mut App) + 'static,
         window: &mut Window,
@@ -210,6 +216,8 @@ impl Assistant {
             tray: None,
             beside: None,
             away: false,
+            updater,
+            version: None,
             link,
             _subscriptions: subscriptions,
         };
@@ -462,6 +470,26 @@ impl Assistant {
         if update == Update::Left {
             return self.quit(window, cx);
         }
+        match &update {
+            Update::Called => {
+                self.folded = false;
+                self.go(false, window, cx);
+                self.placement.raise(window, cx);
+                self.used(window, cx);
+                return cx.notify();
+            }
+            Update::Version(News::Leave) => return self.quit(window, cx),
+            Update::Version(news) => return self.tell_version(news.clone(), window, cx),
+            Update::Event(Event::UpdatesWanted { wanted, now }) => {
+                self.wish(Wish::Wanted(*wanted));
+                if *now {
+                    self.wish(Wish::Look);
+                }
+                return;
+            }
+            Update::Stopped(_) => self.wish(Wish::Rescue),
+            _ => {}
+        }
         if let Update::Event(Event::Level { value }) = update {
             let rested = !self.orb.moves();
             self.orb.hear(value as f32);
@@ -520,6 +548,103 @@ impl Assistant {
         cx.notify();
     }
 
+    fn wish(&self, wish: Wish) {
+        if let Some(updater) = &self.updater {
+            updater.wish(wish);
+        }
+    }
+
+    /// Never comes out for it: what the person does now is more important.
+    fn tell_version(&mut self, news: News, window: &mut Window, cx: &mut Context<Self>) {
+        let first = self.version.as_ref().map(std::mem::discriminant);
+        if first != Some(std::mem::discriminant(&news)) {
+            self.folded = false;
+            if self.away
+                && let (Some(tray), News::Ready(_) | News::Found(_)) = (&self.tray, &news)
+            {
+                tray.give(Order::Tell(told_of(&news, self.talk.language)));
+            }
+        }
+        self.version = Some(news);
+        self.used(window, cx);
+        cx.notify();
+    }
+
+    fn version_line(&self, colors: &Colors, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let news = self.version.as_ref()?;
+        let language = self.talk.language;
+        let close = |word: Word| {
+            Button::new("version later")
+                .ghost()
+                .label(word.say(language))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.version = None;
+                    cx.notify();
+                }))
+        };
+        let install = |word: Word| {
+            Button::new("version now")
+                .primary()
+                .label(word.say(language))
+                .on_click(cx.listener(|this, _, _, _| this.wish(Wish::Install)))
+        };
+        let mut buttons = Vec::new();
+        match news {
+            News::Found(_) => {
+                buttons.push(close(Word::VersionLater));
+                buttons.push(install(Word::VersionInstall));
+            }
+            News::Ready(_) => {
+                buttons.push(close(Word::VersionLater));
+                buttons.push(install(Word::VersionRestart));
+            }
+            News::Done(version) => {
+                let page = format!("{}/releases/tag/v{version}", update::PROJECT);
+                let read = Button::new("version news").ghost();
+                let read = read.label(Word::VersionNews.say(language));
+                buttons.push(read.on_click(move |_, _, cx| cx.open_url(&page)));
+                buttons.push(close(Word::VersionGood));
+            }
+            News::Latest | News::Failed => buttons.push(close(Word::VersionGood)),
+            News::Looking | News::Coming(..) | News::Leave => {}
+        }
+        let told = told_of(news, language);
+        let share = match news {
+            News::Coming(_, percent) => Some(f32::from(*percent).clamp(0.0, 100.0) / 100.0),
+            _ => None,
+        };
+        Some(
+            div()
+                .id("version")
+                .role(Role::Status)
+                .aria_label(told.clone())
+                .mx(dp(12.0))
+                .mb(dp(12.0))
+                .px(dp(12.0))
+                .py(dp(9.0))
+                .rounded(dp(12.0))
+                .bg(colors.live.opacity(0.10))
+                .flex()
+                .flex_col()
+                .gap(dp(8.0))
+                .text_size(dp(13.0))
+                .child(told)
+                .children(share.map(|share| {
+                    let track = div().h(dp(4.0)).w_full().rounded_full().bg(colors.rule);
+                    track.child(
+                        div()
+                            .h_full()
+                            .w(relative(share))
+                            .rounded_full()
+                            .bg(colors.live),
+                    )
+                }))
+                .when(!buttons.is_empty(), |line| {
+                    line.child(div().flex().justify_end().gap_2().children(buttons))
+                }),
+        )
+    }
+
     /// Starts the wait anew after which the window folds by itself.
     fn used(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.unused = None;
@@ -538,6 +663,7 @@ impl Assistant {
                 let needed = this.talk.question.is_some()
                     || this.talk.busy()
                     || this.talk.stopped()
+                    || matches!(this.version, Some(News::Looking | News::Coming(..)))
                     || !this.input.read(cx).value().is_empty();
                 if needed {
                     this.used(window, cx);
@@ -1023,6 +1149,20 @@ impl Assistant {
     }
 }
 
+fn told_of(news: &News, language: Language) -> String {
+    let (word, version) = match news {
+        News::Looking => (Word::VersionLooking, ""),
+        News::Latest => (Word::VersionLatest, ""),
+        News::Failed => (Word::VersionFailed, ""),
+        News::Found(version) => (Word::VersionFound, version.as_str()),
+        News::Coming(version, _) => (Word::VersionComing, version.as_str()),
+        News::Ready(version) => (Word::VersionReady, version.as_str()),
+        News::Done(version) => (Word::VersionDone, version.as_str()),
+        News::Leave => (Word::VersionComing, ""),
+    };
+    word.say(language).replace("{}", version)
+}
+
 impl Render for Assistant {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Colors::of(window);
@@ -1064,6 +1204,7 @@ impl Render for Assistant {
             card(&colors)
                 .w(self.width(screen))
                 .child(bar)
+                .children(self.version_line(&colors, cx))
                 .children(body)
         };
         div()
@@ -1098,13 +1239,14 @@ mod tests {
     use crate::first::Step;
     use crate::style::Placed as _;
     use core::prelude::v1::test;
-    use jarvis_protocol::{Accent, CopiedAct, Look, Theme, WindowsAct};
+    use jarvis_protocol::{Accent, CopiedAct, Look, Theme, Updates, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
 
     struct Bench<'a, S> {
         view: Entity<Assistant>,
         tell: async_channel::Sender<Update>,
         sent: S,
+        wishes: std::sync::mpsc::Receiver<Wish>,
         cx: &'a mut VisualTestContext,
     }
 
@@ -1119,10 +1261,13 @@ mod tests {
         });
         let (link, sent) = Link::unconnected();
         let (tell, updates) = async_channel::unbounded();
-        let mut view = None;
+        let (mut view, mut wished) = (None, None);
         let (_, cx) = cx.add_window_view(|window, cx| {
             let assistant = cx.new(|cx| {
-                Assistant::new(link, updates, SharedPlaces::default(), |_| {}, window, cx)
+                let (updater, wishes) = Updater::unconnected();
+                wished = Some(wishes);
+                let places = SharedPlaces::default();
+                Assistant::new(link, updates, Some(updater), places, |_| {}, window, cx)
             });
             view = Some(assistant.clone());
             gpui_kit::base::Root::new(assistant, window, cx)
@@ -1131,6 +1276,7 @@ mod tests {
             view: view.unwrap(),
             tell,
             sent,
+            wishes: wished.unwrap(),
             cx,
         };
         bench.tell(Event::Snapshot {
@@ -1354,6 +1500,31 @@ mod tests {
         assert_eq!(trusted(&mut bench), 1);
         bench.learn(Update::Stopped(crate::link::Reason::Failed));
         assert_eq!(trusted(&mut bench), 0);
+    }
+
+    #[gpui_kit::test]
+    fn a_newer_version_is_offered_quietly(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let (wanted, now) = (Updates::Install, true);
+        bench.tell(Event::UpdatesWanted { wanted, now });
+        assert!(matches!(
+            bench.wishes.try_recv(),
+            Ok(Wish::Wanted(Updates::Install))
+        ));
+        assert!(matches!(bench.wishes.try_recv(), Ok(Wish::Look)));
+        let ready = News::Ready("2.0.1".into());
+        bench.learn(Update::Version(ready.clone()));
+        let shown = bench
+            .view
+            .read_with(bench.cx, |view, _| view.version.clone());
+        assert_eq!(shown, Some(ready));
+        // A conversation goes on beside it.
+        bench.write("hello");
+        bench.cx.simulate_keystrokes("enter");
+        assert_eq!((bench.sent)(), [send("hello")]);
+        assert!(bench.wishes.try_recv().is_err(), "nobody pressed anything");
+        bench.learn(Update::Stopped(crate::link::Reason::Failed));
+        assert!(matches!(bench.wishes.try_recv(), Ok(Wish::Rescue)));
     }
 
     #[gpui_kit::test]
@@ -1911,7 +2082,11 @@ mod tests {
             copied.read_with(bench.cx, |copied, _| copied.offer())
         };
         let shown = offer(&mut bench, " helo wrld ").expect("the buttons");
-        shown.update(bench.cx, |offer, cx| offer.press(CopiedAct::Fix, cx));
+        // A busy computer may have needed that long to get here.
+        shown.update(bench.cx, |offer, cx| {
+            offer.since = std::time::Instant::now();
+            offer.press(CopiedAct::Fix, cx);
+        });
         assert_eq!((bench.sent)(), [], "too soon to be meant");
         std::thread::sleep(Duration::from_millis(400));
         shown.update(bench.cx, |offer, cx| offer.press(CopiedAct::Fix, cx));

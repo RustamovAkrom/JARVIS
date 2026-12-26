@@ -51,6 +51,18 @@ words! {
     Muted: "Microphone off", "Микрофон выключен", "Mikrofon oʻchiq";
     Stopped: "Not running", "Не работает", "Ishlamayapti";
     Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
+    VersionLooking: "Looking for a newer version…", "Ищу новую версию…", "Yangi versiya qidirilmoqda…";
+    VersionLatest: "You have the newest version.", "У вас самая новая версия.", "Sizda eng yangi versiya.";
+    VersionFailed: "The update did not work. Nothing has changed; check the connection and try again.", "Обновить не получилось. Ничего не изменилось; проверьте интернет и попробуйте ещё раз.", "Yangilab boʻlmadi. Hech narsa oʻzgarmadi; internetni tekshirib, qayta urinib koʻring.";
+    VersionFound: "A new version is out: JARVIS {}", "Вышла новая версия: JARVIS {}", "Yangi versiya chiqdi: JARVIS {}";
+    VersionComing: "Downloading JARVIS {}", "Скачиваю JARVIS {}", "JARVIS {} yuklanmoqda";
+    VersionReady: "JARVIS {} is ready. It takes over after a restart, now or next time.", "JARVIS {} готов. Он заработает после перезапуска, сейчас или в следующий раз.", "JARVIS {} tayyor. U hozir yoki keyingi safar qayta ishga tushgach ishlaydi.";
+    VersionDone: "JARVIS was updated to {}.", "JARVIS обновлён до версии {}.", "JARVIS {} versiyasiga yangilandi.";
+    VersionInstall: "Update now", "Обновить сейчас", "Hozir yangilash";
+    VersionRestart: "Restart now", "Перезапустить сейчас", "Hozir qayta ishga tushirish";
+    VersionNews: "What is new", "Что нового", "Nima yangi";
+    VersionLater: "Later", "Позже", "Keyinroq";
+    VersionGood: "OK", "Хорошо", "Yaxshi";
     WakeUp: "Wake JARVIS", "Разбудить JARVIS", "JARVISni uygʻotish";
     Interrupt: "Stop speaking", "Прервать ответ", "Javobni toʻxtatish";
     StopAll: "Stop everything (Ctrl+Alt+F9)", "Остановить всё (Ctrl+Alt+F9)", "Hammasini toʻxtatish (Ctrl+Alt+F9)";

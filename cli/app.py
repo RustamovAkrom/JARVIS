@@ -68,6 +68,8 @@ def build_parser() -> argparse.ArgumentParser:
         "install", help="Register the jarvis command in the user PATH."
     )
 
+    commands.add_parser("classic", help="Open the previous window of JARVIS.")
+
     clap = commands.add_parser(
         "clap",
         help="Manage the built-in double-clap listener.",
@@ -197,6 +199,9 @@ def dispatch(argv: list[str] | None = None) -> int | None:
             raise SystemExit("Packaged resources missing: " + ", ".join(missing))
         print(f"JARVIS smoke test passed ({PATHS.mode}, {PATHS.user_data_root}).")
         return 0
+
+    if args.command == "classic":
+        return None
 
     if args.command == "doctor":
         from cli.commands.doctor import run_doctor

@@ -31,7 +31,9 @@ def _data_root() -> Path:
         from core.runtime_paths import PATHS
     except ImportError:  # the cloud body is deployed without profiles
         return _BASE
-    return PATHS.user_data_root if PATHS.isolated else _BASE
+    # An update replaces the folder of a packaged program.
+    ours = PATHS.isolated or PATHS.mode != "source"
+    return PATHS.user_data_root if ours else _BASE
 
 
 def tasks_dir() -> Path:

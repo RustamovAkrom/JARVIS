@@ -20,6 +20,11 @@ from core.security_logging import redact_sensitive_text
 from pathlib import Path
 
 APP_ID = "JARVIS"
+# On Windows the installer owns %LOCALAPPDATA%\\JARVIS: installing again and
+# uninstalling delete all of it. What belongs to the person is beside it. The
+# window moves what older versions kept inside, see desktop/crates/app/src/home.rs.
+DATA_ID = "JARVIS-data"
+_KEPT_INSIDE = ("config", "memory", "databases", "profiles")
 
 
 class _LoggingStream:
@@ -175,6 +180,18 @@ def _local_data_root(
     return Path(env.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
 
 
+def _data_base(env: Mapping[str, str], system: str) -> Path:
+    """The folder of all profiles. The old one until its content was moved."""
+    local = _local_data_root(env, system)
+    old = local / APP_ID
+    if system != "win32":
+        return old
+    new = local / DATA_ID
+    if not new.is_dir() and any((old / name).is_dir() for name in _KEPT_INSIDE):
+        return old
+    return new
+
+
 @dataclass(frozen=True)
 class RuntimePaths:
     mode: str
@@ -302,7 +319,7 @@ def _resolve_paths(
     elif mode == "source" and debug and not isolated:
         user_data_root = app_root
     else:
-        base = _local_data_root(env, system) / APP_ID
+        base = _data_base(env, system)
         profile = env.get("JARVIS_PROFILE", "").strip()
         if (
             profile
@@ -394,13 +411,14 @@ def migrate_legacy_user_data(
     if paths.debug and paths.mode == "source":
         # Previous source builds stored mutable files in AppData. Copy only
         # missing files into the checkout and retain the original profile.
-        app_data_root = _local_data_root() / APP_ID
-        candidates.extend(
-            (
-                app_data_root / "profiles" / "development",
-                app_data_root,  # compatibility with releases before profiles
+        local = _local_data_root()
+        for app_data_root in (local / DATA_ID, local / APP_ID):
+            candidates.extend(
+                (
+                    app_data_root / "profiles" / "development",
+                    app_data_root,  # compatibility with releases before profiles
+                )
             )
-        )
     if paths.mode == "source":
         candidates.append(paths.app_root)
     else:

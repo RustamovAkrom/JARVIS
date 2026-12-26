@@ -114,6 +114,8 @@ def _connected(chat_file, ready, invitation, given: TextIO) -> int:
         ui.closed.set()
 
     threading.Thread(target=watch_parent, daemon=True, name="parent").start()
+    if getattr(sys, "frozen", False):
+        threading.Thread(target=_settle_in, daemon=True, name="settling").start()
     try:
         ui.wait_for_api_key()
         if ui.closed.is_set():
@@ -133,6 +135,23 @@ def _connected(chat_file, ready, invitation, given: TextIO) -> int:
     finally:
         ui.close()
     return 4 if jarvis.left_on_request else 0
+
+
+def _settle_in() -> None:
+    """What the installed program puts outside its own folder."""
+    from cli.app import migrate_legacy_autostart
+    from cli.command_install import install_cli_command
+    from core.runtime_paths import PATHS
+
+    if PATHS.isolated:
+        return
+    try:
+        install_cli_command(
+            app_root=PATHS.app_root, python_executable=sys.executable, frozen=True
+        )
+        migrate_legacy_autostart()
+    except Exception as exc:
+        print(f"[CLI] The jarvis command was not installed: {type(exc).__name__}: {exc}")
 
 
 def _beside_qt(jarvis) -> None:

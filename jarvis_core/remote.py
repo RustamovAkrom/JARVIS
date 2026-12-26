@@ -493,6 +493,8 @@ class RemoteUi(ConsoleUi):
         if look != self._look:
             self._look = look
             self._gateway.emit(m.LookChanged(look=look))
+        if id == "auto_updates":
+            self._gateway.emit(self._updates())
         self._show_settings()
         self._gateway.emit(m.SettingTold(id=id[:200], ok=ok, text=text[:10_000]))
 
@@ -554,6 +556,18 @@ class RemoteUi(ConsoleUi):
             chats=self._list(),
             look=self._look,
         )
+
+    def greeting(self) -> list[m.Message]:
+        return [self._updates()]
+
+    @staticmethod
+    def _updates(now: bool = False) -> m.UpdatesWanted:
+        from memory.config_manager import updates_wanted
+
+        return m.UpdatesWanted(wanted=updates_wanted(), now=now)
+
+    def look_for_updates(self) -> None:
+        self._gateway.emit(self._updates(now=True))
 
     def _lines(self, chat_id: str) -> list[m.Line]:
         return [

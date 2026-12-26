@@ -14,10 +14,12 @@ mod drawing;
 mod drop;
 mod first;
 mod glass;
+mod home;
 mod intro;
 mod lesson;
 mod link;
 mod look;
+mod once;
 mod orb;
 mod places;
 mod platform;
@@ -29,6 +31,7 @@ mod style;
 mod talk;
 mod tour;
 mod tray;
+mod update;
 mod words;
 
 use assistant::{Assistant, Escape};
@@ -36,6 +39,7 @@ use gpui_kit::*;
 use places::Places;
 use std::cell::RefCell;
 use std::rc::Rc;
+use velopack::VelopackApp;
 
 // The icons the components need do not include these. Lessons may use any of
 // ICONS in core/lessons/model.py.
@@ -273,8 +277,59 @@ fn every_icon_exists() {
     }
 }
 
+/// What has to be done before there is a window. None when that was all.
+fn begin(updates: async_channel::Sender<link::Update>) -> Option<once::Only> {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    // The installer calls this program for a moment, and says why.
+    let by_installer = arguments
+        .first()
+        .is_some_and(|first| first.to_string_lossy().starts_with("--veloapp-"));
+    if !by_installer && arguments.first().is_some_and(|first| first == "--try-core") {
+        let tried = link::try_core();
+        if let (Err(problem), Some(file)) = (&tried, arguments.get(1)) {
+            let _ = std::fs::write(file, problem);
+        }
+        std::process::exit(i32::from(tried.is_err()));
+    }
+    // `jarvis clap start`, the double clap at sign-in, a reminder: all of them
+    // called this name when the core still had it.
+    if !by_installer
+        && !arguments.is_empty()
+        && let Some(core) = link::packaged_core()
+    {
+        let started = std::process::Command::new(core).args(&arguments).spawn();
+        std::process::exit(i32::from(started.is_err()));
+    }
+    let only = (!by_installer).then(|| {
+        once::claim(move || {
+            let _ = updates.send_blocking(link::Update::Called);
+        })
+    });
+    if let Some(None) = only {
+        return None;
+    }
+    let settle = |_| {
+        if let Some(root) = home::root() {
+            home::settle(&root);
+        }
+    };
+    // Puts a version in place that was fetched before, and starts it.
+    VelopackApp::build()
+        .on_after_install_fast_callback(settle)
+        .on_after_update_fast_callback(settle)
+        .run();
+    if let Some(root) = home::root() {
+        home::settle(&root);
+    }
+    only.flatten()
+}
+
 fn main() {
-    gpui_kit::application().with_assets(Icons).run(|cx| {
+    let (tell, updates) = async_channel::unbounded();
+    let Some(only) = begin(tell.clone()) else {
+        return;
+    };
+    gpui_kit::application().with_assets(Icons).run(move |cx| {
         gpui_kit::init(cx);
         look::load();
         // Closing the window comes first, the core's farewell after it.
@@ -293,9 +348,13 @@ fn main() {
             KeyBinding::new("right", tour::On, Some("Tour")),
         ]);
         let places = Rc::new(RefCell::new(Places::load()));
-        let (link, updates, worker) = link::start();
+        let updater = update::start(tell.clone());
+        let (link, worker) = link::start(tell);
         let stop = link.clone();
+        let mut only = Some(only);
         let quit = move |cx: &mut App| {
+            // From now on a new start opens a new window.
+            only.take();
             stop.quit();
             // The window is gone at once; the core may need a moment.
             cx.spawn(async move |cx| {
@@ -308,7 +367,8 @@ fn main() {
             .detach();
         };
         let opened = cx.open_window(options(cx), |window, cx| {
-            let view = cx.new(|cx| Assistant::new(link, updates, places, quit, window, cx));
+            let view =
+                cx.new(|cx| Assistant::new(link, updates, updater, places, quit, window, cx));
             view.update(cx, |view, cx| view.watch_copies(cx));
             view.update(cx, |view, cx| view.open_eyes(cx));
             view.update(cx, |view, cx| view.live_beside_the_clock(window, cx));

@@ -1845,7 +1845,9 @@ def get_update_settings() -> dict:
     """Return normalized update preferences, including the legacy granular flags."""
     raw = load_api_keys().get("updates", {})
     raw = raw if isinstance(raw, dict) else {}
-    if "auto_update" in raw:
+    if not raw:  # nobody chose anything: JARVIS keeps itself up to date
+        automatic = auto_check = auto_download = auto_install = True
+    elif "auto_update" in raw:
         automatic = bool(raw.get("auto_update"))
         auto_check = bool(raw.get("auto_check", automatic))
         auto_download = bool(raw.get("auto_download", automatic))
@@ -1869,6 +1871,24 @@ def get_update_settings() -> dict:
     }
 
 
+def updates_wanted() -> str:
+    """The same in one word: install them, only tell, or off."""
+    chosen = get_update_settings()
+    if chosen["auto_update"]:
+        return "install"
+    return "tell" if chosen["auto_check"] else "off"
+
+
+def save_updates_wanted(wanted: str) -> None:
+    automatic = wanted == "install"
+    save_update_settings(
+        auto_update=automatic,
+        auto_check=wanted != "off",
+        auto_download=automatic,
+        auto_install=automatic,
+    )
+
+
 def save_update_settings(
     *,
     auto_update: bool | None = None,
@@ -1888,12 +1908,14 @@ def save_update_settings(
     }
     if auto_update is not None:
         enabled = bool(auto_update)
-        fields.update(
-            auto_update=enabled,
-            auto_check=enabled,
-            auto_download=enabled,
-            auto_install=enabled,
-        )
+        # A part that was named has the last word: one may want to be told only.
+        fields = {
+            "auto_update": enabled,
+            "auto_check": enabled,
+            "auto_download": enabled,
+            "auto_install": enabled,
+            **fields,
+        }
 
     def merge(data: dict) -> None:
         current = data.get("updates")

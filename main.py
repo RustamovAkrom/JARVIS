@@ -9,6 +9,18 @@ import platform as _platform
 # nothing and makes the app launch the same way in every locale.
 import sys as _sys
 
+if __name__ == "__main__":
+    # First of all: a worker process of ours must become one and nothing else.
+    import multiprocessing as _multiprocessing
+
+    _multiprocessing.freeze_support()
+
+    # The core of the new window, in a packaged program (jarvis_core/__main__.py).
+    if _sys.argv[1:] == ["--connect"]:
+        from jarvis_core.__main__ import main as _connected
+
+        raise SystemExit(_connected())
+
 # This is intentionally the first application startup action: the probe uses
 # only the standard library and imports native extensions in a child process.
 from core.startup_compat import (
@@ -41,10 +53,6 @@ for _stream in ("stdout", "stderr"):
 # consume/restart an invocation before commands such as "jarvis clap status"
 # reach the parser. The updater still runs before Qt and the desktop runtime.
 if __name__ == "__main__":
-    import multiprocessing as _multiprocessing
-
-    _multiprocessing.freeze_support()
-
     from cli.app import (
         _attach_parent_console,
         dispatch as _dispatch_cli,
@@ -77,9 +85,15 @@ if __name__ == "__main__":
                     f"[CLI] Could not install the 'jarvis' command: {_cli_install_error}"
                 )
 
+    from cli.packaged import open_window as _open_window, run_script as _run_script
+
+    if _run_script(_sys.argv[1:]):
+        raise SystemExit(0)
     _cli_result = _dispatch_cli(_sys.argv[1:])
     if _cli_result is not None:
         raise SystemExit(_cli_result)
+    if not _sys.argv[1:] and _open_window():
+        raise SystemExit(0)
 
     try:
         migrate_legacy_autostart()

@@ -395,3 +395,21 @@ def test_updates_are_looked_for(settings, monkeypatch):
 
     monkeypatch.setattr(update_service.UpdateService, "check_for_updates", offline)
     assert "network" not in refused(settings, "updates")
+
+
+def test_an_installed_window_looks_itself(settings, monkeypatch):
+    from types import SimpleNamespace
+
+    from core import runtime_paths
+
+    asked = []
+    settings._ui.look_for_updates = lambda: asked.append(True)
+    monkeypatch.setattr(runtime_paths, "PATHS", SimpleNamespace(mode="installed"))
+    change(settings, "updates", "")
+    assert asked == [True]
+
+
+def test_how_updates_come_is_chosen(settings):
+    assert settings.find("auto_updates").value == "install"
+    change(settings, "auto_updates", "tell")
+    assert config.updates_wanted() == "tell"

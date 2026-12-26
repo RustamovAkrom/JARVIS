@@ -35,6 +35,9 @@ class CommandError(Exception):
 
 class Handler(Protocol):
     def snapshot(self) -> m.Snapshot: ...
+    def greeting(self) -> list[m.Message]:
+        """What follows the snapshot on every new connection."""
+
     def command(self, message: m.Message) -> None:
         """Do it, or raise CommandError. Called in the order of arrival."""
 
@@ -196,6 +199,8 @@ class Gateway:
             with self.lock:
                 previous, self._client = self._client, client
                 self._put(client, self._handler.snapshot())
+                for event in self._handler.greeting():
+                    self._put(client, event)
                 while self._missed:
                     self._put(client, self._missed.popleft())
             if previous is not None:

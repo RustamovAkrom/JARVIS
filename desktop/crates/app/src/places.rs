@@ -185,7 +185,17 @@ pub fn folder() -> Option<PathBuf> {
     } else {
         set("XDG_DATA_HOME").or_else(|| set("HOME").map(|home| home.join(".local/share")))
     };
-    data.map(|data| data.join("JARVIS"))
+    let data = data?;
+    let old = data.join("JARVIS");
+    // See home.rs: there it is not safe, but some may still be in it.
+    let new = data.join("JARVIS-data");
+    let kept = ["window-places.txt", "window-pins.txt"];
+    let still_there = !new.is_dir() && kept.iter().any(|name| old.join(name).is_file());
+    Some(if cfg!(windows) && !still_there {
+        new
+    } else {
+        old
+    })
 }
 
 #[cfg(test)]

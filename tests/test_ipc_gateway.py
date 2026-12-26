@@ -74,6 +74,9 @@ class Handler:
     def interface_left(self):
         self.left += 1
 
+    def greeting(self):
+        return []
+
     def snapshot(self):
         return m.Snapshot(
             name="J",
@@ -347,6 +350,7 @@ def test_a_conversation_reaches_the_core_and_comes_back(ui, endpoint):
     ui.core_started()
     peer = Peer(endpoint)
     chat = peer.event("snapshot")["payload"]["chat_id"]
+    assert peer.event("updates")["payload"] == {"wanted": "install", "now": False}
     assert peer.ask("conversation.send", text="привет")["kind"] == "ok"
     assert peer.events[0]["payload"]["line"] == {"role": "you", "text": "привет"}
     assert heard == [("привет", chat)]

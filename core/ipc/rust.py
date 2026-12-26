@@ -43,6 +43,7 @@ _ENUMS = {
     m.RecordMark: "RecordMark",
     m.KeyUse: "KeyUse",
     m.Access: "Access",
+    m.Updates: "Updates",
 }
 _PLAIN = {str: "String", int: "i64", float: "f64", bool: "bool"}
 

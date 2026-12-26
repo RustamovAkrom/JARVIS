@@ -273,7 +273,7 @@ pub struct Offer {
     language: Language,
     owner: WeakEntity<Copied>,
     placement: Placement,
-    since: Instant,
+    pub since: Instant,
     /// When the pointer was last on it.
     left: Instant,
     /// Switched off for good; it says how to have it back.

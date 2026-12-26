@@ -433,9 +433,11 @@ Typical user-data locations:
 
 | Platform | Default location |
 |---|---|
-| Windows | `%LOCALAPPDATA%/JARVIS/` |
+| Windows | `%LOCALAPPDATA%/JARVIS-data/` |
 | macOS | `~/Library/Application Support/JARVIS/` |
 | Linux | `$XDG_DATA_HOME/JARVIS/` or `~/.local/share/JARVIS/` |
+
+On Windows the installer owns `%LOCALAPPDATA%/JARVIS/`, and uninstalling deletes it. Versions before 2.0 kept the profile inside that folder; it is moved out by itself when 2.0 is installed or an update arrives.
 
 A profile can contain:
 
@@ -517,12 +519,25 @@ A plugin declares a `PLUGIN` definition and exposes a `run(parameters, ...)` han
 
 The stable release workflow is defined in `.github/workflows/release.yml`.
 
-- Stable releases are built from `main`.
-- The workflow reads the version from `pyproject.toml`.
-- Tests must pass before the Windows package is built.
-- The package uses PyInstaller and Velopack.
-- A SHA-256 manifest is published with the release.
+- Every change on `main` becomes a release, except changes of documents only.
+- All tests on Windows, Ubuntu and macOS must pass first. If one fails, nothing is published.
+- The version is that of `pyproject.toml` when it was raised, otherwise the last released one plus a patch (`tools/release_version.py`).
+- One `Setup.exe` holds both parts: the window (`JARVIS.exe`, Rust) and the core (`jarvis-core.exe`, Python with everything it needs). Before it is packed, the window has to start the core and hear from it.
+- The package uses PyInstaller and Velopack. A SHA-256 manifest is published with the release.
 - GitHub Releases hosts the published stable packages.
+- The installer is not signed yet, so Windows may show a SmartScreen warning.
+
+### Updates
+
+An installed JARVIS looks for a new release a minute after it starts and every four hours. It downloads it in the background, usually only the difference, and says that it is ready. It is put in place by "Restart now" or at the next start. In Settings → General this can be changed to "Only tell me" or "Off". Keys, chats and memory are not touched.
+
+The window does this, not the core, so a release can also repair a core that does not start.
+
+To try the installer and an update without publishing anything:
+
+```powershell
+python tools/build_release.py --trial trial/feed --id JARVISTrial --version 2.0.0 --output trial/feed
+```
 
 Download builds from [GitHub Releases](https://github.com/RustamovAkrom/JARVIS/releases/latest). Source installations can check release information but cannot replace their source files through the packaged updater.
 

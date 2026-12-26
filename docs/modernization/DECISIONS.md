@@ -317,3 +317,12 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Services.** They all speak "the format of OpenAI", each with exceptions. A list of exceptions per model would be out of date within weeks, so `providers/dialects.py` learns from a refusal and remembers it while JARVIS runs.
 **Sounds.** `sound.rs` computes them: struck glass, one melody whose notes accompany the steps. No recordings, no library. They are silent while JARVIS listens or speaks, and can be switched off. Only Windows plays them so far.
 **Limits.** Tried with imitated services only; not yet with real keys of ChatGPT, Claude, Grok or DeepSeek, nor with an installed Ollama or LM Studio.
+
+## ADR-040: One installer with both parts; the window updates the program. Accepted
+
+**Question.** The installer held only the Qt program. The user wants the core and the new window in one `.exe`, a release for every change on `main` that passes all tests, and updates that arrive by themselves, as in Norbanner.
+**Package.** `JARVIS.exe` is the window and `jarvis-core.exe` the frozen Python part, side by side in one Velopack package. The name `JARVIS.exe` stays with the program that people start, so shortcuts of older versions keep working. Called with arguments, as older sign-in entries and reminders do, the window passes them on to the core. The previous window opens with `jarvis classic`.
+**Updates.** The window looks, fetches and installs (`desktop/crates/app/src/update.rs`), not the core: a core that does not start must not keep its own repair away. The core only says what the person chose (`updates`, IPC 1.13): install by itself (the default when nothing was chosen), only tell, or off. When the core fails, a newer version is offered, never installed unasked. The source is fixed at build time; no variable of the environment can change it.
+**Data.** Velopack owns `%LOCALAPPDATA%\JARVIS`: uninstalling and installing again delete all of it, and the profile was in there (B78). It is now `JARVIS-data` beside it. The window moves the old content when it is installed, updated or started: all of it or nothing, and nothing is overwritten. Until then the core reads the old place.
+**Release.** `release.yml` runs the whole test workflow, builds, has the packed window start the packed core, and only then publishes. The version is that of `pyproject.toml` when it was raised, else the last one plus a patch.
+**Limits.** Windows only. The files are not signed, so SmartScreen may warn. Going back to a version before 2.0 needs `JARVIS-data` to be renamed to its old place by hand.

@@ -82,7 +82,8 @@ impl Talk {
     pub fn learn(&mut self, update: Update) {
         match update {
             Update::Starting => self.core = Core::Starting,
-            Update::Left => {} // the window closes
+            Update::Left => {}                        // the window closes
+            Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(reason) => {
                 self.core = Core::Stopped(reason);
                 self.question = None;
@@ -174,6 +175,7 @@ impl Talk {
                 self.language = Language::from_code(&language);
             }
             Event::SettingTold { .. }
+            | Event::UpdatesWanted { .. }
             | Event::SettingsAsked {}
             | Event::RecordsAsked { .. }
             | Event::WindowsAsked { .. }

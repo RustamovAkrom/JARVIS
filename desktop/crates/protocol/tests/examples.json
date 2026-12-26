@@ -424,6 +424,13 @@
       }
     },
     {
+      "type": "updates",
+      "payload": {
+        "wanted": "off",
+        "now": true
+      }
+    },
+    {
       "type": "settings.asked",
       "payload": {}
     },

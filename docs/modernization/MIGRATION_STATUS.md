@@ -104,6 +104,11 @@ Defects found and fixed in Phase 2:
 | B75 | The setup offered two of the three choices for the computer and did not say what each allows | All three, with a table that a test holds against `core/tool_policy`; "Allow everything" has to be ticked and ends after an hour; tests |
 | B76 | What was typed while JARVIS was still connecting got no answer: the greeting or the news was sent after it, and only the last is answered | No greeting to who has written already; test |
 | B77 | With a model other than Gemini on a Linux without espeak-ng, JARVIS connected again and again and never answered | Without a voice or without ears it says so and answers in writing; test, and the first start on Linux |
+| B78 | Installing the released JARVIS again, or uninstalling it, deleted keys, chats and memory: they were in the folder that the installer owns | They are beside it, and are moved out by an installation or an update; tests, and tried with a real installer |
+| B79 | A packaged JARVIS kept data of plugins beside the program, where every update replaced it | `core/paths.py` answers with the profile; test |
+| B80 | Reminders of a packaged JARVIS never came: the program was asked to run a script and did not know how | `cli/packaged.py`; test |
+| B81 | "Only check for updates" was stored as "off" | The part that was named has the last word; test |
+| B82 | The packaged JARVIS had no GitHub, no Google Calendar, no recognition of faces and hands, and could not tell the language of typed text: parts named only in strings, and folders, were left out | `JARVIS.spec`; a test compares it with the repository, and a build ends when its core misses a module |
 
 **Which profiles take over older data**
 
