@@ -563,7 +563,7 @@ class LiveSession:
             "its required fields in AI Providers, then select Save & Apply. "
             "JARVIS will wait here and will not switch to Cloud."
         )
-        print(f"[JARVIS] {message} ({self.engine.setup_error})")
+        print(f"[JARVIS] {message}")
         self._ui.write_log(f"ERR: {message}")
         self._ui.set_state("SLEEPING")
         assert self._reconnect_event is not None
