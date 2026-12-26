@@ -98,12 +98,13 @@ Devices, networks and services are imitated in many tests. A passed test does no
 
 | | |
 |---|---|
-| Python 3.14 | Windows, Ubuntu, macOS; also without Qt |
+| Python 3.14 | Windows, Ubuntu; also without Qt |
+| Python 3.13 | macOS on Intel; also without Qt |
 | Python 3.12 | Ubuntu |
 | PySide6 instead of PyQt6 | Ubuntu |
 | The window in Rust | Windows, Ubuntu, macOS |
 
-Started by hand (**Actions → Tests → Run workflow**) it covers Python 3.12, 3.13 and 3.14 on all three systems. What Rust has built is kept between runs. A branch without a pull request is not checked by itself.
+Started by hand (**Actions → Tests → Run workflow**) it covers Python 3.12, 3.13 and 3.14 on all three systems, and also Macs with Apple's own processor. GitHub often has none of these free, so they are not part of the usual run. What Rust has built is kept between runs. A branch without a pull request is not checked by itself.
 
 ## Releases
 
