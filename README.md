@@ -529,7 +529,7 @@ The stable release workflow is defined in `.github/workflows/release.yml`.
 
 ### Updates
 
-An installed JARVIS looks for a new release a minute after it starts and every four hours. It downloads it in the background, usually only the difference, and says that it is ready. It is put in place by "Restart now" or at the next start. In Settings → General this can be changed to "Only tell me" or "Off". Keys, chats and memory are not touched.
+An installed JARVIS looks for a new release a minute after it starts and every four hours. It downloads it in the background, usually only the difference, and says that it is ready. It is put in place by "Restart now" or at the next start. In Settings → About JARVIS this can be changed to "Only tell me" or "Off". Keys, chats and memory are not touched.
 
 The window does this, not the core, so a release can also repair a core that does not start.
 

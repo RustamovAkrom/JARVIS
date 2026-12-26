@@ -459,7 +459,7 @@ def test_a_new_look_is_told_once_and_to_every_new_window(peer, endpoint):  # noq
 def test_a_window_reads_and_changes_them(peer):
     assert peer.ask("settings.open")["kind"] == "ok"
     pages = peer.event("settings")["payload"]["pages"]
-    assert [page["id"] for page in pages][-1] == "plugins"
+    assert [page["id"] for page in pages][-2:] == ["plugins", "about"]
     peer.ask("settings.change", id="language", value="ru")
     shown = peer.event("settings")["payload"]
     assert shown["language"] == "ru" and shown["pages"][0]["title"] == "Общие"

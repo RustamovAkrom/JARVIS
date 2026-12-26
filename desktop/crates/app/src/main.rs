@@ -88,6 +88,7 @@ gpui_kit::assets::icon_assets!(
         Hand,
         Heart,
         House,
+        Info,
         Key,
         Languages,
         LayoutGrid,

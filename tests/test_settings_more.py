@@ -397,16 +397,36 @@ def test_updates_are_looked_for(settings, monkeypatch):
     assert "network" not in refused(settings, "updates")
 
 
-def test_an_installed_window_looks_itself(settings, monkeypatch):
+def test_an_installed_window_looks_itself(settings, monkeypatch, tmp_path):
     from types import SimpleNamespace
 
     from core import runtime_paths
 
     asked = []
     settings._ui.look_for_updates = lambda: asked.append(True)
-    monkeypatch.setattr(runtime_paths, "PATHS", SimpleNamespace(mode="installed"))
+    here = SimpleNamespace(mode="installed", logs_dir=tmp_path)
+    monkeypatch.setattr(runtime_paths, "PATHS", here)
     change(settings, "updates", "")
     assert asked == [True]
+
+
+def test_about_shows_the_version_and_all_about_updates(settings, monkeypatch):
+    from core.system import opening
+    from core.version import APP_RELEASE_VERSION
+
+    page = settings.pages()[-1]
+    assert page.id == "about"
+    assert APP_RELEASE_VERSION in page.groups[0].title
+    updates = [one.id for one in page.groups[1].settings]
+    assert updates == ["auto_updates", "updates", "news"]
+    assert page.groups[1].note, "a copy from source cannot replace itself"
+    opened = []
+    monkeypatch.setattr(opening, "open_target", lambda target: opened.append(target))
+    for id in ("project", "report", "news", "logs"):
+        change(settings, id, "")
+    assert [one.startswith("https://github.com/") for one in opened] == [True] * 3 + [
+        False
+    ]
 
 
 def test_how_updates_come_is_chosen(settings):

@@ -947,6 +947,7 @@ fn page_icon(id: &str) -> &'static str {
         "memory" => "icons/brain.svg",
         "apps" => "icons/link.svg",
         "plugins" => "icons/puzzle.svg",
+        "about" => "icons/info.svg",
         _ => "icons/settings.svg",
     }
 }

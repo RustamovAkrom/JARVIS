@@ -79,6 +79,7 @@ class Settings:
             Page("memory", _t("Memory"), self._memory()),
             Page("apps", _t("Connected Apps"), self._apps.groups()),
             Page("plugins", _t("Plugins"), self._plugins()),
+            Page("about", _t("About JARVIS"), self._about()),
         ]
 
     def find(self, id: str) -> Setting | None:
@@ -334,7 +335,6 @@ class Settings:
             raise Refused(_t("“{path}” was not found.", path=path.strip())) from None
 
     def _program(self) -> Group:
-        from core.version import APP_RELEASE_VERSION
         from core.system import autostart
 
         settings = []
@@ -362,9 +362,38 @@ class Settings:
                     start,
                 )
             )
+        settings += [
+            Setting(
+                "defaults",
+                "action",
+                _t("Restore all defaults"),
+                confirm=_t(
+                    "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?"
+                ),
+                write=self._defaults,
+            ),
+        ]
+        return Group(_t("Program"), tuple(settings))
+
+    def _about(self) -> tuple[Group, ...]:
+        import platform
+
+        from core.runtime_paths import PATHS
+        from core.system.name import system_and_version
+        from core.system.opening import open_target
+        from core.update_service import GITHUB_REPOSITORY as project
+        from core.version import APP_RELEASE_VERSION as version
         from memory import config_manager as c
 
-        settings += [
+        source = PATHS.mode == "source"
+
+        def page(id: str, label: str, target: str, help: str = "") -> Setting:
+            def show(_: str) -> None:
+                open_target(target)
+
+            return Setting(id, "action", _t(label), _t(help), write=show)
+
+        updates = (
             _choice(
                 "auto_updates",
                 "Automatic updates",
@@ -381,21 +410,57 @@ class Settings:
                 "updates",
                 "action",
                 _t("Check for updates"),
-                _t("Version {version}", version=APP_RELEASE_VERSION),
+                _t("Version {version}", version=version),
                 write=self._updates,
                 slow=True,
             ),
-            Setting(
-                "defaults",
-                "action",
-                _t("Restore all defaults"),
-                confirm=_t(
-                    "This resets JARVIS settings and removes saved API keys and provider credentials. A private backup will be created first. Conversations and saved memory are not changed. Continue?"
-                ),
-                write=self._defaults,
+            # The version of a source copy may not have come out yet.
+            page(
+                "news",
+                "What is new",
+                f"{project}/releases" + ("" if source else f"/tag/v{version}"),
+                "What changed in this version, on GitHub.",
             ),
-        ]
-        return Group(_t("Program"), tuple(settings))
+        )
+        return (
+            Group(
+                f"JARVIS {version}",
+                (
+                    page(
+                        "project",
+                        "Project page",
+                        project,
+                        "The code, the instructions and all versions, on GitHub.",
+                    ),
+                    page(
+                        "report",
+                        "Report a problem",
+                        f"{project}/issues",
+                        "Everybody can read what is written there.",
+                    ),
+                    page(
+                        "logs",
+                        "Open the folder with the logs",
+                        str(PATHS.logs_dir),
+                        "Look through a log before you send it: it may hold private things.",
+                    ),
+                ),
+                _t(
+                    "An open assistant for your computer. MIT licence, © 2026 Akrom Rustamov. {system}, Python {python}.",
+                    system=system_and_version(),
+                    python=platform.python_version(),
+                ),
+            ),
+            Group(
+                _t("Updates"),
+                updates,
+                _t(
+                    "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself."
+                )
+                if source
+                else "",
+            ),
+        )
 
     @staticmethod
     def _window_program() -> str:

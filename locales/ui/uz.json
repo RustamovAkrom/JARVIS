@@ -1266,6 +1266,18 @@
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Tushunaman: bir soat davomida JARVIS dasturlarimda so‘ramasdan bosadi, yozadi va qo‘yadi.",
     "Confirm first that JARVIS may work without asking.": "Avval JARVIS so‘ramasdan ishlashi mumkinligini tasdiqlang.",
     "The voice could not be started, so I answer in writing: {reason}": "Ovoz ishga tushmadi, shuning uchun yozma javob beraman: {reason}",
-    "I cannot hear for now, please write to me: {reason}": "Hozircha eshitmayapman, menga yozing: {reason}"
+    "I cannot hear for now, please write to me: {reason}": "Hozircha eshitmayapman, menga yozing: {reason}",
+    "About JARVIS": "Dastur haqida",
+    "Updates": "Yangilanishlar",
+    "What is new": "Nima yangi",
+    "Project page": "Loyiha sahifasi",
+    "Report a problem": "Muammo haqida xabar berish",
+    "Open the folder with the logs": "Jurnallar papkasini ochish",
+    "Look through a log before you send it: it may hold private things.": "Jurnalni yuborishdan oldin ko‘rib chiqing: unda shaxsiy narsalar bo‘lishi mumkin.",
+    "An open assistant for your computer. MIT licence, © 2026 Akrom Rustamov. {system}, Python {python}.": "Kompyuteringiz uchun ochiq yordamchi. MIT litsenziyasi, © 2026 Akrom Rustamov. {system}, Python {python}.",
+    "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself.": "Bu nusxa manba kodidan ishlayapti: u yangi versiya haqida xabar beradi, lekin uni o‘rnata olmaydi. O‘rnatilgan JARVIS o‘zi yangilanadi.",
+    "What changed in this version, on GitHub.": "Bu versiyada nima o‘zgargani, GitHub’da.",
+    "The code, the instructions and all versions, on GitHub.": "Kod, ko‘rsatmalar va barcha versiyalar GitHub’da.",
+    "Everybody can read what is written there.": "U yerda yozilganlarni hamma ko‘radi."
   }
 }

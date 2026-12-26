@@ -1266,6 +1266,18 @@
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.",
     "Confirm first that JARVIS may work without asking.": "Confirm first that JARVIS may work without asking.",
     "The voice could not be started, so I answer in writing: {reason}": "The voice could not be started, so I answer in writing: {reason}",
-    "I cannot hear for now, please write to me: {reason}": "I cannot hear for now, please write to me: {reason}"
+    "I cannot hear for now, please write to me: {reason}": "I cannot hear for now, please write to me: {reason}",
+    "About JARVIS": "About JARVIS",
+    "Updates": "Updates",
+    "What is new": "What is new",
+    "Project page": "Project page",
+    "Report a problem": "Report a problem",
+    "Open the folder with the logs": "Open the folder with the logs",
+    "Look through a log before you send it: it may hold private things.": "Look through a log before you send it: it may hold private things.",
+    "An open assistant for your computer. MIT licence, © 2026 Akrom Rustamov. {system}, Python {python}.": "An open assistant for your computer. MIT licence, © 2026 Akrom Rustamov. {system}, Python {python}.",
+    "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself.": "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself.",
+    "What changed in this version, on GitHub.": "What changed in this version, on GitHub.",
+    "The code, the instructions and all versions, on GitHub.": "The code, the instructions and all versions, on GitHub.",
+    "Everybody can read what is written there.": "Everybody can read what is written there."
   }
 }

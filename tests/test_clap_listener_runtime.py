@@ -231,3 +231,29 @@ def test_the_listener_is_asked_without_qt(monkeypatch):
         app.processEvents()
     server.close()
     assert got == [{"listening": True}]
+
+
+def test_listener_does_not_take_its_own_launcher_for_jarvis(monkeypatch, tmp_path):
+    """The Python of a virtual environment on Windows starts a second one with
+    the same command. The listener waited for ever for the first to close."""
+    import psutil
+
+    import cli.commands.clap_listener as listener
+
+    monkeypatch.setattr(listener, "FROZEN", False)
+    monkeypatch.setattr(listener, "ROOT", tmp_path)
+    monkeypatch.setattr(listener.window_program, "is_running", lambda _: False)
+    main = str(tmp_path / "main.py")
+
+    def process(*arguments):
+        return SimpleNamespace(
+            pid=os.getpid() + 1,
+            info={"name": "pythonw.exe"},
+            cmdline=lambda: ["pythonw.exe", main, *arguments],
+            cwd=lambda: str(tmp_path),
+        )
+
+    monkeypatch.setattr(psutil, "process_iter", lambda *_: [process("--clap-listener")])
+    assert listener.jarvis_running() is False
+    monkeypatch.setattr(psutil, "process_iter", lambda *_: [process()])
+    assert listener.jarvis_running() is True

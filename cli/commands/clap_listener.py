@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 LOG_DIR = PATHS.logs_dir
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOG = LOG_DIR / "clap_listener.log"
-_REARM_S = 8.0
+_REARM_S = 3.0
 _APP_ID = "JARVIS_ClapListener"
 
 
@@ -85,6 +85,15 @@ def start_command() -> list[str]:
     return [python_exe()] if FROZEN else [python_exe(), str(ROOT / "main.py")]
 
 
+def _is_listener(process) -> bool:
+    """On Windows the Python of a virtual environment is two processes with the
+    same command, so leaving out our own number is not enough."""
+    try:
+        return "--clap-listener" in process.cmdline()
+    except Exception:
+        return False
+
+
 def jarvis_running(exclude=()) -> bool:
     """Is the main JARVIS GUI from THIS folder running?
 
@@ -110,12 +119,14 @@ def jarvis_running(exclude=()) -> bool:
             name = (p.info.get("name") or "").lower()
             if FROZEN and name == frozen_name:
                 try:
-                    if os.path.normcase(p.exe()) == frozen_executable:
+                    if os.path.normcase(
+                        p.exe()
+                    ) == frozen_executable and not _is_listener(p):
                         return True
                 except Exception:
                     pass
                 continue
-            if not name.startswith("python"):
+            if not name.startswith("python") or _is_listener(p):
                 continue
             cmd = [os.path.normcase(str(c)) for c in p.cmdline()]
             if main in cmd:

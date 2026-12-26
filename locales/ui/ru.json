@@ -1266,6 +1266,18 @@
     "I understand: for an hour JARVIS clicks, types and pastes in my programs without asking.": "Я понимаю: час JARVIS будет нажимать, печатать и вставлять в моих программах без вопросов.",
     "Confirm first that JARVIS may work without asking.": "Сначала подтвердите, что JARVIS может работать без вопросов.",
     "The voice could not be started, so I answer in writing: {reason}": "Голос не запустился, поэтому отвечаю письменно: {reason}",
-    "I cannot hear for now, please write to me: {reason}": "Пока я не слышу, напишите мне: {reason}"
+    "I cannot hear for now, please write to me: {reason}": "Пока я не слышу, напишите мне: {reason}",
+    "About JARVIS": "О программе",
+    "Updates": "Обновления",
+    "What is new": "Что нового",
+    "Project page": "Страница проекта",
+    "Report a problem": "Сообщить о проблеме",
+    "Open the folder with the logs": "Открыть папку с журналами",
+    "Look through a log before you send it: it may hold private things.": "Просмотрите журнал, прежде чем отправлять его: в нём может быть личное.",
+    "An open assistant for your computer. MIT licence, © 2026 Akrom Rustamov. {system}, Python {python}.": "Открытый помощник для вашего компьютера. Лицензия MIT, © 2026 Akrom Rustamov. {system}, Python {python}.",
+    "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself.": "Эта копия запущена из исходного кода: она сообщит о новой версии, но установить её не сможет. Установленный JARVIS обновляется сам.",
+    "What changed in this version, on GitHub.": "Что изменилось в этой версии, на GitHub.",
+    "The code, the instructions and all versions, on GitHub.": "Код, инструкции и все версии на GitHub.",
+    "Everybody can read what is written there.": "Написанное там видят все."
   }
 }
