@@ -449,9 +449,8 @@ class LiveSession:
         if caps is None:
             print(f"[JARVIS] Live model: {model}")
             return
-        from memory.config_manager import get_pipeline
 
-        print(f"[JARVIS] Local pipeline: {get_pipeline().get('llm') or 'local model'}")
+        print("[JARVIS] Local pipeline active.")
 
     def _forget_handle(self, chat_id: str) -> None:
         """Start clean on the server. The saved transcript of the chat stays."""
