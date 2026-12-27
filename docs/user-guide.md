@@ -46,7 +46,14 @@ Its face shows what it is doing.
 
 ### Ways to talk
 
-Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word (“Hey JARVIS”) or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
+Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
+
+**The wake word.** While it is on, JARVIS sleeps and nothing you say leaves the computer until it hears the word.
+
+- “Hey Jarvis” works at once, but it is heard as it is said in English. For another language or another name press **Record my own words** and say them three times. Two or three words work better than one short one.
+- **Try the wake word** tells what went wrong: no sound, no speech, or speech without the word.
+- If JARVIS does not hear you, choose the sensitivity **High**; if it wakes by itself, **Low**.
+- You can also wake it by pressing the drop or by typing. You choose after how much silence it sleeps again.
 
 ### Panels
 

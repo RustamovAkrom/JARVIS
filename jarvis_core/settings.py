@@ -715,24 +715,10 @@ class Settings:
                         "Wake word",
                         c.get_wake_word_enabled(),
                         self._wake_word,
-                        "JARVIS sleeps until it hears “Hey Jarvis”. The first time, the listening model is downloaded.",
+                        "JARVIS sleeps until it hears its wake word. The first time, a listening model of 4 MB is downloaded.",
                         slow=True,
                     ),
-                    _choice(
-                        "wake_threshold",
-                        "Wake word sensitivity",
-                        c.get_wake_word_threshold(),
-                        [
-                            (value, f"{value:.2f}")
-                            for value in sorted(
-                                {0.3, 0.4, 0.5, 0.6, 0.7, 0.8}
-                                | {c.get_wake_word_threshold()}
-                            )
-                        ],
-                        self._wake_threshold,
-                        "Higher values reduce false activations.",
-                        translated=False,
-                    ),
+                    *self._wake_details(),
                     _toggle(
                         "push_to_talk",
                         "Push to talk",
@@ -784,6 +770,142 @@ class Settings:
             ),
         )
 
+    def _wake_details(self) -> list[Setting]:
+        from core.wake_word import OwnWords
+        from memory import config_manager as c
+
+        recorded = OwnWords.recorded()
+        sure = c.get_wake_word_threshold()
+        levels = [(0.3, "High"), (0.5, "Medium"), (0.7, "Low")]
+        if sure not in dict(levels):  # chosen in an older version
+            levels.append((sure, f"{sure:.2f}"))
+        pause = c.get_wake_sleep_seconds()
+        pauses = [
+            (30, "30 seconds"),
+            (60, "1 minute"),
+            (120, "2 minutes"),
+            (300, "5 minutes"),
+            (900, "15 minutes"),
+            (0, "Never"),
+        ]
+        if pause not in dict(pauses):
+            pauses.append((pause, str(pause)))
+
+        def words(chosen: str) -> None:
+            if chosen != "hey" and not recorded:
+                raise Refused(_t("Record your own words first, with the button below."))
+            c.save_wake_words(chosen)
+            self._tell("on_wake_settings_changed")
+
+        def forget(_: str) -> str:
+            OwnWords.forget()
+            c.save_wake_words("hey")
+            self._tell("on_wake_settings_changed")
+            return _t("Removed.")
+
+        def sleep_after(seconds: str) -> None:
+            c.save_wake_sleep_seconds(int(seconds))
+            self._tell("on_wake_settings_changed")
+
+        shown = [
+            _choice(
+                "wake_words",
+                "What wakes JARVIS",
+                c.get_wake_words() if recorded else "hey",
+                [("hey", "“Hey Jarvis”"), ("own", "My own words"), ("both", "Both")],
+                words,
+                "“Hey Jarvis” is heard as it is said in English. For another language or another name record your own words.",
+            ),
+            Setting(
+                "wake_record",
+                "action",
+                _t("Record my own words"),
+                _t("Any words in any language. The recording stays on this computer."),
+                confirm=_t(
+                    "Choose two or three words, for example “Hello, Jarvis”. After you agree, say them three times with a short pause after each. Ready?"
+                ),
+                write=self._record_words,
+                slow=True,
+            ),
+            Setting(
+                "wake_try",
+                "action",
+                _t("Try the wake word"),
+                _t("Press and say the wake word within 8 seconds."),
+                write=self._try_words,
+                slow=True,
+            ),
+            _choice(
+                "wake_threshold",
+                "Wake word sensitivity",
+                sure,
+                levels,
+                self._wake_threshold,
+                "High hears you from farther away, but may also wake by mistake.",
+            ),
+            _choice(
+                "wake_sleep",
+                "Fall asleep again after silence",
+                pause,
+                pauses,
+                sleep_after,
+            ),
+        ]
+        if recorded:
+            shown.insert(
+                2,
+                Setting(
+                    "wake_forget",
+                    "action",
+                    _t("Delete my recording"),
+                    write=forget,
+                ),
+            )
+        return shown
+
+    @staticmethod
+    def _wake_models() -> None:
+        from core import wake_word
+
+        ok, message = wake_word.install_and_download()
+        if not ok:
+            raise Refused(_t(message))
+
+    def _record_words(self, _: str) -> str:
+        from core import wake_word
+        from memory import config_manager as c
+
+        self._wake_models()
+        try:
+            wake_word.record_own_words()
+        except wake_word.Problem as problem:
+            raise Refused(_t(str(problem))) from None
+        if c.get_wake_words() == "hey":
+            c.save_wake_words("both")
+        self._tell("on_wake_settings_changed")
+        if c.get_wake_word_enabled():
+            return _t("Recorded. JARVIS now wakes when you say it.")
+        return _t("Recorded. Now switch on the wake word above.")
+
+    def _try_words(self, _: str) -> str:
+        from core import wake_word
+        from memory import config_manager as c
+
+        self._wake_models()
+        try:
+            heard = wake_word.try_words(
+                c.get_wake_words(), c.get_wake_word_threshold()
+            )
+        except wake_word.Problem as problem:
+            raise Refused(_t(str(problem))) from None
+        if heard != "heard":
+            raise Refused(
+                _t(
+                    "I heard you speak, but not the wake word. Say it once more, choose a higher sensitivity or record your own words."
+                )
+            )
+        return _t("Heard. The wake word works.")
+
     def _wake_threshold(self, value: str) -> None:
         from memory import config_manager as c
 
@@ -796,13 +918,12 @@ class Settings:
         toggle = self._ui.on_wake_toggle
         if toggle is None:
             raise Refused(_t("JARVIS is still starting."))
-        if toggle(on) == "need_download":
-            from core import wake_word
-
-            ok, message = wake_word.install_and_download()
-            if not ok:
-                raise Refused(message)
-            toggle(on)
+        done = toggle(on)
+        if done == "need_download":
+            self._wake_models()
+            done = toggle(on)
+        if done == "failed":
+            raise Refused(_t("The wake word could not be started. See the log."))
         return ""
 
     def _push_to_talk(self, on: bool) -> str:

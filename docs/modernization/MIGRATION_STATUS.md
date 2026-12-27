@@ -120,6 +120,9 @@ Defects found and fixed in Phase 2:
 | B91 | A setting of the type "boolean" of Network Intelligence was a text field | A switch; `settings.py` `_form` |
 | B92 | The 3D model of Holo Desk was always the same sphere of lines, whatever was asked for | JARVIS builds models of simple shapes and changes them; `_shapes.py`, `test_shapes.py`. Drawn and timed with made-up models (3 to 11 ms a picture); not yet built by a real model |
 | B93 | The new window lay over Holo Desk, beside the orb that is on it | It goes into that orb and comes back out of it (IPC 1.15 `stage`); tried with the real window |
+| B94 | The wake word could not be switched on in any installed JARVIS: its package was not in the installer, and only a hint to "install an updated release" appeared. Where a folder of the old package was left, it counted as installed and failed later | The models run on onnxruntime, which was always included; they are fetched and checked when it is switched on; `test_wake_word.py`. Tried with synthetic voices, not yet with a real microphone |
+| B95 | A failed wake word left JARVIS asleep and deaf without a word | It stays awake and says why; `test_wake_state.py` |
+| B96 | Every new connection to the model put JARVIS back to sleep in the middle of a talk, and typing to it asleep was refused | Only the start puts it to sleep; typing wakes it |
 
 **Which profiles take over older data**
 

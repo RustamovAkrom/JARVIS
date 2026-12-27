@@ -596,3 +596,41 @@ def test_the_windows_follow_at_once(endpoint, ui):  # noqa: F811
     ui.auth_locked = True
     assert "locked" in ui.change_own_setting("theme", "light")
     assert config.get_look()["theme"] == "dark"
+
+
+def test_own_wake_words_are_recorded_tried_and_forgotten(
+    settings, assistant, monkeypatch, tmp_path
+):
+    from core import wake_word
+    from memory import config_manager as c
+
+    told = []
+    assistant.on_wake_settings_changed = lambda: told.append(1)
+    monkeypatch.setattr(wake_word, "_folder", lambda: tmp_path)
+    monkeypatch.setattr(wake_word, "install_and_download", lambda: (True, ""))
+    with pytest.raises(Refused):  # nothing is recorded yet
+        change(settings, "wake_words", "own")
+
+    def record():
+        (tmp_path / "own_words.npz").write_bytes(b"recorded")
+
+    monkeypatch.setattr(wake_word, "record_own_words", record)
+    assert settings.find("wake_record").confirm
+    change(settings, "wake_record", "")
+    assert c.get_wake_words() == "both" and told
+
+    answers = iter(["heard", "missed"])
+    monkeypatch.setattr(wake_word, "try_words", lambda *_: next(answers))
+    assert "works" in change(settings, "wake_try", "")
+    with pytest.raises(Refused):
+        change(settings, "wake_try", "")
+
+    change(settings, "wake_forget", "")
+    assert not wake_word.OwnWords.recorded() and c.get_wake_words() == "hey"
+    assert settings.find("wake_forget") is None
+
+
+def test_a_wake_word_that_does_not_start_is_refused(settings, assistant):
+    assistant.on_wake_toggle = lambda on: "failed"
+    with pytest.raises(Refused):
+        change(settings, "wake_word", "on")

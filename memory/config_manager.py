@@ -784,6 +784,32 @@ def save_wake_word_enabled(enabled: bool) -> None:
     _patch_config(wake_word_enabled=bool(enabled))
 
 
+def get_wake_words() -> str:
+    """What wakes JARVIS: "hey" (Hey Jarvis), "own" (recorded words) or "both"."""
+    words = load_api_keys().get("wake_words", "hey")
+    return words if words in ("hey", "own", "both") else "hey"
+
+
+def save_wake_words(words: str) -> None:
+    if words not in ("hey", "own", "both"):
+        raise ValueError("Unknown wake words")
+    _patch_config(wake_words=words)
+
+
+def get_wake_sleep_seconds() -> int:
+    """How long JARVIS stays awake without speech; 0 means until told to sleep."""
+    value = load_api_keys().get("wake_sleep_seconds", 120)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 120
+    return value if value == 0 or 15 <= value <= 3600 else 120
+
+
+def save_wake_sleep_seconds(seconds: int) -> None:
+    if seconds != 0 and not 15 <= seconds <= 3600:
+        raise ValueError("Between 15 seconds and an hour, or 0")
+    _patch_config(wake_sleep_seconds=int(seconds))
+
+
 def get_push_to_talk_enabled() -> bool:
     """Hold-a-key-to-speak. When on, the mic is closed unless the chord is held."""
     return load_api_keys().get("push_to_talk_enabled", False)

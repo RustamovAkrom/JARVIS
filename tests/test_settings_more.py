@@ -407,7 +407,11 @@ def test_an_installed_window_looks_itself(settings, monkeypatch, tmp_path):
     asked = []
     settings._ui.look_for_updates = lambda: asked.append(True)
     here = SimpleNamespace(
-        mode="installed", logs_dir=tmp_path, plugins_dir=tmp_path / "plugins"
+        mode="installed",
+        logs_dir=tmp_path,
+        plugins_dir=tmp_path / "plugins",
+        user_data_root=tmp_path,
+        isolated=True,
     )
     monkeypatch.setattr(runtime_paths, "PATHS", here)
     change(settings, "updates", "")

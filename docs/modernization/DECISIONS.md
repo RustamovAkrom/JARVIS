@@ -335,3 +335,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Skills.** Text only. A copied folder may hold programs; they are never started.
 **Removed.** Nine plugins; `docs/plugins.md` names what replaces each. Three things have no replacement: counting push-ups, counting drunk water, and the posture check by camera. Their stored data is left in the profile.
 **Limits.** The sign-in of the nine apps in the browser was not tried with real accounts.
+
+## ADR-042: The wake word runs on what is already there, and hears the person's own words. Accepted
+
+**Question.** People reported that the wake word does not work. The package `openwakeword` was never in the installer, and its model knows only "Hey Jarvis" in English: a Russian "Джарвис" scores 0.00.
+**Models.** `core/wake_word.py` runs the three models of openWakeWord itself on onnxruntime, about 40 lines instead of a package with scipy and scikit-learn. They are fetched from its release and checked against fixed SHA-256 sums. The model of the word may not be used commercially (CC BY-NC-SA 4.0), so it is not shipped with this program.
+**Own words.** Three recordings become rows of numbers; what is heard is compared with them, faster or slower. Measured with two synthetic voices: the same words were up to 0.087 away, other words of the same voice 0.099 and more; five minutes of other speech woke it not once; the limit is 0.095 to 0.11. No sound is kept, and the numbers stay in the profile (`wake_word/own_words.npz`).
+**Settings.** `wake_words` and `wake_sleep_seconds` are new and optional; older versions ignore them.
+**Limits.** Not tried with real people and rooms. Anybody who says the words wakes JARVIS: it is no protection.

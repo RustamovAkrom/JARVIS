@@ -78,3 +78,6 @@ api_key.json
 
 # Voices of Piper, downloaded when first needed
 providers/voices/
+
+# Models and recorded words of the wake word, when started from source
+/wake_word/

@@ -136,6 +136,7 @@ class UiEvents(Protocol):
     on_wake_toggle: Callable[[bool], str] | None
     on_wake_manual: Callable[[], Any] | None
     on_wake_threshold_changed: Callable[..., Any] | None
+    on_wake_settings_changed: Callable[[], Any] | None
     wake_get_state: Callable[[], dict] | None
     get_plugins: Callable[[], Any] | None
     get_plugin_settings: Callable[..., Any] | None

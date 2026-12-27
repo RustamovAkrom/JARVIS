@@ -185,8 +185,10 @@ from memory.config_manager import (
     get_thinking_enabled,
     get_turn_tuning,
     get_voice,
+    get_wake_sleep_seconds,
     get_wake_word_enabled,
     get_wake_word_threshold,
+    get_wake_words,
     get_typed_language_detection_enabled,
     get_ui_language,
     save_wake_word_enabled,
@@ -213,14 +215,15 @@ from core.echo import EchoGuard
 from core.viseme import VisemeStream
 from core.wake_word import (
     WakeWordDetector,
+    install_and_download as fetch_wake_models,
     is_ready as wake_is_ready,
+    trying as wake_trying,
 )
 from core.system import session as system_session
 from core.ui_port import UiPort
 
 # How long the assistant stays awake with no user speech before it auto-sleeps
 # again (wake-word mode only).
-WAKE_SLEEP_TIMEOUT = 120.0  # seconds (2 minutes)
 
 
 def get_base_dir():
@@ -958,7 +961,9 @@ class JarvisLive:
         self._awake = not self._wake_enabled or self._clap_launch
         self._wake_detector: WakeWordDetector | None = None
         self._clap_detector = None
-        self._wake_sleep_timeout = WAKE_SLEEP_TIMEOUT
+        self._wake_arming = False  # the models are being fetched or loaded
+        self._came_up = False  # a session was open before
+        self._wake_sleep_timeout = float(get_wake_sleep_seconds())
         if self._wake_enabled:
             self._ensure_clap_detector()
 
@@ -974,6 +979,7 @@ class JarvisLive:
         self.ui.wake_get_state = self._wake_state  # () -> dict
         self.ui.on_wake_toggle = self._ui_wake_toggle  # (enable: bool) -> str
         self.ui.on_wake_threshold_changed = self._set_wake_threshold
+        self.ui.on_wake_settings_changed = self._apply_wake_settings
         self.ui.on_presence_settings_changed = self._apply_presence_settings
         if get_typed_language_detection_enabled():
             threading.Thread(
@@ -1039,10 +1045,36 @@ class JarvisLive:
                 threshold=get_wake_word_threshold(),
                 logger=lambda m: print(f"[Wake] {m}"),
                 notify=lambda m: self.ui.write_log(f"SYS: {m}"),
+                words=get_wake_words(),
             )
         if not self._wake_detector.ready:
             return self._wake_detector.start()
         return True
+
+    def _apply_wake_settings(self) -> None:
+        """Other words, a new recording or another time until sleep."""
+        self._wake_sleep_timeout = float(get_wake_sleep_seconds())
+        old, self._wake_detector = self._wake_detector, None
+        if old is not None:
+            old.stop()
+        if self._wake_enabled and not self._ensure_wake_detector():
+            self.wake("the wake word could not be loaded")
+
+    def _arm_wake_word(self) -> None:
+        """At the start: listen for the wake word, or stay awake when that cannot
+        be, instead of being deaf without a word. Runs in a thread."""
+        try:
+            ok, why = (True, "") if wake_is_ready() else fetch_wake_models()
+            ok = ok and self._ensure_wake_detector()
+            if ok and self._wake_enabled and not self._clap_launch:
+                self.sleep(reason="waiting for the wake word")
+            elif not ok:
+                self.wake("the wake word could not be loaded")
+                self.ui.write_log(
+                    f"SYS: The wake word does not work now, so JARVIS stays awake. {why}"
+                )
+        finally:
+            self._wake_arming = False
 
     def _apply_presence_settings(self, settings: dict) -> None:
         """Apply persisted presence settings to the running monitor."""
@@ -1084,7 +1116,9 @@ class JarvisLive:
         self._awake = False
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
-        self.ui.write_log(f"SYS: Sleeping — {reason}. Say 'Hey Jarvis' to wake me.")
+        self.ui.write_log(
+            f"SYS: Sleeping — {reason}. Say the wake word, press the orb or type."
+        )
 
     # What core.monitors may see of the assistant.
     @property
@@ -1132,27 +1166,35 @@ class JarvisLive:
 
     async def _run_sleep_watch(self) -> Step | None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
-        if not self._wake_enabled or not self._awake:
+        if not self._wake_enabled or self._wake_arming:
+            return Step.IDLE
+        if not self._awake:
+            detector = self._wake_detector
+            if detector is None or not detector.ready:
+                self.wake("the wake word stopped working")  # else nothing would
+            return Step.IDLE
+        if not self._wake_sleep_timeout:
             return Step.IDLE
         with self._speaking_lock:
             speaking = self._is_speaking
         if speaking or lessons.is_playing():
             return Step.IDLE
         if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
-            self.sleep(reason="no speech for 2 minutes")
+            self.sleep(reason="nobody spoke for a while")
         return None
 
     #  Wake word: UI callbacks (called from the Qt thread)
 
     def _ui_wake_toggle(self, enable: bool) -> str:
         """Enable/disable wake word from the settings UI. Returns a status token:
-        'enabled' | 'disabled' | 'need_download'."""
+        'enabled' | 'disabled' | 'need_download' | 'failed'."""
         if enable:
             if not wake_is_ready():
                 return "need_download"
+            if not self._ensure_wake_detector():
+                return "failed"
             self._wake_enabled = True
             save_wake_word_enabled(True)
-            self._ensure_wake_detector()
             self._ensure_clap_detector()
             self.sleep(reason="wake word enabled")
             return "enabled"
@@ -1160,6 +1202,8 @@ class JarvisLive:
             self._wake_enabled = False
             save_wake_word_enabled(False)
             self.wake(reason="wake word disabled")
+            if self._wake_detector is not None:
+                self._wake_detector.stop()
             return "disabled"
 
     def _ui_wake_manual(self) -> None:
@@ -1338,14 +1382,9 @@ class JarvisLive:
                     f"[Language] typed routing failed: {type(_language_exc).__name__}: {_language_exc}"
                 )
 
-        # Respect wake-word sleep: a typed command must not be answered while
-        # asleep either (the sleep gate is not just for the mic). Wake first with
-        # "Hey Jarvis" or the WAKE NOW button.
+        # Sleep is for the microphone, which hears everybody. Who types means it.
         if self._wake_enabled and not self._awake:
-            self.ui.write_log(
-                "SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first."
-            )
-            return
+            self.wake(reason="you typed")
 
         # A selected chat can change before the old Live TaskGroup has fully
         # unwound. Never send a new message to that previous session. Keep it
@@ -2544,6 +2583,9 @@ class JarvisLive:
                     self.ui.set_audio_level(_pcm_level(indata))
                 except Exception:
                     pass
+
+            if wake_trying.is_set():  # these words are for the settings
+                return
 
             #  Wake-word gate ─
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
@@ -3861,24 +3903,24 @@ class JarvisLive:
             # is the whole point, and it is invisible otherwise.
             self.ui.write_log("SYS: Reconnected — conversation restored.")
 
-        # Wake word: if enabled, come up ASLEEP (mic gated, silent)
-        # until the user says "Hey Jarvis" or taps wake in the UI.
-        if self._wake_enabled:
-            self._ensure_wake_detector()
-            if self._clap_launch:
-                self._awake = True
-                self.ui.set_state("LISTENING")
-                self.ui.write_log("SYS: JARVIS online — activated by double clap.")
-            else:
-                self._awake = False
-                self.ui.set_state("SLEEPING")
-                self.ui.write_log(
-                    "SYS: JARVIS online — sleeping. Say 'Hey Jarvis' to wake me."
-                )
-        else:
+        # A new connection in the middle of a talk must not end the talk.
+        first, self._came_up = not self._came_up, True
+        if not self._wake_enabled:
             self._awake = True
-            self.ui.set_state("LISTENING")
-            self.ui.write_log("SYS: JARVIS online.")
+        elif first:
+            self._awake = self._clap_launch or not wake_is_ready()
+        self.ui.set_state("LISTENING" if self._awake else "SLEEPING")
+        if first and self._wake_enabled:
+            self._last_user_speech = time.monotonic()
+            self._wake_arming = True
+            threading.Thread(
+                target=self._arm_wake_word, daemon=True, name="wake-word-arm"
+            ).start()
+        self.ui.write_log(
+            "SYS: JARVIS online — activated by double clap."
+            if first and self._clap_launch
+            else "SYS: JARVIS online."
+        )
         print("[LiveDiag][GATES] Gate state initialized.")
 
         self._attach_desktop_tasks_once()

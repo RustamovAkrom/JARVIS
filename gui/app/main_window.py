@@ -8577,6 +8577,7 @@ class MainWindow(QMainWindow):
         self.on_connected_apps_changed = None  # callable: () -> None
         self.on_wake_toggle = None  # callable: (enable: bool) -> str, set by JarvisLive
         self.on_wake_threshold_changed = None  # callable: (threshold: float) -> float
+        self.on_wake_settings_changed = None  # callable: () -> None
         self.on_presence_settings_changed = None  # callable: (settings: dict) -> None
         self.on_wake_manual = None  # callable: () -> None — manual sleep/wake
         self.on_push_to_talk = None  # callable: (enable: bool) -> str scope
@@ -17763,7 +17764,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _toggle_wake_word(self):
         st = self._wake_state()
         if not st["ready"]:
-            # First time: download openwakeword + model in a worker thread.
+            # First time: download the models in a worker thread.
             self._wake_btn.setText("⬇  DOWNLOADING… (one-time)")
             self._wake_btn.setEnabled(False)
 
@@ -17790,7 +17791,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         # Already downloaded → just flip enabled/disabled through JarvisLive.
         if self.on_wake_toggle:
             try:
-                self.on_wake_toggle(not st["enabled"])
+                if self.on_wake_toggle(not st["enabled"]) == "failed":
+                    self._log_sig.emit("SYS: The wake word could not be started.")
             except Exception:
                 pass
         self._refresh_wake_btns()
@@ -20076,6 +20078,14 @@ class JarvisUI:
     @on_wake_threshold_changed.setter
     def on_wake_threshold_changed(self, cb):
         self._win.on_wake_threshold_changed = cb
+
+    @property
+    def on_wake_settings_changed(self):
+        return self._win.on_wake_settings_changed
+
+    @on_wake_settings_changed.setter
+    def on_wake_settings_changed(self, cb):
+        self._win.on_wake_settings_changed = cb
 
     @property
     def on_wake_manual(self):
