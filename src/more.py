@@ -17,7 +17,7 @@ MORE = {
     "c5_h": ("Writes and sends", "Пишет и отправляет", "Yozadi va yuboradi"),
     "c5_p": ("Writes in the messengers on your computer, attaches files, and asks before anything goes out. Copy a text, and buttons to fix or translate it appear beside the pointer.", "Пишет в мессенджерах на вашем компьютере, прикладывает файлы и спрашивает перед отправкой. Скопируйте текст, и рядом с курсором появятся кнопки: исправить, перевести.", "Kompyuteringizdagi messenjerlarda yozadi, fayl biriktiradi va yuborishdan oldin soʻraydi. Matnni nusxalang, kursor yonida tuzatish va tarjima tugmalari chiqadi."),
     "c5_q": ("Send Anna the last downloaded file", "Отправь Анне последний скачанный файл", "Annaga oxirgi yuklangan faylni yubor"),
-    "plug_h": ("49 plugins for everything else", "49 плагинов для всего остального", "Qolgan hammasi uchun 49 ta plagin"),
+    "plug_h": ("40 plugins for everything else", "40 плагинов для всего остального", "Qolgan hammasi uchun 40 ta plagin"),
     "plug_all": ("All plugins and what they need", "Все плагины и что им нужно", "Barcha plaginlar va ularga nima kerakligi"),
     "safe_h": ("You decide what it may do", "Вы решаете, что ему можно", "Unga nima mumkinligini siz hal qilasiz"),
     "safe_p": ("One setting for the whole computer. Try it:", "Одна настройка на весь компьютер. Попробуйте:", "Butun kompyuter uchun bitta sozlama. Sinab koʻring:"),

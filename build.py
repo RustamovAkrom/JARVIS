@@ -15,10 +15,10 @@ REPO = "https://github.com/RustamovAkrom/JARVIS"
 NAMES = {"en": "English", "ru": "Русский", "uz": "Oʻzbekcha"}
 ASKS = ("theme", "computer", "engine", "screen", "remind", "language")
 PLUGINS = (
-    "Live Panels, Weather Dashboard, Disk Map, Planet Watch, God's Eye View, Network Radar, Holo Desk, "
-    "Gmail Control, Google Calendar, Telegram Remote, WhatsApp Call, Notification Reader, GitHub Sentinel, "
-    "Screen Agent, Code Helper, Project Builder, Excel Writer, Document Review, Obsidian Vault, "
-    "Pomodoro, Spaced Repetition, Shopping List, Water Reminder, Posture Guard, Push-up Counter, Gesture Control, "
+    "Live Panels, Disk Map, Planet Watch, Network Radar, Holo Desk, "
+    "Gmail Control, Google Calendar, Telegram Remote, WhatsApp Call, Notification Reader, Git, "
+    "Screen Agent, Code Helper, Excel Writer, Document Review, Obsidian Vault, "
+    "Pomodoro, Spaced Repetition, Shopping List, Quiz, Gesture Control, "
     "Video Summarizer, Media Downloader, YouTube Controller, Flight Finder, Shop Assistant, Smart Light, Printer Control"
 ).split(", ")
 PATHS = {"en": "", "ru": "ru/", "uz": "uz/"}
