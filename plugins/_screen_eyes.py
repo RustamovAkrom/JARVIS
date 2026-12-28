@@ -871,6 +871,79 @@ def snapshot(monitor: dict) -> tuple[Any, float]:
     return image, px
 
 
+ANSWER_POLL_S = 0.12
+ANSWER_QUIET_S = 0.4  # a board unchanged this long has finished moving
+ANSWER_NO_MOVE_S = 2.0  # the clicked cell still as before: the move did not count
+_BOARD_PX = 96  # the board is compared at this size
+
+
+def wait_for_answer(
+    monitor: dict,
+    board: tuple[int, int, int, int],
+    before: tuple[Any, float],
+    last: tuple[int, int],
+    max_s: float,
+    stopped,
+    sample=None,
+) -> str:
+    """After a move on a board: wait, without the model, until the other side
+    has moved too, and say what was seen. `board` is left, top, right, bottom and
+    `last` the cell clicked last, in mouse units; `before` is the snapshot from
+    before the move. Only the board counts: a clock beside it always runs."""
+    left, top, right, bottom = board
+
+    def small(shot) -> bytes:
+        image, px = shot
+        box = [(left, top), (right, bottom)]
+        (x0, y0), (x1, y1) = [
+            (int((x - monitor["left"]) * px), int((y - monitor["top"]) * px))
+            for x, y in box
+        ]
+        return (
+            image.crop((x0, y0, x1, y1))
+            .convert("L")
+            .resize((_BOARD_PX, _BOARD_PX))
+            .tobytes()
+        )
+
+    def changed(a: bytes, b: bytes, cells=None) -> int:
+        pairs = zip(a, b) if cells is None else ((a[i], b[i]) for i in cells)
+        return sum(abs(x - y) > GRID_CELL_CHANGED for x, y in pairs)
+
+    column = int((last[0] - left) / max(1, right - left) * _BOARD_PX)
+    row = int((last[1] - top) / max(1, bottom - top) * _BOARD_PX)
+    around = [
+        y * _BOARD_PX + x
+        for y in range(max(0, row - 3), min(_BOARD_PX, row + 4))
+        for x in range(max(0, column - 3), min(_BOARD_PX, column + 4))
+    ]
+    sample = sample or (lambda: snapshot(monitor))
+    first = small(before)
+    started = quiet_since = time.monotonic()
+    current = small(sample())
+    mine = other = False
+    while not stopped():
+        time.sleep(ANSWER_POLL_S)
+        now = time.monotonic()
+        later = small(sample())
+        if changed(current, later) > 4:
+            quiet_since = now
+            other = mine
+        elif now - quiet_since >= ANSWER_QUIET_S:
+            if other:
+                return "then the board changed again: the other side has moved"
+            mine = mine or changed(first, later, around) > 2
+            if not mine and now - started >= ANSWER_NO_MOVE_S:
+                return (
+                    "the cell clicked last looks as before: the move was probably "
+                    "not accepted (not allowed, or not your turn)"
+                )
+        current = later
+        if now - started >= max_s:
+            return f"the other side has not moved within {max_s:.0f} s"
+    return ""
+
+
 # The area around an aimed point that spot_change() compares, in mouse units:
 # about one control and its label.
 SPOT_UNITS = (70, 36)

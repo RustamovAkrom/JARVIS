@@ -80,6 +80,7 @@ ACTIONS = POINTER + (
     "press",
     "scroll",
     "drag",
+    "cells",
     "set_value",
     "zoom",
     "focus",
@@ -117,6 +118,11 @@ _ACTION_ALIASES = {
 }
 
 MAX_WAIT_S = 10.0
+MAX_ANSWER_S = 45.0  # waiting for the other side of a game, without a request
+CELL_PAUSE_S = 0.12  # between two cells: a page has to notice the first
+MAX_CELLS = 6  # clicked in one action
+BOARD_MOST = 30  # rows or columns
+CELL_LEAST = 16  # mouse units; in smaller ones the model's edges are too rough
 MAX_BAD_CHECKS = 5  # consecutive failed checks before giving up
 REPEAT_WARNING = 2  # same action again this many times -> warn
 MAX_PAUSE_S = 900.0  # asked to wait: past this the task ends
@@ -166,6 +172,28 @@ class Target:
 
 
 @dataclass
+class Board:
+    """An even grid on the screen: a game, a puzzle, a calendar."""
+
+    what: str
+    left: float
+    top: float
+    right: float
+    bottom: float
+    columns: int
+    rows: int
+
+    def middle(self, cell: tuple[int, int]) -> Target:
+        """The middle of a cell, counted from 1 at the left and at the top."""
+        column, row = cell
+        return Target(
+            what=f"{self.what} {column}-{row}".strip(),
+            x=self.left + (column - 0.5) * (self.right - self.left) / self.columns,
+            y=self.top + (row - 0.5) * (self.bottom - self.top) / self.rows,
+        )
+
+
+@dataclass
 class Step:
     """One reply from the model, validated."""
 
@@ -198,6 +226,9 @@ class Step:
     say: str = ""  # one short sentence for the user, when teaching
     then: list = field(default_factory=list)  # more actions, as the model sent them
     finishes: bool = False  # the whole task is done after this, the model expects
+    board: Optional[Board] = None
+    cells: list = field(default_factory=list)  # (column, row), clicked in order
+    answer_s: float = 0.0  # cells: how long the other side may take
 
     @property
     def irreversible(self) -> bool:
@@ -293,6 +324,7 @@ HOW TO WORK
 - Small print you cannot read for sure (a date, a price, a name): "zoom" first, never guess.
 - A file dialog (Open, Save As): type the whole path - a folder from "Folders on this computer" plus the name - into its file name box; after saving, the window's title shows the name. Naming something (a file, a folder, an object): type the name with "submit": true.
 - Filling in a form: when this action and the next ones only fill in fields, tick boxes or set sliders that NAMED CONTROLS lists now, send the next ones along in "then" (at most 6, in order). Each is done and checked by itself, and you see the screen again after the last, or at the first that does not work. Only "type" without submit, "set_value", and "click" on a checkbox or radio button, each with the id of its control. Never a button, a link or a key.
+- A board of even cells (chess, checkers, sudoku, a puzzle): use "cells", with the whole move in one action - for chess the piece's cell and the cell it goes to. Find the edges of the squares themselves, without a frame or labels. Read from the board which side is at the bottom before you count. When another side moves after you, give "answer_s": you are shown the board after its move, so never "wait" for it.
 - When this action (with those in "then") will finish the WHOLE task, add "finishes": true: the result is then checked without asking you again.
 - Put in "notes" every fact a later step needs (names, numbers, which items are done).
 - To SHOW, TEACH or EXPLAIN how to do something: do it step by step with one short sentence in "say" each step. To answer what the screen asks (a quiz, a test, a form): read each question and enter your own answer, one at a time.
@@ -312,6 +344,7 @@ ACTIONS
 - press: keys ("enter", "esc", "ctrl+s"), or several in order: "tab, tab, space"; target (optional) = the panel the keys are for (some programs send keys to where the pointer is)
 - scroll: direction up | down | left | right; amount 1-10; target = the area to scroll (optional)
 - drag: target = where to press, to = where to release
+- cells: board = its outer edges on picture 1 and how many columns and rows it has; cells = the cells to click, in order, each [column, row] counted from 1 at the board's LEFT and TOP as it is on the picture (at most 6); answer_s = seconds the other side may need, at most 45 (leave out when nobody answers)
 - set_value: target = a slider or another control with a number; value = the number (surer than dragging a slider)
 - zoom: target = the middle of the area to magnify
 - open, focus: app = the program's name as people call it or as the screen shows it (never a file name or a window-list line); then go inside it by what the screen shows
@@ -321,7 +354,7 @@ ACTIONS
 A TARGET is {"what": .., "x": .., "y": .., "id": ..}. "what" names the thing by its visible text and where it is (which panel, row or bar) - the thing itself first. "id" only when a named control is exactly that thing. Before a click the area is magnified and the thing looked for; if it is not there, nothing is clicked and you are told.
 
 REPLY WITH ONLY ONE JSON OBJECT, FIELDS IN THIS ORDER, leaving out fields the action does not use:
-{"observation": "...", "last_step": {"ok": true|false|null, "why": "..."}, "plan": ["..."], "notes": ["facts to remember for later turns"], "now": "...", "reason": "...", "action": "...", "target": {"what": "...", "x": <0-1000>, "y": <0-1000>, "id": <id>}, "to": {"what": "...", "x": <0-1000>, "y": <0-1000>}, "text": "...", "clear": false, "submit": false, "keys": "...", "direction": "down", "amount": 3, "app": "...", "seconds": 2, "value": 5, "hold": ["ctrl"], "then": [{"action": "type", "target": {"what": "...", "id": <id>}, "text": "..."}], "finishes": false, "risk": "safe|irreversible|money", "expect": "what the screen should show if this action works (at most 12 words)", "status": "IN_PROGRESS|DONE|FAILED|NEED_USER", "evidence": "...", "say": ""}"""
+{"observation": "...", "last_step": {"ok": true|false|null, "why": "..."}, "plan": ["..."], "notes": ["facts to remember for later turns"], "now": "...", "reason": "...", "action": "...", "target": {"what": "...", "x": <0-1000>, "y": <0-1000>, "id": <id>}, "to": {"what": "...", "x": <0-1000>, "y": <0-1000>}, "text": "...", "clear": false, "submit": false, "keys": "...", "direction": "down", "amount": 3, "app": "...", "seconds": 2, "value": 5, "board": {"what": "...", "left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>, "columns": 8, "rows": 8}, "cells": [[5, 7], [5, 5]], "answer_s": 20, "hold": ["ctrl"], "then": [{"action": "type", "target": {"what": "...", "id": <id>}, "text": "..."}], "finishes": false, "risk": "safe|irreversible|money", "expect": "what the screen should show if this action works (at most 12 words)", "status": "IN_PROGRESS|DONE|FAILED|NEED_USER", "evidence": "...", "say": ""}"""
 
 # Kept under its old name for tools that read the instructions.
 _PROMPT = SYSTEM
@@ -1177,6 +1210,42 @@ def _target(value, flat: Optional[dict] = None) -> Optional[Target]:
     return target if (target.has_point or target.id is not None) else None
 
 
+def _board(value) -> Optional[Board]:
+    if not isinstance(value, dict):
+        return None
+    edges = [_num(value.get(side)) for side in ("left", "top", "right", "bottom")]
+    columns, rows = _int(value.get("columns")), _int(value.get("rows"))
+    if None in edges or not columns or not rows:
+        return None
+    left, top, right, bottom = edges
+    if not (0 <= left < right <= 1000 and 0 <= top < bottom <= 1000):
+        return None
+    if not (1 <= columns <= BOARD_MOST and 1 <= rows <= BOARD_MOST):
+        return None
+    what = _text(value.get("what"), 80) or "board"
+    return Board(what, left, top, right, bottom, columns, rows)
+
+
+def _cells(value, board: Optional[Board]) -> list[tuple[int, int]]:
+    """The cells, or none at all when one of them is not on the board: half a
+    move is worse than no move."""
+    if board is None or not isinstance(value, list) or len(value) > MAX_CELLS:
+        return []
+    found = []
+    for item in value:
+        if isinstance(item, dict):
+            item = [item.get("column"), item.get("row")]
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            return []
+        column, row = _int(item[0]), _int(item[1])
+        if column is None or row is None:
+            return []
+        if not (1 <= column <= board.columns and 1 <= row <= board.rows):
+            return []
+        found.append((column, row))
+    return found
+
+
 def _risk(value) -> str:
     said = str(value or "").strip().lower()
     return said if said in ("irreversible", "money") else "safe"
@@ -1313,7 +1382,10 @@ def parse_step(text: str) -> Step:
         say=_text(data.get("say"), 300),
         then=data["then"] if isinstance(data.get("then"), list) else [],
         finishes=_bool(data.get("finishes")) is True,
+        board=_board(data.get("board")),
+        answer_s=max(0.0, min(MAX_ANSWER_S, _num(data.get("answer_s")) or 0.0)),
     )
+    step.cells = _cells(data.get("cells"), step.board)
 
     if action == "type" and _KEY_COMBO.fullmatch(step.text or ""):
         # "ctrl+f" sent as TEXT typed the letters c-t-r-l into a document
@@ -1343,6 +1415,13 @@ def parse_step(text: str) -> Step:
         raise ValueError(
             'set_value needs a target (the control) and "value" (a number)'
         )
+    if action == "cells":
+        if not step.cells:
+            raise ValueError(
+                f'cells needs "board" (left, top, right, bottom, columns, rows) and '
+                f'"cells": 1 to {MAX_CELLS} pairs [column, row] on that board'
+            )
+        step.target = step.board.middle(step.cells[0])
     if action == "drag" and (step.target is None or step.to is None):
         raise ValueError(
             "drag needs a target (where to press) and to (where to release)"
@@ -1466,6 +1545,7 @@ def attempt_key(step: Step) -> str:
             step.app.casefold(),
             step.text,
             step.direction if step.action == "scroll" else "",
+            str(step.cells),
         )
     )
 
@@ -1498,6 +1578,9 @@ def describe(step: Step) -> str:
         return f"wait {step.seconds:.0f}s"
     if step.action == "drag":
         return f"drag{where(step.target)} to{where(step.to)}"
+    if step.action == "cells":
+        which = ", ".join(f"{column}-{row}" for column, row in step.cells)
+        return f"click the cells {which} of {step.board.what!r} (column-row)"
     if step.action == "zoom":
         return f"look closer{where(step.target)}"
     if step.action in ("click", "double_click", "right_click") and step.hold:
@@ -1911,6 +1994,39 @@ def _disabled_at(controls: list[Element], point: tuple[int, int]) -> Optional[El
         return None
     smallest = min(under, key=lambda el: el.width * el.height)
     return None if smallest.enabled else smallest
+
+
+def aim_cells(frame, step: Step) -> tuple[Aimed, list]:
+    """The middles of the cells. No closer look: a cell is large, and its place
+    follows from the edges of the board."""
+    board = step.board
+    left, top = frame.to_screen(board.left, board.top)
+    right, bottom = frame.to_screen(board.right, board.bottom)
+    if min((right - left) / board.columns, (bottom - top) / board.rows) < CELL_LEAST:
+        problem = "the cells are too small for this; use click with a target"
+        return Aimed(problem=problem), []
+    points = []
+    for cell in step.cells:
+        middle = board.middle(cell)
+        x, y = frame.to_screen(middle.x, middle.y)
+        points.append(screenact.Point(x, y, label=middle.what))
+    owner = screenview.pid_at(points[0].x, points[0].y)
+    if any(screenview.pid_at(one.x, one.y) != owner for one in points):
+        return Aimed(problem="another window covers a part of the board"), []
+    return Aimed(target=points[0], point=(points[0].x, points[0].y)), points
+
+
+def _click_cells(points: list, stop: Optional[threading.Event]) -> screenact.Act:
+    for number, point in enumerate(points):
+        if number:
+            _sleep(CELL_PAUSE_S, stop)
+        if stop is not None and stop.is_set():
+            return screenact.Act(ok=False, action="cells", error="stopped by the user")
+        clicked = screenact.click(point)
+        if not clicked.ok:
+            clicked.error = f"cell {number + 1} of {len(points)}: {clicked.error}"
+            return clicked
+    return screenact.Act(ok=True, action="cells")
 
 
 def aim(
@@ -3100,15 +3216,19 @@ def run(
             # focus and open name a program, not a place on the screen: aimed,
             # the closer look searched the picture for the word "Calculator"
             # and refused the step (live battery, 2026-10-13).
-            aimed = aim(
-                hooks,
-                frame,
-                None if step.action in ("focus", "open") else step.target,
-                controls,
-                precise=precise_aim and step.action not in ("scroll", "press"),
-                clicking=step.action not in ("type", "set_value"),
-                count=count,
-            )
+            points: list = []
+            if step.action == "cells":
+                aimed, points = aim_cells(frame, step)
+            else:
+                aimed = aim(
+                    hooks,
+                    frame,
+                    None if step.action in ("focus", "open") else step.target,
+                    controls,
+                    precise=precise_aim and step.action not in ("scroll", "press"),
+                    clicking=step.action not in ("type", "set_value"),
+                    count=count,
+                )
             aimed_to = Aimed()
             if step.action == "drag" and not aimed.problem:
                 aimed_to = aim(
@@ -3267,9 +3387,12 @@ def run(
             #     it. Whatever the model says about risk, a click in a
             #     window's close corner is put to the user first.
             closes_window = (
-                step.action in ("click", "double_click")
+                step.action in ("click", "double_click", "cells")
                 and aimed.point is not None
-                and _in_close_corner(*aimed.point, os_name)
+                and any(
+                    _in_close_corner(x, y, os_name)
+                    for x, y in [aimed.point, *((one.x, one.y) for one in points)]
+                )
             ) or (step.action == "press" and _closes_by_key(step.keys, os_name))
             closing_pid = (
                 (
@@ -3397,14 +3520,18 @@ def run(
             t_act = time.monotonic()
             try:
                 with hooks.step(step.action):
-                    outcome = _act(
-                        step,
-                        target,
-                        aimed_to.target,
-                        hooks,
-                        stop,
-                        frame.monitor,
-                        moving,
+                    outcome = (
+                        _click_cells(points, stop)
+                        if points
+                        else _act(
+                            step,
+                            target,
+                            aimed_to.target,
+                            hooks,
+                            stop,
+                            frame.monitor,
+                            moving,
+                        )
                     )
             except NotAuthorised as refused:
                 outcome = screenact.Act(
@@ -3442,8 +3569,32 @@ def run(
                 )
 
             # -- let the screen answer, and measure it -----------------------
+            answered = ""
+            # Watched from the last click on: the general wait below would take
+            # a quick answer for a part of the own move.
+            watch = bool(points and step.answer_s and pre_shot is not None)
+            if outcome.ok and watch:
+                t_answer = time.monotonic()
+                hooks.progress("    waiting for the other side")
+                board = step.board
+                answered = eyes.wait_for_answer(
+                    frame.monitor,
+                    (
+                        *frame.to_screen(board.left, board.top),
+                        *frame.to_screen(board.right, board.bottom),
+                    ),
+                    pre_shot,
+                    (points[-1].x, points[-1].y),
+                    step.answer_s,
+                    lambda: (
+                        stopped()
+                        or hooks.paused()
+                        or (hooks.person is not None and hooks.person.used())
+                    ),
+                )
+                took["answer"] = spent_on("answer", t_answer)
             settled = None
-            if outcome.ok and step.action not in _LOOK_ONLY:
+            if outcome.ok and step.action not in _LOOK_ONLY and not answered:
                 slow = (
                     step.action in ("open", "focus")
                     or step.submit
@@ -3471,7 +3622,6 @@ def run(
                 took["settle"] = spent_on("settle", t_settle)
             if hooks.person is not None:
                 hooks.person.mark()
-
             if outcome.ok and step.action in ("open", "focus"):
                 if screenact.maximize_front_if_small():
                     aimed.note = "its window was small, so it was maximized"
@@ -3506,6 +3656,8 @@ def run(
             if aimed.note:
                 entry += f" | {aimed.note}"
             measured = _measured(settled, aimed.point)
+            if answered:
+                measured = f"{measured}; {answered}" if measured else answered
             if settled is not None:
                 moving = settled.moving
             scrolled = (

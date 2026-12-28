@@ -10,7 +10,9 @@ mistakes and needs more, and thinks longer at the first step. "own" is the time
 without the model. Nothing is sent anywhere, and the profile is a temporary one.
 
 BENCH_MOVING=1 leaves a small window beside it in which something always moves,
-like a video or a chat. BENCH_JSON=file keeps every run.
+like a video or a chat. BENCH_JSON=file keeps every run. BENCH_PICTURE_S=4.2 lets
+the stand-in take that long for a picture. The two "board" tasks play the same
+moves against an opponent who needs 1.2 seconds: click by click, and whole moves.
 
 It moves the mouse. Before each task it waits until nobody has used the mouse
 or keyboard for a few seconds, and it gives up when another window comes in
@@ -33,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 IDLE_S = 10.0
 # Medians from docs/modernization/PERFORMANCE_REPORT.md, in seconds.
-PICTURE_S, TEXT_S = 1.08, 0.65
+PICTURE_S, TEXT_S = float(os.environ.get("BENCH_PICTURE_S", 1.08)), 0.65
 MOVING = os.environ.get("BENCH_MOVING") == "1"
 TITLE = "JARVIS benchmark"
 ROWS = [f"Row {n}" for n in range(1, 61)]
@@ -42,8 +44,8 @@ ROWS = [f"Row {n}" for n in range(1, 61)]
 # ── the window ───────────────────────────────────────────────────────────────
 
 
-def window(state_file: str) -> None:
-    from PyQt6.QtCore import Qt, QTimer
+def window(state_file: str, board: bool = False) -> None:
+    from PyQt6.QtCore import QPoint, Qt, QTimer
     from PyQt6.QtGui import QColor, QPainter
     from PyQt6.QtWidgets import (
         QApplication,
@@ -81,6 +83,56 @@ def window(state_file: str) -> None:
             if away.manhattanLength() <= 30:
                 note(circle=True)
 
+    class Game(QWidget):
+        """Eight by eight. A click takes a piece, the next one puts it down; the
+        other side answers after a moment."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.white = {(x, 7) for x in range(1, 9)}
+            self.black = {(x, 2) for x in range(1, 9)}
+            self.held, self.moves, self.mine = None, [], True
+
+        def cell(self) -> float:
+            return min(self.width(), self.height()) / 8
+
+        def paintEvent(self, _event) -> None:
+            painter, size = QPainter(self), self.cell()
+            for x in range(1, 9):
+                for y in range(1, 9):
+                    dark = "#739552" if (x + y) % 2 else "#ebecd0"
+                    color = "#f5f682" if (x, y) == self.held else dark
+                    left, top = int((x - 1) * size), int((y - 1) * size)
+                    painter.fillRect(left, top, int(size), int(size), QColor(color))
+                    for side, ink in ((self.white, "white"), (self.black, "black")):
+                        if (x, y) in side:
+                            painter.setBrush(QColor(ink))
+                            r = int(size * 0.3)
+                            middle = QPoint(left + int(size / 2), top + int(size / 2))
+                            painter.drawEllipse(middle, r, r)
+
+        def mousePressEvent(self, event) -> None:
+            at = event.position()
+            cell = (int(at.x() / self.cell()) + 1, int(at.y() / self.cell()) + 1)
+            if self.mine and cell in self.white:
+                self.held = cell
+            elif self.mine and self.held and self.held[0] == cell[0]:
+                self.white.remove(self.held)
+                self.white.add(cell)
+                self.moves.append([*self.held, *cell])
+                self.held, self.mine = None, False
+                note(moves=self.moves)
+                QTimer.singleShot(1200, self.answer)
+            self.update()
+
+        def answer(self) -> None:
+            piece = next(one for one in sorted(self.black) if one[1] == 2)
+            self.black.remove(piece)
+            self.black.add((piece[0], 3))
+            self.mine = True
+            note(answers=len(self.moves))
+            self.update()
+
     class Ticker(QWidget):
         def __init__(self) -> None:
             super().__init__()
@@ -98,6 +150,24 @@ def window(state_file: str) -> None:
             painter.fillRect(self.rect(), QColor("white"))
             painter.fillRect(self.at * 64, 0, 64, 240, QColor("#1565c0"))
 
+    if board:
+        game = Game()
+        game.setWindowTitle(TITLE)
+        game.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        game.setGeometry(500, 90, 640, 640)
+        game.show()
+        game.raise_()
+        game.activateWindow()
+
+        def begin() -> None:
+            corner, scale = game.mapToGlobal(QPoint(0, 0)), game.devicePixelRatioF()
+            left, top = corner.x() * scale, corner.y() * scale
+            side = game.cell() * 8 * scale
+            note(shown=True, board=[left, top, left + side, top + side])
+
+        QTimer.singleShot(400, begin)
+        app.exec()
+        return
     main = QWidget(windowTitle=TITLE)
     main.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
     column = QVBoxLayout(main)
@@ -192,7 +262,35 @@ def when(label: str, step: dict) -> dict:
     return {**step, "until": label}
 
 
+MOVES = [[5, 7, 5, 5], [4, 7, 4, 5], [7, 7, 7, 6]]
+
+
+def played(state: dict) -> bool:
+    return state.get("moves") == MOVES
+
+
 TASKS = {
+    "board click by click": (
+        "Play three moves",
+        [
+            step
+            for x, y, to_x, to_y in MOVES
+            for step in (
+                {"action": "click", "cell": (x, y)},
+                {"action": "click", "cell": (to_x, to_y)},
+                {"action": "wait", "seconds": 1},
+            )
+        ][:-1],
+        played,
+    ),
+    "board whole moves": (
+        "Play three moves",
+        [
+            {"action": "cells", "cells": [[x, y], [to_x, to_y]], "answer_s": 20}
+            for x, y, to_x, to_y in MOVES
+        ],
+        played,
+    ),
     "press a button": (
         "Press Save",
         [click("Save")],
@@ -305,7 +403,26 @@ class Script:
         if step["action"] == "scroll":  # already in view
             return self._decide()
         said["action"] = step["action"]
-        if step.get("picture"):
+        if "cell" in step or "cells" in step:
+            from core import screenview
+
+            screen = screenview.monitor_rect(screenview.look())
+            edges = [
+                (value - screen["left" if i % 2 == 0 else "top"])
+                / screen["width" if i % 2 == 0 else "height"]
+                * 1000
+                for i, value in enumerate(self.state()["board"])
+            ]
+            sides = dict(zip(("left", "top", "right", "bottom"), edges))
+            board = self.loop.Board("board", *edges, 8, 8)
+            if "cell" in step:
+                middle = board.middle(step["cell"])
+                said["target"] = {"what": middle.what, "x": middle.x, "y": middle.y}
+            said["board"] = {**sides, "columns": 8, "rows": 8}
+            said.update({k: step[k] for k in ("cells", "answer_s") if k in step})
+        elif step["action"] == "wait":
+            said["seconds"] = step["seconds"]
+        elif step.get("picture"):
             x, y = self.state()["circle_at"]
             from core import screenview
 
@@ -413,7 +530,8 @@ def measure(name: str, folder: Path) -> dict:
     # pythonw, not python: a child running the agent's own interpreter counts
     # as a window of JARVIS, which the agent refuses to touch.
     python = Path(sys.executable).with_name("pythonw.exe")
-    process = subprocess.Popen([python, __file__, "--window", str(state_file)])
+    kind = "--board" if name.startswith("board") else "--window"
+    process = subprocess.Popen([python, __file__, kind, str(state_file)])
     try:
         deadline = time.monotonic() + 15
         while not state().get("shown"):
@@ -527,7 +645,7 @@ def main() -> None:
 if __name__ == "__main__":
     if sys.platform != "win32":
         raise SystemExit("This benchmark runs on Windows only.")
-    if sys.argv[1:2] == ["--window"]:
-        window(sys.argv[2])
+    if sys.argv[1:2] in (["--window"], ["--board"]):
+        window(sys.argv[2], board=sys.argv[1] == "--board")
     else:
         main()
