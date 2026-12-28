@@ -205,6 +205,7 @@ fn every_icon_exists() {
         "messages-square",
         "mic-off",
         "octagon-x",
+        "arrow-up",
         "pen-line",
         "settings",
         "chevron-right",

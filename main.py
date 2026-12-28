@@ -609,7 +609,18 @@ TOOL_DECLARATIONS = [
         ),
         "parameters": {
             "type": "OBJECT",
-            "properties": {},
+            "properties": {
+                "told_to": {
+                    "type": "BOOLEAN",
+                    "description": (
+                        "true when they told you to switch off, close, quit or "
+                        "shut down, in any language and however short: "
+                        "'выключись', 'отключись', 'oʻchir oʻzingni', 'turn "
+                        "yourself off'. false when they only said goodbye."
+                    ),
+                }
+            },
+            "required": ["told_to"],
         },
     },
     {
@@ -2336,14 +2347,16 @@ class JarvisLive:
     _asst_name = "JARVIS"
     left_on_request = False
 
-    def _tool_shutdown(self, _args: dict) -> str:
-        # A television in the room once said goodbye for the person.
+    def _tool_shutdown(self, args: dict) -> str:
+        # A television in the room once said goodbye for the person. Only that is
+        # asked about: who tells him to switch off means it.
+        told = args.get("told_to") is True
         spoke = self._last_user_speech
         asked = self._asked_to_quit
         confirmed = spoke > asked > time.monotonic() - 60.0
         # Called by name, the words were meant for JARVIS and need no question.
         named = stop.names_jarvis(self._heard, self._asst_name)
-        if spoke > self._wrote and not (confirmed or named):
+        if spoke > self._wrote and not (told or confirmed or named):
             self._asked_to_quit = time.monotonic()
             return (
                 "Not shut down yet. Ask the user in one short sentence, about "

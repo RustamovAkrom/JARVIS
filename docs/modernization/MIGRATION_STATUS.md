@@ -60,7 +60,7 @@ Defects found and fixed in Phase 2:
 | B31 | With the new window Holo Desk, the boards of plugins, video, pictures and the quiz did not appear; the video was even reported as playing | `test_stage.py`, `test_ipc_gateway.py` |
 | B32 | Stock prices: "previous close" was a month old, and the 50-day average was made of one month | `test_trading_numbers.py` |
 | B33 | Interrupting JARVIS when only the last sound was left swallowed the next answer | `test_stop.py` |
-| B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once | `test_stop.py` |
+| B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once. Told to switch off, he does it without a question, by the owner's wish of 2026-12-28 | `test_stop.py` |
 | B35 | Holo Desk claimed to show another 3D model but has only one without a file | `test_lessons.py` |
 | B36 | A thin line stood above every floating card on Windows | By hand on a hidden desktop |
 | B37 | Tasks started by the `background_tasks` tool are kept by a second engine that no window showed, so they could not be seen or stopped there. The new window shows both; the Qt window still shows one | `test_tasks_of_both_engines_are_shown_and_steered` |

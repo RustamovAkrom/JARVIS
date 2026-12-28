@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::input::InputEvent;
+use gpui_kit::component::Disableable;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Icon, Sizable};
@@ -38,13 +39,11 @@ const FOLDED_WIDTH: f32 = 150.0;
 const HUNG_WIDTH: f32 = 60.0;
 /// The orb in the bar, and alone on the desktop.
 const ORB: f32 = 64.0;
-/// So far the orb dips into the field under it, to keep the panel low.
-const SUNK: f32 = 9.0;
 const BALL: f32 = 72.0;
 /// Alone at the upper edge it takes less room, for something may be under it.
 const HUNG_BALL: f32 = 46.0;
 /// Before the first layout has been measured.
-const FIRST_HEIGHT: f32 = 104.0;
+const FIRST_HEIGHT: f32 = 70.0;
 /// So long a click on the ball waits for a second one.
 const SECOND_CLICK: Duration = Duration::from_millis(260);
 const LONGEST_BODY: f32 = 360.0;
@@ -118,6 +117,8 @@ pub struct Assistant {
     /// The picture of the orb, its side and its colour.
     painted: Option<(Arc<RenderImage>, usize, Hsla)>,
     input: Entity<InputState>,
+    /// What the empty line says now.
+    hinted: Option<(Word, Language)>,
     pub folded: bool,
     /// The less used buttons are in sight, with their names.
     more: bool,
@@ -186,6 +187,7 @@ impl Assistant {
                     this.submit(window, cx);
                 }
                 this.used(window, cx);
+                cx.notify(); // the button to send
             }),
             cx.observe_window_appearance(window, |_, window, cx| {
                 follow_theme(window, cx);
@@ -237,6 +239,7 @@ impl Assistant {
             orb: Orb::new(),
             painted: None,
             input,
+            hinted: None,
             folded: false,
             more: false,
             clicked: None,
@@ -264,7 +267,7 @@ impl Assistant {
             link,
             _subscriptions: subscriptions,
         };
-        this.translate(window, cx);
+        this.hint(window, cx);
         this
     }
 
@@ -539,8 +542,17 @@ impl Assistant {
         }
     }
 
-    fn translate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let placeholder = Word::Placeholder.say(self.talk.language);
+    /// The empty line says what JARVIS is doing; while he listens, what to do.
+    fn hint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let word = match self.talk.status() {
+            Word::Listening => Word::Placeholder,
+            word => word,
+        };
+        if self.hinted == Some((word, self.talk.language)) {
+            return;
+        }
+        self.hinted = Some((word, self.talk.language));
+        let placeholder = word.say(self.talk.language);
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder, window, cx);
         });
@@ -599,7 +611,6 @@ impl Assistant {
         self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
         self.copied
             .update(cx, |copied, cx| copied.learn(&update, cx));
-        let language = self.talk.language;
         if let Update::Refused(Command::Send { text, .. }, _) = &update {
             let text = text.clone();
             self.input.update(cx, |input, cx| {
@@ -620,9 +631,7 @@ impl Assistant {
                 self.folded = false;
             }
         }
-        if self.talk.language != language {
-            self.translate(window, cx);
-        }
+        self.hint(window, cx);
         // Answered: back to where it was.
         if shown.1.is_some() && self.talk.question.is_none() {
             self.go_on_stage(window, cx);
@@ -1033,8 +1042,8 @@ impl Assistant {
             .child(self.orb_view(side, colors.live, window, cx))
     }
 
-    /// The orb in the middle, under it one line to type in, and at its sides what
-    /// is needed at any moment. The rest is one press away, with its name.
+    /// One row: the orb, the line to type in with what belongs to a message, and
+    /// what is needed at any moment. The rest is one press away, with its name.
     fn bar(
         &mut self,
         colors: &Colors,
@@ -1048,34 +1057,53 @@ impl Assistant {
         } else {
             "icons/mic.svg"
         };
-        let status = div()
-            .id("status")
-            .role(Role::Status)
-            .aria_label(self.talk.status().say(language))
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .text_right()
-            .pr(dp(4.0))
-            .text_size(dp(12.0))
-            .text_color(if self.talk.busy() {
-                colors.live
-            } else {
-                colors.soft
-            })
-            .child(self.talk.status().say(language));
+        let written = !self.input.read(cx).value().trim().is_empty();
         let input = Input::new(&self.input)
             .appearance(false)
             .small()
             .px_0()
             .aria_label(Word::Placeholder.say(language));
-        let side = || div().flex_1().min_w_0().flex().items_center().gap(dp(2.0));
-        let left = side()
+        let (live, soft, rule) = (colors.live, colors.soft, colors.rule);
+        let field = div()
+            .id("status")
+            .role(Role::Status)
+            .aria_label(self.talk.status().say(language))
+            .stays_put()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(dp(2.0))
+            .pl(dp(12.0))
+            .pr(dp(4.0))
+            .py(dp(4.0))
+            .rounded_full()
+            .border_1()
+            .border_color(rule)
+            .bg(live.opacity(0.06))
+            .child(div().flex_1().min_w_0().child(input))
             .child(
                 tool("give", "icons/paperclip.svg", Word::GiveFile.say(language))
                     .small()
+                    .rounded_full()
                     .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx))),
             )
+            .child(
+                tool("send", "icons/arrow-up.svg", Word::SendIt.say(language))
+                    .small()
+                    .rounded_full()
+                    .disabled(!written)
+                    .text_color(if written { live } else { soft })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.submit(window, cx);
+                        this.used(window, cx);
+                        cx.notify();
+                    })),
+            );
+        let tools = div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
             .child(
                 tool("microphone", microphone, word.say(language))
                     .small()
@@ -1092,9 +1120,6 @@ impl Assistant {
                         ),
                 )
             })
-            .child(status);
-        let right = side()
-            .justify_end()
             .child(
                 tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language))
                     .small()
@@ -1117,45 +1142,19 @@ impl Assistant {
                     .small()
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
             );
-        let (live, rule) = (colors.live, colors.rule);
         div()
             .flex()
-            .flex_col()
-            .relative()
-            .px(dp(8.0))
-            .pt(dp(2.0))
-            .pb(dp(8.0))
+            .items_center()
+            .gap(dp(4.0))
+            .pl(dp(4.0))
+            .pr(dp(8.0))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .h(dp(ORB + 4.0 - SUNK))
-                    .child(left)
-                    .child(div().w(dp(ORB + 4.0)))
-                    .child(right),
-            )
-            .child(
-                div()
-                    .stays_put()
-                    .px(dp(14.0))
-                    .py(dp(5.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rule)
-                    .bg(live.opacity(0.06))
-                    .child(input),
-            )
-            // Over the field, whose words begin below it.
-            .child(
-                div()
-                    .absolute()
-                    .top(dp(2.0))
-                    .left_0()
-                    .right_0()
-                    .flex()
-                    .justify_center()
+                    .flex_shrink_0()
                     .child(self.orb_button(ORB, colors, window, cx)),
             )
+            .child(field)
+            .child(tools)
     }
 
     /// What opens windows of its own, and the way out.
@@ -1648,6 +1647,20 @@ mod tests {
         assert_eq!(bench.written(), "");
         bench.cx.simulate_keystrokes("enter");
         assert_eq!((bench.sent)(), []);
+    }
+
+    #[gpui_kit::test]
+    fn the_empty_line_says_what_he_is_doing(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        let mut says = |state| {
+            bench.tell(Event::StateChanged { state });
+            bench
+                .view
+                .read_with(bench.cx, |view, _| view.hinted.unwrap().0)
+        };
+        assert!(says(State::Speaking) == Word::Speaking);
+        assert!(says(State::Listening) == Word::Placeholder);
+        assert!(says(State::Thinking) == Word::Thinking);
     }
 
     #[gpui_kit::test]

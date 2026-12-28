@@ -50,6 +50,7 @@ words! {
     Locked: "Locked", "Заблокирован", "Qulflangan";
     Muted: "Microphone off", "Микрофон выключен", "Mikrofon oʻchiq";
     Stopped: "Not running", "Не работает", "Ishlamayapti";
+    SendIt: "Send", "Отправить", "Yuborish";
     Placeholder: "Say it or type it", "Скажите или напишите", "Ayting yoki yozing";
     VersionLooking: "Looking for a newer version…", "Ищу новую версию…", "Yangi versiya qidirilmoqda…";
     VersionLatest: "You have the newest version.", "У вас самая новая версия.", "Sizda eng yangi versiya.";

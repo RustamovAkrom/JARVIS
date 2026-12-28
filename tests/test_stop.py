@@ -281,6 +281,14 @@ def test_goodbye_heard_in_the_room_is_asked_about(core):
     assert ended == [True]
 
 
+def test_told_to_switch_off_he_does_it_without_a_question(core):
+    live, ended = core.live, []
+    live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
+    live._last_user_speech, live._heard = time.monotonic(), "выключись"
+    assert "goodbye" in live._tool_shutdown({"told_to": True})
+    assert ended == [True]
+
+
 def test_a_goodbye_by_name_is_not_asked_about(core):
     live, ended = core.live, []
     live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
