@@ -473,6 +473,11 @@ def _render_prompt(template: str, values: dict) -> str:
     return out
 
 
+def _call_key(call) -> str:
+    """Names one tool call; not every model numbers them."""
+    return str(call.id or f"call-{id(call)}")
+
+
 def _get_api_key() -> str:
     from core import config_secrets
 
@@ -1282,6 +1287,7 @@ class JarvisLive:
             for item in context
             if str(item.get("text") or "").strip()
         ]
+        self._restored_lines = len(self._session_log)
 
     def _attach_desktop_tasks_once(self) -> None:
         """Attach the process-wide task engine once, across Live reconnects."""
@@ -1560,11 +1566,15 @@ class JarvisLive:
 
     def _register_stoppers(self) -> None:
         def tasks() -> None:
-            engine = self._task_runtime.engine if self._task_runtime else None
-            for task in engine.store.all() if engine else ():
-                # What the person planned for later stays planned.
-                if task.get("status") in ("queued", "running", "waiting_quota"):
-                    engine.cancel(task["id"])
+            from core.tasks import desktop
+
+            own = self._task_runtime.engine if self._task_runtime else None
+            # What was asked for in the conversation runs in the second one.
+            for engine in filter(None, (own, desktop.engine())):
+                for task in engine.store.all():
+                    # What the person planned for later stays planned.
+                    if task.get("status") in ("queued", "running", "waiting_quota"):
+                        engine.cancel(task["id"])
 
         def connected_apps() -> None:
             from core.connected_apps.agent import agent
@@ -2839,6 +2849,39 @@ class JarvisLive:
             self._vision_busy = False
         return True
 
+    # Tool calls the model waits for, and whether the end of its answer came
+    # before theirs.
+    _open_calls: set = frozenset()
+    _ended_early = False
+
+    async def _answer_calls(self, calls: list, in_order: asyncio.Lock) -> None:
+        """Run what the model asked for, one after another, and tell it."""
+        async with in_order:
+            answers = []
+            for fc in calls:
+                if _call_key(fc) not in self._open_calls:
+                    continue  # withdrawn before it began
+                print(f"[JARVIS] 📞 {fc.name}")
+                answers.append((_call_key(fc), await self._execute_tool(fc)))
+            # The server has forgotten a call it withdrew.
+            answers = [one for one in answers if one[0] in self._open_calls]
+            if not answers:
+                return
+            await self.session.send_tool_response(
+                function_responses=[answer for _, answer in answers]
+            )
+            self._open_calls.difference_update(key for key, _ in answers)
+            self._ended_early = False
+            await self._flush_pending_vision()
+
+    def _withdraw_calls(self, ids) -> None:
+        """The person spoke, so the model no longer waits for these tools."""
+        self._open_calls.difference_update(ids)
+        if self._ended_early and not self._open_calls:
+            # No answer follows that could end this one.
+            self._ended_early = False
+            self._answering = self._stopped = self._interrupted = False
+
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
@@ -2846,271 +2889,278 @@ class JarvisLive:
         next_in = []  # said over an answer that is being cut off
         turn_audio_bytes = 0
         turn_tool_names = []
+        in_order = asyncio.Lock()
+        self._open_calls, self._ended_early = set(), False
 
         try:
-            while True:
-                async for response in self.session.receive():
-                    # Anything at all from the server proves the return path is
-                    # alive, so the stall clock stops here rather than in any of
-                    # the branches below — a tool call, a transcript or a bare
-                    # keepalive all count.
-                    self._live.server_spoke()
-                    if response.tool_call or response.data:
-                        self._answering = True
-                    ended = getattr(response, "server_content", None)
-                    if ended is not None and ended.turn_complete:
-                        self._answering = self._stopped = False
-                    if (
-                        self.ui.auth_locked
-                        or self._discard_response_until_turn_complete
-                    ):
-                        if self.ui.auth_locked and response.tool_call:
-                            denied = [
-                                await self._execute_tool(fc)
-                                for fc in response.tool_call.function_calls
-                            ]
-                            await self.session.send_tool_response(
-                                function_responses=denied
-                            )
-                        server_content = getattr(response, "server_content", None)
-                        if server_content is not None and server_content.turn_complete:
-                            self._discard_response_until_turn_complete = False
-                        continue
-
-                    #  Session resumption ─
-                    # The server sends this periodically. `resumable` goes false
-                    # while a turn is mid-flight — replaying a handle from that
-                    # moment is what the flag exists to prevent — so only
-                    # resumable handles are kept. This is three lines and it is
-                    # the entire fix for "every reconnect forgets everything".
-                    _sru = getattr(response, "session_resumption_update", None)
-                    if _sru is not None:
-                        if getattr(_sru, "resumable", False) and getattr(
-                            _sru, "new_handle", None
+            async with asyncio.TaskGroup() as running:
+                while True:
+                    async for response in self.session.receive():
+                        # Anything at all from the server proves the return path is
+                        # alive, so the stall clock stops here rather than in any of
+                        # the branches below — a tool call, a transcript or a bare
+                        # keepalive all count.
+                        self._live.server_spoke()
+                        if response.tool_call or response.data:
+                            self._answering = True
+                        ended = getattr(response, "server_content", None)
+                        if ended is not None and ended.turn_complete:
+                            # A tool still at work belongs to the same answer.
+                            if self._open_calls:
+                                self._ended_early = True
+                            else:
+                                self._answering = self._stopped = False
+                        withdrawn = getattr(response, "tool_call_cancellation", None)
+                        if withdrawn is not None:
+                            self._withdraw_calls(withdrawn.ids or ())
+                        if (
+                            self.ui.auth_locked
+                            or self._discard_response_until_turn_complete
                         ):
-                            if self._live.resume_handle is None:
-                                print("[JARVIS] 🔗 Session resumption armed")
-                            self._live.handle_received(_sru.new_handle)
-
-                    if response.data:
-                        if self._interrupted and server_cut and next_in:
-                            # The end of the cut answer was never announced,
-                            # and this is already the next one.
-                            self._interrupted = False
-                            self._note_cut_answer(in_buf, out_buf)
-                            in_buf, next_in, out_buf = next_in, [], []
-                        if self._interrupted:
-                            pass  # discard: interrupted
-                        else:
-                            turn_audio_bytes += len(response.data)
-                            if turn_audio_bytes == len(response.data):
-                                print(
-                                    f"[LiveDiag][AUDIO_RX] first model audio chunk "
-                                    f"received ({len(response.data)} bytes)"
+                            if self.ui.auth_locked and response.tool_call:
+                                denied = [
+                                    await self._execute_tool(fc)
+                                    for fc in response.tool_call.function_calls
+                                ]
+                                await self.session.send_tool_response(
+                                    function_responses=denied
                                 )
-                            if self._turn_done_event and self._turn_done_event.is_set():
-                                self._turn_done_event.clear()
-                            # Split into ~50 ms chunks so interrupt() stops audio within 50 ms
-                            # (24000 Hz × 2 bytes/sample × 0.05 s = 2400 bytes per slice)
-                            _audio_data = response.data
-                            _SLICE = 2400
-                            for _i in range(0, len(_audio_data), _SLICE):
-                                self.audio_in_queue.put_nowait(
-                                    _audio_data[_i : _i + _SLICE]
-                                )
+                            server_content = getattr(response, "server_content", None)
+                            if server_content is not None and server_content.turn_complete:
+                                self._discard_response_until_turn_complete = False
+                            continue
 
-                    if response.server_content:
-                        sc = response.server_content
+                        #  Session resumption ─
+                        # The server sends this periodically. `resumable` goes false
+                        # while a turn is mid-flight — replaying a handle from that
+                        # moment is what the flag exists to prevent — so only
+                        # resumable handles are kept. This is three lines and it is
+                        # the entire fix for "every reconnect forgets everything".
+                        _sru = getattr(response, "session_resumption_update", None)
+                        if _sru is not None:
+                            if getattr(_sru, "resumable", False) and getattr(
+                                _sru, "new_handle", None
+                            ):
+                                if self._live.resume_handle is None:
+                                    print("[JARVIS] 🔗 Session resumption armed")
+                                self._live.handle_received(_sru.new_handle)
 
-                        if getattr(sc, "interrupted", False) is True:
-                            # The person spoke over the answer: the server sends
-                            # no more of it, only its end.
-                            self._drop_unheard()
-                            server_cut = True
-
-                        if sc.output_transcription and sc.output_transcription.text:
-                            txt = _clean_transcript(sc.output_transcription.text)
-                            # A turn that involves a tool call passes through
-                            # several turn_completes, and the API re-sends the
-                            # tail of the transcript across them. Comparing only
-                            # against the previous chunk missed that — once
-                            # out_buf had been flushed and emptied, the repeat
-                            # sailed straight back in, which logged the answer
-                            # twice AND made the avatar mouth it twice.
-                            if txt and not _is_repeat_chunk(txt, out_buf):
-                                out_buf.append(txt)
-                                # Hand the words to the mouth as they arrive, so
-                                # the avatar can form the consonants the audio
-                                # alone cannot show. Pure string work — it adds
-                                # nothing measurable to the response path.
-                                self._visemes.feed_text(txt)
-
-                        if sc.input_transcription and sc.input_transcription.text:
-                            txt = _clean_transcript(sc.input_transcription.text)
-                            if txt:
-                                words = next_in if self._interrupted else in_buf
-                                if not words:
-                                    self._stopped = False
-                                    trust.begin_request()
-                                words.append(txt)
-                                self._heard = " ".join(words)
-                                if not self._stopped and stop.asked_for(self._heard):
-                                    # The model has heard it too and will answer.
-                                    self.stop_everything(answering=True)
-                                self._last_user_speech = time.monotonic()
-                                self._presence.note_activity(source="speech")
-                                # Audio turns do not pass through
-                                # send_client_content(), so arm the same no-reply
-                                # watchdog when Gemini confirms it heard speech.
-                                self._live.message_sent()
-
-                        if sc.turn_complete:
-                            # A completed, possibly silent turn is not a stuck
-                            # socket. The warning below records the empty reply;
-                            # cancel the timeout armed by its input transcript.
-                            self._live.turn_ended()
-                            server_cut = False
-                            if self._turn_done_event:
-                                self._turn_done_event.set()
-
-                            # If this turn_complete ends an interrupted response, clear the
-                            # flag and skip all further processing for that turn.
-                            if self._interrupted:
+                        if response.data:
+                            if self._interrupted and server_cut and next_in:
+                                # The end of the cut answer was never announced,
+                                # and this is already the next one.
                                 self._interrupted = False
                                 self._note_cut_answer(in_buf, out_buf)
-                                in_buf, next_in = next_in, []
-                                out_buf = []
-                                self._visemes.reset()
-                                continue
+                                in_buf, next_in, out_buf = next_in, [], []
+                            if self._interrupted:
+                                pass  # discard: interrupted
+                            else:
+                                turn_audio_bytes += len(response.data)
+                                if turn_audio_bytes == len(response.data):
+                                    print(
+                                        f"[LiveDiag][AUDIO_RX] first model audio chunk "
+                                        f"received ({len(response.data)} bytes)"
+                                    )
+                                if self._turn_done_event and self._turn_done_event.is_set():
+                                    self._turn_done_event.clear()
+                                # Split into ~50 ms chunks so interrupt() stops audio within 50 ms
+                                # (24000 Hz × 2 bytes/sample × 0.05 s = 2400 bytes per slice)
+                                _audio_data = response.data
+                                _SLICE = 2400
+                                for _i in range(0, len(_audio_data), _SLICE):
+                                    self.audio_in_queue.put_nowait(
+                                        _audio_data[_i : _i + _SLICE]
+                                    )
 
-                            full_in = " ".join(in_buf).strip()
-                            if full_in:
-                                print(f"[LiveDiag][USER_TRANSCRIPT] {full_in}")
-                                self._last_out_logged = ""  # new exchange
-                                self._turn_chat_id = self._live.open_chat_id
-                                self.ui.write_chat_log(
-                                    f"You: {full_in}", self._turn_chat_id
-                                )
-                                self._session_log.append(f"User: {full_in}")
-                                if self._dashboard:
-                                    asyncio.create_task(
-                                        self._dashboard.broadcast(
-                                            {
-                                                "type": "log",
-                                                "speaker": "user",
-                                                "text": full_in,
-                                                "ts": datetime.now().isoformat(),
-                                            }
+                        if response.server_content:
+                            sc = response.server_content
+
+                            if getattr(sc, "interrupted", False) is True:
+                                # The person spoke over the answer: the server sends
+                                # no more of it, only its end.
+                                self._drop_unheard()
+                                server_cut = True
+
+                            if sc.output_transcription and sc.output_transcription.text:
+                                txt = _clean_transcript(sc.output_transcription.text)
+                                # A turn that involves a tool call passes through
+                                # several turn_completes, and the API re-sends the
+                                # tail of the transcript across them. Comparing only
+                                # against the previous chunk missed that — once
+                                # out_buf had been flushed and emptied, the repeat
+                                # sailed straight back in, which logged the answer
+                                # twice AND made the avatar mouth it twice.
+                                if txt and not _is_repeat_chunk(txt, out_buf):
+                                    out_buf.append(txt)
+                                    # Hand the words to the mouth as they arrive, so
+                                    # the avatar can form the consonants the audio
+                                    # alone cannot show. Pure string work — it adds
+                                    # nothing measurable to the response path.
+                                    self._visemes.feed_text(txt)
+
+                            if sc.input_transcription and sc.input_transcription.text:
+                                txt = _clean_transcript(sc.input_transcription.text)
+                                if txt:
+                                    words = next_in if self._interrupted else in_buf
+                                    if not words:
+                                        self._stopped = False
+                                        trust.begin_request()
+                                    words.append(txt)
+                                    self._heard = " ".join(words)
+                                    if not self._stopped and stop.asked_for(self._heard):
+                                        # The model has heard it too and will answer.
+                                        self.stop_everything(answering=True)
+                                    self._last_user_speech = time.monotonic()
+                                    self._presence.note_activity(source="speech")
+                                    # Audio turns do not pass through
+                                    # send_client_content(), so arm the same no-reply
+                                    # watchdog when Gemini confirms it heard speech.
+                                    self._live.message_sent()
+
+                            if sc.turn_complete:
+                                # A completed, possibly silent turn is not a stuck
+                                # socket. The warning below records the empty reply;
+                                # cancel the timeout armed by its input transcript.
+                                self._live.turn_ended()
+                                server_cut = False
+                                if self._turn_done_event:
+                                    self._turn_done_event.set()
+
+                                # If this turn_complete ends an interrupted response, clear the
+                                # flag and skip all further processing for that turn.
+                                if self._interrupted:
+                                    # What a tool brings later is not wanted either.
+                                    self._interrupted = bool(self._open_calls)
+                                    self._note_cut_answer(in_buf, out_buf)
+                                    in_buf, next_in = next_in, []
+                                    out_buf = []
+                                    self._visemes.reset()
+                                    continue
+
+                                full_in = " ".join(in_buf).strip()
+                                if full_in:
+                                    print(f"[LiveDiag][USER_TRANSCRIPT] {full_in}")
+                                    self._last_out_logged = ""  # new exchange
+                                    self._turn_chat_id = self._live.open_chat_id
+                                    self.ui.write_chat_log(
+                                        f"You: {full_in}", self._turn_chat_id
+                                    )
+                                    self._session_log.append(f"User: {full_in}")
+                                    if self._dashboard:
+                                        asyncio.create_task(
+                                            self._dashboard.broadcast(
+                                                {
+                                                    "type": "log",
+                                                    "speaker": "user",
+                                                    "text": full_in,
+                                                    "ts": datetime.now().isoformat(),
+                                                }
+                                            )
                                         )
-                                    )
-                            in_buf = []
+                                in_buf = []
 
-                            full_out = " ".join(out_buf).strip()
-                            # Raw conversation recall is opt-in and writes asynchronously.
-                            if full_in or full_out:
-                                try:
-                                    from memory import conversations as _conversations
+                                full_out = " ".join(out_buf).strip()
+                                # Raw conversation recall is opt-in and writes asynchronously.
+                                if full_in or full_out:
+                                    try:
+                                        from memory import conversations as _conversations
 
-                                    _conversations.record(full_in, full_out)
-                                except Exception as _recall_exc:
-                                    print(
-                                        f"[ConversationRecall] record failed: {type(_recall_exc).__name__}: {_recall_exc}"
-                                    )
-                            # Second line of defence: even if a repeat slips
-                            # into a *fresh* buffer after a flush, never log the
-                            # same answer (or a tail of it) twice in a row.
-                            if (
-                                full_out
-                                and len(full_out) >= _REPEAT_MIN
-                                and self._last_out_logged
-                            ):
-                                if full_out in self._last_out_logged:
-                                    full_out = ""
-                            if full_out:
-                                print(f"[LiveDiag][MODEL_TRANSCRIPT] {full_out}")
-                                self._last_out_logged = full_out
-                                response_chat_id = (
-                                    self._turn_chat_id or self._live.chat_id
-                                )
-                                self.ui.write_chat_log(
-                                    f"{self._asst_name}: {full_out}",
-                                    response_chat_id,
-                                )
-                                self._session_log.append(
-                                    f"{self._asst_name}: {full_out}"
-                                )
-                                if self._dashboard:
-                                    asyncio.create_task(
-                                        self._dashboard.broadcast(
-                                            {
-                                                "type": "log",
-                                                "speaker": "jarvis",
-                                                "text": full_out,
-                                                "ts": datetime.now().isoformat(),
-                                            }
+                                        _conversations.record(full_in, full_out)
+                                    except Exception as _recall_exc:
+                                        print(
+                                            f"[ConversationRecall] record failed: {type(_recall_exc).__name__}: {_recall_exc}"
                                         )
-                                    )
-                            if full_in:
-                                disposition = []
-                                if full_out:
-                                    disposition.append("text transcript")
-                                if turn_audio_bytes:
-                                    disposition.append(
-                                        f"{turn_audio_bytes} audio bytes"
-                                    )
-                                if turn_tool_names:
-                                    disposition.append(
-                                        "tool call(s): " + ", ".join(turn_tool_names)
-                                    )
-                                if disposition:
-                                    print(
-                                        "[LiveDiag][TURN_RESULT] model response: "
-                                        + "; ".join(disposition)
-                                    )
-                                else:
-                                    print(
-                                        "[LiveDiag][TURN_RESULT][WARNING] Gemini "
-                                        "completed the turn without reply text, audio, "
-                                        "or a tool call; this is not evidence of a quota "
-                                        "error. Check model/API error events above."
-                                    )
-                            turn_audio_bytes = 0
-                            turn_tool_names = []
-                            out_buf = []
-
-                            if self._vision_close_pending:
-                                # This turn_complete IS the vision answer — close camera + release busy flag
-                                self._vision_close_pending = False
-                                self._vision_busy = False
-
-                                async def _cam_close():
-                                    await asyncio.sleep(2.0)
-                                    self.ui.stop_camera_stream()
-
-                                asyncio.create_task(_cam_close())
-
-                            if self._live.shutdown_requested:
-                                # Let the goodbye finish playing through the
-                                # output device before unwinding the session.
-                                while (
-                                    self._is_speaking or not self.audio_in_queue.empty()
+                                # Second line of defence: even if a repeat slips
+                                # into a *fresh* buffer after a flush, never log the
+                                # same answer (or a tail of it) twice in a row.
+                                if (
+                                    full_out
+                                    and len(full_out) >= _REPEAT_MIN
+                                    and self._last_out_logged
                                 ):
-                                    await asyncio.sleep(0.05)
-                                raise Shutdown
+                                    if full_out in self._last_out_logged:
+                                        full_out = ""
+                                if full_out:
+                                    print(f"[LiveDiag][MODEL_TRANSCRIPT] {full_out}")
+                                    self._last_out_logged = full_out
+                                    response_chat_id = (
+                                        self._turn_chat_id or self._live.chat_id
+                                    )
+                                    self.ui.write_chat_log(
+                                        f"{self._asst_name}: {full_out}",
+                                        response_chat_id,
+                                    )
+                                    self._session_log.append(
+                                        f"{self._asst_name}: {full_out}"
+                                    )
+                                    if self._dashboard:
+                                        asyncio.create_task(
+                                            self._dashboard.broadcast(
+                                                {
+                                                    "type": "log",
+                                                    "speaker": "jarvis",
+                                                    "text": full_out,
+                                                    "ts": datetime.now().isoformat(),
+                                                }
+                                            )
+                                        )
+                                if full_in:
+                                    disposition = []
+                                    if full_out:
+                                        disposition.append("text transcript")
+                                    if turn_audio_bytes:
+                                        disposition.append(
+                                            f"{turn_audio_bytes} audio bytes"
+                                        )
+                                    if turn_tool_names:
+                                        disposition.append(
+                                            "tool call(s): " + ", ".join(turn_tool_names)
+                                        )
+                                    if disposition:
+                                        print(
+                                            "[LiveDiag][TURN_RESULT] model response: "
+                                            + "; ".join(disposition)
+                                        )
+                                    else:
+                                        print(
+                                            "[LiveDiag][TURN_RESULT][WARNING] Gemini "
+                                            "completed the turn without reply text, audio, "
+                                            "or a tool call; this is not evidence of a quota "
+                                            "error. Check model/API error events above."
+                                        )
+                                turn_audio_bytes = 0
+                                turn_tool_names = []
+                                out_buf = []
 
-                    if response.tool_call:
-                        names = [fc.name for fc in response.tool_call.function_calls]
-                        turn_tool_names.extend(names)
-                        print("[LiveDiag][TOOL_CALL] " + ", ".join(names))
-                        fn_responses = []
-                        for fc in response.tool_call.function_calls:
-                            print(f"[JARVIS] 📞 {fc.name}")
-                            fr = await self._execute_tool(fc)
-                            fn_responses.append(fr)
-                        await self.session.send_tool_response(
-                            function_responses=fn_responses
-                        )
-                        await self._flush_pending_vision()
+                                if self._vision_close_pending:
+                                    # This turn_complete IS the vision answer — close camera + release busy flag
+                                    self._vision_close_pending = False
+                                    self._vision_busy = False
+
+                                    async def _cam_close():
+                                        await asyncio.sleep(2.0)
+                                        self.ui.stop_camera_stream()
+
+                                    asyncio.create_task(_cam_close())
+
+                                if self._live.shutdown_requested:
+                                    # Let the goodbye finish playing through the
+                                    # output device before unwinding the session.
+                                    while (
+                                        self._is_speaking or not self.audio_in_queue.empty()
+                                    ):
+                                        await asyncio.sleep(0.05)
+                                    raise Shutdown
+
+                        if response.tool_call:
+                            names = [fc.name for fc in response.tool_call.function_calls]
+                            turn_tool_names.extend(names)
+                            print("[LiveDiag][TOOL_CALL] " + ", ".join(names))
+                            calls = list(response.tool_call.function_calls)
+                            self._open_calls.update(map(_call_key, calls))
+                            # Beside this loop, or "stop" is heard only when the
+                            # tool has finished by itself.
+                            running.create_task(self._answer_calls(calls, in_order))
         except Exception as e:
             # Shutdown is an intentional control-flow signal: the supervisor
             # consumes it after the goodbye has finished. Do not report it as a
@@ -3122,7 +3172,8 @@ class JarvisLive:
             # forwards the exception to the reconnect logic below.
             if _live_policy_close_reason(e):
                 raise
-            print(f"[JARVIS] ❌ Recv: {e}")
+            alone = isinstance(e, ExceptionGroup) and len(e.exceptions) == 1
+            print(f"[JARVIS] ❌ Recv: {e.exceptions[0] if alone else e}")
             traceback.print_exc()
             raise
 
@@ -4093,8 +4144,10 @@ class JarvisLive:
             tasks.create_task(jobs.once("Greeting", self._send_clap_welcome))
 
     async def session_closed(self) -> None:
-        # Only save if there was a real conversation (≥3 turns)
-        if len(self._session_log) >= 3:
+        # Only a real conversation (≥3 turns), and only when something was said
+        # since the chat was loaded: every summary costs a request, and quiet
+        # sessions reconnect all day.
+        if len(self._session_log) >= max(3, self._restored_lines + 1):
             if self._live.shutdown_requested:
                 # Shutdown is the end of this session: await the save
                 # before quitting so the task cannot be abandoned.

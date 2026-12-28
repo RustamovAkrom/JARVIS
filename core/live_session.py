@@ -37,6 +37,7 @@ _CHECK_EVERY = 2
 _GOODBYE_LIMIT = 20
 _ANSWER_FIRST_LIMIT = 15  # s, for the words and again for their sound
 _QUEUE_LIMIT = 20
+_ABORTED_AGAIN = 60  # s; a second abort within it waits before the next try
 
 _NETWORK_ERRORS = (
     "TimeoutError",
@@ -128,6 +129,7 @@ class LiveSession:
         self._queued: list[tuple[str, str]] = []
         self._queued_lock = threading.Lock()
         self._backoff = 3
+        self._aborted_at = float("-inf")
         self._resumed = False  # this connection was opened with a handle
         self.proactive = True  # needs the preview API; dropped if refused
         self.tuned = True  # turn-taking, media and thinking; dropped if refused
@@ -487,7 +489,9 @@ class LiveSession:
             )
             self._forget_handle(chat_id)
             self._backoff = 3
-            return True
+            # Once is a hiccup. Again so soon, and it would go on without a pause.
+            before, self._aborted_at = self._aborted_at, time.monotonic()
+            return self._aborted_at - before > _ABORTED_AGAIN
 
         text = str(error)
         lower = text.lower()
@@ -542,7 +546,7 @@ class LiveSession:
                 "SYS: Proactive audio unavailable — reconnecting without it."
             )
             return True
-        if "API key not valid" in text or "1007" in text:
+        if "API key not valid" in text or "API_KEY_INVALID" in text:
             await self._wait_for_key()
             return True
         if no_network:
@@ -593,12 +597,29 @@ class LiveSession:
             await asyncio.sleep(0.5)
         self._backoff = 0
 
+    def _key(self) -> str:
+        try:
+            return str(self._api_key() or "")
+        except Exception:
+            return ""  # none is stored, or the settings are being written
+
     async def _wait_for_key(self) -> None:
         self._ui.write_log("ERR: API key invalid — please re-enter your key.")
         self._ui.set_state("SLEEPING")
+        refused, had_one = self._key(), self._ui.configured
+        assert self._reconnect_event is not None
+        self._reconnect_event.clear()
         self._ui.prompt_reconfig()
-        while not self._ui.configured and not self.shutdown_requested:
+        # The refused key is still stored, so "configured" alone says nothing.
+        while not self.shutdown_requested and not self._reconnect_event.is_set():
+            if not self._ui.configured:
+                had_one = False
+            elif not had_one or self._key() != refused:
+                break
             await asyncio.sleep(1)
+        self._reconnect_event.clear()
+        if self.shutdown_requested:
+            return
         print("[JARVIS] New API key saved — reconnecting...")
 
     async def _use_next_model(self, model: str) -> None:

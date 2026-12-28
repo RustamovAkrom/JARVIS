@@ -71,6 +71,19 @@ def test_it_ends_the_question_the_trust_and_the_tasks(core, gate, monkeypatch): 
     assert core.interrupted == [1]
 
 
+def test_it_ends_what_was_asked_for_in_the_conversation(core, monkeypatch):
+    from core.tasks import desktop
+
+    cancelled = []
+    engine = SimpleNamespace(
+        store=SimpleNamespace(all=lambda: [{"id": "research", "status": "running"}]),
+        cancel=cancelled.append,
+    )
+    monkeypatch.setattr(desktop, "_engine", engine)
+    core.live.stop_everything()
+    assert cancelled == ["research"] and core.cancelled
+
+
 def test_one_that_fails_does_not_keep_the_others_running(core, stoppers):
     def broken():
         raise RuntimeError("no")
@@ -108,6 +121,8 @@ def hear(core, *responses):
         async def receive(self):
             for response in responses:
                 yield response
+            while live._open_calls:  # the server waits for the tools
+                await asyncio.sleep(0.01)
             raise asyncio.CancelledError
 
         async def send_tool_response(self, function_responses):

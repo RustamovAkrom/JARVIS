@@ -403,3 +403,10 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **What the agent still shows.** Questions that need approval, failures, refusals, a missing setup, and how an approved action went, for nothing may fail silently. All but the question are at most 96 units high. An answer that was not spoken marks the button of the chat, because nobody would have heard it.
 **Kept.** All of the conversation stays in the records window. While JARVIS is locked the chat shows nothing. A refusal stays beside the model's own account of it.
 **Limits.** The width is fixed and cannot be pulled. The modes are a matter of the window: the core knows nothing of them, so JARVIS cannot be told by voice to change them.
+
+## ADR-050: Tools run beside the receiving loop. Accepted
+
+**Question.** The loop that receives from the model waited for each tool. Until a long one had ended nothing else from the server was looked at, so "stop everything" said by voice came too late.
+**Decision.** The calls of one message run in a task of their own, one after another and after those of earlier messages. The loop goes on listening. A failure in a tool's answer still ends the session, as before.
+**Kept.** An end of the turn that arrives while a tool works does not end a stop: what the tool brings afterwards is not spoken. Calls the server has withdrawn are not begun and not answered.
+**Limits.** A tool that is already running on its thread is not killed; those that can be stopped register with `core/stop`. Checked with an imitated server; whether the real one sends words during a call of every model is not measured.

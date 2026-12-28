@@ -129,6 +129,20 @@ Defects found and fixed in Phase 2:
 | B100 | A piece of sound of one sample stopped the playback and opened the speaker anew, in the middle of an answer | Such a piece is left out, and a failure of the listener stays with it; `test_barge_in.py` |
 | B101 | The build guide, and the live camera in the Qt window and on the stage, asked the camera in a way it no longer knows, and failed every time | They use `Camera.read()` and the chosen camera; `test_camera_users.py` runs all three with the real `Camera` |
 | B102 | After a call of a connected app was confirmed, JARVIS fell silent: it ran, but its result went only to the activity log | The result, or why nothing was done, is told to the model that asked, for every tool that asks from within another one; `tests/test_approved_results.py` |
+| B103 | A message for Signal went through Instagram: "ig" is in "signal" | Short names of messengers count only as whole words; `tests/test_small_words.py` |
+| B104 | "Stop everything" left research asked for in the conversation running and said that all was stopped | Both task engines are stopped; `tests/test_stop.py` |
+| B105 | Moving or copying onto a file replaced it without a word, and undo did not bring it back | JARVIS asks, the old file goes to the Recycle Bin and undo returns it; the newest of several files of one name is taken from there; `tests/test_file_replacing.py` |
+| B106 | Every reconnect summarised the old conversation again, one request each | Only when something was said since; `tests/test_live_session.py` |
+| B107 | With a refused key, and when the server kept aborting, JARVIS reconnected in a loop without a pause | It waits until the stored key is another one, and pauses after the second abort within a minute; an error 1007 about something else no longer asks for a key |
+| B108 | A single reminder of a routine vanished unsaid when JARVIS slept too long or the message did not get through | It waits until it can be heard. Work that is too late is asked about, not begun; `tests/test_routine_engine.py` |
+| B109 | What was said while a tool worked, "stop everything" too, was heard only after the tool had ended | Tools run beside the receiving loop, see ADR-050 |
+| B110 | A damaged memory file was written over with an empty memory | It is kept as `long_term.damaged-<time>.json` and said; a file that is only busy is not written at all; `tests/test_damaged_memory.py` |
+| B111 | Undo wrote back a damaged file when it was not UTF-8 text | The bytes are kept |
+| B112 | `organize_desktop` of the file tool sorted the desktop without the question the other tool asks | The same question |
+| B113 | The file search stopped after 500 folders and said "not found"; "pdf" without a dot never matched | Ten seconds, near folders first and program folders last, and it says when it did not finish |
+| B114 | A warning about the processor or memory was used up while JARVIS slept or spoke | It is looked at only when it can be said |
+| B115 | "processes 5" set the volume to 5 | The volume words count only as whole words |
+| B116 | With more than 100 reminders the oldest left the list, also those still to come | Only past ones leave it |
 
 **Which profiles take over older data**
 
