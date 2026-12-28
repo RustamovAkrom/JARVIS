@@ -318,7 +318,25 @@ class Script:
         else:
             said["target"] = self._target(step["label"], step.get("role", ""))
         said.update({k: step[k] for k in ("text", "value") if k in step})
+        if self._fills_in(step):
+            along = []
+            while self.steps and self._fills_in(self.steps[0]):
+                more = self.steps.pop(0)
+                target = self._target(more["label"], more.get("role", ""))
+                along.append(
+                    {k: more[k] for k in ("action", "text", "value") if k in more}
+                    | {"target": target}
+                )
+            said["then"] = along
+        said["finishes"] = not self.steps
         return said
+
+    def _fills_in(self, step: dict) -> bool:
+        """May it be sent along with others? As the agent's instructions say."""
+        if step["action"] in ("type", "set_value"):
+            return True
+        found = self._control(step.get("label", ""))
+        return found is not None and found.role in ("checkbox", "radio")
 
     def _control(self, label: str, role: str = ""):
         """The control of that name which can be used now."""

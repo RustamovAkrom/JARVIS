@@ -121,3 +121,22 @@ Each entry records original behaviour, bottleneck, change, measured result and t
 | A form of five parts | 33.5 s | 18.0 s | 18.0 s |
 
 - **Trade-off:** a menu that opens outside the window is not waited for by itself. What it changed is still measured. Now and then a part of the video is still named among the changed areas. Movement inside the window is waited for as before.
+
+### Several actions of the screen agent from one request, 2026-12-28
+
+- **Before:** one request for every action, and one more to say that the task is done.
+- **Change:** ADR-043. Actions that only fill in named controls come together; the check of the result follows the last action directly.
+- **Measured** with `tools/benchmarks/screen_agent.py`, three runs each, all 21 right, nothing moving beside the window:
+
+| Task | Requests before | after | Time before | after |
+| --- | --- | --- | --- | --- |
+| Press a button | 5 | 4 | 6.9 s | 5.8 s |
+| One field and save | 6 | 5 | 9.4 s | 8.3 s |
+| A form of five parts | 9 | 5 | 18.0 s | 13.7 s |
+| Wait 3 s for loading, then open | 7 | 6 | 11.4 s | 10.3 s |
+| Scroll to the last of 60 rows and choose it | 9 | 8 | 15.8 s | 14.7 s |
+| Set a slider | 5 | 4 | 7.1 s | 6.0 s |
+| Press a button that is only drawn | 6 | 5 | 8.0 s | 6.9 s |
+
+- **Not measured:** whether Gemini uses this as told. The stand-in model does so always. A model that never sends `then` or `finishes` works as before.
+- **Trade-off:** a wrong `finishes` costs two requests, once in a task.

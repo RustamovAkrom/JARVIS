@@ -195,6 +195,8 @@ class Step:
     expect: str = ""
     evidence: str = ""
     say: str = ""  # one short sentence for the user, when teaching
+    then: list = field(default_factory=list)  # more actions, as the model sent them
+    finishes: bool = False  # the whole task is done after this, the model expects
 
     @property
     def irreversible(self) -> bool:
@@ -283,6 +285,8 @@ HOW TO WORK
 - If an action did not work, do something different, never the same thing again. If the thing is not on the screen yet: "wait" while it loads, or scroll, search or navigate to it. A splash or welcome screen goes away with a click outside it or esc, not by waiting.
 - Small print you cannot read for sure (a date, a price, a name): "zoom" first, never guess.
 - A file dialog (Open, Save As): type the whole path - a folder from "Folders on this computer" plus the name - into its file name box; after saving, the window's title shows the name. Naming something (a file, a folder, an object): type the name with "submit": true.
+- Filling in a form: when this action and the next ones only fill in fields, tick boxes or set sliders that NAMED CONTROLS lists now, send the next ones along in "then" (at most 6, in order). Each is done and checked by itself, and you see the screen again after the last, or at the first that does not work. Only "type" without submit, "set_value", and "click" on a checkbox or radio button, each with the id of its control. Never a button, a link or a key.
+- When this action (with those in "then") will finish the WHOLE task, add "finishes": true: the result is then checked without asking you again.
 - Put in "notes" every fact a later step needs (names, numbers, which items are done).
 - To SHOW, TEACH or EXPLAIN how to do something: do it step by step with one short sentence in "say" each step. To answer what the screen asks (a quiz, a test, a form): read each question and enter your own answer, one at a time.
 
@@ -310,7 +314,7 @@ ACTIONS
 A TARGET is {"what": .., "x": .., "y": .., "id": ..}. "what" names the thing by its visible text and where it is (which panel, row or bar) - the thing itself first. "id" only when a named control is exactly that thing. Before a click the area is magnified and the thing looked for; if it is not there, nothing is clicked and you are told.
 
 REPLY WITH ONLY ONE JSON OBJECT, FIELDS IN THIS ORDER, leaving out fields the action does not use:
-{"observation": "...", "last_step": {"ok": true|false|null, "why": "..."}, "plan": ["..."], "notes": ["facts to remember for later turns"], "now": "...", "reason": "...", "action": "...", "target": {"what": "...", "x": <0-1000>, "y": <0-1000>, "id": <id>}, "to": {"what": "...", "x": <0-1000>, "y": <0-1000>}, "text": "...", "clear": false, "submit": false, "keys": "...", "direction": "down", "amount": 3, "app": "...", "seconds": 2, "value": 5, "hold": ["ctrl"], "risk": "safe|irreversible|money", "expect": "what the screen should show if this action works (at most 12 words)", "status": "IN_PROGRESS|DONE|FAILED|NEED_USER", "evidence": "...", "say": ""}"""
+{"observation": "...", "last_step": {"ok": true|false|null, "why": "..."}, "plan": ["..."], "notes": ["facts to remember for later turns"], "now": "...", "reason": "...", "action": "...", "target": {"what": "...", "x": <0-1000>, "y": <0-1000>, "id": <id>}, "to": {"what": "...", "x": <0-1000>, "y": <0-1000>}, "text": "...", "clear": false, "submit": false, "keys": "...", "direction": "down", "amount": 3, "app": "...", "seconds": 2, "value": 5, "hold": ["ctrl"], "then": [{"action": "type", "target": {"what": "...", "id": <id>}, "text": "..."}], "finishes": false, "risk": "safe|irreversible|money", "expect": "what the screen should show if this action works (at most 12 words)", "status": "IN_PROGRESS|DONE|FAILED|NEED_USER", "evidence": "...", "say": ""}"""
 
 # Kept under its old name for tools that read the instructions.
 _PROMPT = SYSTEM
@@ -1300,6 +1304,8 @@ def parse_step(text: str) -> Step:
         expect=_text(data.get("expect") or data.get("verification_check"), 200),
         evidence=_text(data.get("evidence"), 300),
         say=_text(data.get("say"), 300),
+        then=data["then"] if isinstance(data.get("then"), list) else [],
+        finishes=_bool(data.get("finishes")) is True,
     )
 
     if action == "type" and _KEY_COMBO.fullmatch(step.text or ""):
@@ -1335,6 +1341,97 @@ def parse_step(text: str) -> Step:
             "drag needs a target (where to press) and to (where to release)"
         )
     return step
+
+
+# ---------------------------------------------------------------------------
+# Several actions from one request
+# ---------------------------------------------------------------------------
+MAX_FOLLOW_UPS = 6
+UNREAD = "the field could not be read back"
+
+
+@dataclass
+class FollowUp:
+    """An action decided earlier, and the control it was decided for."""
+
+    step: Step
+    control: Element
+
+
+def _fills_in(step: Step, control: Optional[Element]) -> bool:
+    """Is this an action that only fills in a control the system names?
+
+    Such an action can be read back, and undone by doing it again. All others
+    are decided from a fresh look: a button may send, a key may close.
+    """
+    if (
+        control is None
+        or control.protected
+        or not control.enabled
+        or step.risk != "safe"
+        or step.submit
+        or step.hold
+    ):
+        return False
+    if step.action == "type":
+        return control.role == "edit" and not re.search(r"[\r\n\t]", step.text)
+    if step.action == "set_value":
+        return control.role == "slider"
+    return (
+        step.action == "click"
+        and control.role in ("checkbox", "radio")
+        and control.checked is not None
+    )
+
+
+def _numbered(target: Optional[Target], controls: list[Element]) -> Optional[Element]:
+    if target is None or target.id is None or not 1 <= target.id <= len(controls):
+        return None
+    return controls[target.id - 1]
+
+
+def follow_ups(step: Step, controls: list[Element]) -> list[FollowUp]:
+    """The actions in "then" that may be done without another look by the
+    model: up to the first one that may not."""
+    first = _numbered(step.target, controls)
+    if not step.then or not _fills_in(step, first):
+        return []
+    used, found = [first], []
+    for item in step.then[:MAX_FOLLOW_UPS]:
+        if not isinstance(item, dict):
+            break
+        try:
+            more = parse_step(json.dumps({**item, "status": IN_PROGRESS}))
+        except ValueError:
+            break
+        control = _numbered(more.target, controls)
+        if not _fills_in(more, control) or any(control is one for one in used):
+            break
+        used.append(control)
+        more.now, more.reason = step.now, step.reason
+        more.then, more.finishes = [], False
+        found.append(FollowUp(more, control))
+    return found
+
+
+def take_up(follow: FollowUp, controls: list[Element]) -> Optional[Step]:
+    """The action, aimed at its control in the list of now; None when that
+    control is gone, not certain, or not as it was."""
+    was = follow.control
+    same = [
+        i
+        for i, el in enumerate(controls, 1)
+        if el.role == was.role and el.name == was.name
+    ]
+    if len(same) != 1 or not was.name:
+        same = [i for i in same if controls[i - 1].rect == was.rect]
+    if len(same) != 1:
+        return None
+    control = controls[same[0] - 1]
+    if control.checked != was.checked or not _fills_in(follow.step, control):
+        return None
+    follow.step.target = Target(what=follow.step.target.what, id=same[0])
+    return follow.step
 
 
 def attempt_key(step: Step) -> str:
@@ -2125,7 +2222,7 @@ def _check_typed(text: str, typed: screenact.Act) -> screenact.Act:
     so."""
     field_text = screenact.field_text()
     if field_text is None:
-        typed.detail = f"{typed.detail} (the field could not be read back: check it on the next look)".strip()
+        typed.detail = f"{typed.detail} ({UNREAD}: check it on the next look)".strip()
         return typed
     if screenact.text_landed(text, field_text):
         typed.detail = f"{typed.detail} (checked: the text is in the field)".strip()
@@ -2427,6 +2524,11 @@ def run(
     screens_seen: list = []  # (step, window title, coarse grid)
     last_window: tuple = ("", "")  # (app, title) looked at last step
     timing: dict = {}  # phase -> seconds, over the run
+    pending: list[FollowUp] = []  # decided, not done yet
+    place: tuple = ()  # the window they were decided for
+    went_well = False  # the last action did what can be measured
+    finishing: Optional[Step] = None  # the task should be done after these
+    may_finish = True  # until the check has disagreed once
 
     def spent_on(phase: str, since: float) -> float:
         took = time.monotonic() - since
@@ -2568,7 +2670,7 @@ def run(
                         f" The {role} {label!r} is now "
                         f"{'checked' if now_el.checked else 'not checked'}."
                     )
-            toggled = None
+            boxed, toggled = toggled is not None, None
             pictures = [frame.jpeg] + ([zoom_view.jpeg] if zoom_view else [])
             # Been here before? Going back and forth between two screens is how
             # a long task gets lost; coming back on purpose (the next item of a
@@ -2589,6 +2691,57 @@ def run(
                         break
             screens_seen.append((number, view.title, frame.grid))
             del screens_seen[:-40]
+            looked = spent_on("look", t_look)
+            # -- the next action of the last decision? -----------------------
+            #     Only while everything is as the model saw it: the same window
+            #     in the same place, and the last action measured and in order.
+            #     The action then goes through every check below like any other.
+            well, went_well = went_well and not (boxed and flipped is None), False
+            queued: Optional[Step] = None
+            if pending:
+                if well and place == (view.app, view.pid, view.window_rect):
+                    queued = take_up(pending[0], controls)
+                if queued is not None:
+                    pending = pending[1:]
+                else:
+                    left = "; ".join(describe(one.step) for one in pending)
+                    if history:
+                        history[-1] += f" | NOT done after it, look again: {left}"
+                    pending, finishing = [], None
+            if finishing is not None and queued is None:
+                # The model expected the task to be finished now. Asking it to
+                # say so again is a request that adds nothing: the independent
+                # check decides, and when it says no the model goes on.
+                expected, finishing = finishing, None
+                if well:
+                    t_check = time.monotonic()
+                    verdict = judge_done(
+                        hooks,
+                        goal,
+                        expected,
+                        view,
+                        frame,
+                        notes,
+                        count,
+                        actions=done_lines,
+                    )
+                    spent_on("check", t_check)
+                    if verdict is not None and verdict[0]:
+                        return result(
+                            DONE,
+                            f"{expected.now or 'the task is done'} "
+                            f"(seen by the check of the screen)",
+                            number,
+                        )
+                    if verdict is not None:
+                        may_finish = False
+                        history[-1] += (
+                            f" | an independent check of the screen says the task "
+                            f"is not finished yet: {verdict[1]}"
+                        )
+                    if stopped():
+                        return result(STOPPED, "the user asked me to stop", number - 1)
+
             long_task = len(history) > HISTORY_SHOWN
             prompt = build_prompt(
                 goal,
@@ -2609,7 +2762,6 @@ def run(
                 revisit=revisit,
             )
             zoom_view, zoom_label = None, ""
-            looked = spent_on("look", t_look)
 
             # -- decide ----------------------------------------------------
             # THINK WHEN IT MATTERS
@@ -2627,10 +2779,10 @@ def run(
                 or last_change >= NEW_SCREEN
                 or bool(history and any(mark in history[-1] for mark in TROUBLE))
             )
-            step: Optional[Step] = None
+            step: Optional[Step] = queued
             problem = ""
             t_decide = time.monotonic()
-            for attempt_no in range(2):
+            for attempt_no in range(0 if queued is not None else 2):
                 if stopped():
                     return result(STOPPED, "the user asked me to stop", number - 1)
                 count()
@@ -2675,7 +2827,7 @@ def run(
             unusable = 0
 
             # -- the previous action, judged by this look ------------------
-            if awaiting_check and history:
+            if awaiting_check and history and queued is None:
                 verdict = {True: "worked", False: "DID NOT WORK", None: "not judged"}[
                     step.last_ok
                 ]
@@ -2725,6 +2877,16 @@ def run(
                         moved_past.append(current_now)
                         del moved_past[:-MOVED_PAST_MAX]
                 current_now = step.now
+
+            if queued is None and step.status == IN_PROGRESS:
+                # A question about every step, or a lesson, goes step by step.
+                if not (confirm_every_step or show_me):
+                    pending = follow_ups(step, controls)
+                    place = (view.app, view.pid, view.window_rect)
+                if len(pending) < len(step.then):
+                    step.finishes = False  # not all of it will be done
+                if step.finishes and may_finish and step.action not in _LOOK_ONLY:
+                    finishing = step
 
             # -- the end of the run? ---------------------------------------
             if step.status == DONE:
@@ -3418,6 +3580,12 @@ def run(
             )
             if outcome.ok and step.action != "wait":
                 awaiting_check = True
+                went_well = (
+                    settled is not None
+                    and settled.still
+                    and settled.changed < NEW_SCREEN
+                    and UNREAD not in (outcome.detail or "")
+                )
                 last_done_line, last_attempt = line, attempt
                 last_moved_page = scrolled
                 last_change = settled.changed if settled is not None else 0.0

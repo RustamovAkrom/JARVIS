@@ -343,3 +343,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Own words.** Three recordings become rows of numbers; what is heard is compared with them, faster or slower. Measured with two synthetic voices: the same words were up to 0.087 away, other words of the same voice 0.099 and more; five minutes of other speech woke it not once; the limit is 0.095 to 0.11. No sound is kept, and the numbers stay in the profile (`wake_word/own_words.npz`).
 **Settings.** `wake_words` and `wake_sleep_seconds` are new and optional; older versions ignore them.
 **Limits.** Not tried with real people and rooms. Anybody who says the words wakes JARVIS: it is no protection.
+
+## ADR-043: The screen agent does several safe actions from one request. Accepted
+
+**Reopens.** A part of ADR-017, which ADR-020 had set aside; the owner asked for it on 2026-12-28 after a measurement. The agent and its loop stay the same.
+**Decision.** The model may send more actions along (`then`, at most six): typing into a field without Enter, setting a slider, clicking a checkbox or a radio button, each named by the id of a control the system lists. Everything else, buttons, links and keys above all, is decided from a new look at the screen.
+**Checks.** Each action is aimed again in a new list of controls and goes through every check of a single action: permission, secrets, card numbers, programs of the administrator. The rest is dropped, and the model told which, when the window changed or moved, the control is gone or not certain, the text could not be read back, a box did not change, or the screen is still moving.
+**The end.** With `finishes` the independent check of the screen follows at once. Only its clear yes ends the task; after a no the model has to say itself when it is done.
+**Step by step as before** when every step is asked about, and when the person wants to be shown how.
