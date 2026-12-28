@@ -240,8 +240,11 @@ def test_from_the_microphone_to_the_model(monkeypatch):
 
     monkeypatch.setattr(main, "TalkingOver", Over)
     monkeypatch.setattr(main, "get_talk_over", lambda: True)
-    monkeypatch.setattr(main.sd, "RawOutputStream", Speaker)
-    monkeypatch.setattr(main.sd, "InputStream", Mic)
+    # Without PortAudio the real library cannot even be loaded, and loading the
+    # plugins anew would leave other tests with an old copy of them.
+    devices = SimpleNamespace(RawOutputStream=Speaker, InputStream=Mic)
+    monkeypatch.setattr(main, "sd", devices)
+    monkeypatch.setattr(main, "get_plugins_subsystem_enabled", lambda: False)
     monkeypatch.setattr(main.audio_devices, "resolve", lambda *_: None)
     monkeypatch.setattr("core.situation._sources", {})
     core = main.JarvisLive(Ui())
