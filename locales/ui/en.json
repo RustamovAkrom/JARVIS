@@ -1797,6 +1797,8 @@
     "I heard the words fewer than three times. Try again, with a pause after each.": "I heard the words fewer than three times. Try again, with a pause after each.",
     "The three times sounded too different. Say the same words in the same way.": "The three times sounded too different. Say the same words in the same way.",
     "The downloaded file is damaged. Try again.": "The downloaded file is damaged. Try again.",
-    "The listening model could not be downloaded. Check the internet.": "The listening model could not be downloaded. Check the internet."
+    "The listening model could not be downloaded. Check the internet.": "The listening model could not be downloaded. Check the internet.",
+    "A file with this name is already there. It goes to the Recycle Bin.": "A file with this name is already there. It goes to the Recycle Bin.",
+    "They can be put back by asking JARVIS to undo it.": "They can be put back by asking JARVIS to undo it."
   }
 }

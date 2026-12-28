@@ -452,6 +452,11 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
             t("Move {target} to Trash?", target=target),
             t("JARVIS asks this every time, also with full access."),
         )
+    if name == "file_controller" and action == "organize_desktop":
+        return (
+            t("Sort the files on the desktop into folders") + "?",
+            t("They can be put back by asking JARVIS to undo it."),
+        )
     if name == "send_message":
         recipient = _clip(args.get("receiver") or "the selected recipient", 80)
         platform = _clip(args.get("platform") or "messaging app", 40)
@@ -675,7 +680,7 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
     high_impact = (
         name in ("send_message", "dev_agent")
         or (name == "computer_control" and action == "close_app")
-        or (name == "file_controller" and action == "delete")
+        or (name == "file_controller" and action in ("delete", "organize_desktop"))
     )
     asked_at_this_level = policy["access_level"] == "ask" and (
         name not in ("workspace_files", "send_message")

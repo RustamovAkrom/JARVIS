@@ -1797,6 +1797,8 @@
     "I heard the words fewer than three times. Try again, with a pause after each.": "Я услышал слова меньше трёх раз. Попробуйте снова, с паузой после каждого.",
     "The three times sounded too different. Say the same words in the same way.": "Три раза прозвучали слишком по-разному. Скажите те же слова одинаково.",
     "The downloaded file is damaged. Try again.": "Скачанный файл повреждён. Попробуйте снова.",
-    "The listening model could not be downloaded. Check the internet.": "Модель для слуха не скачалась. Проверьте интернет."
+    "The listening model could not be downloaded. Check the internet.": "Модель для слуха не скачалась. Проверьте интернет.",
+    "A file with this name is already there. It goes to the Recycle Bin.": "Файл с таким именем там уже есть. Он попадёт в корзину.",
+    "They can be put back by asking JARVIS to undo it.": "Их можно вернуть: попросите JARVIS отменить это."
   }
 }

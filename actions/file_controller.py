@@ -1,6 +1,8 @@
 import os
 import shutil
 import platform
+import time
+from collections import deque
 from pathlib import Path
 from datetime import datetime
 
@@ -19,6 +21,11 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 # Above this size it does not — a 200 MB log would sit in RAM for the rest of
 # the session to protect an edit nobody is going to take back.
 _UNDO_CONTENT_LIMIT = 1_000_000
+
+# A search looks for so long, and says so when that was not enough.
+_SEARCH_SECONDS = 10.0
+# Full of files nobody made by hand, so they are looked through last.
+_LAST_TO_SEARCH = {"appdata", "node_modules", "__pycache__", "site-packages"}
 
 
 def _undo_move(src: Path, dst: Path):
@@ -57,7 +64,7 @@ def _undo_create(target: Path):
     return _fn
 
 
-def _undo_write(target: Path, previous: str | None):
+def _undo_write(target: Path, previous: bytes | None):
     """Reverse of a write: restore the old contents, or remove a file that did
     not exist before the write created it."""
 
@@ -68,7 +75,7 @@ def _undo_write(target: Path, previous: str | None):
                 return f"Removed '{target.name}' — it did not exist before."
             return f"'{target.name}' is already gone."
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(previous, encoding="utf-8")
+        target.write_bytes(previous)
         return f"Restored the previous contents of '{target.name}'."
 
     return _fn
@@ -88,20 +95,41 @@ def _restore_from_trash(original: Path) -> str:
 
             shell = win32com.client.Dispatch("Shell.Application")
             bin_folder = shell.NameSpace(10)  # ssfBITBUCKET
+            found = []
             for item in bin_folder.Items():
                 if (
                     str(bin_folder.GetDetailsOf(item, 1)).strip().lower()
                     == str(original.parent).strip().lower()
                 ):
-                    if str(item.Name).strip().lower() == original.name.strip().lower():
-                        item.InvokeVerb("UNDELETE")
-                        return f"'{original.name}' restored from the Recycle Bin."
+                    name = str(item.Name).strip().lower()
+                    # Explorer may be set to hide the extension here too.
+                    ending = Path(str(item.Path)).suffix.lower()
+                    if original.name.lower() in (name, name + ending):
+                        when = item.ExtendedProperty("System.Recycle.DateDeleted")
+                        found.append((str(when or ""), item))
+            if found:
+                # An earlier file of this name may be there as well.
+                max(found, key=lambda one: one[0])[1].InvokeVerb("UNDELETE")
+                if original.exists():
+                    return f"'{original.name}' restored from the Recycle Bin."
         except Exception as e:
             print(f"[file] Recycle Bin restore failed: {e}")
     return (
         f"'{original.name}' is in the Recycle Bin — I could not pull it back "
         f"automatically, but it is there and can be restored by hand."
     )
+
+
+def _and_the_old_one(undo, place: Path):
+    """The undo of a change that also replaced a file: that one returns too."""
+
+    def _fn():
+        done = undo()
+        if place.exists():
+            return done
+        return f"{done} {_restore_from_trash(place)}"
+
+    return _fn
 
 
 _SAFE_ROOTS: list[Path] = [
@@ -255,20 +283,11 @@ def create_file(path: str, name: str = "", content: str = "") -> str:
         target = (base / name) if name else base
         if not _is_safe_path(target):
             return f"Access denied: {target}"
+        if target.exists():
+            return write_file(path, name=name, content=content)
         target.parent.mkdir(parents=True, exist_ok=True)
-        existed = target.exists()
-        previous = None
-        if existed:
-            try:
-                previous = target.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                previous = None
         target.write_text(content, encoding="utf-8")
-        push_undo(
-            f"created {target.name}",
-            _undo_write(target, previous) if existed else _undo_create(target),
-            destructive=True,
-        )
+        push_undo(f"created {target.name}", _undo_create(target), destructive=True)
         return f"File created: {target.name}"
     except Exception as e:
         return f"Could not create file: {e}"
@@ -328,6 +347,43 @@ def delete_file(path: str, name: str = "") -> str:
         return f"Could not delete: {e}"
 
 
+def _taken(src: Path, dst: Path) -> str:
+    """Why nothing may be put at `dst`, "" when a file there may be replaced."""
+    if dst.exists() and src.resolve() == dst.resolve():
+        return f"'{src.name}' is already there. Nothing was changed."
+    if src.is_dir() and dst.resolve().is_relative_to(src.resolve()):
+        return f"'{src.name}' cannot be put into itself. Nothing was changed."
+    if dst.exists() and (dst.is_dir() or src.is_dir()):
+        return f"'{dst.name}' already exists in {dst.parent.name}/. Nothing was changed."
+    return ""
+
+
+def _ask_to_replace(dst: Path, action: str, source: Path, put) -> str:
+    """Another file is there already. A person decides, and it is kept."""
+    from core import confirm
+    from core.i18n import t
+
+    def run() -> str:
+        if problem := _taken(source, dst):
+            return problem
+        if dst.exists():
+            kept = _safe_trash(dst)
+            if not kept.startswith("Moved to Trash"):
+                return f"Nothing was changed. {kept}"
+        return put()
+
+    return confirm.request(
+        key=f"file_controller.replace:{dst}",
+        title=t("Replace {name}?", name=dst.name),
+        detail=f"{dst}\n"
+        + t("A file with this name is already there. It goes to the Recycle Bin."),
+        run=run,
+        risk=confirm.Risk.DESTRUCTIVE,
+        action=f"file_controller.{action}",
+        args={"path": str(source), "destination": str(dst)},
+    )
+
+
 def move_file(path: str, name: str = "", destination: str = "") -> str:
     try:
         base = _resolve_path(path)
@@ -346,14 +402,23 @@ def move_file(path: str, name: str = "", destination: str = "") -> str:
         if dst.is_dir():
             dst = dst / src.name
 
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        origin = src.resolve()
-        shutil.move(str(src), str(dst))
-        push_undo(
-            f"moved {origin.name} to {dst.parent.name}/",
-            _undo_move(origin, dst.resolve()),
-        )
-        return f"Moved: {src.name} → {dst.parent.name}/"
+        if problem := _taken(src, dst):
+            return problem
+
+        def move(replaced: bool = False) -> str:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            origin = src.resolve()
+            shutil.move(str(src), str(dst))
+            back = _undo_move(origin, dst.resolve())
+            push_undo(
+                f"moved {origin.name} to {dst.parent.name}/",
+                _and_the_old_one(back, dst.resolve()) if replaced else back,
+            )
+            return f"Moved: {src.name} → {dst.parent.name}/"
+
+        if dst.exists():
+            return _ask_to_replace(dst, "move", src, lambda: move(True))
+        return move()
 
     except Exception as e:
         return f"Could not move: {e}"
@@ -377,30 +442,38 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
         if dst.is_dir():
             dst = dst / src.name
 
-        dst.parent.mkdir(parents=True, exist_ok=True)
+        if problem := _taken(src, dst):
+            return problem
 
-        if src.is_dir():
-            shutil.copytree(str(src), str(dst))
-        else:
-            shutil.copy2(str(src), str(dst))
-
-        # The undo for a copy is deleting the copy — never the original.
-        _copy = dst.resolve()
-
-        def _undo_copy():
-            if not _copy.exists():
-                return f"The copy '{_copy.name}' is already gone."
-            if _copy.is_dir():
-                shutil.rmtree(_copy)
+        def copy(replaced: bool = False) -> str:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.is_dir():
+                shutil.copytree(str(src), str(dst))
             else:
-                _copy.unlink()
-            return f"Removed the copy in {_copy.parent.name}/."
+                shutil.copy2(str(src), str(dst))
 
-        push_undo(
-            f"copied {src.name} to {dst.parent.name}/", _undo_copy, destructive=True
-        )
+            # The undo for a copy is deleting the copy — never the original.
+            _copy = dst.resolve()
 
-        return f"Copied: {src.name} → {dst.parent.name}/"
+            def _undo_copy():
+                if not _copy.exists():
+                    return f"The copy '{_copy.name}' is already gone."
+                if _copy.is_dir():
+                    shutil.rmtree(_copy)
+                else:
+                    _copy.unlink()
+                return f"Removed the copy in {_copy.parent.name}/."
+
+            push_undo(
+                f"copied {src.name} to {dst.parent.name}/",
+                _and_the_old_one(_undo_copy, _copy) if replaced else _undo_copy,
+                destructive=True,
+            )
+            return f"Copied: {src.name} → {dst.parent.name}/"
+
+        if dst.exists():
+            return _ask_to_replace(dst, "copy", src, lambda: copy(True))
+        return copy()
 
     except Exception as e:
         return f"Could not copy: {e}"
@@ -467,16 +540,16 @@ def write_file(
 
         # Snapshot before writing. None means "did not exist", which is a
         # different undo (delete it) from "existed and had this in it".
-        previous: str | None = None
+        previous: bytes | None = None
         undoable = True
         if target.exists():
             try:
                 if target.stat().st_size > _UNDO_CONTENT_LIMIT:
                     undoable = False  # too large to hold in memory
                 else:
-                    previous = target.read_text(encoding="utf-8", errors="ignore")
+                    previous = target.read_bytes()
             except Exception:
-                undoable = False  # binary, locked, unreadable
+                undoable = False  # locked, unreadable
 
         mode = "a" if append else "w"
 
@@ -531,32 +604,58 @@ def find_files(
         if not search_path.exists():
             return f"Search path not found: {path}"
 
+        extension = extension.strip().lower()
+        if extension and not extension.startswith("."):
+            extension = f".{extension}"
         results = []
-        dir_count = 0
-        max_dirs = 500  # performance + safety limit
-
-        for item in search_path.rglob("*"):
-            if item.is_dir():
-                dir_count += 1
-                if dir_count > max_dirs:
-                    break
-                continue
-            if not item.is_file():
-                continue
-            if extension and item.suffix.lower() != extension.lower():
-                continue
-            if name and name.lower() not in item.name.lower():
-                continue
-            size = _format_size(item.stat().st_size)
-            results.append(f"📄 {item.name} ({size}) — {item.parent}")
-            if len(results) >= max_results:
+        until = time.monotonic() + _SEARCH_SECONDS
+        # The folders nearest to the start first, the ones of programs last.
+        folders, later = deque([search_path]), deque()
+        while (folders or later) and len(results) < max_results:
+            if time.monotonic() > until:
                 break
+            folder = (folders or later).popleft()
+            try:
+                items = list(os.scandir(folder))
+            except OSError:
+                continue  # not ours to read
+            for item in items:
+                try:
+                    if item.is_dir(follow_symlinks=False):
+                        if item.is_junction():
+                            continue  # another name of a folder, or a circle
+                        low = item.name.lower()
+                        hidden = low.startswith(".") or low in _LAST_TO_SEARCH
+                        (later if hidden else folders).append(item.path)
+                        continue
+                    if not item.is_file():
+                        continue
+                    if extension and Path(item.name).suffix.lower() != extension:
+                        continue
+                    if name and name.lower() not in item.name.lower():
+                        continue
+                    size = _format_size(item.stat().st_size)
+                except OSError:
+                    continue
+                results.append(f"📄 {item.name} ({size}) — {Path(item.path).parent}")
+                if len(results) >= max_results:
+                    break
 
+        unfinished = ""
+        if (folders or later) and len(results) < max_results:
+            unfinished = (
+                f"The search was stopped after {_SEARCH_SECONDS:.0f} seconds and did "
+                f"not reach every folder. Say so, and offer to search in a narrower "
+                f"folder."
+            )
         if not results:
             query = name or extension or "files"
+            if unfinished:
+                return f"No {query} found so far in {search_path.name}/. {unfinished}"
             return f"No {query} found in {search_path.name}/"
 
-        return f"Found {len(results)} file(s):\n" + "\n".join(results)
+        found = f"Found {len(results)} file(s):\n" + "\n".join(results)
+        return f"{found}\n{unfinished}" if unfinished else found
 
     except Exception as e:
         return f"Search error: {e}"
@@ -861,6 +960,10 @@ TOOL = {
             "content": {
                 "type": "STRING",
                 "description": "Content for create_file/write",
+            },
+            "append": {
+                "type": "BOOLEAN",
+                "description": "For write: add to the end instead of replacing",
             },
             "name": {"type": "STRING", "description": "File name to search for"},
             "extension": {
