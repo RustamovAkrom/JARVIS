@@ -123,6 +123,8 @@ Defects found and fixed in Phase 2:
 | B94 | The wake word could not be switched on in any installed JARVIS: its package was not in the installer, and only a hint to "install an updated release" appeared. Where a folder of the old package was left, it counted as installed and failed later | The models run on onnxruntime, which was always included; they are fetched and checked when it is switched on; `test_wake_word.py`. Tried with synthetic voices, not yet with a real microphone |
 | B95 | A failed wake word left JARVIS asleep and deaf without a word | It stays awake and says why; `test_wake_state.py` |
 | B96 | Every new connection to the model put JARVIS back to sleep in the middle of a talk, and typing to it asleep was refused | Only the start puts it to sleep; typing wakes it |
+| B97 | After scrolling a list of plain rows the screen agent tells the model that "the view did not move" and not to scroll there again, although it moved: too few of the coarse cells change | **Open.** Found by `tools/benchmarks/screen_agent.py` |
+| B98 | A list row scrolled half out of view hides the control it overlaps from the list of controls: a slider above the list was gone. Seen in a Qt window | **Open.** Found by the same benchmark |
 
 **Which profiles take over older data**
 

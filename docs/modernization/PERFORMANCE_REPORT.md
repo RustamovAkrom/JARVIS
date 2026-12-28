@@ -47,6 +47,34 @@ The last row is not a result about accuracy: the two failed rounds were refused 
 
 Not measured: Russian and Uzbek speech, a real microphone, `gemini-live-duplex-1`, reading elements from real applications, and action to visual check.
 
+## Screen agent
+
+2026-12-28, `tools/benchmarks/screen_agent.py`, Windows 11. The real agent with real screenshots, control lists, mouse and keyboard in a window of the benchmark. **The model is a stand-in** that never errs and answers in the median times of the section above (1.08 s with a picture, 0.65 s without), so requests and seconds are the best case. "Own" is the time without the model. Medians of the runs that were not disturbed.
+
+| Task | Total | Own | Requests | Runs |
+| --- | --- | --- | --- | --- |
+| Press a button | 6.9 s | 1.9 s | 5 | 3 |
+| One field and save | 9.4 s | 3.4 s | 6 | 3 |
+| A form of five parts | 18.0 s | 8.7 s | 9 | 1 |
+| Wait 3 s for loading, then open | 11.4 s | 4.3 s | 7 | 2 |
+| Scroll to the last of 60 rows and choose it | 16.1 s | 6.8 s | 9 | 3 |
+| Set a slider | 7.1 s | 2.2 s | 5 | 3 |
+| Press a button that is only drawn | 8.0 s | 2.0 s | 6 | 3 |
+| Press a button, something moves beside it | 10.0 s | 5.0 s | 5 | 3 |
+| The form, something moves beside it | 33.5 s | 24.2 s | 9 | 3 |
+
+Three more runs ended at once because another program was in front. An earlier pass gave 19.0 s for the form.
+
+Where it goes:
+
+1. **Movement elsewhere.** `settle` watches the whole monitor, so a video or a chat beside the window makes every action wait the full 4 s: 20 of the 24 s of the form.
+2. **One action per request.** The form takes six decisions, one for each part and one to say it is done.
+3. **Four requests around the work:** one before it (is a secret needed), one to say it is done, two to check that. They are most of a one-click task. The checks are there for a reason; only their cost is in question.
+
+Targets *(proposed)*: movement elsewhere adds no more than 1 s to the form; the form takes at most 5 requests; opening a program, scrolling and stopping need none.
+
+Not measured: real answers of a model and its mistakes, the longer thinking at the first step, other programs, macOS and Linux.
+
 ## Bottlenecks
 
 1. **Idle painting.** A 10-second idle profile attributes most interface work to the animated orb: 220 paints, about 77,000 ellipses, 2.2 s of `paintEvent` time (profiler overhead included). Pause it when hidden, lower the idle rate, cache sprites. Longer term, use the GPU in the Rust interface.
