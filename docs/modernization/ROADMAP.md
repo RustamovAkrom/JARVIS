@@ -65,7 +65,7 @@ Exit, on real Windows, macOS and Linux desktops:
 
 ## Now: the old functions in the new window
 
-The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control wait.
+The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control waited until 2026-12-28; see "Fast control" below.
 
 - [x] The orb and every panel can be moved and come back to their place. On Windows this was marked done too early: pulling did nothing until B30 was repaired
 - [x] Live panels opened and closed by voice: system, weather, battery
@@ -96,6 +96,43 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 - [x] Work handed to another assistant, in its program or on its page (ADR-032). Not tried yet: on a real page
 - [x] Icon beside the clock and working in the background, on Windows (ADR-033)
+
+## Fast control and talking over JARVIS. Next
+
+The owner's order of 2026-12-28, which replaces "no Skydive-like mode for now". Sources read that day: OpenAI's announcement of Skydive, FlashCUA (Carnegie Mellon), Google's documentation of the Live and Decisions APIs. Speed is described only with our own measurements.
+
+What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measurement); JARVIS 1.08 s for one decision from a picture and 0.65 s from a list of controls, plus what is around it.
+
+**Part 1. Talking over JARVIS**
+
+- [ ] The microphone listens while JARVIS speaks; a person's voice stops him, his own voice from the speakers does not. Tried with the owner's speakers and headphones; can be switched off
+- [ ] A cough or a short "yes, go on" does not end the answer
+- [ ] New words change the running screen task: carry on, change, wait or stop. What was typed into a confirmation is never changed by voice
+- [ ] Mouse or keyboard used by the person pauses the task
+
+**Part 2. A faster decision**
+
+- [ ] The list of controls as text where the application names them; the picture where it does not, when the list is not enough, and for the final check. Chosen for each step; no application or site is left out
+- [ ] Gemini Decision 2 tried for "which control" and "is it done". Used only if it is faster than today's model and not less right
+- [ ] Only the changed part of the picture, a warm connection, a short form for actions
+
+**Part 3. Without pauses**
+
+- [ ] The next picture is taken and sent while the action before it runs
+- [ ] Text is typed while the model is still writing it
+- [ ] The first safe step begins while the person is still speaking
+
+**Part 4. Live screen, switched on by the person**
+
+- [ ] A visible session in which the voice model sees the screen (Google takes one picture a second), with its limit shown
+- [ ] Drawing over the screen: outline a control, "show me where"
+
+**Part 5. From other assistants**
+
+- [ ] A sequence shown once becomes a skill, offered by JARVIS and kept only after the person agrees
+- [ ] Morning summary and watching what the person asked to watch, silent in quiet hours
+
+To be discussed first, not started: simple commands without a model.
 
 ## Phase 4: Redesigned interface
 
