@@ -116,6 +116,8 @@ gpui_kit::assets::icon_assets!(
         Magnet,
         Mail,
         MapPin,
+        MessageSquare,
+        MessageSquareDot,
         MessagesSquare,
         MicOff,
         Microscope,
@@ -128,6 +130,7 @@ gpui_kit::assets::icon_assets!(
         Network,
         NotebookPen,
         OctagonX,
+        PanelTop,
         Paperclip,
         Pause,
         PenLine,
@@ -193,6 +196,29 @@ impl AssetSource for Icons {
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         gpui_kit::assets::Assets.list(path)
     }
+}
+
+/// Also those that nobody added to the list below: a button without its icon
+/// cannot be seen.
+#[cfg(test)]
+#[core::prelude::v1::test]
+fn every_icon_in_the_source_exists() {
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut seen = 0;
+    for file in std::fs::read_dir(source).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        for rest in text.split("\"icons/").skip(1) {
+            let Some((name, _)) = rest.split_once(".svg\"") else {
+                continue;
+            };
+            if name.len() < 40 && !name.contains(['{', '"']) {
+                let path = format!("icons/{name}.svg");
+                assert!(Icons.load(&path).unwrap().is_some(), "{path}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
 }
 
 #[cfg(test)]

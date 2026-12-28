@@ -79,6 +79,10 @@ words! {
     OnlyOn: "Working", "Работают", "Ishlayotgan";
     OnlyOff: "Not in use", "Не используются", "Ishlatilmayotgan";
     GiveFile: "Give JARVIS a file", "Дать JARVIS файл", "JARVISga fayl berish";
+    ToChat: "Chat: show the conversation", "Чат: показать разговор", "Chat: suhbatni koʻrsatish";
+    ToChatNew: "Chat: there is a new written answer", "Чат: есть новый письменный ответ", "Chat: yangi yozma javob bor";
+    ToAgent: "Agent: only the orb and the buttons", "Агент: только сфера и кнопки", "Agent: faqat sfera va tugmalar";
+    ChatEmpty: "The conversation will be here.", "Разговор появится здесь.", "Suhbat shu yerda koʻrinadi.";
     More: "More", "Ещё", "Yana";
     Plugins: "Plugins", "Плагины", "Plaginlar";
     ArrangeShort: "Arrange", "Разложить", "Joylash";

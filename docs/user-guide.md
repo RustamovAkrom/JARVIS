@@ -44,8 +44,15 @@ Its face shows what it is doing.
 - **Press it** once to turn the microphone off and on, or to wake it. **Press it twice** to open the window.
 - **Drop a file on it**, or press the paper clip in the window. Then say what to do with the file.
 - **Pull it** to any place on the screen. It stays there. At first the panel hangs in the middle of the upper edge; near that edge it takes hold again.
-- **`Esc`** stops an answer, then clears it, then folds the window into the drop.
+- **`Esc`** stops an answer, then hides a message, then folds the window into the drop.
 - **The icon beside the clock** calls JARVIS back, silences it, stops everything, opens the settings or the tour, and closes it.
+
+### Agent or chat
+
+The button with the speech bubble in the panel turns between two looks. JARVIS remembers your choice.
+
+- **Agent**, at first: only the drop, the line to type in and the buttons. Answers are spoken, not shown. Questions that need your approval and failures still appear. When an answer could not be spoken, the speech bubble gets a dot.
+- **Chat**: the conversation as a small window that grows with what is said and then scrolls. All conversations are under **More → Chats and tasks**.
 
 ### Ways to talk
 
