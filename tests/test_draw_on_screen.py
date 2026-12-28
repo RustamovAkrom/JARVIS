@@ -41,7 +41,8 @@ def test_words_are_written_in_the_middle_of_the_screen(screen):
     assert "done" in screen.call(action="write", text="Salom")
     ((place, (mark,), seconds),) = screen.drawn
     assert place == (-1920, 0, 0, 1000) and seconds == tool.SECONDS
-    assert (mark["kind"], mark["text"], mark["size"]) == ("text", "Salom", "large")
+    assert (mark["kind"], mark["text"]) == ("text", "Salom")
+    assert (mark["size"], mark["color"]) == ("normal", "white"), "calm unless asked"
     assert (mark["left"] + mark["right"], mark["top"] + mark["bottom"]) == (1920, 1000)
 
 

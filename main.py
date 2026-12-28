@@ -2214,7 +2214,8 @@ class JarvisLive:
     def _tell_approved_result(self, name: str, result) -> None:
         """The model asked before the approval and got only "pending", so it has
         to be told what came of it."""
-        if name in tool_policy.COMPUTER_TOOLS:
+        failed = str(result).startswith(tool_gateway.NOT_DONE)
+        if name in tool_policy.COMPUTER_TOOLS and not failed:
             return  # visible on the screen itself
         self.speak(
             f"[APPROVED TOOL RESULT: {name}] The user approved this call. Tell "

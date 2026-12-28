@@ -128,6 +128,7 @@ Defects found and fixed in Phase 2:
 | B99 | The guard that was to tell a person's voice from the echo of JARVIS noticed none of ten phrases on loudspeakers, and it had no tests. It was used for the moment after an answer, so a quick reply could be lost | Replaced by `core/barge_in.py` (ADR-044); `test_barge_in.py` |
 | B100 | A piece of sound of one sample stopped the playback and opened the speaker anew, in the middle of an answer | Such a piece is left out, and a failure of the listener stays with it; `test_barge_in.py` |
 | B101 | The build guide, and the live camera in the Qt window and on the stage, asked the camera in a way it no longer knows, and failed every time | They use `Camera.read()` and the chosen camera; `test_camera_users.py` runs all three with the real `Camera` |
+| B102 | After a call of a connected app was confirmed, JARVIS fell silent: it ran, but its result went only to the activity log | The result, or why nothing was done, is told to the model that asked, for every tool that asks from within another one; `tests/test_approved_results.py` |
 
 **Which profiles take over older data**
 

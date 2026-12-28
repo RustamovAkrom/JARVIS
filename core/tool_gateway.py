@@ -96,13 +96,33 @@ class Answer:
 class Permit:
     """One run of one tool with exactly these arguments. Made by the gateway."""
 
-    __slots__ = ("active", "args", "caller", "claimed", "digest", "gateway", "tool")
+    __slots__ = (
+        "active",
+        "approved",
+        "args",
+        "caller",
+        "claimed",
+        "digest",
+        "gateway",
+        "tool",
+    )
 
-    def __init__(self, gateway: ToolGateway, tool: Tool, args: dict, caller: Caller):
+    def __init__(
+        self,
+        gateway: ToolGateway,
+        tool: Tool,
+        args: dict,
+        caller: Caller,
+        approved: Callable[[Any], None] | None = None,
+    ):
         self.gateway, self.tool, self.args, self.caller = gateway, tool, args, caller
+        self.approved = approved
         self.digest = _digest(tool.name, args)
         self.active = self.claimed = False
 
+
+# How the news of an approved call begins when nothing came of it.
+NOT_DONE = "It was not done:"
 
 _current: ContextVar[Permit | None] = ContextVar("tool_permit", default=None)
 
@@ -136,8 +156,13 @@ class ToolGateway:
         *,
         approved: Callable[[Any], None] | None = None,
     ) -> Permit | Answer:
-        """``approved(result)`` hears what came of a call that had to wait."""
+        """``approved(result)`` hears what came of a call that had to wait, also
+        when that is a failure. A tool that asks from within another one, as those
+        of connected apps do, tells whoever asked for the outer one."""
         name = str(name or "")
+        outer = _active()
+        if approved is None and outer is not None:
+            approved = outer.approved
         tool = self._find(name)
         if tool is None or tool.name != name:
             _record("unknown", name if name.isidentifier() else "?", caller)
@@ -157,7 +182,7 @@ class ToolGateway:
                 DENY, f"'{name}' needs a person's confirmation, which is not possible"
             )
         if decision.outcome == ALLOW:
-            return self._issue(tool, args, caller)
+            return self._issue(tool, args, caller, approved)
         if (
             decision.outcome == ASK
             and caller.channel != "telegram"
@@ -165,10 +190,14 @@ class ToolGateway:
             and trust.active(decision.trust, caller.session)
         ):
             _record("trusted", tool, caller, args)
-            return self._issue(tool, args, caller)
+            return self._issue(tool, args, caller, approved)
         if decision.outcome != ASK:
             _record("denied", tool, caller, args)
             return Answer(DENIED, decision.message)
+
+        def tell(result: Any) -> None:
+            if approved is not None:
+                approved(result)
 
         def run() -> Any:
             # The approval answers the question that was asked. It does not
@@ -188,10 +217,14 @@ class ToolGateway:
                     )
             if reason:
                 _record("denied", tool, caller, args)
+                tell(f"{NOT_DONE} {reason}")
                 return f"Action cancelled: {reason}"
-            result = self.execute(self._issue(tool, args, caller))
-            if approved is not None:
-                approved(result)
+            try:
+                result = self.execute(self._issue(tool, args, caller, approved))
+            except Exception as error:
+                tell(f"{NOT_DONE} {error}")
+                raise
+            tell(result)
             return result or "Done."
 
         text = confirm.request(
@@ -223,8 +256,14 @@ class ToolGateway:
             "the action was not performed.",
         )
 
-    def _issue(self, tool: Tool, args: dict, caller: Caller) -> Permit:
-        permit = Permit(self, tool, args, caller)
+    def _issue(
+        self,
+        tool: Tool,
+        args: dict,
+        caller: Caller,
+        approved: Callable[[Any], None] | None,
+    ) -> Permit:
+        permit = Permit(self, tool, args, caller, approved)
         with self._lock:
             self._issued.add(permit)
         return permit
@@ -330,7 +369,7 @@ def nested(name: str, args: Any) -> Any:
     if reason:
         _record("denied", tool, outer.caller, args, by=outer.tool.name)
         raise Refused(Answer(DENIED, reason))
-    return gateway.execute(gateway._issue(tool, args, outer.caller))
+    return gateway.execute(gateway._issue(tool, args, outer.caller, outer.approved))
 
 
 class Lease:

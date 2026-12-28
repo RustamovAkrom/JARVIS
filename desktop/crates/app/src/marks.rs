@@ -15,8 +15,9 @@ use crate::style::{floating, next_picture};
 const DRAWS: f32 = 0.55;
 /// Between what is pointed at and the line around it.
 const AIR: f32 = 7.0;
-const ARROW: f32 = 130.0;
-const NOTE: f32 = 420.0;
+const ARROW: f32 = 84.0;
+/// The room between the words and the edge of their card.
+const PAD: (f32, f32) = (14.0, 9.0);
 
 pub struct Marks {
     marks: Vec<(ScreenMark, Instant)>,
@@ -85,30 +86,31 @@ pub fn open(area: Area, cx: &mut App) -> Entity<Marks> {
     view
 }
 
-fn color(color: MarkColor) -> Hsla {
-    rgb(match color {
-        MarkColor::Red => 0xff3b3b,
-        MarkColor::Orange => 0xff9a2e,
-        MarkColor::Yellow => 0xffe14a,
-        MarkColor::Green => 0x3ddc6f,
-        MarkColor::Blue => 0x3aa8ff,
-        MarkColor::White => 0xffffff,
-    })
-    .into()
+/// The color of a card or a line, and the one that can be read on it.
+fn colors(color: MarkColor) -> (Hsla, Hsla) {
+    let (ground, words) = match color {
+        MarkColor::Red => (0xe5484d, 0xffffff),
+        MarkColor::Orange => (0xffa94d, 0x16181d),
+        MarkColor::Yellow => (0xffe066, 0x16181d),
+        MarkColor::Green => (0x34c759, 0x16181d),
+        MarkColor::Blue => (0x2f7cf6, 0xffffff),
+        MarkColor::White => (0xffffff, 0x16181d),
+    };
+    (rgb(ground).into(), rgb(words).into())
 }
 
-/// The height of the letters, and how thick a line is.
-fn sizes(mark: &ScreenMark) -> (f32, f32) {
-    let (words, line) = match mark.size {
-        MarkSize::Small => (28.0, 3.0),
-        MarkSize::Normal => (48.0, 5.0),
-        MarkSize::Large => (96.0, 8.0),
-    };
-    if mark.kind == MarkKind::Text {
-        (words, line)
-    } else {
-        (words * 0.45 + 6.0, line)
+/// The height of the letters, how wide their card may be, how thick a line is.
+fn sizes(size: MarkSize) -> (f32, f32, f32) {
+    match size {
+        MarkSize::Small => (13.0, 320.0, 2.0),
+        MarkSize::Normal => (16.0, 400.0, 2.5),
+        MarkSize::Large => (26.0, 640.0, 4.0),
     }
+}
+
+/// About as wide as the card with these words is.
+fn width(text: &str, high: f32, most: f32) -> f32 {
+    (text.chars().count() as f32 * high * 0.6 + PAD.0 * 2.0).min(most)
 }
 
 /// Left, top, right and bottom, in units of the window.
@@ -195,8 +197,9 @@ fn note(
     around: Edges,
     (wide, high): (f32, f32),
 ) -> (f32, f32, bool) {
-    let (words, _) = sizes(mark);
-    let room = words * 1.5 + 12.0;
+    let (high_letters, most, _) = sizes(mark.size);
+    let card = width(&mark.text, high_letters, most);
+    let room = high_letters * 1.35 + PAD.1 * 2.0 + 12.0;
     let (x, y, above) = if mark.kind == MarkKind::Arrow {
         let [x, y] = line[0];
         (x, y, y < line[1][1])
@@ -207,14 +210,14 @@ fn note(
         let y = if above { highest } else { lowest };
         ((around[0] + around[2]) / 2.0, y, above)
     };
-    let left = (x - NOTE / 2.0).clamp(0.0, (wide - NOTE).max(0.0));
+    let left = (x - card / 2.0).clamp(0.0, (wide - card).max(0.0));
     (left, y, above)
 }
 
 fn paint(
     line: &[[f32; 2]],
     thick: f32,
-    tip: bool,
+    tip: Option<f32>,
     ink: Hsla,
     corner: Point<Pixels>,
     window: &mut Window,
@@ -233,107 +236,110 @@ fn paint(
     }
     let (x, y) = (last[0] - first[0], last[1] - first[1]);
     let long = x.hypot(y);
-    if !tip || long < 1.0 {
+    let Some(head) = tip.filter(|_| long >= 1.0) else {
         return;
-    }
+    };
+    // Two strokes, as a hand draws it.
     let (x, y) = (x / long, y / long);
-    let head = 14.0 + thick * 2.0;
-    let mut path = PathBuilder::fill();
-    path.move_to(at([last[0] + x * thick, last[1] + y * thick]));
-    for side in [1.0, -1.0] {
-        path.line_to(at([
-            last[0] - x * head - y * head * 0.6 * side,
-            last[1] - y * head + x * head * 0.6 * side,
-        ]));
-    }
-    path.close();
+    let side = |side: f32| {
+        at([
+            last[0] - x * head - y * head * 0.75 * side,
+            last[1] - y * head + x * head * 0.75 * side,
+        ])
+    };
+    let mut path = PathBuilder::stroke(px(thick));
+    path.move_to(side(1.0));
+    path.line_to(at(last));
+    path.line_to(side(-1.0));
     if let Ok(path) = path.build() {
         window.paint_path(path, ink);
     }
 }
 
-/// Words with a dark edge, so that they can be read on anything.
-fn words(text: String, high: f32, ink: Hsla) -> Div {
-    let edge = (high / 22.0).max(1.5);
-    let copy = |x: f32, y: f32, color: Hsla| {
-        div()
-            .w_full()
-            .left(px(x))
-            .top(px(y))
-            .text_color(color)
-            .child(text.clone())
-    };
-    let dark = black().opacity(0.75);
-    let around = [
-        (-1.0, 0.0),
-        (1.0, 0.0),
-        (0.0, -1.0),
-        (0.0, 1.0),
-        (-0.7, -0.7),
-        (0.7, -0.7),
-        (-0.7, 0.7),
-        (0.7, 0.7),
-    ];
+/// Words on a small card, so that they can be read on anything.
+fn card(text: String, high: f32, most: f32, color: MarkColor) -> Div {
+    let (ground, ink) = colors(color);
     div()
-        .relative()
-        .w_full()
-        .text_center()
+        .max_w(px(most))
+        .px(px(PAD.0))
+        .py(px(PAD.1))
+        .rounded(px(12.0))
+        .bg(ground.opacity(0.95))
+        .border_1()
+        .border_color(black().opacity(0.12))
+        .shadow_lg()
         .text_size(px(high))
-        .line_height(px(high * 1.25))
-        .font_weight(FontWeight::BOLD)
-        .children(around.map(|(x, y)| copy(x * edge, y * edge, dark).absolute()))
-        .child(copy(0.0, 0.0, ink).relative())
+        .line_height(px(high * 1.35))
+        .text_color(ink)
+        .child(text)
 }
 
 fn view(mark: &ScreenMark, done: f32, scale: f32, screen: (f32, f32)) -> Div {
-    let ink = color(mark.color);
-    let (high, thick) = sizes(mark);
+    let (ink, _) = colors(mark.color);
+    let (high, most, thick) = sizes(mark.size);
     let around = edges(mark, scale);
     let [left, top, right, bottom] = around;
     let whole = div().absolute().top_0().left_0().size_full();
     if mark.kind == MarkKind::Text {
-        let letters = mark.text.chars().count();
-        let written = (letters as f32 * done).ceil() as usize;
+        let most = most.min(right - left);
         // Smaller, when it would not fit into its room.
-        let room = (right - left) * (bottom - top);
-        let fits = (room / (letters.max(1) as f32 * 0.8)).sqrt();
-        let high = high.min(fits).max(16.0);
+        let letters = mark.text.chars().count().max(1) as f32;
+        let fits = (most * (bottom - top) / (letters * 0.8)).sqrt();
         return whole.child(
             div()
                 .absolute()
                 .left(px(left))
-                .top(px(top))
+                .top(px(top + 6.0 * (1.0 - done)))
                 .w(px(right - left))
                 .h(px(bottom - top))
                 .flex()
                 .items_center()
-                .child(words(mark.text.chars().take(written).collect(), high, ink)),
+                .justify_center()
+                .opacity(done)
+                .child(card(
+                    mark.text.clone(),
+                    high.min(fits).max(13.0),
+                    most,
+                    mark.color,
+                )),
         );
     }
     let line = line(mark.kind, around, screen);
-    let (drawn, tip) = (part(&line, done), mark.kind == MarkKind::Arrow);
+    let (drawn, tip) = (
+        part(&line, done),
+        (mark.kind == MarkKind::Arrow).then_some(8.0 + thick * 2.6),
+    );
     let whole = whole.child(
         canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                let dark = black().opacity(0.45);
-                paint(&drawn, thick + 3.0, tip, dark, bounds.origin, window);
+                // A soft dark edge: a white line has to be seen on white too.
+                for (wider, dark) in [(5.0, 0.14), (2.0, 0.42)] {
+                    let dark = black().opacity(dark);
+                    paint(&drawn, thick + wider, tip, dark, bounds.origin, window);
+                }
                 paint(&drawn, thick, tip, ink, bounds.origin, window);
             },
         )
         .size_full(),
     );
-    if mark.text.is_empty() || done < 1.0 {
+    if mark.text.is_empty() {
         return whole;
     }
     let (left, y, above) = note(mark, &line, around, screen);
-    let place = div().absolute().left(px(left)).w(px(NOTE.min(screen.0)));
+    let place = div()
+        .absolute()
+        .left(px(left))
+        .w(px(width(&mark.text, high, most)))
+        .flex()
+        .justify_center()
+        .opacity(done);
     let place = if above {
         place.bottom(px(screen.1 - y + 6.0))
     } else {
         place.top(px(y + 6.0))
     };
-    whole.child(place.child(words(mark.text.clone(), high, ink)))
+    whole.child(place.child(card(mark.text.clone(), high, most, mark.color)))
 }
 
 impl Render for Marks {
@@ -425,10 +431,11 @@ mod tests {
 
     #[test]
     fn a_note_stays_on_the_screen() {
-        let low = mark(MarkKind::Outline, [1400, 860, 1490, 890]);
+        let mut low = mark(MarkKind::Outline, [1400, 860, 1490, 890]);
+        low.text = "This is the button that saves the picture".into();
         let around = edges(&low, 1.0);
         let line = line(low.kind, around, SCREEN);
         let (left, y, above) = note(&low, &line, around, SCREEN);
-        assert!(above && y < 860.0 && left + NOTE <= SCREEN.0);
+        assert!(above && y < 860.0 && left < 1300.0 && left > 1000.0);
     }
 }

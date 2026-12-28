@@ -202,8 +202,8 @@ def draw_on_screen(parameters: dict, player=None, **_ignored) -> str:
         "top": edges[1],
         "right": edges[2],
         "bottom": edges[3],
-        "color": _choice(p.get("color"), COLORS, "red"),
-        "size": _choice(p.get("size"), SIZES, "large" if action == "write" else "normal"),
+        "color": _choice(p.get("color"), COLORS, "white"),
+        "size": _choice(p.get("size"), SIZES, "normal"),
     }
     with _lock:
         now = time.monotonic()
@@ -252,8 +252,18 @@ TOOL = {
                 "enum": list(PLACES),
                 "description": "For write. Without it: center",
             },
-            "color": {"type": "STRING", "enum": list(COLORS)},
-            "size": {"type": "STRING", "enum": list(SIZES)},
+            "color": {
+                "type": "STRING",
+                "enum": list(COLORS),
+                "description": "Only when the user asks for a color. Without it: white",
+            },
+            "size": {
+                "type": "STRING",
+                "enum": list(SIZES),
+                "description": "Your choice: small for a remark or a lot of words, "
+                "normal for nearly everything, large only for a word or two that "
+                "should be read from afar",
+            },
             "seconds": {
                 "type": "NUMBER",
                 "description": f"How long it stays, {LEAST_SECONDS} to {MOST_SECONDS}. "
