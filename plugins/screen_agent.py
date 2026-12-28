@@ -83,6 +83,11 @@ PLUGIN = {
         "'screen_process'), a single keystroke or click (use "
         "'computer_control'), only launching a program (use 'open_app'), or "
         "only opening one web address (use 'browser_control'). "
+        "WHILE IT WORKS and the user changes, corrects or adds something ('no, "
+        "the other file', 'and make it blue'), call at once with action='change' "
+        "and their words as the goal: the work goes on with them, never stop and "
+        "start anew for that. action='pause' when they want it to wait, 'resume' "
+        "to go on. "
         "Call with action='stop' to abort, action='status' for progress, and "
         "action='decline' the moment the user refuses a step it asked about "
         "(any form of no). A step is APPROVED only by the user pressing the "
@@ -95,8 +100,8 @@ PLUGIN = {
             "action": {
                 "type": "STRING",
                 "description": (
-                    "'start' (default), 'stop', 'status', or "
-                    "'decline' when the user refuses a step."
+                    "'start' (default), 'change', 'pause', 'resume', 'stop', "
+                    "'status', or 'decline' when the user refuses a step."
                 ),
             },
             "show_me": {
@@ -315,6 +320,8 @@ _state: dict = {
     "lines": [],
     "step": 0,
     "calls": 0,
+    "paused": False,
+    "news": [],
 }
 
 
@@ -707,7 +714,17 @@ def _worker(
         def approve(description: str, irreversible: bool) -> bool:
             return _await_approval(player, description, irreversible)
 
+        def news() -> list:
+            with _lock:
+                said, _state["news"] = _state["news"], []
+            return said
+
+        from plugins._screen_person import Person
+
         hooks = loop.Hooks(
+            news=news,
+            paused=lambda: _state["paused"],
+            person=Person(),
             ask=_make_ask(
                 str(cfg.get("vision_model") or _DEFAULTS["vision_model"]),
                 thinking=_cfg_bool(cfg, "think"),
@@ -890,6 +907,37 @@ def _self_test() -> str:
     return "\n".join(lines)
 
 
+def _change(parameters: dict) -> str:
+    """New words of the user for the task that is being done."""
+    words = " ".join(
+        str(parameters.get("goal") or parameters.get("prompt") or "").split()
+    )
+    if not words:
+        return "Ask the user what should be different."
+    with _lock:
+        if not _state["running"]:
+            return (
+                "Nothing is being done on the screen any more. If the user wants "
+                "this done, call with action='start' and the whole task."
+            )
+        # Who began the task answers its questions, so only they may change it.
+        if _state["phone_chat"] != _phone_chat():
+            return (
+                "This task was started from another place (the computer or the "
+                "phone) and can only be changed there. Tell the user that."
+            )
+        _state["news"].append(words[:1000])
+        _state["paused"] = False
+        waiting, event = _state["pending"], _state["confirm"]
+        if waiting:
+            # The question was about the task as it was: it is withdrawn, and
+            # nothing the user says can count as a yes to it.
+            _state["approved"] = False
+    if waiting and event is not None:
+        event.set()
+    return "Changed: the work goes on with this. Say so in a few words, no more."
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -912,6 +960,19 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return (
             "Stopping. Confirm to the user that you have stopped working on the screen."
         )
+
+    if action in ("pause", "resume") or (action == "continue" and _state["paused"]):
+        with _lock:
+            running_now = _state["running"]
+            _state["paused"] = running_now and action == "pause"
+        if not running_now:
+            return "The screen agent is not doing anything right now."
+        if action == "pause":
+            return "Waiting. Say so in a few words; it goes on when the user says so."
+        return "Going on. Say so in a few words, or nothing."
+
+    if action == "change":
+        return _change(parameters or {})
 
     if action in ("decline", "deny", "reject", "no"):
         with _lock:
@@ -1012,7 +1073,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if _state["running"]:
             return (
                 f'I am already working on the screen: "{_state["goal"]}". '
-                f"Ask the user whether to stop that first."
+                f"If the user changed that task, call with action='change'. If this "
+                f"is another task, ask whether to stop the first."
             )
         _state.update(
             {
@@ -1025,6 +1087,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "lines": [],
                 "step": 0,
                 "calls": 0,
+                "paused": False,
+                "news": [],
                 "phone_chat": _phone_chat(),
             }
         )
@@ -1067,6 +1131,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         f'[SCREEN_AGENT_STARTED] I am now working on the screen: "{goal}". '
         f"Tell the user you are starting, in one short sentence, then stop "
         f"and say nothing more — I narrate the steps and the result myself. "
-        f"Do not call this tool again unless the user asks to stop, or "
-        f"declines a step."
+        f"Do not call this tool again unless the user changes the task, asks to "
+        f"wait or stop, or declines a step."
     )

@@ -741,6 +741,8 @@
     "Speaker": "Динамик",
     "Higher values reduce false activations.": "Чем больше число, тем реже он просыпается зря.",
     "Push to talk": "Говорить с нажатой клавишей",
+    "Interrupt by voice": "Перебивать голосом",
+    "JARVIS falls silent when you speak while he is speaking.": "JARVIS замолкает, когда вы начинаете говорить во время его речи.",
     "The microphone listens only while the keys are held.": "Микрофон слушает, только пока клавиши нажаты.",
     "Model thinking": "Модель думает перед ответом",
     "Better answers, but they start later.": "Ответы лучше, но начинаются позже.",

@@ -129,17 +129,18 @@ def hear(core, *responses):
         asyncio.run(live._receive_audio())
 
 
-def response(said="", tool="", complete=False):
+def response(said="", tool="", complete=False, interrupted=False, sound=None):
     call = SimpleNamespace(id="1", name=tool, args={"action": "start"})
     content = SimpleNamespace(
         output_transcription=None,
         input_transcription=SimpleNamespace(text=said) if said else None,
         turn_complete=complete,
+        interrupted=interrupted,
     )
     return SimpleNamespace(
         session_resumption_update=None,
-        data=None,
-        server_content=content if said or complete else None,
+        data=sound,
+        server_content=content if said or complete or interrupted else None,
         tool_call=SimpleNamespace(function_calls=[call]) if tool else None,
     )
 
@@ -312,3 +313,29 @@ def test_a_written_goodbye_needs_no_second_word(core):
     core.live._wrote = time.monotonic()
     core.live._tool_shutdown({})
     assert ended == [1]
+
+
+@pytest.mark.parametrize("announced", [True, False])
+def test_words_said_over_an_answer_are_the_next_question(core, monkeypatch, announced):
+    live, chat = core.live, []
+    monkeypatch.setattr(live.ui, "write_chat_log", lambda t, *_: chat.append(t), raising=False)
+    monkeypatch.setattr(live, "interrupt", lambda: setattr(live, "_interrupted", True))
+    live._is_speaking = True
+    live.audio_in_queue = asyncio.Queue()
+    live._session_log = []
+    live._live.turn_ended = lambda: None
+    live._live.shutdown_requested = False
+    end = [response(complete=True)] if announced else []
+    hear(
+        core,
+        response("how high is it"),
+        response(interrupted=True),
+        response("no, how old"),
+        *end,
+        response(sound=b"\0\0"),
+        response(complete=True),
+    )
+    text = "\n".join(chat + core.log)
+    assert text.index("how high is it") < text.index("no, how old")
+    assert not live._interrupted
+    assert live.audio_in_queue.qsize() == 1, "the new answer is heard"

@@ -815,6 +815,15 @@ def get_push_to_talk_enabled() -> bool:
     return load_api_keys().get("push_to_talk_enabled", False)
 
 
+def get_talk_over() -> bool:
+    """Whether JARVIS gives way when somebody speaks while he does."""
+    return load_api_keys().get("talk_over", True) is not False
+
+
+def save_talk_over(enabled: bool) -> None:
+    _save_flag("talk_over", enabled)
+
+
 def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 

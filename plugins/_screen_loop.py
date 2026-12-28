@@ -119,6 +119,7 @@ _ACTION_ALIASES = {
 MAX_WAIT_S = 10.0
 MAX_BAD_CHECKS = 5  # consecutive failed checks before giving up
 REPEAT_WARNING = 2  # same action again this many times -> warn
+MAX_PAUSE_S = 900.0  # asked to wait: past this the task ends
 MAX_SAME_FAILURE = 2  # an action whose check failed this often is refused
 MAX_UNUSABLE = 3  # unusable replies in a row before giving up
 MAX_REFUSED_DONE = 3  # unconfirmed DONE claims before the run says so
@@ -253,6 +254,12 @@ class Hooks:
     step: Callable[[str], ContextManager] = lambda action: nullcontext()
     # Called once per model request, so the caller's counter is real.
     spent: Callable[[], None] = lambda: None
+    # What the user has said about the task since the last time it was asked.
+    news: Callable[[], list] = list
+    # Whether the user has asked to wait.
+    paused: Callable[[], bool] = lambda: False
+    # Whether the user is at the mouse or keyboard (_screen_person.Person).
+    person: Optional[object] = None
 
 
 # ---------------------------------------------------------------------------
@@ -2556,6 +2563,49 @@ def run(
     def stopped() -> bool:
         return stop is not None and stop.is_set()
 
+    said: list[str] = []  # by the user, while the work was going on
+    task = goal
+
+    def user_turn() -> bool:
+        """Give way to the user. True when the last look no longer counts."""
+        nonlocal goal, pending, finishing, may_finish, refused_done
+        notes_for_model = []
+        if hooks.paused():
+            hooks.progress("    waiting: you asked me to")
+            until = time.monotonic() + MAX_PAUSE_S
+            while hooks.paused() and not stopped():
+                if time.monotonic() > until and stop is not None:
+                    stop.set()
+                time.sleep(0.1)
+            notes_for_model.append("the user asked you to wait, and now to go on")
+        if hooks.person is not None and hooks.person.used():
+            hooks.progress("    waiting: you are using the mouse or keyboard")
+            hooks.person.wait(stopped)
+            notes_for_model.append(
+                "the user used the mouse or keyboard themselves: what they did is "
+                "meant, do not undo it"
+            )
+        new = [" ".join(str(words).split()) for words in hooks.news()]
+        if new:
+            said.extend(new)
+            goal = (
+                task
+                + "\n\nWHAT THE USER HAS SAID SINCE (it changes the task; newer "
+                "words win over older ones and over the task above):\n"
+                + "\n".join(f"- {words}" for words in said)
+            )
+            notes_for_model.append("the user changed the task: " + "; ".join(new))
+            hooks.progress("    changed: " + "; ".join(new)[:200])
+            may_finish, refused_done = True, 0
+        if hooks.person is not None:
+            hooks.person.mark()
+        if not notes_for_model:
+            return False
+        for note in notes_for_model:
+            history.append(f"{number}. note: {note}. Look again and decide anew")
+        pending, finishing = [], None
+        return True
+
     number = 0
     try:
         # -- before the first step: does it need the user's secret? ---------
@@ -2574,8 +2624,14 @@ def run(
                 screenact.step_aside()
         except Exception:
             pass
+        if hooks.person is not None:
+            hooks.person.mark()
         while number < max_steps:
             number += 1
+            if stopped():
+                return result(STOPPED, "the user asked me to stop", number - 1)
+
+            user_turn()
             if stopped():
                 return result(STOPPED, "the user asked me to stop", number - 1)
 
@@ -2726,6 +2782,8 @@ def run(
                         actions=done_lines,
                     )
                     spent_on("check", t_check)
+                    if user_turn():
+                        continue
                     if verdict is not None and verdict[0]:
                         return result(
                             DONE,
@@ -2825,6 +2883,8 @@ def run(
                 )
                 continue
             unusable = 0
+            if user_turn():
+                continue  # decided for a task or a screen that has changed
 
             # -- the previous action, judged by this look ------------------
             if awaiting_check and history and queued is None:
@@ -2934,6 +2994,8 @@ def run(
                     hooks, goal, step, view, frame, notes, count, actions=done_lines
                 )
                 spent_on("check", t_check)
+                if user_turn():
+                    continue
                 if verdict is not None and not verdict[0]:
                     refused_done += 1
                     taken_at_refusal, last_missing = taken, verdict[1]
@@ -3310,10 +3372,17 @@ def run(
                     )
                 except Exception:
                     approved = False
+                if hooks.person is not None:
+                    hooks.person.mark()  # they pressed the button of the question
+                if not approved and not stopped() and user_turn():
+                    continue  # they changed the task instead of answering
                 if not approved:
                     return result(STOPPED, f"the user did not approve: {line}", number)
                 if stopped():
                     return result(STOPPED, "the user asked me to stop", number)
+
+            if user_turn():
+                continue
 
             # -- act -------------------------------------------------------
             pre_shot = None
@@ -3400,6 +3469,8 @@ def run(
                 except Exception:
                     settled = None
                 took["settle"] = spent_on("settle", t_settle)
+            if hooks.person is not None:
+                hooks.person.mark()
 
             if outcome.ok and step.action in ("open", "focus"):
                 if screenact.maximize_front_if_small():

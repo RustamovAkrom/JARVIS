@@ -182,6 +182,7 @@ from memory.config_manager import (
     get_media_resolution,
     get_proactive_audio_enabled,
     get_push_to_talk_enabled,
+    get_talk_over,
     get_thinking_enabled,
     get_turn_tuning,
     get_voice,
@@ -211,7 +212,7 @@ from core import system
 from core import i18n
 from core import mic_check
 from core.action_loader import discover_actions
-from core.echo import EchoGuard
+from core.barge_in import TalkingOver
 from core.viseme import VisemeStream
 from core.wake_word import (
     WakeWordDetector,
@@ -821,7 +822,11 @@ class JarvisLive:
         self._ptt_held = False
         self._ptt = None  # core.hotkey.PushToTalk
         self._out_level = 0.0  # level of the audio being played right now
-        self._echo = EchoGuard()
+        # Hears a person who speaks while JARVIS does (core/barge_in); None
+        # where it cannot run. `_voice_hold`: he holds his breath to find out.
+        self._over: TalkingOver | None = None
+        self._voice_hold = False
+        self._mic_gated = False
         # `stream.write()` returns when the buffer accepts the audio, not when the
         # speaker has finished with it, so sound is still in the room after the
         # speaking flag drops. Streaming the microphone during that gap is how an
@@ -1413,6 +1418,14 @@ class JarvisLive:
         """True while the speakers may still be finishing our last sentence."""
         return time.monotonic() < self._tail_until
 
+    def _may_talk_over(self) -> bool:
+        """Whether the voice of a person may reach the model right now."""
+        if self.ui.auth_locked or self.ui.muted or self._phone_active:
+            return False
+        if self._ptt_enabled and not self._ptt_held:
+            return False
+        return get_talk_over() or not self.speaking
+
     def set_speaking(self, value: bool):
         with self._speaking_lock:
             self._is_speaking = value
@@ -1594,6 +1607,22 @@ class JarvisLive:
             except Exception:
                 pass
         self.ui.write_log("SYS: Interrupted — listening...")
+
+    def _drop_unheard(self) -> None:
+        """The server has ended the answer itself; the rest is not played."""
+        if self.speaking or not (self.audio_in_queue or asyncio.Queue()).empty():
+            self.interrupt()
+
+    def _note_cut_answer(self, asked: list, answered: list) -> None:
+        """A cut answer stays in the chat, marked as cut."""
+        question, answer = " ".join(asked).strip(), " ".join(answered).strip()
+        chat = self._live.open_chat_id
+        if question:
+            self.ui.write_chat_log(f"You: {question}", chat)
+            self._session_log.append(f"User: {question}")
+        if answer:
+            self.ui.write_chat_log(f"{self._asst_name}: {answer} …", chat)
+            self._session_log.append(f"{self._asst_name}: {answer} … (cut off)")
 
     def _on_auth_lock(self) -> None:
         """Stop local synthesis and discard queued audio as login begins."""
@@ -2566,6 +2595,37 @@ class JarvisLive:
                         f"{self.out_queue.maxsize}. Sender is slower than capture."
                     )
 
+        def _talked_over(answer: str, before: bytes) -> None:
+            if not self._mic_gated or not self._may_talk_over():
+                self._voice_hold = False
+                return
+            self._voice_hold = answer == "hold"
+            if answer != "cut":
+                return
+            if self.speaking:
+                self.interrupt()
+            self._tail_until = 0.0
+            self._mic_gated = False
+            step = CHUNK_SIZE * 2
+            for at in range(0, len(before), step):
+                _enqueue_live_audio(
+                    {
+                        "data": before[at : at + step],
+                        "mime_type": f"audio/pcm;rate={SEND_SAMPLE_RATE}",
+                    }
+                )
+
+        def _tell(answer: str, before: bytes) -> None:
+            loop.call_soon_threadsafe(_talked_over, answer, before)
+
+        self._voice_hold = self._mic_gated = False
+        try:
+            if self._over is None:
+                self._over = await asyncio.to_thread(TalkingOver, _tell)
+            self._over.told = _tell  # what it learned of the room stays
+        except Exception as exc:
+            print(f"[JARVIS] No talking over: {type(exc).__name__}: {exc}")
+
         mic_watch = mic_check.MicWatch(time.monotonic())
 
         def callback(indata, frames, time_info, status):
@@ -2612,43 +2672,22 @@ class JarvisLive:
             with self._speaking_lock:
                 jarvis_speaking = self._is_speaking
 
-            #  Barge-in ─
-            # While JARVIS talks the mic is not streamed, but it is still worth
-            # listening to locally: if the user starts speaking, cut the answer
-            # short the way a person would stop when interrupted.
-            #
-            # The whole difficulty is echo — on speakers the mic hears JARVIS.
-            # So the test is not "is the mic loud" but "is the mic louder than
-            # the echo of what we are playing right now", sustained long enough
-            # that a cough or a keystroke cannot trigger it.
-            if jarvis_speaking:
-                # Nothing is streamed while JARVIS talks.
-                #
-                # Interrupting by voice used to live here: `EchoGuard` can pick a
-                # user out from under our own echo, and `core/echo.py` still does
-                # that for the tail below. Re-enabling is small — classify each
-                # block here and call interrupt() after `required_blocks` of
-                # agreement — but it depends on the listener's room, so it stays
-                # out until it can be tried on real hardware.
+            #  Talking over JARVIS ─
+            # On speakers the microphone hears him too, so while he speaks, and
+            # until the room is quiet after it, nothing goes to the model. The
+            # listener takes his voice out of the sound and says when a person
+            # has begun to speak (_talked_over); that opens the microphone.
+            over = self._over
+            if over is not None:
+                over.feed(np.zeros_like(indata) if self.ui.muted else indata)
+            if (
+                jarvis_speaking
+                or self._tail_active()
+                or (self._mic_gated and over is not None and over.deciding)
+            ):
+                self._mic_gated = True
                 return
-
-            #  Echo tail
-            # The speaking flag has dropped but the speakers have not finished.
-            # Sending this to the model is how an assistant hears itself, decides
-            # it was addressed, and answers its own last sentence. The microphone
-            # stays OPEN — the guard only drops blocks that are our own voice, so
-            # replying the instant it stops still works.
-            if self._tail_active():
-                try:
-                    if not self._echo.is_user_speech(
-                        indata, SEND_SAMPLE_RATE, _pcm_level(indata)
-                    ):
-                        return
-                    self._tail_until = 0.0  # a real voice ends the tail early
-                except Exception:
-                    return
-            elif self._echo._hist:
-                self._echo.reset()
+            self._mic_gated = False
 
             #  Push-to-talk ─
             # When it is on the microphone is closed by default and the chord
@@ -2788,6 +2827,8 @@ class JarvisLive:
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
+        server_cut = False
+        next_in = []  # said over an answer that is being cut off
         turn_audio_bytes = 0
         turn_tool_names = []
 
@@ -2837,6 +2878,12 @@ class JarvisLive:
                             self._live.handle_received(_sru.new_handle)
 
                     if response.data:
+                        if self._interrupted and server_cut and next_in:
+                            # The end of the cut answer was never announced,
+                            # and this is already the next one.
+                            self._interrupted = False
+                            self._note_cut_answer(in_buf, out_buf)
+                            in_buf, next_in, out_buf = next_in, [], []
                         if self._interrupted:
                             pass  # discard: interrupted
                         else:
@@ -2860,6 +2907,12 @@ class JarvisLive:
                     if response.server_content:
                         sc = response.server_content
 
+                        if getattr(sc, "interrupted", False) is True:
+                            # The person spoke over the answer: the server sends
+                            # no more of it, only its end.
+                            self._drop_unheard()
+                            server_cut = True
+
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)
                             # A turn that involves a tool call passes through
@@ -2880,14 +2933,13 @@ class JarvisLive:
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
                             if txt:
-                                if not in_buf:
+                                words = next_in if self._interrupted else in_buf
+                                if not words:
                                     self._stopped = False
                                     trust.begin_request()
-                                in_buf.append(txt)
-                                self._heard = " ".join(in_buf)
-                                if not self._stopped and stop.asked_for(
-                                    " ".join(in_buf)
-                                ):
+                                words.append(txt)
+                                self._heard = " ".join(words)
+                                if not self._stopped and stop.asked_for(self._heard):
                                     # The model has heard it too and will answer.
                                     self.stop_everything(answering=True)
                                 self._last_user_speech = time.monotonic()
@@ -2902,6 +2954,7 @@ class JarvisLive:
                             # socket. The warning below records the empty reply;
                             # cancel the timeout armed by its input transcript.
                             self._live.turn_ended()
+                            server_cut = False
                             if self._turn_done_event:
                                 self._turn_done_event.set()
 
@@ -2909,7 +2962,8 @@ class JarvisLive:
                             # flag and skip all further processing for that turn.
                             if self._interrupted:
                                 self._interrupted = False
-                                in_buf = []
+                                self._note_cut_answer(in_buf, out_buf)
+                                in_buf, next_in = next_in, []
                                 out_buf = []
                                 self._visemes.reset()
                                 continue
@@ -3134,6 +3188,8 @@ class JarvisLive:
                     self.set_speaking(False)
                     continue
 
+                if not await self._still_wanted(cuts := self.cuts):
+                    continue
                 self.set_speaking(True)
 
                 # Batch all immediately-available chunks into one write to reduce
@@ -3183,17 +3239,11 @@ class JarvisLive:
                     if frames:
                         frames = self._visemes.frames(frames, hop)
                         self.ui.push_visemes(frames, hop, at)
-                        # Barge-in needs to know what we are playing, not just
-                        # how loud: the guard subtracts this from the microphone.
                         self._out_level = max(f[0] for f in frames)
-                        self._echo.note_output(
-                            pcm, RECEIVE_SAMPLE_RATE, self._out_level
-                        )
                     else:
                         lvl = _pcm_level(pcm)
                         self.ui.set_audio_level(lvl)
                         self._out_level = lvl
-                        self._echo.note_output(pcm, RECEIVE_SAMPLE_RATE, lvl)
                 except Exception:
                     pass
 
@@ -3201,6 +3251,12 @@ class JarvisLive:
                     if self.ui.auth_locked:
                         self.set_speaking(False)
                         continue
+                    if not await self._still_wanted(cuts):
+                        continue
+                    if self._over is not None:
+                        self._over.play(
+                            np.frombuffer(bytes(batch), np.int16), RECEIVE_SAMPLE_RATE
+                        )
                     await asyncio.to_thread(stream.write, bytes(batch))
                 except (RuntimeError, asyncio.CancelledError):
                     break  # executor shutting down; exit cleanly
@@ -3230,6 +3286,15 @@ class JarvisLive:
             self.set_speaking(False)
             stream.stop()
             stream.close()
+
+    async def _still_wanted(self, cuts: int) -> bool:
+        """Wait while a voice is being judged. False when the answer was cut."""
+        until = time.monotonic() + 1.5
+        while self._voice_hold and self.cuts == cuts:
+            if time.monotonic() > until:
+                self._voice_hold = False  # never judged to the end
+            await asyncio.sleep(0.01)
+        return self.cuts == cuts
 
     #  Morning briefing
 

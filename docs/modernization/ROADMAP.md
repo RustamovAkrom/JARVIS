@@ -105,10 +105,12 @@ What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measur
 
 **Part 1. Talking over JARVIS**
 
-- [ ] The microphone listens while JARVIS speaks; a person's voice stops him, his own voice from the speakers does not. Tried with the owner's speakers and headphones; can be switched off
-- [ ] A cough or a short "yes, go on" does not end the answer
-- [ ] New words change the running screen task: carry on, change, wait or stop. What was typed into a confirmation is never changed by voice
-- [ ] Mouse or keyboard used by the person pauses the task
+- [x] The microphone listens while JARVIS speaks; a person's voice stops him, his own voice from the speakers does not; can be switched off (ADR-044)
+- [ ] The same tried with the owner's speakers and headphones
+- [x] A cough, keys or a knock do not stop him
+- [ ] After a short "yes, go on" he goes on: the model is told to, not tried with the real one
+- [x] New words change the running screen task: carry on, change, wait or stop. What was typed into a confirmation is never changed by voice
+- [x] Mouse or keyboard used by the person pauses the task (keys on Windows only)
 
 **Part 2. A faster decision**
 
@@ -155,7 +157,7 @@ The Qt interface is removed only after equal function and real tests on the thre
 - [ ] Pause on mouse or keyboard until the person resumes; emergency stop outside the model and the interface
 - [ ] History of tasks with undo where possible
 - [ ] Hints over the screen: outline a control, point at it, explain it
-- [ ] Interrupt JARVIS by voice, on speakers as well as headphones
+- [ ] Interrupt JARVIS by voice, on speakers as well as headphones (written and measured in simulated rooms, ADR-044)
 - [ ] Memory search measured, then ADR-013 reviewed
 
 Exit: a task set on real desktops of the three systems, with results published beside today's agent. Speed is described only with those numbers.

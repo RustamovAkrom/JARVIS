@@ -125,6 +125,7 @@ Defects found and fixed in Phase 2:
 | B96 | Every new connection to the model put JARVIS back to sleep in the middle of a talk, and typing to it asleep was refused | Only the start puts it to sleep; typing wakes it |
 | B97 | After scrolling a list of plain rows the screen agent tells the model that "the view did not move" and not to scroll there again, although it moved: too few of the coarse cells change | A column of changes taller than a few rows counts as moved; `test_screen_settle.py`, and three runs of `tools/benchmarks/screen_agent.py` |
 | B98 | A list row scrolled half out of view hides the control it overlaps from the list of controls: a slider above the list was gone. Seen in a Qt window | What is in a list is cut to the part the list shows, on Windows; `test_screen_settle.py` and the same runs. macOS and Linux not looked at |
+| B99 | The guard that was to tell a person's voice from the echo of JARVIS noticed none of ten phrases on loudspeakers, and it had no tests. It was used for the moment after an answer, so a quick reply could be lost | Replaced by `core/barge_in.py` (ADR-044); `test_barge_in.py` |
 
 **Which profiles take over older data**
 

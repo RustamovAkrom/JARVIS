@@ -726,6 +726,13 @@ class Settings:
                         self._push_to_talk,
                         "The microphone listens only while the keys are held.",
                     ),
+                    _toggle(
+                        "talk_over",
+                        "Interrupt by voice",
+                        c.get_talk_over(),
+                        saved(c.save_talk_over),
+                        "JARVIS falls silent when you speak while he is speaking.",
+                    ),
                 ),
             ),
             Group(

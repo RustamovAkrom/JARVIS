@@ -75,6 +75,20 @@ Targets *(proposed)*: movement elsewhere adds no more than 1 s to the form; the 
 
 Not measured: real answers of a model and its mistakes, the longer thinking at the first step, other programs, macOS and Linux.
 
+## Speaking over JARVIS
+
+2026-12-28, Windows. Two synthetic voices, one as JARVIS and one as the person, then the other way round; ten phrases, from "Stop." to a whole sentence. The room is computed: echo, reverberation, noise, 0.2 s of buffer in the device, converters of 0.1 to 0.2 s. When the listener says so, the sound stops as it would in the program.
+
+| Room | Echo against the voice of JARVIS | Phrases heard | Stopped for nothing, 88 s |
+| --- | --- | --- | --- |
+| Headphones | none | 10 of 10 | 0 |
+| Desk speakers | 0.35 | 10 of 10 | 0 |
+| Loud, ringing room | 0.9 | 10 of 10 | 0 |
+| Laptop speakers | 1.3 | 9 of 10 | 0 |
+| Desk, quiet person | 0.5 | 9 of 10 | 0 |
+
+The sound is held 0.3 to 0.7 s after the phrase begins, plus what is already in the device. Turning the volume up or down makes him hold for 0.7 s once and go on. A cough, keys, a knock and a ring did not stop him. The guard used before heard 0 of 10 in every room with loudspeakers. A real room was not measured.
+
 ## Bottlenecks
 
 1. **Idle painting.** A 10-second idle profile attributes most interface work to the animated orb: 220 paints, about 77,000 ellipses, 2.2 s of `paintEvent` time (profiler overhead included). Pause it when hidden, lower the idle rate, cache sprites. Longer term, use the GPU in the Rust interface.

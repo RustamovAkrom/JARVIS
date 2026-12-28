@@ -48,6 +48,8 @@ Its face shows what it is doing.
 
 Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
 
+**Speak while JARVIS speaks.** He falls silent and listens. Correct him, ask something else, or say that he should go on. This also works while he does something on the screen: say what should be different, or tell him to wait. If you take the mouse, he waits until you have finished. Other voices in the room can stop him too; switch it off with **Interrupt by voice** in **Settings → Voice & Audio**.
+
 **The wake word.** While it is on, JARVIS sleeps and nothing you say leaves the computer until it hears the word.
 
 - “Hey Jarvis” works at once, but it is heard as it is said in English. For another language or another name press **Record my own words** and say them three times. Two or three words work better than one short one.
@@ -84,7 +86,7 @@ Copy a text in any program, and buttons appear beside the pointer: fix, shorten,
 | **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, double clap, start at sign-in |
 | **Assistant** | Names, voice, character, length of answers, your own instructions, camera |
 | **AI Providers** | The model, its key, and **Choose another model step by step** |
-| **Voice & Audio** | Microphone, speaker, wake word, push to talk |
+| **Voice & Audio** | Microphone, speaker, wake word, push to talk, interrupting by voice |
 | **Security & Permissions** | Computer control, connecting a phone, rules for single programs |
 | **Schedules** | What repeats, and quiet hours |
 | **Memory** | Saved facts and stored conversations; look at them and delete them |

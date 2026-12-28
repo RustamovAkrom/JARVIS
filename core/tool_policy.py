@@ -338,6 +338,8 @@ _HARMLESS: dict[str, frozenset[str]] = {
     "screen_agent": frozenset(
         [
             "stop",
+            "pause",
+            "resume",
             "cancel",
             "abort",
             "decline",

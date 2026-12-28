@@ -741,6 +741,8 @@
     "Speaker": "Karnay",
     "Higher values reduce false activations.": "Son qancha katta bo‘lsa, bekorga uyg‘onish shuncha kam.",
     "Push to talk": "Tugmani bosib gapirish",
+    "Interrupt by voice": "Ovoz bilan boʻlish",
+    "JARVIS falls silent when you speak while he is speaking.": "JARVIS gapirayotganda siz gapirsangiz, u jim boʻladi.",
     "The microphone listens only while the keys are held.": "Mikrofon faqat tugmalar bosib turilganda tinglaydi.",
     "Model thinking": "Model javobdan oldin o‘ylaydi",
     "Better answers, but they start later.": "Javoblar yaxshiroq, lekin kechroq boshlanadi.",

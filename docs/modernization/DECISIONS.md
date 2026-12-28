@@ -351,3 +351,13 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Checks.** Each action is aimed again in a new list of controls and goes through every check of a single action: permission, secrets, card numbers, programs of the administrator. The rest is dropped, and the model told which, when the window changed or moved, the control is gone or not certain, the text could not be read back, a box did not change, or the screen is still moving.
 **The end.** With `finishes` the independent check of the screen follows at once. Only its clear yes ends the task; after a no the model has to say itself when it is done.
 **Step by step as before** when every step is asked about, and when the person wants to be shown how.
+
+## ADR-044: A person can speak over JARVIS, and change what he is doing. Accepted
+
+**Question.** The microphone was closed while JARVIS spoke. `core/echo.py`, written to tell his voice from a person's, was never switched on; measured now, on loudspeakers it noticed none of ten phrases (B99). It is removed.
+**Hearing.** `core/barge_in.py` subtracts what is being played, as programs for calls do, and asks the voice detector that comes with faster-whisper whether a voice is left. It runs on the computer, about 1 to 2 ms for 32 ms of sound, and knows no words, so the language does not matter. No new package.
+**Two steps.** After 160 ms of a voice the sound is held. If the voice goes on, or it clearly was one short word, the answer is cut and the person's words go to the model from their beginning. If it was the echo of a volume just changed, he goes on where he was.
+**Meaning.** What the words are for, the model decides: a new wish, a correction, or only "go on". There are no lists of words.
+**The screen agent** takes changes while it works (`change`, `pause`, `resume`). What was decided before the change is dropped, and an open question is withdrawn: nothing said by voice counts as a yes. Only the place that began a task, the computer or the phone, can change it. When the person uses the mouse or keyboard, it waits until they have been still for 2.5 s and looks again.
+**Settings.** "Interrupt by voice", on from the start; `talk_over` is new and optional, older versions ignore it. When the microphone is muted, or push to talk is not held, nobody is heard.
+**Limits.** Measured with synthetic voices in simulated rooms, not with a real microphone, speakers or person. The first second of an answer cannot be cut by voice. Somebody else in the room, a television, or singing from another program on this computer stops him as well. Whether the model really goes on after "go on" was not tried. Keys are noticed on Windows only, the mouse everywhere.

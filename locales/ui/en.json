@@ -741,6 +741,8 @@
     "Speaker": "Speaker",
     "Higher values reduce false activations.": "Higher values reduce false activations.",
     "Push to talk": "Push to talk",
+    "Interrupt by voice": "Interrupt by voice",
+    "JARVIS falls silent when you speak while he is speaking.": "JARVIS falls silent when you speak while he is speaking.",
     "The microphone listens only while the keys are held.": "The microphone listens only while the keys are held.",
     "Model thinking": "Model thinking",
     "Better answers, but they start later.": "Better answers, but they start later.",
