@@ -789,7 +789,8 @@ def named_controls(view: View, frame: Frame) -> list[Element]:
 SETTLE_POLL_S = 0.15
 SETTLE_QUIET_S = 0.45  # unchanged this long counts as settled
 SETTLE_MIN_S = 0.35  # an action's effect is rarely instant
-SETTLE_STILL = 0.004  # share of cells changing between two polls
+SETTLE_STILL = 0.004  # share of the screen's cells changing between two polls
+SETTLE_DRIFT = 3  # times a cell elsewhere changes before it moves on its own
 
 
 def moving_cells(earlier: bytes, later: bytes) -> bytes:
@@ -827,6 +828,40 @@ def _cells_near(monitor: dict, x: float, y: float, radius: int = 2) -> set:
         for rr in range(max(0, r - radius), min(rows, r + radius + 1))
         for cc in range(max(0, c - radius), min(cols, c + radius + 1))
     }
+
+
+def _cells_in(monitor: dict, rect: tuple) -> set:
+    """The cells whose middle is inside a rectangle of the screen."""
+    cols, rows = GRID_SIZE
+    cw, ch = monitor["width"] / cols, monitor["height"] / rows
+    return {
+        r * cols + c
+        for r in range(rows)
+        for c in range(cols)
+        if _inside(
+            rect,
+            monitor["left"] + (c + 0.5) * cw,
+            monitor["top"] + (r + 0.5) * ch,
+        )
+    }
+
+
+def moved_page(area: Optional[tuple], window: tuple, monitor: dict) -> bool:
+    """Did a scroll move what the window shows? `area` is from change_area().
+
+    A list of short names changes a few pixels in every row and no cell of the
+    coarse grid. A column of changes much taller than one row tells it from a
+    row that is lit up because the mouse is now on it.
+    """
+    if area is None:
+        return False
+    left, top, width, height = window
+    return any(
+        y1 - y0 >= 0.1 * monitor["height"]
+        and (not width or (x0 < left + width and x1 > left))
+        and (not height or (y0 < top + height and y1 > top))
+        for x0, y0, x1, y1 in area[2]
+    )
 
 
 def snapshot(monitor: dict) -> tuple[Any, float]:
@@ -999,6 +1034,7 @@ class Settled:
     near: Optional[float]  # share of the cells around the aimed point, or None
     seconds: float
     still: bool  # False when it was still moving at the deadline
+    moving: bytes = b""  # the cells that moved on their own, as in moving_cells()
 
 
 def settle(
@@ -1010,11 +1046,46 @@ def settle(
     max_s: float = 4.0,
     stop: Optional[threading.Event] = None,
     sample=None,
+    window=None,
 ) -> Settled:
     """Wait until the screen stops changing after an action, then say how
     much changed compared with `before` (the grid taken just before it).
-    `sample` replaces the screen grab in tests."""
+    `sample` replaces the screen grab in tests.
+
+    `window` says where the window in front is, asked again at every poll: a
+    dialog that opens is in front from then on. Only that window and the place
+    of the action have to become still. Measured: a small video beside the
+    window made every action wait the full four seconds. Without `window`, or
+    when the place is not known, the whole screen has to become still.
+    """
     sample = sample or (lambda: grid(monitor))
+    around = _cells_near(monitor, *point) if point is not None else set()
+    drifted: dict[int, int] = {}  # cell elsewhere -> times it changed
+
+    def watched() -> Optional[set]:
+        try:
+            rect = window() if window is not None else None
+        except Exception:
+            rect = None
+        cells = _cells_in(monitor, rect) if rect and rect[2] and rect[3] else set()
+        return cells | around if cells else None
+
+    def still(earlier: bytes, later: bytes) -> bool:
+        if len(earlier) != len(later):
+            return True  # as _changed_share: not comparable
+        cells = watched()
+        count = 0
+        for i, (a, b) in enumerate(zip(earlier, later)):
+            if abs(a - b) <= GRID_CELL_CHANGED:
+                continue
+            if moving and len(moving) == len(later) and moving[i]:
+                continue
+            if cells is None or i in cells:
+                count += 1
+            else:
+                drifted[i] = drifted.get(i, 0) + 1
+        return count <= SETTLE_STILL * len(later)
+
     started = time.monotonic()
     previous = b""
     quiet_since: Optional[float] = None
@@ -1032,7 +1103,7 @@ def settle(
                 break
             continue
         now = time.monotonic()
-        if previous and _changed_share(previous, current, moving) <= SETTLE_STILL:
+        if previous and still(previous, current):
             quiet_since = quiet_since or now
         else:
             quiet_since = None
@@ -1046,14 +1117,18 @@ def settle(
             break
         if elapsed >= max_s:
             break
+    # A video beside the window is not what the action changed.
+    beside = {i for i, times in drifted.items() if times >= SETTLE_DRIFT}
+    if beside:
+        known = moving if len(moving) == len(current) else bytes(len(current))
+        moving = bytes(255 if i in beside else v for i, v in enumerate(known))
     near = None
     if point is not None:
-        near = _changed_share(
-            before, current, moving, _cells_near(monitor, point[0], point[1])
-        )
+        near = _changed_share(before, current, moving, around)
     return Settled(
         changed=_changed_share(before, current, moving),
         near=near,
         seconds=time.monotonic() - started,
         still=quiet_since is not None,
+        moving=moving,
     )

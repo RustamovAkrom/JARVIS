@@ -3230,6 +3230,10 @@ def run(
                         point=aimed.point,
                         stop=stop,
                         max_s=SETTLE_SLOW_MAX_S if slow else SETTLE_MAX_S,
+                        # A program being opened is not in front yet.
+                        window=None
+                        if step.action in ("open", "focus")
+                        else screenview.front_window_rect,
                     )
                 except Exception:
                     settled = None
@@ -3269,6 +3273,14 @@ def run(
             if aimed.note:
                 entry += f" | {aimed.note}"
             measured = _measured(settled, aimed.point)
+            if settled is not None:
+                moving = settled.moving
+            scrolled = (
+                outcome.ok
+                and step.action == "scroll"
+                and settled is not None
+                and settled.changed >= 0.005
+            )
             post_shot = None
             if outcome.ok and pre_shot is not None and step.action not in _LOOK_ONLY:
                 try:
@@ -3300,6 +3312,8 @@ def run(
                 # a ticked box, a moved focus ring or a new character is seen
                 # after a key press as well as after a click.
                 area = eyes.change_area(pre_shot, post_shot, frame.monitor, moving)
+                if step.action == "scroll" and not scrolled:
+                    scrolled = eyes.moved_page(area, view.window_rect, frame.monitor)
                 if area is not None:
                     places = []
                     if (
@@ -3377,7 +3391,7 @@ def run(
                 outcome.ok
                 and step.action == "scroll"
                 and settled is not None
-                and settled.changed < 0.005
+                and not scrolled
             ):
                 measured = ((measured + "; ") if measured else "") + (
                     "the view did not move: it is at its end that way, or the pointer "
@@ -3405,11 +3419,7 @@ def run(
             if outcome.ok and step.action != "wait":
                 awaiting_check = True
                 last_done_line, last_attempt = line, attempt
-                last_moved_page = (
-                    step.action == "scroll"
-                    and settled is not None
-                    and settled.changed >= 0.005
-                )
+                last_moved_page = scrolled
                 last_change = settled.changed if settled is not None else 0.0
                 done_lines.append(line)
                 last_text = (

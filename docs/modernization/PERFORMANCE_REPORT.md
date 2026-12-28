@@ -108,3 +108,16 @@ Each entry records original behaviour, bottleneck, change, measured result and t
 
 - **Not comparable:** listening. The orb follows the microphone, so noise in the room decides (0.3 to 23% before, up to 1% after).
 - **Trade-off:** the movement is less fine than the screen allows.
+
+### Waiting after an action of the screen agent, 2026-12-28
+
+- **Before:** after each action the whole monitor had to become still, up to 4 s.
+- **Change:** only the window in front, asked again at every poll, and the place of the action (`settle` in `plugins/_screen_eyes.py`). The whole monitor still counts while a program is being opened, and when the window is not known.
+- **Measured** with `tools/benchmarks/screen_agent.py`, three runs each, a small video beside the window:
+
+| Task | Before | After | Without a video |
+| --- | --- | --- | --- |
+| Press a button | 10.0 s | 6.9 s | 6.9 s |
+| A form of five parts | 33.5 s | 18.0 s | 18.0 s |
+
+- **Trade-off:** a menu that opens outside the window is not waited for by itself. What it changed is still measured. Now and then a part of the video is still named among the changed areas. Movement inside the window is waited for as before.

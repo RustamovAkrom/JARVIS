@@ -89,7 +89,7 @@ import os
 import platform
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Optional
 
 from core.appidentity import fold, interface_pids
@@ -1119,13 +1119,15 @@ def _scan_windows(hwnd: Any, scale: float, deadline: float) -> list[Element]:
     out: list[Element] = []
     # Breadth first, so that when the budget runs out what we have is the
     # shallow, big, obvious controls rather than one deep branch of a sidebar.
-    frontier: list[tuple[Any, int]] = [(root, 0)]
+    # With each node goes the list it is in: its place in `out`, or None.
+    frontier: list[tuple[Any, int, Optional[int]]] = [(root, 0, None)]
+    lists: list[Optional[int]] = []
 
     visited = 0
     while frontier and len(out) < MAX_ELEMENTS:
         if time.monotonic() > deadline:
             if out:
-                raise PartialScan(out)
+                raise PartialScan(_shown_in_lists(out, lists))
             raise TimeoutError("accessibility scan exceeded its budget")
 
         # Let everything else breathe, every so often.
@@ -1141,7 +1143,7 @@ def _scan_windows(hwnd: Any, scale: float, deadline: float) -> list[Element]:
         if visited % 50 == 0:
             time.sleep(0.001)
 
-        node, depth = frontier.pop(0)
+        node, depth, inside = frontier.pop(0)
         try:
             children = node.children() if depth < MAX_DEPTH else []
         except Exception:
@@ -1150,11 +1152,47 @@ def _scan_windows(hwnd: Any, scale: float, deadline: float) -> list[Element]:
         el = _element_from_uia(node, len(out), depth, scale)
         if el is not None:
             out.append(el)
+            lists.append(inside)
+            if el.role in (ROLE_LIST, ROLE_TABLE, ROLE_TREE):
+                inside = len(out) - 1
 
         for child in children:
-            frontier.append((child, depth + 1))
+            frontier.append((child, depth + 1, inside))
 
-    return out
+    return _shown_in_lists(out, lists)
+
+
+def _shown_in_lists(
+    elements: list[Element], lists: list[Optional[int]]
+) -> list[Element]:
+    """The elements, with what is in a list cut to the part the list shows.
+
+    A row scrolled over the edge can still be reported, at the place where it
+    would be. Measured in a Qt window: it lay over the slider above the list,
+    which then counted as a part of the row and was not listed at all.
+
+    A list none of whose rows is inside it reports its own place wrongly, and
+    is left as it is.
+    """
+
+    def shown(el: Element, box: Element) -> Optional[Element]:
+        left, top = max(el.left, box.left), max(el.top, box.top)
+        width = min(el.left + el.width, box.left + box.width) - left
+        height = min(el.top + el.height, box.top + box.height) - top
+        if width < MIN_SIZE_PX or height < MIN_SIZE_PX:
+            return None
+        return replace(el, left=left, top=top, width=width, height=height)
+
+    cut = [
+        el if at is None else shown(el, elements[at])
+        for el, at in zip(elements, lists)
+    ]
+    sane = {at for el, at in zip(cut, lists) if at is not None and el is not None}
+    kept = [
+        el if at is None or at not in sane else part
+        for el, part, at in zip(elements, cut, lists)
+    ]
+    return [replace(el, eid=n) for n, el in enumerate(e for e in kept if e is not None)]
 
 
 # UIA pattern ids. Numbers rather than names because the constants live in a
@@ -3022,6 +3060,12 @@ def missing_packages() -> list[str]:
     if not _HAS_PIL:
         out.append("pillow")
     return out
+
+
+def front_window_rect() -> tuple[int, int, int, int]:
+    """Where the window in front is, in mouse coordinates; zeros when unknown."""
+    _app, _title, pid, handle = _foreground()
+    return _foreground_rect(handle, pid, _physical_to_logical())
 
 
 def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
