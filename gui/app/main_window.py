@@ -13138,8 +13138,8 @@ class MainWindow(QMainWindow):
             user_name=config.get("user_name", "") or "",
             voice=config.get("voice_name", DEFAULT_VOICE) or DEFAULT_VOICE,
             voices=AVAILABLE_VOICES,
-            personality=config.get("assistant_personality", "professional"),
-            response_style=config.get("assistant_response_style", "balanced"),
+            personality=config.get("assistant_personality", "friendly"),
+            response_style=config.get("assistant_response_style", "concise"),
             custom_instructions=config.get("assistant_custom_instructions", ""),
             apply_changes=self._apply_identity_settings,
         )
@@ -14512,8 +14512,8 @@ class MainWindow(QMainWindow):
         assistant_name: str,
         user_name: str,
         voice: str,
-        personality: str = "professional",
-        response_style: str = "balanced",
+        personality: str = "friendly",
+        response_style: str = "concise",
         custom_instructions: str = "",
     ) -> bool:
         from memory.config_manager import get_ui_opacity
@@ -17917,18 +17917,18 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 }
                 allowed_styles = {"concise", "balanced", "detailed"}
                 personality = str(
-                    identity_preferences.get("assistant_personality", "professional")
+                    identity_preferences.get("assistant_personality", "friendly")
                 )
                 response_style = str(
-                    identity_preferences.get("assistant_response_style", "balanced")
+                    identity_preferences.get("assistant_response_style", "concise")
                 )
                 data["assistant_personality"] = (
                     personality
                     if personality in allowed_personalities
-                    else "professional"
+                    else "friendly"
                 )
                 data["assistant_response_style"] = (
-                    response_style if response_style in allowed_styles else "balanced"
+                    response_style if response_style in allowed_styles else "concise"
                 )
                 data["assistant_custom_instructions"] = str(
                     identity_preferences.get("assistant_custom_instructions", "")

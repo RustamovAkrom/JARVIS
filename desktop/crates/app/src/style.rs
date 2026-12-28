@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{Icon, Theme, ThemeMode};
@@ -45,8 +45,39 @@ pub fn card(colors: &Colors) -> Div {
         .border_color(colors.edge)
         .when(!glass, |card| card.shadow_lg())
 }
+/// Paints again together with the screen, but not more than about sixty times a
+/// second, however fast the screen is.
+pub fn next_picture<V: 'static>(
+    last: Instant,
+    window: &mut Window,
+    cx: &Context<V>,
+    then: impl FnOnce(&mut V) + 'static,
+) {
+    cx.on_next_frame(window, move |view, window, cx| {
+        if last.elapsed() < Duration::from_millis(13) {
+            return next_picture(last, window, cx, then);
+        }
+        then(view);
+        cx.notify();
+    });
+}
+
+/// Something new in a window comes softly from above. The window has its size at
+/// once, so nothing is laid out anew meanwhile.
+pub fn come(name: &'static str, still: bool, what: impl IntoElement) -> AnyElement {
+    let what = div().relative().child(what);
+    if still {
+        return what.into_any_element();
+    }
+    let come = Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint());
+    what.with_animation(name, come, |it, t| it.opacity(t).top(dp((t - 1.0) * 10.0)))
+        .into_any_element()
+}
+
+/// So near to the upper edge the assistant takes hold of it.
+const NEAR: f32 = 28.0;
 /// A window that is being pulled has many places; only the last one counts.
-const AT_REST: Duration = Duration::from_millis(400);
+pub const AT_REST: Duration = Duration::from_millis(400);
 
 /// Gives the components the colours and the size of the chosen look.
 pub fn follow_theme(window: &mut Window, cx: &mut App) {
@@ -220,6 +251,8 @@ pub struct Placement {
     veiled: bool,
     leaving: bool,
     bare: bool,
+    /// It hangs from the upper edge of the screen.
+    docked: bool,
     /// What the system was told last.
     dress: Option<(bool, Corners)>,
     pull: Option<Pull>,
@@ -230,7 +263,7 @@ impl Placement {
     pub fn new(name: &str, hold: Hold, places: SharedPlaces) -> Placement {
         let (number, home, size, above) = {
             let mut known = places.borrow_mut();
-            let above = known.pinned(name).unwrap_or(hold == Hold::Bottom);
+            let above = known.pinned(name).unwrap_or(hold == Hold::Top);
             (known.enter(), known.spot(name), known.size(name), above)
         };
         Placement {
@@ -251,6 +284,7 @@ impl Placement {
             veiled: false,
             leaving: false,
             bare: false,
+            docked: hold == Hold::Top && home.is_none(),
             dress: None,
             pull: None,
             saving: None,
@@ -393,6 +427,36 @@ impl Placement {
         }
     }
 
+    pub fn docked(&self) -> bool {
+        self.docked
+    }
+
+    /// The person let go of it: near the upper edge it takes hold there. True
+    /// when it has to be placed anew. Not while it is being pulled, for then
+    /// the hand and this program would both move it.
+    pub fn let_go(&mut self, window: &Window) -> bool {
+        let before = self.docked;
+        self.see_edge(window);
+        let snaps = self.docked && self.settled.last() != self.home.as_ref();
+        if snaps {
+            self.size = Size::default();
+            self.places.borrow_mut().put_spot(&self.name, self.home);
+        }
+        snaps || before != self.docked
+    }
+
+    fn see_edge(&mut self, window: &Window) {
+        if self.hold == Hold::Top
+            && let (Some((_, y)), Some(screen)) = (&mut self.home, platform::whole_screen(window))
+        {
+            let near = (NEAR * window.scale_factor()) as i32;
+            self.docked = *y < screen.top + near;
+            if self.docked {
+                *y = screen.top;
+            }
+        }
+    }
+
     /// What is shown now has no card, and the desktop is seen around it.
     pub fn bare(&mut self, bare: bool) {
         self.bare = bare;
@@ -407,6 +471,9 @@ impl Placement {
         let clear = self.hold == Hold::Corner && !self.by_person;
         if !clear && self.home.is_none() {
             self.home = platform::edges(window).map(|edges| self.hold.of(&edges));
+        }
+        if self.fresh {
+            self.see_edge(window);
         }
         let wish = Wish {
             hold: self.hold,
@@ -465,8 +532,8 @@ impl Placement {
             return false;
         }
         self.places.borrow_mut().stands(self.number, area);
-        self.home = Some(spot);
         self.settled = vec![spot];
+        self.home = Some(spot);
         self.by_person = true;
         let (name, places) = (self.name.clone(), self.places.clone());
         self.saving = Some(cx.spawn(async move |cx| {

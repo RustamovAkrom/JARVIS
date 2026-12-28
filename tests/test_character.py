@@ -34,3 +34,16 @@ def test_the_server_has_the_same_character(monkeypatch):
 def test_every_file_the_server_gets_by_name_exists():
     assert "core/promt.txt" in Path(cloud.__file__).read_text(encoding="utf-8")
     assert (Path(main.BASE_DIR) / "core" / "promt.txt").is_file()
+
+
+def test_he_is_kind_and_short_until_told_otherwise():
+    from memory import config_manager as c
+
+    voice = PROMPT.split("[VOICE]\n")[1].split("\n[")[0]
+    assert "SHORT AND CLEAR" in voice and "Never agree only to please" in voice
+    for name, default in (
+        ("assistant_personality", c.DEFAULT_PERSONALITY),
+        ("assistant_response_style", c.DEFAULT_RESPONSE_STYLE),
+    ):
+        assert default in c.ASSISTANT_STYLE[name]
+    assert (c.DEFAULT_PERSONALITY, c.DEFAULT_RESPONSE_STYLE) == ("friendly", "concise")

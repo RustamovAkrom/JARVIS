@@ -22,6 +22,8 @@ struct Envelope {
 
 /// What the core sent.
 #[derive(Debug, Clone, PartialEq)]
+// Each is passed on once and never kept in a list.
+#[allow(clippy::large_enum_variant)]
 pub enum Received {
     Event(Event),
     /// The command with this number was carried out.

@@ -213,6 +213,32 @@ words! {
         "Всё настроено. Осмотритесь пару минут: на каждой странице есть примеры, и они работают по-настоящему.",
         "Hammasi sozlandi. Ikki daqiqa koʻrib chiqing: har sahifada haqiqatan ishlaydigan misollar bor.";
     TourDone: "Done", "Готово", "Tayyor";
+    StepsTitle: "First steps", "Первые шаги", "Birinchi qadamlar";
+    StepsText: "Try one thing in each part: press an example, or say something like it.",
+        "Попробуйте по одному в каждой части: нажмите пример или скажите что-то похожее.",
+        "Har bir qismdan bittasini sinab koʻring: misolni bosing yoki shunga oʻxshash narsa ayting.";
+    StepsTip: "There is more on the next pages.", "На следующих страницах есть ещё.", "Keyingi sahifalarda yana bor.";
+    StepsDone: "Done", "Готово", "Bajarildi";
+    StepsComputerText: "Apps, windows, sound and files: you say it, I do it.",
+        "Программы, окна, звук и файлы: вы говорите, я делаю.",
+        "Dasturlar, oynalar, ovoz va fayllar: siz aytasiz, men bajaraman.";
+    StepsWindow: "Put the browser on the left half of the screen", "Поставь браузер на левую половину экрана", "Brauzerni ekranning chap yarmiga qoʻy";
+    StepsDay: "I look after your day", "Я забочусь о вашем дне", "Kuningizga gʻamxoʻrlik qilaman";
+    StepsDayText: "Reminders, habits and several actions with one phrase.",
+        "Напоминания, привычки и несколько действий одной фразой.",
+        "Eslatmalar, odatlar va bitta ibora bilan bir nechta amal.";
+    StepsHome: "When I say “I'm home”, open YouTube and turn the sound up", "Когда я скажу «Я дома», открой YouTube и сделай звук громче", "Men «Uydaman» desam, YouTube’ni och va ovozni balandlat";
+    StepsSees: "I see and explain", "Я вижу и объясняю", "Koʻraman va tushuntiraman";
+    StepsSeesText: "Your screen, documents, videos and the web, also as a table.",
+        "Экран, документы, видео и интернет, в том числе таблицей.",
+        "Ekran, hujjatlar, videolar va internet, jadval koʻrinishida ham.";
+    StepsTable: "Compare the three largest cities of Uzbekistan in a table", "Сравни три крупнейших города Узбекистана в таблице", "Oʻzbekistonning uchta eng katta shahrini jadvalda taqqosla";
+    StepsReach: "I am in your phone too", "Я есть и в телефоне", "Telefoningizda ham bor man";
+    StepsReachText: "Talk to me from the phone and get the answers there.",
+        "Говорите со мной с телефона и получайте ответы там.",
+        "Telefondan men bilan gaplashing va javoblarni oʻsha yerda oling.";
+    StepsPhone: "Connect the phone: open the page with the code", "Подключить телефон: открыть страницу с кодом", "Telefonni ulash: kodli sahifani ochish";
+    StepsTelegram: "Connect Telegram", "Подключить Telegram", "Telegramni ulash";
     TourTalk: "Just talk to me", "Просто говорите со мной", "Men bilan shunchaki gaplashing";
     TourTalkText: "Say what you need in your own words, or type it into the line. My face shows what I am doing now:",
         "Скажите своими словами, что нужно, или напишите в строке. По моему лицу видно, чем я сейчас занят:",
@@ -330,6 +356,28 @@ words! {
     SetupRightsText: "Whatever you choose, I always ask before something risky. Ctrl+Alt+F9 stops everything.",
         "Что бы вы ни выбрали, перед рискованным я всегда спрошу. Ctrl+Alt+F9 останавливает всё.",
         "Nimani tanlasangiz ham, xavfli ishdan oldin doim soʻrayman. Ctrl+Alt+F9 hammasini toʻxtatadi.";
+    SetupEars: "Can I hear you?", "Слышно ли вас?", "Sizni eshitamanmi?";
+    SetupEarsText: "Choose the microphone, press the button and say a few words.",
+        "Выберите микрофон, нажмите кнопку и скажите пару слов.",
+        "Mikrofonni tanlang, tugmani bosing va bir-ikki soʻz ayting.";
+    SetupEarsHint: "The sound stays on this computer. You can go on without a test.",
+        "Звук остаётся на этом компьютере. Можно идти дальше и без проверки.",
+        "Ovoz shu kompyuterda qoladi. Sinovsiz ham davom etish mumkin.";
+    SetupTryMicrophone: "Test", "Проверить", "Tekshirish";
+    SetupSpeakNow: "Say something…", "Говорите…", "Gapiring…";
+    SetupVoice: "How shall I sound?", "Каким голосом говорить?", "Qanday ovozda gapiray?";
+    SetupVoiceText: "Press ▶ to hear a voice. You can change it later.",
+        "Нажмите ▶, чтобы послушать. Потом можно сменить.",
+        "Eshitish uchun ▶ ni bosing. Keyin oʻzgartirish mumkin.";
+    SetupVoiceHint: "I answer in the language you speak to me. Hearing a voice for the first time is one small request to Google.",
+        "Отвечаю на том языке, на котором вы говорите. Первое прослушивание голоса — один небольшой запрос к Google.",
+        "Siz gapirgan tilda javob beraman. Ovozni birinchi marta eshitish — Googlega bitta kichik soʻrov.";
+    SetupHear: "Listen", "Послушать", "Eshitish";
+    SetupSkills: "What shall I do for you?", "Чем мне заниматься?", "Nimalar bilan shugʻullanay?";
+    SetupSkillsText: "What you leave out stays off.", "Что не отмечено, будет выключено.", "Belgilanmagani oʻchiq qoladi.";
+    SetupSkillsHint: "Mail, calendar, Telegram and other accounts are connected later under Plugins. All of this can be changed there too.",
+        "Почта, календарь, Telegram и другие аккаунты подключаются потом в «Плагинах». Там же всё это можно изменить.",
+        "Pochta, taqvim, Telegram va boshqa hisoblar keyin «Plaginlar»da ulanadi. Bularning barini oʻsha yerda oʻzgartirish mumkin.";
     RightYes: "Allowed", "Можно", "Mumkin";
     RightAsks: "I will ask", "Спрошу", "Soʻrayman";
     RightNo: "Not allowed", "Нельзя", "Mumkin emas";

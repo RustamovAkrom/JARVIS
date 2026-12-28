@@ -529,12 +529,12 @@ class Settings:
         style = {
             "assistant_personality": (
                 "Personality",
-                "professional",
+                c.DEFAULT_PERSONALITY,
                 ("Professional", "Friendly", "Technical", "Minimal"),
             ),
             "assistant_response_style": (
                 "Response detail",
-                "balanced",
+                c.DEFAULT_RESPONSE_STYLE,
                 ("Concise", "Balanced", "Detailed"),
             ),
         }

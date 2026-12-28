@@ -17,6 +17,8 @@ const SILENCE: f32 = 0.02;
 pub const RADIUS: f32 = 0.39;
 /// The surface is smooth, so its shape is worked out at this many places only.
 const GRID: usize = 40;
+/// Enough for a small one, whose picture is painted sixty times a second.
+const SMALL_GRID: usize = 24;
 /// The largest that it may become, in radii.
 const REACH: f32 = 1.3;
 /// What an eye is made of.
@@ -292,9 +294,10 @@ impl Orb {
     fn paint(&self, side: usize, accent: Hsla) -> Canvas {
         let accent = Rgba::from(accent);
         let accent = [accent.r, accent.g, accent.b].map(|part| part * part);
-        let node = |i: usize| i as f32 / (GRID - 1) as f32 * 2.0 - 1.0;
-        let grid: Vec<Skin> = (0..GRID * GRID)
-            .map(|i| self.skin(node(i % GRID), node(i / GRID)))
+        let fine = (side * 3 / 10).clamp(SMALL_GRID, GRID);
+        let node = |i: usize| i as f32 / (fine - 1) as f32 * 2.0 - 1.0;
+        let grid: Vec<Skin> = (0..fine * fine)
+            .map(|i| self.skin(node(i % fine), node(i / fine)))
             .collect();
         let mut canvas = Canvas::new(side, side);
         let radius = side as f32 * RADIUS;
@@ -310,14 +313,14 @@ impl Orb {
                 }
                 // The outline first, then the place between the middle and it.
                 let far = far.max(0.0001);
-                let edge = 1.0 + blend(&grid, u / far, v / far)[0];
+                let edge = 1.0 + blend(&grid, fine, u / far, v / far)[0];
                 let cover = ((edge - far) * radius + 0.5).clamp(0.0, 1.0);
                 if cover == 0.0 {
                     continue;
                 }
                 let out = (far / edge).min(1.0);
                 let along = out.asin() / FRAC_PI_2 / far;
-                let skin = blend(&grid, u * along, v * along);
+                let skin = blend(&grid, fine, u * along, v * along);
                 let deep = (1.0 - out * out).sqrt();
                 let mut n = [
                     u / edge - skin[1],
@@ -438,12 +441,12 @@ impl Face {
     }
 }
 
-fn blend(grid: &[Skin], u: f32, v: f32) -> Skin {
-    let place = |x: f32| ((x + 1.0) / 2.0 * (GRID - 1) as f32).clamp(0.0, GRID as f32 - 1.01);
+fn blend(grid: &[Skin], fine: usize, u: f32, v: f32) -> Skin {
+    let place = |x: f32| ((x + 1.0) / 2.0 * (fine - 1) as f32).clamp(0.0, fine as f32 - 1.01);
     let (x, y) = (place(u), place(v));
     let (left, low) = (x as usize, y as usize);
     let (right_share, up_share) = (x - left as f32, y - low as f32);
-    let at = |column: usize, row: usize| &grid[row * GRID + column];
+    let at = |column: usize, row: usize| &grid[row * fine + column];
     let (a, b) = (at(left, low), at(left + 1, low));
     let (c, d) = (at(left, low + 1), at(left + 1, low + 1));
     std::array::from_fn(|i| {

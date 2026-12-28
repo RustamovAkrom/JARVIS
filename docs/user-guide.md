@@ -19,8 +19,11 @@ JARVIS greets you and leads through a few steps:
 
 1. **Who answers.** Gemini is recommended. For every choice you see how to get a key or start a program on your computer. JARVIS tries the model for real and keeps it only when it answered.
 2. **Terms and language.** English, Russian or Uzbek.
-3. **What JARVIS may do on the computer.** A table shows for each choice what is allowed, asked about and refused.
-4. **What I can do.** A short tour with examples that work when you press them. You can open it again from the icon beside the clock.
+3. **Microphone.** Choose it, press **Test** and say a few words. You can also go on without a test.
+4. **Voice.** Press ▶ to hear one. This step comes with Gemini only; other models speak with a voice of your computer. The first time you hear a voice, it is one small request to Google.
+5. **What JARVIS may do on the computer.** A table shows for each choice what is allowed, asked about and refused.
+6. **What JARVIS shall do for you.** Untick what you do not need. Accounts such as mail and calendar are connected later under **Settings → Plugins**.
+7. **First steps.** Four parts with two examples each. Press one and its part is marked as done. More pages follow. You can open them again from the icon beside the clock.
 
 Nothing is final: all of it can be changed in the settings.
 
@@ -40,7 +43,7 @@ Its face shows what it is doing.
 
 - **Press it** once to turn the microphone off and on, or to wake it. **Press it twice** to open the window.
 - **Drop a file on it**, or press the paper clip in the window. Then say what to do with the file.
-- **Pull it** to any place on the screen. It stays there.
+- **Pull it** to any place on the screen. It stays there. At first the panel hangs in the middle of the upper edge; near that edge it takes hold again.
 - **`Esc`** stops an answer, then clears it, then folds the window into the drop.
 - **The icon beside the clock** calls JARVIS back, silences it, stops everything, opens the settings or the tour, and closes it.
 

@@ -10,8 +10,8 @@ use crate::places::Spot;
 /// The part of a window that stays where it is when its size changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hold {
-    /// The middle of the lower edge.
-    Bottom,
+    /// The middle of the upper edge.
+    Top,
     /// The upper left corner.
     Corner,
 }
@@ -20,7 +20,7 @@ impl Hold {
     /// The held part of a window with these edges.
     pub fn of(self, edges: &Area) -> Spot {
         match self {
-            Hold::Bottom => ((edges.left + edges.right) / 2, edges.bottom),
+            Hold::Top => ((edges.left + edges.right) / 2, edges.top),
             Hold::Corner => (edges.left, edges.top),
         }
     }
@@ -443,7 +443,7 @@ mod windows {
             work_area(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) })?;
         // `put` takes the frame away, so the window is as large as its inside.
         let left = match wish.hold {
-            Hold::Bottom => (x - width / 2, y - height),
+            Hold::Top => (x - width / 2, y),
             Hold::Corner => (x, y),
         };
         let place = Area::sized(left, (width, height)).inside(&screen);

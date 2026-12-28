@@ -322,3 +322,78 @@ def test_only_everything_has_to_be_confirmed():
     controls = offer(translate_en, "en", only_model=False).controls
     assert [one.value for one in controls] == ["ask", "on", "off"]
     assert [bool(one.confirm) for one in controls] == [False, True, False]
+
+
+def test_microphone_voice_and_skills_are_kept_together(profile):
+    one = make()
+    one.check(Choice("gemini", KEY))
+    config.save_plugin_enabled("my_own", False)
+    one.finish(
+        Choice("gemini", KEY),
+        **REST,
+        microphone="Headset",
+        voice="Puck",
+        skills=["quiz", "screen_agent"],
+    )
+    assert config.get_input_device() == "Headset" and config.get_voice() == "Puck"
+    on = config.load_api_keys()["plugins_enabled"]
+    assert {name for name, yes in on.items() if yes} == {"quiz", "screen_agent"}
+    assert on["my_own"] is False and "gmail_control" not in on
+
+
+def test_an_older_window_changes_none_of_it(profile):
+    one = make()
+    one.check(Choice("gemini", KEY))
+    one.finish(Choice("gemini", KEY), **REST)
+    kept = config.load_api_keys()
+    assert "plugins_enabled" not in kept and config.get_voice() == "Charon"
+
+
+def test_every_skill_of_the_setup_exists_and_needs_no_account():
+    from jarvis_core.setup_view import SKILLS, VOICES
+    from jarvis_core.shelf import PLUGIN, SHELF
+
+    names = [name for _, _, group in SKILLS for name in group]
+    assert len(names) == len(set(names))
+    assert all(SHELF[name].shelf == PLUGIN and not SHELF[name].needs for name in names)
+    assert list(VOICES) == config.AVAILABLE_VOICES
+
+
+@pytest.mark.parametrize(
+    ("heard", "ok", "words"),
+    [
+        ({"ok": True, "level": 0.5, "device": "x"}, True, "hear you well"),
+        ({"ok": False, "level": 0.05, "device": "x"}, False, "quietly"),
+        ({"ok": False, "level": 0.0, "device": "x"}, False, "hear nothing"),
+        ({"ok": False, "level": 0.0, "device": "unknown"}, False, "cannot be opened"),
+    ],
+)
+def test_a_microphone_is_tried(monkeypatch, heard, ok, words):
+    monkeypatch.setattr("core.audio_devices.measure_input", lambda *_: heard)
+    told = make().try_microphone("", lambda _level: None)
+    assert told[0] is ok and words in told[1]
+
+
+def test_a_voice_is_asked_for_once_and_only_with_a_good_key(monkeypatch, capsys):
+    asked, played = [], []
+
+    def say(text, voice, key):
+        asked.append((voice, key))
+        if voice == "Kore":
+            raise RuntimeError(key)
+        return b"sound"
+
+    monkeypatch.setattr("core.gemini.say", say)
+    monkeypatch.setattr("core.audio_devices.play_sound", lambda *a: played.append(a[1]))
+    one = make()
+    with pytest.raises(setup.Refused):
+        one.hear_voice("Puck")
+    one.check(Choice("gemini", KEY))
+    one.hear_voice("Puck")
+    one.hear_voice("Puck")
+    assert asked == [("Puck", KEY)] and played == [b"sound"] * 2
+    with pytest.raises(setup.Refused, match="did not answer"):
+        one.hear_voice("Kore")
+    with pytest.raises(setup.Refused):
+        one.hear_voice("Somebody")
+    assert KEY not in capsys.readouterr().out

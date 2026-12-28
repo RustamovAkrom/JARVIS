@@ -69,12 +69,13 @@ def running(guides: tuple[Guide, ...] = GUIDES) -> set[str]:
 
 class Setup:
     def __init__(self, t: Callable[..., str], gemini: Callable[[str], str]) -> None:
-        self._t = t
+        self.t = t
         self._gemini = gemini  # why Google does not accept a key, or ""
         self._good: Choice | None = None
+        self._said: dict[tuple[str, str], bytes] = {}
 
     def speak(self, t: Callable[..., str]) -> None:
-        self._t = t
+        self.t = t
 
     # ── is it a model that answers? ──────────────────────────────────────────
 
@@ -82,12 +83,12 @@ class Setup:
         self._good = None
         chosen = guide(choice.id)
         if chosen is None:
-            return Checked(False, self._t("This model is not known."))
+            return Checked(False, self.t("This model is not known."))
         if chosen.key == "needed" and not choice.key:
-            return Checked(False, self._t("Paste the key first."))
+            return Checked(False, self.t("Paste the key first."))
         if re.search(r"\s", choice.key) or not choice.key.isascii():
             return Checked(
-                False, self._t("This does not look like a key. Copy it again.")
+                False, self.t("This does not look like a key. Copy it again.")
             )
         try:
             answer = (
@@ -104,7 +105,7 @@ class Setup:
     def _check_gemini(self, choice: Choice) -> Checked:
         if wrong := self._gemini(choice.key):
             raise Refused(wrong)
-        return Checked(True, self._t("Google accepted the key."))
+        return Checked(True, self.t("Google accepted the key."))
 
     def _check_other(self, chosen: Guide, choice: Choice) -> Checked:
         from providers.dialects import recommended
@@ -127,11 +128,11 @@ class Setup:
             left.remove(names[-1])
         if not names:
             raise Refused(
-                self._t(
+                self.t(
                     "The program answers, but it has no model yet. Download one, as the steps say."
                 )
                 if chosen.local
-                else self._t("Type the name of the model: the service has no list.")
+                else self.t("Type the name of the model: the service has no list.")
             )
         for number, name in enumerate(names, 1):
             model = self._model(chosen, choice, name)
@@ -153,14 +154,14 @@ class Setup:
             seconds = f"{time.monotonic() - started:.1f}"
             return Checked(
                 True,
-                self._t(
+                self.t(
                     "{model} answered in {seconds} s.", model=name, seconds=seconds
                 ),
                 models,
                 name,
                 ""
                 if model.caps["tools"]
-                else self._t(
+                else self.t(
                     "This model cannot use tools: it talks, but it cannot do anything on the computer. Another model can be chosen in the settings."
                 ),
             )
@@ -183,11 +184,11 @@ class Setup:
                     choice.address, require_local=chosen.local
                 )
             except ValueError as exc:
-                raise Refused(self._t(str(exc))) from None
+                raise Refused(self.t(str(exc))) from None
             own = _is_own_hardware(values["base_url"])
             if not own and not values["base_url"].startswith("https://"):
                 raise Refused(
-                    self._t(
+                    self.t(
                         "The address has to begin with https://. Otherwise your key and your words can be read on the way."
                     )
                 )
@@ -201,27 +202,73 @@ class Setup:
         kind = type(exc).__name__.lower()
         if "connect" in kind:
             return (
-                self._t(
+                self.t(
                     "{app} does not answer on this computer. Is it running, and is its server switched on?",
-                    app=self._t(chosen.name),
+                    app=self.t(chosen.name),
                 )
                 if chosen.local
-                else self._t("The service could not be reached. Is there a connection?")
+                else self.t("The service could not be reached. Is there a connection?")
             )
         if "timeout" in kind:
-            return self._t(
+            return self.t(
                 "There was no answer in time. A smaller model answers sooner."
             )
         if _unpaid(text) or text.startswith("402"):
-            return self._t(
+            return self.t(
                 "The key is right, but the account has no balance or its limit is reached."
             )
         if text.startswith(("401", "403")):
-            return self._t("The key was not accepted (HTTP {code}).", code=text[:3])
+            return self.t("The key was not accepted (HTTP {code}).", code=text[:3])
         if text.startswith("429"):
-            return self._t("Too many requests right now. Try again in a minute.")
+            return self.t("Too many requests right now. Try again in a minute.")
         text = text.replace(key, "…") if key else text
-        return self._t("The service refused: {reason}", reason=text[:200])
+        return self.t("The service refused: {reason}", reason=text[:200])
+
+    # ── ears and voice ───────────────────────────────────────────────────────
+
+    def try_microphone(
+        self, name: str, on_level: Callable[[float], None]
+    ) -> tuple[bool, str]:
+        from core.audio_devices import measure_input
+
+        heard = measure_input(name, 4.0, on_level)
+        if heard["ok"]:
+            return True, self.t("I hear you well.")
+        if heard["device"] == "unknown":
+            text = "This microphone cannot be opened. Choose another one."
+        elif heard["level"] < 0.01:
+            text = "I hear nothing. Is the microphone switched on, and is it this one?"
+        else:
+            text = "I hear you, but very quietly. Come closer or make the microphone louder in the sound settings of the system."
+        return False, self.t(text)
+
+    def hear_voice(self, voice: str) -> str:
+        """Says a sentence with it. The first time it is one request to Google."""
+        from core import audio_devices, gemini
+        from memory.config_manager import AVAILABLE_VOICES, get_output_device
+
+        chosen = self._good
+        if chosen is None or chosen.id != "gemini" or voice not in AVAILABLE_VOICES:
+            raise Refused(self.t("This voice cannot be tried now."))
+        text = self.t("Hello! I am JARVIS. I am glad to meet you.")
+        sound = self._said.get((voice, text))
+        if not sound:
+            try:
+                sound = gemini.say(text, voice, chosen.key)
+            except Exception as exc:  # the text could hold the key
+                print(f"[Setup] voice: {type(exc).__name__}")
+                sound = b""
+            if not sound:
+                raise Refused(
+                    self.t("The voice did not answer. You can choose it all the same.")
+                )
+            self._said[voice, text] = sound
+        try:
+            audio_devices.play_sound(get_output_device(), sound, 24000)
+        except Exception as exc:
+            print(f"[Setup] voice: {type(exc).__name__}")
+            raise Refused(self.t("No speaker could be opened.")) from None
+        return text
 
     # ── keeping it ───────────────────────────────────────────────────────────
 
@@ -236,23 +283,36 @@ class Setup:
         agreed: bool,
         consent: bool,
         confirmed: bool = False,
+        microphone: str = "",
+        voice: str = "",
+        skills: list[str] | None = None,
     ) -> None:
+        from jarvis_core.setup_view import SKILLS
         from memory import config_manager as c
         from memory.translations import LANGUAGES
 
         chosen = self._checked(choice)
         if not (agreed and (consent or chosen.local)):
-            raise Refused(self._t("Agree to the terms first."))
+            raise Refused(self.t("Agree to the terms first."))
         if control == "on" and not confirmed:
-            raise Refused(self._t("Confirm first that JARVIS may work without asking."))
+            raise Refused(self.t("Confirm first that JARVIS may work without asking."))
         if language not in LANGUAGES or system not in dict(SYSTEMS):
-            raise Refused(self._t("This choice is not known."))
+            raise Refused(self.t("This choice is not known."))
         if country and not re.fullmatch(r"[A-Z]{2}", country):
-            raise Refused(self._t("Two letters, for example UZ."))
+            raise Refused(self.t("Two letters, for example UZ."))
+        more: dict[str, Any] = {"input_device": microphone.strip()}
+        if voice in c.AVAILABLE_VOICES:
+            more["voice_name"] = voice
+        if skills is not None:
+            more["plugins_enabled"] = {
+                **(c.load_api_keys().get("plugins_enabled") or {}),
+                **{one: one in skills for _, _, group in SKILLS for one in group},
+            }
         self._keep(chosen, choice, language)
         # Last: this is what makes the profile complete, see ready_to_start.
         c.update_settings(
-            agreement.accepted(
+            more
+            | agreement.accepted(
                 system=system,
                 language=language,
                 country=country,
@@ -274,7 +334,7 @@ class Setup:
     def _checked(self, choice: Choice) -> Guide:
         chosen = guide(choice.id)
         if chosen is None or choice != self._good:
-            raise Refused(self._t("Press Check first."))
+            raise Refused(self.t("Press Check first."))
         return chosen
 
     def _keep(self, chosen: Guide, choice: Choice, language: str) -> None:

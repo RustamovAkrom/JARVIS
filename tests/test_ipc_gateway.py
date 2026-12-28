@@ -203,6 +203,8 @@ def test_the_list_of_commands_is_closed():
         "setup.open",
         "setup.check",
         "setup.finish",
+        "setup.microphone",  # listens for four seconds, keeps nothing
+        "setup.voice",
         "assistant.interrupt",
         "assistant.stop_everything",
         "assistant.wake",

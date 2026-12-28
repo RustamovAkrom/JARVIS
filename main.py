@@ -178,6 +178,8 @@ from actions import background_monitor
 from actions.background_monitor import add_monitor, list_monitors, remove_monitor
 from actions.web_search import _news as _fetch_news_sync
 from memory.config_manager import (
+    DEFAULT_PERSONALITY,
+    DEFAULT_RESPONSE_STYLE,
     get_brief_enabled,
     get_media_resolution,
     get_proactive_audio_enabled,
@@ -1724,28 +1726,27 @@ class JarvisLive:
             "speaking in this sentence."
         )
         _personality = str(
-            _cfg.get("assistant_personality", "professional") or "professional"
+            _cfg.get("assistant_personality") or DEFAULT_PERSONALITY
         )
         _response_style = str(
-            _cfg.get("assistant_response_style", "balanced") or "balanced"
+            _cfg.get("assistant_response_style") or DEFAULT_RESPONSE_STYLE
         )
+        _as_written = "Exactly as [VOICE] describes: warm, kind, clear."
         _personality_guidance = {
-            "professional": "Exactly as [VOICE] describes: composed, exact, dryly courteous.",
-            "friendly": "[VOICE], a little warmer and more conversational, without gushing.",
+            "friendly": _as_written,
+            "professional": "[VOICE], but reserved like a brilliant butler: composed, formal, dry wit.",
             "technical": "[VOICE], with more engineering detail: causes, figures, trade-offs.",
             "minimal": "[VOICE], in as few words as will do; almost no humour.",
-        }.get(
-            _personality,
-            "Exactly as [VOICE] describes: composed, exact, dryly courteous.",
+        }.get(_personality, _as_written)
+        _short = (
+            "Short and clear: one or two plain sentences, unless the task requires "
+            "more or the user asks for more."
         )
         _response_guidance = {
-            "concise": "Prefer concise answers; expand when the task requires it or the user asks.",
-            "balanced": "Give enough context to be useful while avoiding unnecessary detail.",
+            "concise": _short,
+            "balanced": "Two to four sentences: enough context to be useful, no unnecessary detail.",
             "detailed": "Provide thorough explanations, practical steps, and relevant trade-offs.",
-        }.get(
-            _response_style,
-            "Give enough context to be useful while avoiding unnecessary detail.",
-        )
+        }.get(_response_style, _short)
         _custom_identity_instructions = str(
             _cfg.get("assistant_custom_instructions", "") or ""
         ).strip()[:1500]

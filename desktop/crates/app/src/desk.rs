@@ -144,7 +144,13 @@ impl Desk {
                     self.open_tour(cx);
                 }
             }
-            Update::Refused(Command::CheckModel { .. } | Command::FinishSetup { .. }, problem) => {
+            Update::Refused(
+                Command::CheckModel { .. }
+                | Command::FinishSetup { .. }
+                | Command::TryMicrophone { .. }
+                | Command::HearVoice { .. },
+                problem,
+            ) => {
                 let text = problem.message.clone();
                 self.with_first(cx, |view, cx| view.failed(text, cx));
             }
@@ -225,6 +231,11 @@ impl Desk {
                 terms,
                 agree,
                 controls,
+                microphones,
+                microphone,
+                voices,
+                voice,
+                skills,
             } => {
                 self.language = Language::from_code(&language);
                 let offer = Offer {
@@ -238,8 +249,19 @@ impl Desk {
                     terms,
                     agree,
                     controls,
+                    microphones,
+                    microphone,
+                    voices,
+                    voice,
+                    skills,
                 };
                 self.open_first(offer, cx);
+            }
+            Event::SetupTold { what, ok, text } => {
+                self.with_first(cx, |view, cx| view.heard(what, ok, text, cx));
+            }
+            Event::Level { value } => {
+                self.with_first(cx, |view, cx| view.level(value as f32, cx));
             }
             Event::SetupChecked {
                 ok,
@@ -778,6 +800,8 @@ impl Desk {
             }),
             Act::Write => cx.emit(Asked::Write(text)),
             Act::Settings => self.open_settings(cx),
+            Act::Phone => self.open_settings_at("control", cx),
+            Act::Plugins => self.open_settings_at("plugins", cx),
         }
     }
 

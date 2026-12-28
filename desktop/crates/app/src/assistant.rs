@@ -23,8 +23,8 @@ use crate::platform::{self, Hold};
 use crate::prose::prose;
 use crate::sound::{self, Sound};
 use crate::style::{
-    MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen, tool,
-    width_on,
+    self, MoveWindow, Placement, SharedPlaces, bare_margin, card, follow_theme, margin, screen,
+    tool, width_on,
 };
 use crate::talk::{Answer, Body, Talk};
 use crate::tray::{self, Choice, Light, Order, Shown, Tray};
@@ -35,11 +35,16 @@ actions!(assistant, [Escape]);
 
 const WIDTH: f32 = 440.0;
 const FOLDED_WIDTH: f32 = 150.0;
+const HUNG_WIDTH: f32 = 60.0;
 /// The orb in the bar, and alone on the desktop.
-const ORB: f32 = 44.0;
+const ORB: f32 = 64.0;
+/// So far the orb dips into the field under it, to keep the panel low.
+const SUNK: f32 = 9.0;
 const BALL: f32 = 72.0;
+/// Alone at the upper edge it takes less room, for something may be under it.
+const HUNG_BALL: f32 = 46.0;
 /// Before the first layout has been measured.
-const FIRST_HEIGHT: f32 = 56.0;
+const FIRST_HEIGHT: f32 = 104.0;
 /// So long a click on the ball waits for a second one.
 const SECOND_CLICK: Duration = Duration::from_millis(260);
 const LONGEST_BODY: f32 = 360.0;
@@ -50,7 +55,6 @@ const UNUSED: Duration = Duration::from_secs(30);
 const UNUSED_WITH_TEXT: Duration = Duration::from_secs(120);
 /// Smooth for an orb of this size, and a fraction of the work of drawing it as
 /// often as the screen can show.
-const FRAME: Duration = Duration::from_millis(33);
 /// A click that was meant for something else must not approve an action that
 /// appeared under the pointer.
 const TOO_SOON: Duration = Duration::from_millis(700);
@@ -122,7 +126,8 @@ pub struct Assistant {
     /// Takes back what one click did, if a slow second one follows.
     undo: Option<(Instant, Command)>,
     drawn: Option<Instant>,
-    frame: Option<Task<()>>,
+    /// The next picture is on its way.
+    painting: bool,
     eyes: Eyes,
     /// Folds the window when nobody has used it for a while.
     unused: Option<Task<()>>,
@@ -131,6 +136,8 @@ pub struct Assistant {
     still: bool,
     scroll: ScrollHandle,
     placement: Placement,
+    /// Waits until the person has let go of the window.
+    landing: Option<Task<()>>,
     desk: Entity<Desk>,
     copied: Entity<Copied>,
     quit: Option<Quit>,
@@ -188,8 +195,18 @@ impl Assistant {
                 this.placement.keep_glass(window, cx);
             }),
             cx.observe_window_bounds(window, |this, window, cx| {
-                if this.placement.moved(window, cx) && !this.still {
-                    this.orb.surprise();
+                if this.placement.moved(window, cx) {
+                    if !this.still {
+                        this.orb.surprise();
+                    }
+                    this.landing = Some(cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(style::AT_REST).await;
+                        let _ = in_window(&this, cx, |this, window, cx| {
+                            if this.placement.let_go(window) {
+                                cx.notify();
+                            }
+                        });
+                    }));
                     cx.notify();
                 }
             }),
@@ -225,13 +242,14 @@ impl Assistant {
             clicked: None,
             undo: None,
             drawn: None,
-            frame: None,
+            painting: false,
             eyes: Eyes::new(),
             unused: None,
             asked: None,
             still: platform::wants_stillness(),
             scroll: ScrollHandle::new(),
-            placement: Placement::new(ASSISTANT, Hold::Bottom, places.clone()),
+            placement: Placement::new(ASSISTANT, Hold::Top, places.clone()),
+            landing: None,
             desk,
             copied,
             quit: Some(Box::new(quit)),
@@ -336,7 +354,9 @@ impl Assistant {
                 if known.unwrap_or(true) {
                     break;
                 }
-                cx.background_executor().timer(FRAME * 2).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(66))
+                    .await;
             }
             let _ = in_window(&this, cx, |this, window, cx| {
                 let (view, handle) = (cx.weak_entity(), window.window_handle());
@@ -551,6 +571,7 @@ impl Assistant {
             _ => {}
         }
         if let Update::Event(Event::Level { value }) = update {
+            self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
             let rested = !self.orb.moves();
             self.orb.hear(value as f32);
             // While it moves, the next picture is already on its way.
@@ -887,11 +908,22 @@ impl Assistant {
         if self.folded { bare_margin() } else { margin() }
     }
 
+    /// Between the edge of the window and the card: nothing when it hangs from
+    /// the edge of the screen.
+    fn above(&self) -> Pixels {
+        if self.placement.docked() {
+            px(0.0)
+        } else {
+            self.around()
+        }
+    }
+
     /// Fits the window to what is in it.
     fn fit(&mut self, card: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let room = self.around() * 2.0;
+        let around = self.around();
         let width = self.width(screen(window, cx));
-        let wanted = size(width + room, (card.size.height + room).ceil());
+        let high = card.size.height + around + self.above();
+        let wanted = size(width + around * 2.0, high.ceil());
         self.placement.bare(self.folded);
         self.placement.fit(wanted, window, cx);
     }
@@ -905,7 +937,12 @@ impl Assistant {
     }
 
     fn width(&self, screen: Size<Pixels>) -> Pixels {
-        width_on(screen, if self.folded { FOLDED_WIDTH } else { WIDTH })
+        let folded = if self.placement.docked() {
+            HUNG_WIDTH
+        } else {
+            FOLDED_WIDTH
+        };
+        width_on(screen, if self.folded { folded } else { WIDTH })
     }
 
     fn orb_view(
@@ -923,14 +960,8 @@ impl Assistant {
         let before = self.orb.moves();
         self.orb.advance(passed, self.still);
         self.drawn = self.orb.moves().then_some(now);
-        if self.orb.moves() && self.frame.is_none() {
-            self.frame = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(FRAME).await;
-                let _ = this.update(cx, |this, cx| {
-                    this.frame = None;
-                    cx.notify();
-                });
-            }));
+        if self.orb.moves() && !std::mem::replace(&mut self.painting, true) {
+            style::next_picture(now, window, cx, |this| this.painting = false);
         }
         let points = (f32::from(dp(side)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
@@ -1002,8 +1033,8 @@ impl Assistant {
             .child(self.orb_view(side, colors.live, window, cx))
     }
 
-    /// The orb, one line to type in, and what is needed at any moment. The
-    /// rest is one press away, with its name beside it.
+    /// The orb in the middle, under it one line to type in, and at its sides what
+    /// is needed at any moment. The rest is one press away, with its name.
     fn bar(
         &mut self,
         colors: &Colors,
@@ -1021,7 +1052,12 @@ impl Assistant {
             .id("status")
             .role(Role::Status)
             .aria_label(self.talk.status().say(language))
-            .text_size(dp(11.5))
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_right()
+            .pr(dp(4.0))
+            .text_size(dp(12.0))
             .text_color(if self.talk.busy() {
                 colors.live
             } else {
@@ -1033,20 +1069,17 @@ impl Assistant {
             .small()
             .px_0()
             .aria_label(Word::Placeholder.say(language));
-        div()
-            .flex()
-            .items_center()
-            .gap(dp(2.0))
-            .px(dp(6.0))
-            .py(dp(4.0))
-            .child(self.orb_button(ORB, colors, window, cx))
+        let side = || div().flex_1().min_w_0().flex().items_center().gap(dp(2.0));
+        let left = side()
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px(dp(6.0))
-                    .child(status)
-                    .child(div().stays_put().child(input)),
+                tool("give", "icons/paperclip.svg", Word::GiveFile.say(language))
+                    .small()
+                    .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx))),
+            )
+            .child(
+                tool("microphone", microphone, word.say(language))
+                    .small()
+                    .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
             )
             .when(!self.talk.trusted.is_empty(), |bar| {
                 let told = Word::AskAgain.say(language);
@@ -1059,16 +1092,9 @@ impl Assistant {
                         ),
                 )
             })
-            .child(
-                tool("give", "icons/paperclip.svg", Word::GiveFile.say(language))
-                    .small()
-                    .on_click(cx.listener(|this, _, window, cx| this.pick_files(window, cx))),
-            )
-            .child(
-                tool("microphone", microphone, word.say(language))
-                    .small()
-                    .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
-            )
+            .child(status);
+        let right = side()
+            .justify_end()
             .child(
                 tool("stop", "icons/octagon-x.svg", Word::StopAll.say(language))
                     .small()
@@ -1087,9 +1113,48 @@ impl Assistant {
                     })),
             )
             .child(
-                tool("fold", "icons/chevron-down.svg", Word::Fold.say(language))
+                tool("fold", "icons/chevron-up.svg", Word::Fold.say(language))
                     .small()
                     .on_click(cx.listener(|this, _, window, cx| this.fold(window, cx))),
+            );
+        let (live, rule) = (colors.live, colors.rule);
+        div()
+            .flex()
+            .flex_col()
+            .relative()
+            .px(dp(8.0))
+            .pt(dp(2.0))
+            .pb(dp(8.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(dp(ORB + 4.0 - SUNK))
+                    .child(left)
+                    .child(div().w(dp(ORB + 4.0)))
+                    .child(right),
+            )
+            .child(
+                div()
+                    .stays_put()
+                    .px(dp(14.0))
+                    .py(dp(5.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rule)
+                    .bg(live.opacity(0.06))
+                    .child(input),
+            )
+            // Over the field, whose words begin below it.
+            .child(
+                div()
+                    .absolute()
+                    .top(dp(2.0))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(self.orb_button(ORB, colors, window, cx)),
             )
     }
 
@@ -1357,7 +1422,12 @@ impl Render for Assistant {
         let longest = dp(LONGEST_BODY)
             .min(screen.height - dp(AROUND_BODY))
             .max(dp(80.0));
-        let card = if self.folded {
+        let docked = self.placement.docked();
+        let card = if self.folded && docked {
+            div()
+                .pt(dp(3.0))
+                .child(self.orb_button(HUNG_BALL, &colors, window, cx))
+        } else if self.folded {
             div()
                 .flex()
                 .flex_col()
@@ -1382,17 +1452,22 @@ impl Render for Assistant {
                 )
         } else {
             let bar = self.bar(&colors, window, cx).into_any_element();
+            let bar = style::come("opens", self.still, bar);
             let body = match self.question(&colors, longest, cx) {
-                Some(question) => Some(question.into_any_element()),
+                Some(question) => Some(style::come("asks", self.still, question)),
                 None if self.talk.has_body() => {
-                    Some(self.body(&colors, longest, cx).into_any_element())
+                    let body = self.body(&colors, longest, cx);
+                    Some(style::come("says", self.still, body))
                 }
                 None => None,
             };
             card(&colors)
                 .w(self.width(screen))
+                .when(docked, |card| card.border_t_0())
                 .child(bar)
-                .when(self.more, |card| card.child(self.others(&colors, cx)))
+                .when(self.more, |card| {
+                    card.child(style::come("more", self.still, self.others(&colors, cx)))
+                })
                 .children(self.version_line(&colors, cx))
                 .children(body)
         };
@@ -1402,9 +1477,8 @@ impl Render for Assistant {
             .size_full()
             .flex()
             .flex_col()
-            .justify_end()
             .items_center()
-            .pb(self.around())
+            .pt(self.above())
             .text_size(dp(14.0))
             .text_color(colors.ink)
             .on_children_prepainted(move |cards, window, cx| {
@@ -1416,6 +1490,7 @@ impl Render for Assistant {
                 card.flex_shrink_0()
                     .moves_window()
                     .rounded(look::now().corner())
+                    .when(docked && !self.folded, |card| card.rounded_t_none())
                     .drag_over::<ExternalPaths>(move |style, _, _, _| {
                         style.bg(colors.live.opacity(0.25))
                     })
@@ -1435,7 +1510,7 @@ mod tests {
     use crate::first::Step;
     use crate::style::Placed as _;
     use core::prelude::v1::test;
-    use jarvis_protocol::{Accent, CopiedAct, Look, Theme, Updates, WindowsAct};
+    use jarvis_protocol::{Accent, CopiedAct, Look, Theme, Trial, Updates, WindowsAct};
     use jarvis_protocol::{ErrorCode, LessonAct, Line, Playing, Problem, Role as Speaker, State};
 
     struct Bench<'a, S> {
@@ -1874,6 +1949,12 @@ mod tests {
             inside.simulate_keystrokes("right");
         }
         assert!(said >= 10, "{said}");
+        // Two examples of the first and two of the second part were pressed.
+        bench.view.read_with(bench.cx, |view, _| {
+            let places = view.places.borrow();
+            let done = [0, 1, 2, 3].map(|i| places.was_told(&format!("step {i}")));
+            assert_eq!(done, [true, true, false, false]);
+        });
         assert!(!bench.written().is_empty(), "left for the person to send");
         // Without the core there is nobody to try it with.
         bench.learn(Update::Stopped(crate::link::Reason::NotSetUp));
@@ -1961,6 +2042,23 @@ mod tests {
                     confirm: if value == "on" { "I know" } else { "" }.into(),
                 })
                 .into(),
+            microphones: ["", "Headset"].map(choice).into(),
+            microphone: String::new(),
+            voices: ["Charon", "Puck"].map(choice).into(),
+            voice: "Charon".into(),
+            skills: vec![jarvis_protocol::SetupSkills {
+                title: "Good".into(),
+                text: String::new(),
+                skills: [("quiz", true), ("holo_desk", false)]
+                    .map(|(id, on)| jarvis_protocol::SetupSkill {
+                        id: id.into(),
+                        title: id.into(),
+                        text: String::new(),
+                        icon: "puzzle".into(),
+                        on,
+                    })
+                    .into(),
+            }],
         }
     }
 
@@ -2040,10 +2138,35 @@ mod tests {
             Step::Terms
         );
         first.update(bench.cx, |first, _| first.agree(true, true));
-        for step in [Step::Language, Step::Rights] {
+        for step in [Step::Language, Step::Ears] {
             on(&mut inside);
             assert_eq!(first.read_with(bench.cx, |first, _| first.step()), step);
         }
+        // It hears, and is chosen; a refusal lets another trial begin.
+        let tries = |inside: &mut VisualTestContext, what, name: &str| {
+            let name = name.to_owned();
+            first.update_in(inside, |first, _, cx| first.try_it(what, name, cx));
+        };
+        tries(&mut inside, Trial::Microphone, "Headset");
+        tries(&mut inside, Trial::Microphone, "Headset");
+        let asked = Command::TryMicrophone {
+            name: "Headset".into(),
+        };
+        assert_eq!((bench.sent)(), [asked], "one at a time");
+        bench.tell(Event::Level { value: 0.7 });
+        bench.tell(Event::SetupTold {
+            what: Trial::Microphone,
+            ok: true,
+            text: "good".into(),
+        });
+        tries(&mut inside, Trial::Voice, "Puck");
+        assert_eq!((bench.sent)().len(), 1);
+        // This model speaks with a voice of the computer: no step for that.
+        on(&mut inside);
+        assert_eq!(
+            first.read_with(bench.cx, |first, _| first.step()),
+            Step::Rights
+        );
         // Everything is allowed only to who has ticked that they know it.
         first.update(bench.cx, |first, cx| first.allow("on", cx));
         on(&mut inside);
@@ -2057,6 +2180,11 @@ mod tests {
         assert_eq!((bench.sent)(), [], "ticked for another choice");
         first.update(bench.cx, |first, _| first.confirm());
         on(&mut inside);
+        assert_eq!(
+            first.read_with(bench.cx, |first, _| first.step()),
+            Step::Skills
+        );
+        on(&mut inside);
         let expected = Command::FinishSetup {
             model: "cloud".into(),
             key: "k-123".into(),
@@ -2069,6 +2197,9 @@ mod tests {
             agreed: true,
             consent: true,
             confirmed: true,
+            microphone: String::new(),
+            voice: String::new(),
+            skills: Some(vec!["quiz".into()]),
         };
         assert_eq!((bench.sent)(), [expected]);
         bench.tell(Event::SetupKept {

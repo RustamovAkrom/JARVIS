@@ -95,6 +95,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The orb is a drop of glass, and windows come out of it (ADR-038)
 - [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 - [x] Work handed to another assistant, in its program or on its page (ADR-032). Not tried yet: on a real page
+- [x] Panel at the upper edge with the orb in the middle; setup asks for microphone, voice and abilities; first steps; kinder and shorter answers; twice the pictures a second (ADR-045). Not tried yet: a voice of Gemini in the setup, the character with the real model
 - [x] Icon beside the clock and working in the background, on Windows (ADR-033)
 
 ## Fast control and talking over JARVIS. Next

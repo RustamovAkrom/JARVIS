@@ -212,7 +212,10 @@ impl Talk {
             }
             Event::Refused { title } => self.body = Some(Body::Told(Word::NeedsApproval, title)),
             // The windows beside the assistant show them.
-            Event::SetupShown { .. } | Event::SetupChecked { .. } | Event::SetupKept { .. } => {}
+            Event::SetupShown { .. }
+            | Event::SetupChecked { .. }
+            | Event::SetupTold { .. }
+            | Event::SetupKept { .. } => {}
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
             }

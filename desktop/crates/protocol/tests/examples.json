@@ -160,7 +160,22 @@
         "control": "Привет, o‘zbek",
         "agreed": true,
         "consent": true,
-        "confirmed": true
+        "confirmed": true,
+        "microphone": "Привет, o‘zbek",
+        "voice": "Привет, o‘zbek",
+        "skills": null
+      }
+    },
+    {
+      "type": "setup.microphone",
+      "payload": {
+        "name": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.voice",
+      "payload": {
+        "voice": "Привет, o‘zbek"
       }
     }
   ],
@@ -636,6 +651,35 @@
             ],
             "confirm": "Привет, o‘zbek"
           }
+        ],
+        "microphones": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "microphone": "Привет, o‘zbek",
+        "voices": [
+          {
+            "value": "Привет, o‘zbek",
+            "label": "Привет, o‘zbek"
+          }
+        ],
+        "voice": "Привет, o‘zbek",
+        "skills": [
+          {
+            "title": "Привет, o‘zbek",
+            "text": "Привет, o‘zbek",
+            "skills": [
+              {
+                "id": "Привет, o‘zbek",
+                "title": "Привет, o‘zbek",
+                "text": "Привет, o‘zbek",
+                "icon": "Привет, o‘zbek",
+                "on": true
+              }
+            ]
+          }
         ]
       }
     },
@@ -649,6 +693,14 @@
         ],
         "name": "Привет, o‘zbek",
         "warning": "Привет, o‘zbek"
+      }
+    },
+    {
+      "type": "setup.told",
+      "payload": {
+        "what": "voice",
+        "ok": true,
+        "text": "Привет, o‘zbek"
       }
     },
     {

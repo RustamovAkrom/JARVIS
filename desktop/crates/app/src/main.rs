@@ -210,6 +210,7 @@ fn every_icon_exists() {
         "chevron-right",
         "shield-check",
         "chevron-down",
+        "chevron-up",
         "close",
         "copy",
         "arrow-left",
@@ -422,13 +423,13 @@ fn main() {
     });
 }
 
-/// At the bottom in the middle, above other windows, without taking the focus.
+/// At the top in the middle, above other windows, without taking the focus.
 fn options(cx: &App) -> WindowOptions {
     let size = assistant::first_size();
     let bounds = cx.primary_display().map(|display| {
         let screen = display.visible_bounds();
         let left = screen.center().x - size.width / 2.0;
-        Bounds::new(point(left, screen.bottom() - size.height), size)
+        Bounds::new(point(left, screen.top()), size)
     });
     style::floating(bounds)
 }

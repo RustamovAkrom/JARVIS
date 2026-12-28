@@ -154,3 +154,20 @@ Each entry records original behaviour, bottleneck, change, measured result and t
 
 - **Not measured:** whether Gemini uses this as told. The stand-in model does so always. A model that never sends `then` or `finishes` works as before.
 - **Trade-off:** a wrong `finishes` costs two requests, once in a task.
+
+### Smoothness of the orb, 2026-12-28
+
+- **Before:** the panel waited 33 ms between two pictures, so there were never more than 30 a second.
+- **Change:** pictures follow the refresh of the screen, at most about 70 a second. The grid under a small orb has 24 by 24 points instead of 40 by 40. The answer, the menu and the unfolded panel come in softly; the window has its size at once.
+- **Measured** on the owner's computer, release build, imitated model, share of one core:
+
+| | Before | After |
+| --- | --- | --- |
+| Pictures a second while thinking or speaking | at most 30 | 72 |
+| Longest gap between two | not measured | 20 ms |
+| Thinking | 6.2 % | 13.7 % |
+| Speaking | 8.1 % | 14.4 % |
+| Listening, mouse at rest | 0.5 % | 1.6 % |
+
+- **Trade-off:** more than twice the pictures cost about twice the work while it moves. Following the mouse costs the same. On battery saver the toolkit allows 30 a second.
+- **Panel:** 147 units high before the change of the same day, 106 after it, with the same parts.

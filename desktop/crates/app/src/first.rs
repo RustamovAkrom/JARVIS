@@ -4,6 +4,7 @@
 //!
 //! What there is to choose, and every word about a model, comes from the core.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,8 @@ use gpui_kit::component::{Disableable, Icon};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use jarvis_protocol::{
-    Access, Choice, Command, KeyUse, SetupControl, SetupModel, SetupRight, SetupTerm, State,
+    Access, Choice, Command, KeyUse, SetupControl, SetupModel, SetupRight, SetupSkills, SetupTerm,
+    State, Trial,
 };
 
 use crate::assistant::Escape;
@@ -24,15 +26,15 @@ use crate::orb::{Look, Orb};
 use crate::platform::{self, Hold};
 use crate::sound::{self, Sound};
 use crate::style::{
-    MoveWindow, Placed, Placement, SharedPlaces, card, follow_theme, margin, screen, tool, width_on,
+    self, MoveWindow, Placed, Placement, SharedPlaces, card, follow_theme, margin, screen, tool,
+    width_on,
 };
 use crate::words::{Language, Word};
 
 const WIDTH: f32 = 640.0;
-const AROUND: f32 = 250.0;
+const AROUND: f32 = 310.0;
 const LONGEST: f32 = 600.0;
-const ORB: f32 = 84.0;
-const FRAME: Duration = Duration::from_millis(33);
+const ORB: f32 = 104.0;
 const TURN: Duration = Duration::from_millis(260);
 /// Long enough to be read, and to see the smile.
 const READY: Duration = Duration::from_millis(2600);
@@ -59,6 +61,11 @@ pub struct Offer {
     pub terms: Vec<SetupTerm>,
     pub agree: String,
     pub controls: Vec<SetupControl>,
+    pub microphones: Vec<Choice>,
+    pub microphone: String,
+    pub voices: Vec<Choice>,
+    pub voice: String,
+    pub skills: Vec<SetupSkills>,
 }
 
 /// How the model answered.
@@ -78,17 +85,23 @@ pub enum Step {
     System,
     Terms,
     Language,
+    Ears,
+    Voice,
     Rights,
+    Skills,
     Done,
 }
 
-const WHOLE: [Step; 6] = [
+const WHOLE: [Step; 9] = [
     Step::Model,
     Step::Key,
     Step::System,
     Step::Terms,
     Step::Language,
+    Step::Ears,
+    Step::Voice,
     Step::Rights,
+    Step::Skills,
 ];
 
 pub struct First {
@@ -98,6 +111,15 @@ pub struct First {
     more: bool,
     system: String,
     control: String,
+    microphone: String,
+    voice: String,
+    /// The names of those that are ticked.
+    skills: BTreeSet<String>,
+    /// What is being tried now, and how the last trial went.
+    trying: Option<(Trial, String)>,
+    tried: Option<(Trial, bool, String)>,
+    /// How loud the microphone is.
+    loud: f32,
     agreed: bool,
     consent: bool,
     /// What the chosen control wants to be ticked.
@@ -120,7 +142,8 @@ pub struct First {
     orb: Orb,
     drawn: Instant,
     painted: Option<(Arc<RenderImage>, usize, Hsla)>,
-    _frame: Option<Task<()>>,
+    /// The next picture is on its way.
+    painting: bool,
     _leaving: Option<Task<()>>,
     still: bool,
     placement: Placement,
@@ -198,6 +221,12 @@ impl First {
                 .controls
                 .first()
                 .map_or(String::new(), |c| c.value.clone()),
+            microphone: offer.microphone.clone(),
+            voice: offer.voice.clone(),
+            skills: ticked(&offer),
+            trying: None,
+            tried: None,
+            loud: 0.0,
             offer,
             step: Step::Model,
             model: None,
@@ -221,7 +250,7 @@ impl First {
             orb,
             drawn: Instant::now(),
             painted: None,
-            _frame: None,
+            painting: false,
             _leaving: None,
             still: platform::wants_stillness(),
             placement,
@@ -274,7 +303,12 @@ impl First {
 
     /// The same in another language, or once more. What was typed stays.
     pub fn show(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
+        // What can be chosen may have been found out only now.
+        if self.offer.skills.is_empty() {
+            self.skills = ticked(&offer);
+        }
         self.offer = offer;
+        self.tried = None;
         let hint = self.say(Word::SetupModelHint);
         self.name
             .update(cx, |field, cx| field.set_placeholder(hint, window, cx));
@@ -334,10 +368,48 @@ impl First {
         cx.notify();
     }
 
+    /// How the microphone or the voice was.
+    pub fn heard(&mut self, what: Trial, ok: bool, text: String, cx: &mut Context<Self>) {
+        self.trying = None;
+        self.loud = 0.0;
+        self.orb.hear(0.0);
+        if what == Trial::Microphone {
+            if ok {
+                self.orb.please();
+            } else {
+                self.orb.surprise();
+            }
+        }
+        self.tried = Some((what, ok, text));
+        cx.notify();
+    }
+
+    /// The core tells how loud it is while the microphone is tried.
+    pub fn level(&mut self, value: f32, cx: &mut Context<Self>) {
+        // Falls slowly, so that a word can be seen.
+        self.loud = value.max(self.loud * 0.8);
+        self.orb.hear(value);
+        cx.notify();
+    }
+
+    pub fn try_it(&mut self, what: Trial, name: String, cx: &mut Context<Self>) {
+        if self.trying.is_some() {
+            return;
+        }
+        self.trying = Some((what, name.clone()));
+        self.tried = None;
+        self.link.send(match what {
+            Trial::Microphone => Command::TryMicrophone { name },
+            Trial::Voice => Command::HearVoice { voice: name },
+        });
+        cx.notify();
+    }
+
     /// The core went away or refused: nobody will answer any more.
     pub fn failed(&mut self, text: String, cx: &mut Context<Self>) {
         self.checking = false;
         self.saving = false;
+        self.trying = None;
         self.problem = text;
         cx.notify();
     }
@@ -362,12 +434,14 @@ impl First {
 
     // ── steps ────────────────────────────────────────────────────────────────
 
-    fn steps(&self) -> &'static [Step] {
+    fn steps(&self) -> Vec<Step> {
         if self.offer.only_model {
-            &WHOLE[..2]
-        } else {
-            &WHOLE
+            return WHOLE[..2].to_vec();
         }
+        // Other models speak with a voice of this computer.
+        let other = self.chosen().is_some_and(|one| one.id != "gemini");
+        let here = |step: &Step| !(other && *step == Step::Voice);
+        WHOLE.into_iter().filter(here).collect()
     }
 
     fn number(&self) -> usize {
@@ -384,6 +458,7 @@ impl First {
         }
         self.step = step;
         self.problem.clear();
+        self.tried = None;
         self.scroll.set_offset(point(px(0.0), px(0.0)));
         self.orb.blink();
         self.sound(Sound::Step(self.number()));
@@ -503,7 +578,7 @@ impl First {
                 country.is_empty()
                     || country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic())
             }
-            Step::System => true,
+            Step::System | Step::Ears | Step::Voice | Step::Skills => true,
             Step::Rights => {
                 self.confirmed || self.control().is_none_or(|one| one.confirm.is_empty())
             }
@@ -548,6 +623,13 @@ impl First {
             agreed: self.agreed,
             consent: self.consent,
             confirmed: self.confirmed,
+            microphone: self.microphone.clone(),
+            voice: if self.steps().contains(&Step::Voice) {
+                self.voice.clone()
+            } else {
+                String::new()
+            },
+            skills: Some(self.skills.iter().cloned().collect()),
         };
         self.saving = true;
         self.problem.clear();
@@ -564,6 +646,11 @@ impl First {
             cx.notify();
         }
     }
+}
+
+fn ticked(offer: &Offer) -> BTreeSet<String> {
+    let all = offer.skills.iter().flat_map(|group| &group.skills);
+    all.filter(|one| one.on).map(|one| one.id.clone()).collect()
 }
 
 // ── how it looks ─────────────────────────────────────────────────────────────
@@ -1093,6 +1180,155 @@ impl First {
         parts
     }
 
+    /// Which one, and whether it hears.
+    fn ears(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let all = self.offer.microphones.iter().enumerate().map(|(i, one)| {
+            let what = Choosable {
+                id: ("microphone", i),
+                icon: "icons/mic.svg",
+                title: one.label.clone(),
+                note: String::new(),
+                badge: None,
+                on: one.value == self.microphone,
+            };
+            let value = one.value.clone();
+            let press: Press = Box::new(move |this, _, cx| {
+                if this.trying.is_none() {
+                    this.microphone.clone_from(&value);
+                    this.tried = None;
+                    cx.notify();
+                }
+            });
+            self.option(what, press, colors, cx).into_any_element()
+        });
+        let mut parts: Vec<_> = all.collect();
+        let trying = self.trying.is_some();
+        let word = if trying {
+            Word::SetupSpeakNow
+        } else {
+            Word::SetupTryMicrophone
+        };
+        let test = Button::new("test")
+            .icon(Icon::empty().path("icons/mic.svg"))
+            .label(self.say(word))
+            .disabled(trying || self.saving)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.try_it(Trial::Microphone, this.microphone.clone(), cx);
+            }));
+        let meter = div()
+            .flex_1()
+            .h(dp(8.0))
+            .rounded_full()
+            .bg(colors.rule)
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(self.loud.clamp(0.0, 1.0)))
+                    .rounded_full()
+                    .bg(colors.live),
+            );
+        let row = div().flex().items_center().gap(dp(12.0));
+        parts.push(row.child(test).child(meter).into_any_element());
+        parts.extend(self.trial(Trial::Microphone, colors));
+        let hint = self.small(self.say(Word::SetupEarsHint), colors);
+        parts.push(hint.into_any_element());
+        parts
+    }
+
+    /// How the last trial went. What a voice said needs no words.
+    fn trial(&self, what: Trial, colors: &Colors) -> Option<AnyElement> {
+        let (_, ok, text) = self.tried.as_ref().filter(|(one, ..)| *one == what)?;
+        let (icon, color) = if *ok {
+            ("icons/check.svg", colors.live)
+        } else {
+            ("icons/octagon-x.svg", colors.warn)
+        };
+        Some(told(icon, color, text.clone()))
+    }
+
+    fn voices(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let all = self.offer.voices.iter().enumerate().map(|(i, one)| {
+            let what = Choosable {
+                id: ("voice", i),
+                icon: "icons/music.svg",
+                title: one.value.clone(),
+                note: one.label.clone(),
+                badge: None,
+                on: one.value == self.voice,
+            };
+            let value = one.value.clone();
+            let press: Press = Box::new(move |this, _, cx| {
+                this.voice.clone_from(&value);
+                cx.notify();
+            });
+            let name = one.value.clone();
+            let sounds = (self.trying.as_ref()).is_some_and(|(_, one)| *one == name);
+            let hear = Button::new(("hear", i))
+                .icon(Icon::empty().path(if sounds {
+                    "icons/activity.svg"
+                } else {
+                    "icons/play.svg"
+                }))
+                .accessibility_label(format!("{} {name}", self.say(Word::SetupHear)))
+                .tooltip(self.say(Word::SetupHear))
+                .disabled(self.trying.is_some() || self.saving)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.voice.clone_from(&name);
+                    this.try_it(Trial::Voice, name.clone(), cx);
+                }));
+            div()
+                .flex()
+                .items_center()
+                .gap(dp(10.0))
+                .child(self.option(what, press, colors, cx).flex_1())
+                .child(hear)
+                .into_any_element()
+        });
+        let mut parts: Vec<_> = all.collect();
+        parts.extend(self.trial(Trial::Voice, colors));
+        let hint = self.small(self.say(Word::SetupVoiceHint), colors);
+        parts.push(hint.into_any_element());
+        parts
+    }
+
+    fn skills(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut parts = vec![];
+        for (i, group) in self.offer.skills.iter().enumerate() {
+            let title = div()
+                .when(i > 0, |it| it.mt(dp(8.0)))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .when(i == 0, |it| it.text_color(colors.live))
+                        .child(group.title.clone()),
+                )
+                .child(self.small(group.text.clone(), colors));
+            parts.push(title.into_any_element());
+            for (k, one) in group.skills.iter().enumerate() {
+                let what = Choosable {
+                    id: ("skill", i * 100 + k),
+                    icon: "icons/plus.svg",
+                    title: one.title.clone(),
+                    note: one.text.clone(),
+                    badge: None,
+                    on: self.skills.contains(&one.id),
+                };
+                let id = one.id.clone();
+                let press: Press = Box::new(move |this, _, cx| {
+                    if !this.skills.remove(&id) {
+                        this.skills.insert(id.clone());
+                    }
+                    cx.notify();
+                });
+                let row = self.option(what, press, colors, cx);
+                parts.push(row.into_any_element());
+            }
+        }
+        let hint = self.small(self.say(Word::SetupSkillsHint), colors);
+        parts.push(hint.into_any_element());
+        parts
+    }
+
     /// Three ways side by side, and under them what the chosen one means.
     fn rights(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let all = self.offer.controls.iter().enumerate();
@@ -1243,7 +1479,7 @@ impl First {
         }));
         let mouse = window.mouse_position();
         let middle = [
-            margin() + dp(20.0) + dp(ORB / 2.0),
+            window.viewport_size().width / 2.0,
             margin() + dp(14.0) + dp(ORB / 2.0),
         ];
         let radius = f32::from(dp(ORB / 2.0));
@@ -1253,11 +1489,8 @@ impl First {
         ]);
         let before = self.orb.moves();
         self.orb.advance(passed, self.still);
-        if self.orb.moves() {
-            self._frame = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(FRAME).await;
-                let _ = this.update(cx, |_, cx| cx.notify());
-            }));
+        if self.orb.moves() && !std::mem::replace(&mut self.painting, true) {
+            style::next_picture(now, window, cx, |this| this.painting = false);
         }
         let points = (f32::from(dp(ORB)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
@@ -1285,7 +1518,10 @@ impl First {
             Step::System => (Word::SetupSystem, Word::SetupSystemText),
             Step::Terms => (Word::SetupTerms, Word::SetupTermsText),
             Step::Language => (Word::SetupLanguage, Word::SetupLanguageText),
+            Step::Ears => (Word::SetupEars, Word::SetupEarsText),
+            Step::Voice => (Word::SetupVoice, Word::SetupVoiceText),
             Step::Rights => (Word::SetupRights, Word::SetupRightsText),
+            Step::Skills => (Word::SetupSkills, Word::SetupSkillsText),
             Step::Done if self.offer.only_model => (Word::SetupDone, Word::SetupDoneModel),
             Step::Done => (Word::SetupDone, Word::SetupDoneText),
         };
@@ -1324,18 +1560,20 @@ impl First {
         let tongues: Vec<_> = tongues.collect();
         div()
             .id("header")
+            .relative()
             .flex()
-            .gap(dp(14.0))
-            .pl(dp(20.0))
-            .pr(dp(10.0))
+            .flex_col()
+            .items_center()
+            .gap(dp(4.0))
+            .px(dp(20.0))
             .pt(dp(14.0))
+            .pb(dp(8.0))
             .moves_window()
             .child(face)
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .pt(dp(16.0))
+                    .w_full()
+                    .text_center()
                     .child(
                         div()
                             .text_size(dp(22.0))
@@ -1346,6 +1584,9 @@ impl First {
             )
             .child(
                 div()
+                    .absolute()
+                    .top(dp(12.0))
+                    .right(dp(10.0))
                     .flex()
                     .items_center()
                     .h(dp(28.0))
@@ -1438,7 +1679,10 @@ impl Render for First {
             Step::System => self.systems(&colors, cx),
             Step::Terms => self.terms(&colors, cx),
             Step::Language => self.languages(&colors, cx),
+            Step::Ears => self.ears(&colors, cx),
+            Step::Voice => self.voices(&colors, cx),
             Step::Rights => self.rights(&colors, cx),
+            Step::Skills => self.skills(&colors, cx),
             Step::Done => vec![],
         };
         if !self.problem.is_empty() {

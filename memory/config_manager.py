@@ -690,6 +690,9 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
     )
 
 
+# What he is like until the person chooses otherwise.
+DEFAULT_PERSONALITY = "friendly"
+DEFAULT_RESPONSE_STYLE = "concise"
 ASSISTANT_STYLE = {
     "assistant_personality": ("professional", "friendly", "technical", "minimal"),
     "assistant_response_style": ("concise", "balanced", "detailed"),

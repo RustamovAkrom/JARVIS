@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 15;
+pub const MINOR: i64 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -43,6 +43,14 @@ pub enum CopiedAct {
     Explain,
     #[serde(rename = "reply")]
     Reply,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Trial {
+    #[serde(rename = "microphone")]
+    Microphone,
+    #[serde(rename = "voice")]
+    Voice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -507,6 +515,23 @@ pub struct SetupTerm {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupSkill {
+    pub id: String,
+    pub title: String,
+    pub text: String,
+    pub icon: String,
+    pub on: bool,
+}
+
+/// Skills that belong together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupSkills {
+    pub title: String,
+    pub text: String,
+    pub skills: Vec<SetupSkill>,
+}
+
 /// One thing JARVIS could do, and whether it may with this choice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetupRight {
@@ -683,6 +708,20 @@ pub enum Command {
         agreed: bool,
         consent: bool,
         confirmed: bool,
+        microphone: String,
+        voice: String,
+        skills: Option<Vec<String>>,
+    },
+    /// Listen to it for some seconds: `level` tells how loud it is meanwhile, and
+    /// `setup.told` how it was. Nothing is kept or sent.
+    #[serde(rename = "setup.microphone")]
+    TryMicrophone {
+        name: String,
+    },
+    /// Say a sentence with this voice. The answer is `setup.told`.
+    #[serde(rename = "setup.voice")]
+    HearVoice {
+        voice: String,
     },
 }
 
@@ -884,6 +923,11 @@ pub enum Event {
         terms: Vec<SetupTerm>,
         agree: String,
         controls: Vec<SetupControl>,
+        microphones: Vec<Choice>,
+        microphone: String,
+        voices: Vec<Choice>,
+        voice: String,
+        skills: Vec<SetupSkills>,
     },
     #[serde(rename = "setup.checked")]
     SetupChecked {
@@ -892,6 +936,13 @@ pub enum Event {
         models: Vec<String>,
         name: String,
         warning: String,
+    },
+    /// How a microphone or a voice was that was tried.
+    #[serde(rename = "setup.told")]
+    SetupTold {
+        what: Trial,
+        ok: bool,
+        text: String,
     },
     /// With `ok` JARVIS starts; the next `snapshot` says that it is there.
     #[serde(rename = "setup.kept")]

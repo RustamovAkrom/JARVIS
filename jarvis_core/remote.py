@@ -146,6 +146,7 @@ class RemoteUi(ConsoleUi):
         self._setup: Any = None
         self._new = not ready()  # the window begins with the first start
         self._checking = threading.Lock()
+        self._trying = threading.Lock()
         self._records = Records(self)
         self._copied = Copied(self.show_content, lambda: self.auth_locked)
         self._watch = Watch(
@@ -186,7 +187,14 @@ class RemoteUi(ConsoleUi):
     # ── commands ─────────────────────────────────────────────────────────────
 
     def command(self, message: m.Message) -> None:
-        before = (m.Shutdown, m.OpenSetup, m.CheckModel, m.FinishSetup)
+        before = (
+            m.Shutdown,
+            m.OpenSetup,
+            m.CheckModel,
+            m.FinishSetup,
+            m.TryMicrophone,
+            m.HearVoice,
+        )
         if not self._started and not isinstance(message, before):
             raise CommandError("not_ready", "JARVIS is still starting.")
         match message:
@@ -256,6 +264,12 @@ class RemoteUi(ConsoleUi):
             case m.FinishSetup():
                 self._not_locked()
                 self._beside(self._finish_setup, message)
+            case m.TryMicrophone(name=name):
+                self._not_locked()
+                self._beside(self._try_in_setup, ("microphone", name), self._trying)
+            case m.HearVoice(voice=voice):
+                self._not_locked()
+                self._beside(self._try_in_setup, ("voice", voice), self._trying)
             case m.OpenRecords(page=page, id=record):
                 self._not_locked()
                 self._watch.open(page, record)
@@ -378,17 +392,25 @@ class RemoteUi(ConsoleUi):
 
     # ── the first start ──────────────────────────────────────────────────────
 
-    def _beside(self, work: Callable[[Any], None], message: m.Message) -> None:
-        """A model on this computer may need minutes for its first answer."""
+    def _beside(
+        self,
+        work: Callable[[Any], None],
+        message: Any,
+        only: threading.Lock | None = None,
+    ) -> None:
+        """A model on this computer may need minutes for its first answer. A
+        microphone or a voice that is tried does not hold up the rest."""
+        one = only or self._checking
+        t = self._setup.t if self._setup else _t
 
         def run() -> None:
             try:
                 work(message)
             finally:
-                self._checking.release()
+                one.release()
 
-        if not self._checking.acquire(blocking=False):
-            raise CommandError("failed", _t("A model is being checked."))
+        if not one.acquire(blocking=False):
+            raise CommandError("failed", t("One moment, something is still being checked."))
         threading.Thread(target=run, daemon=True, name="setup").start()
 
     def _in(self, language: str) -> Callable[..., str]:
@@ -399,7 +421,7 @@ class RemoteUi(ConsoleUi):
 
     def _show_setup(self, language: str) -> None:
         from jarvis_core import setup
-        from jarvis_core.setup_view import offer
+        from jarvis_core.setup_view import microphones, offer
         from memory.config_manager import get_ui_language
         from memory.translations import LANGUAGES
 
@@ -410,7 +432,11 @@ class RemoteUi(ConsoleUi):
         if self._setup is None:
             self._setup = setup.Setup(t, check_gemini_key)
         self._setup.speak(t)
-        self._gateway.emit(offer(t, language, only_model=self._started))
+        shown = offer(t, language, only_model=self._started)
+        self._gateway.emit(shown)
+        if not shown.only_model:
+            found = microphones(t)
+            self._gateway.emit(shown.model_copy(update={"microphones": found}))
         print(f"[Setup] shown after {time.monotonic() - began:.1f} s", flush=True)
 
     def show_setup(self) -> None:
@@ -440,6 +466,28 @@ class RemoteUi(ConsoleUi):
             )
         )
 
+    def _try_in_setup(self, asked: tuple[m.Trial, str]) -> None:
+        what, name = asked
+        ok, text = True, ""
+        try:
+            if self._setup is None or self._started:
+                raise CommandError("not_ready", "The setup is not open.")
+            if what == "voice":
+                text = self._setup.hear_voice(name)
+            else:
+                ok, text = self._setup.try_microphone(
+                    name, lambda level: self._gateway.emit(m.Level(value=level))
+                )
+        except Refused as exc:
+            ok, text = False, str(exc)
+        except Exception as exc:
+            print(f"[Setup] {what} not tried: {type(exc).__name__}")
+            t = self._setup.t if self._setup else _t
+            ok, text = False, t("The check failed. See the log.")
+        if what == "microphone":
+            self._gateway.emit(m.Level(value=0.0))
+        self._gateway.emit(m.SetupTold(what=what, ok=ok, text=text))
+
     def _finish_setup(self, asked: m.FinishSetup) -> None:
         from jarvis_core.setup import Choice
 
@@ -461,6 +509,9 @@ class RemoteUi(ConsoleUi):
                     agreed=asked.agreed,
                     consent=asked.consent,
                     confirmed=asked.confirmed,
+                    microphone=asked.microphone,
+                    voice=asked.voice,
+                    skills=asked.skills,
                 )
             self._setup = None  # it held the key
         except Refused as exc:

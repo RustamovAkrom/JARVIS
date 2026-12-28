@@ -573,6 +573,37 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
             pass
 
 
+async def _say(text: str, voice: str, key: str) -> bytes:
+    from google import genai
+    from google.genai import types as gtypes
+
+    cl = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+    config = gtypes.LiveConnectConfig(
+        response_modalities=["AUDIO"],
+        speech_config=gtypes.SpeechConfig(
+            voice_config=gtypes.VoiceConfig(
+                prebuilt_voice_config=gtypes.PrebuiltVoiceConfig(voice_name=voice)
+            )
+        ),
+        system_instruction="You read out what you are given, warmly, word for "
+        "word, in its own language. You add nothing.",
+    )
+    sound = bytearray()
+    async with cl.aio.live.connect(model=_live_model(), config=config) as session:
+        await session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
+        )
+        async for answer in session.receive():
+            sound.extend(answer.data or b"")
+    return bytes(sound)
+
+
+def say(text: str, voice: str, key: str, timeout: float = 20.0) -> bytes:
+    """`text` spoken by one of the voices: 16 bits, 24 kHz, one channel. Not to be
+    called from a thread that has a loop."""
+    return asyncio.run(asyncio.wait_for(_say(text, voice, key), timeout))
+
+
 def _live_call(contents, config, timeout_ms: int, key: str):
     """One throwaway Live session, run on its own loop in its own thread.
 

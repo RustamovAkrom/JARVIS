@@ -30,8 +30,8 @@ class AssistantIdentityPage(QWidget):
         voice: str,
         voices: Sequence[str],
         apply_changes: Callable[[str, str, str, str, str, str], bool],
-        personality: str = "professional",
-        response_style: str = "balanced",
+        personality: str = "friendly",
+        response_style: str = "concise",
         custom_instructions: str = "",
         parent=None,
     ):
@@ -232,8 +232,8 @@ class AssistantIdentityPage(QWidget):
                     self.assistant_name_input.text().strip() or "JARVIS",
                     self.user_name_input.text().strip(),
                     str(self.voice_combo.currentData() or ""),
-                    str(self.personality_combo.currentData() or "professional"),
-                    str(self.response_style_combo.currentData() or "balanced"),
+                    str(self.personality_combo.currentData() or "friendly"),
+                    str(self.response_style_combo.currentData() or "concise"),
                     self.custom_instructions.toPlainText().strip()[:1500],
                 )
             )
@@ -252,8 +252,8 @@ class AssistantIdentityPage(QWidget):
             self.assistant_name_input.text().strip() or "JARVIS",
             self.user_name_input.text().strip(),
             str(self.voice_combo.currentData() or ""),
-            str(self.personality_combo.currentData() or "professional"),
-            str(self.response_style_combo.currentData() or "balanced"),
+            str(self.personality_combo.currentData() or "friendly"),
+            str(self.response_style_combo.currentData() or "concise"),
             self.custom_instructions.toPlainText().strip()[:1500],
         )
         self._set_feedback(

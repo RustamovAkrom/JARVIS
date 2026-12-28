@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 15
+MINOR = 16
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -49,6 +49,7 @@ LessonAct = Literal[
 ]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
+Trial = Literal["microphone", "voice"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 GroupMark = Literal["none", "on", "off", "problem"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
@@ -221,6 +222,24 @@ class FinishSetup(Message):
     agreed: bool
     consent: bool
     confirmed: bool = False  # what `SetupControl.confirm` says, when it says something
+    microphone: Short = ""  # "" is the one of the system
+    voice: Short = ""  # "" leaves it as it is
+    skills: list[Short] | None = None  # the ones that are on; None leaves all as they are
+
+
+class TryMicrophone(Message):
+    """Listen to it for some seconds: `level` tells how loud it is meanwhile, and
+    `setup.told` how it was. Nothing is kept or sent."""
+
+    type = "setup.microphone"
+    name: Short
+
+
+class HearVoice(Message):
+    """Say a sentence with this voice. The answer is `setup.told`."""
+
+    type = "setup.voice"
+    voice: Short
 
 
 class OpenRecords(Message):
@@ -726,6 +745,24 @@ class SetupControl(BaseModel):
     confirm: Text
 
 
+class SetupSkill(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    text: Text
+    icon: Short
+    on: bool
+
+
+class SetupSkills(BaseModel):
+    """Skills that belong together."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    title: Text
+    text: Text
+    skills: list[SetupSkill]
+
+
 class SetupShown(Message):
     """All of the first start, in one language. What was found out about this
     computer is chosen already."""
@@ -741,6 +778,20 @@ class SetupShown(Message):
     terms: list[SetupTerm]
     agree: Text
     controls: list[SetupControl]
+    microphones: list[Choice]
+    microphone: Short
+    voices: list[Choice]  # the label says what it sounds like; for Gemini only
+    voice: Short
+    skills: list[SetupSkills]
+
+
+class SetupTold(Message):
+    """How a microphone or a voice was that was tried."""
+
+    type = "setup.told"
+    what: Trial
+    ok: bool
+    text: Text
 
 
 class SetupChecked(Message):
@@ -789,6 +840,8 @@ COMMANDS: tuple[type[Message], ...] = (
     OpenSetup,
     CheckModel,
     FinishSetup,
+    TryMicrophone,
+    HearVoice,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
@@ -820,6 +873,7 @@ EVENTS: tuple[type[Message], ...] = (
     SetupNeeded,
     SetupShown,
     SetupChecked,
+    SetupTold,
     SetupKept,
     Closing,
 )
