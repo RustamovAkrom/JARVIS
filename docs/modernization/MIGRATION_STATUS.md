@@ -126,6 +126,8 @@ Defects found and fixed in Phase 2:
 | B97 | After scrolling a list of plain rows the screen agent tells the model that "the view did not move" and not to scroll there again, although it moved: too few of the coarse cells change | A column of changes taller than a few rows counts as moved; `test_screen_settle.py`, and three runs of `tools/benchmarks/screen_agent.py` |
 | B98 | A list row scrolled half out of view hides the control it overlaps from the list of controls: a slider above the list was gone. Seen in a Qt window | What is in a list is cut to the part the list shows, on Windows; `test_screen_settle.py` and the same runs. macOS and Linux not looked at |
 | B99 | The guard that was to tell a person's voice from the echo of JARVIS noticed none of ten phrases on loudspeakers, and it had no tests. It was used for the moment after an answer, so a quick reply could be lost | Replaced by `core/barge_in.py` (ADR-044); `test_barge_in.py` |
+| B100 | A piece of sound of one sample stopped the playback and opened the speaker anew, in the middle of an answer | Such a piece is left out, and a failure of the listener stays with it; `test_barge_in.py` |
+| B101 | The build guide, and the live camera in the Qt window and on the stage, asked the camera in a way it no longer knows, and failed every time | They use `Camera.read()` and the chosen camera; `test_camera_users.py` runs all three with the real `Camera` |
 
 **Which profiles take over older data**
 

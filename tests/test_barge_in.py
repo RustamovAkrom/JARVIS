@@ -308,3 +308,29 @@ def test_from_the_microphone_to_the_model(monkeypatch):
         await asyncio.gather(*jobs, return_exceptions=True)
 
     asyncio.run(go())
+
+
+def test_a_piece_of_a_single_sample_does_no_harm():
+    listener = Listener(Loudness())
+    listener.play(np.ones(1, np.int16), 24000)
+    listener.play(np.ones(4800, np.int16), 24000)
+    assert listener.playback._end == 3200
+
+
+def test_a_failure_of_the_listener_does_not_reach_the_playback():
+    def broken(*_):
+        raise ValueError
+
+    over = TalkingOver(lambda *_: None, lambda: SimpleNamespace(play=broken))
+    over.play(b"", 24000)
+    over.close()
+
+
+def test_it_is_off_until_it_is_switched_on(monkeypatch):
+    from memory import config_manager
+
+    kept = {}
+    monkeypatch.setattr(config_manager, "load_api_keys", lambda: kept)
+    assert config_manager.get_talk_over() is False
+    kept["talk_over"] = True
+    assert config_manager.get_talk_over() is True

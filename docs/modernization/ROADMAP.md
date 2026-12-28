@@ -107,8 +107,8 @@ What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measur
 **Part 1. Talking over JARVIS**
 
 - [x] The microphone listens while JARVIS speaks; a person's voice stops him, his own voice from the speakers does not; can be switched off (ADR-044)
-- [ ] The same tried with the owner's speakers and headphones
-- [x] A cough, keys or a knock do not stop him
+- [ ] Reliable in a real room. The owner tried it on 2026-12-28: he stopped again and again without a reason, so it is off until switched on (ADR-046). Next: measure in the owner's room, with their consent
+- [x] A cough, keys or a knock do not stop him, in the simulation
 - [ ] After a short "yes, go on" he goes on: the model is told to, not tried with the real one
 - [x] New words change the running screen task: carry on, change, wait or stop. What was typed into a confirmation is never changed by voice
 - [x] Mouse or keyboard used by the person pauses the task (keys on Windows only)

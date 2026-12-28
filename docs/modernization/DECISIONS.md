@@ -371,3 +371,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Abilities.** Only plugins that need no account. All are ticked, as before; what is unticked is switched off.
 **Character.** `[VOICE]` is now warm, short and honest; this replaces the dry butler of ADR-031, who remains as "Professional". Defaults are "Friendly" and "Concise". What a person has chosen before stays. "Never agree only to please" and the rule about confirmations are part of the text.
 **Limits.** Not tried: a real voice of Gemini in the setup, and how the real model speaks with the new text.
+
+## ADR-046: Interrupting by voice is off until it is switched on. Accepted
+
+**Question.** The owner tried ADR-044 in a real room on 2026-12-28: JARVIS stopped again and again while he spoke. They asked for it to be made exact, or for the former behaviour.
+**Found.** A piece of sound of a single sample made the listener fail; the program took that for a broken speaker and opened it anew in the middle of an answer (B100). Most of the interruptions in the log came after such a failure, but not all, so this is not shown to be the only cause.
+**Decision.** `talk_over` is off unless it was switched on. The microphone is then closed while JARVIS speaks, as before ADR-044. The switch stays, and says that headphones are better. A failure of the listener no longer reaches the playback.
+**What is lost while it is off.** An answer is stopped with a click on the orb or the shortcut, not by voice. A screen task can still be changed by voice while JARVIS is silent.
+**To switch it on again for everybody** takes a measurement in real rooms; simulated ones were not enough.

@@ -742,7 +742,7 @@
     "Higher values reduce false activations.": "Higher values reduce false activations.",
     "Push to talk": "Push to talk",
     "Interrupt by voice": "Interrupt by voice",
-    "JARVIS falls silent when you speak while he is speaking.": "JARVIS falls silent when you speak while he is speaking.",
+    "JARVIS falls silent when you speak while he is speaking. Works best with headphones: noise and other voices can stop him too.": "JARVIS falls silent when you speak while he is speaking. Works best with headphones: noise and other voices can stop him too.",
     "I hear you well.": "I hear you well.",
     "This microphone cannot be opened. Choose another one.": "This microphone cannot be opened. Choose another one.",
     "I hear nothing. Is the microphone switched on, and is it this one?": "I hear nothing. Is the microphone switched on, and is it this one?",

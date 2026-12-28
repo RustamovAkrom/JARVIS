@@ -731,7 +731,7 @@ class Settings:
                         "Interrupt by voice",
                         c.get_talk_over(),
                         saved(c.save_talk_over),
-                        "JARVIS falls silent when you speak while he is speaking.",
+                        "JARVIS falls silent when you speak while he is speaking. Works best with headphones: noise and other voices can stop him too.",
                     ),
                 ),
             ),

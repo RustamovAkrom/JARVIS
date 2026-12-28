@@ -819,8 +819,10 @@ def get_push_to_talk_enabled() -> bool:
 
 
 def get_talk_over() -> bool:
-    """Whether JARVIS gives way when somebody speaks while he does."""
-    return load_api_keys().get("talk_over", True) is not False
+    """Whether JARVIS gives way when somebody speaks while he does.
+
+    Off until switched on: in a real room noise stopped him again and again."""
+    return load_api_keys().get("talk_over") is True
 
 
 def save_talk_over(enabled: bool) -> None:

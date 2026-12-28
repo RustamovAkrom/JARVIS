@@ -9735,11 +9735,11 @@ class MainWindow(QMainWindow):
         camera = None
         try:
             import cv2
-            from core.cameras import Camera
+            from core.cameras import Camera, chosen
 
             # Every webcam consumer leases the same managed capture. This
             # prevents the HUD preview from racing Gesture Control or vision.
-            camera = Camera()
+            camera = Camera(chosen())
             if not camera.open():
                 print(
                     f"[Camera] Stream unavailable: {camera.last_error or 'camera could not be opened'}"
@@ -9747,8 +9747,9 @@ class MainWindow(QMainWindow):
                 return
 
             while not self._cam_stop.is_set():
-                frame = camera.read(timeout=0.1)
+                frame = camera.read()
                 if frame is None:
+                    self._cam_stop.wait(0.1)
                     continue
                 ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
                 if ok:

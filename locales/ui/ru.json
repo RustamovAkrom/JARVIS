@@ -742,7 +742,7 @@
     "Higher values reduce false activations.": "Чем больше число, тем реже он просыпается зря.",
     "Push to talk": "Говорить с нажатой клавишей",
     "Interrupt by voice": "Перебивать голосом",
-    "JARVIS falls silent when you speak while he is speaking.": "JARVIS замолкает, когда вы начинаете говорить во время его речи.",
+    "JARVIS falls silent when you speak while he is speaking. Works best with headphones: noise and other voices can stop him too.": "JARVIS замолкает, когда вы начинаете говорить во время его речи. Лучше всего работает в наушниках: шум и чужие голоса тоже могут его остановить.",
     "I hear you well.": "Хорошо вас слышу.",
     "This microphone cannot be opened. Choose another one.": "Этот микрофон не открывается. Выберите другой.",
     "I hear nothing. Is the microphone switched on, and is it this one?": "Ничего не слышу. Микрофон включён, и это точно он?",

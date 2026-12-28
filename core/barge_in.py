@@ -152,6 +152,8 @@ def _resample(sound, rate: int):
     if rate == RATE or not len(sound):
         return sound
     count = len(sound) * RATE // rate
+    if not count:  # Gemini sends pieces of a single sample as well
+        return sound[:0]
     spectrum = np.fft.rfft(sound)[: count // 2 + 1]
     return (np.fft.irfft(spectrum, count) * (count / len(sound))).astype(np.float32)
 
@@ -336,7 +338,10 @@ class TalkingOver:
             pass  # the computer is too busy; the next words count as well
 
     def play(self, pcm, rate: int) -> None:
-        self._listener.play(pcm, rate)
+        try:
+            self._listener.play(pcm, rate)
+        except Exception as exc:  # noqa: BLE001 - he goes on speaking
+            print(f"[Voice] talking over JARVIS: {type(exc).__name__}: {exc}")
 
     @property
     def deciding(self) -> bool:

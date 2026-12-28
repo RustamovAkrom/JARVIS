@@ -356,17 +356,18 @@ class Stage(QWidget):
     def _film(self) -> None:
         import cv2
 
-        from core.cameras import Camera
+        from core.cameras import Camera, chosen
 
         # Shared with the other users of the camera, see core.cameras.
-        camera = Camera()
+        camera = Camera(chosen())
         try:
             if not camera.open():
                 print(f"[Camera] Stream unavailable: {camera.last_error}")
                 return
             while not self._cam_stop.is_set():
-                frame = camera.read(timeout=0.1)
+                frame = camera.read()
                 if frame is None:
+                    self._cam_stop.wait(0.1)
                     continue
                 ok, data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
                 if ok:

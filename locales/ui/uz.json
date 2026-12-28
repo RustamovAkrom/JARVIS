@@ -742,7 +742,7 @@
     "Higher values reduce false activations.": "Son qancha katta bo‘lsa, bekorga uyg‘onish shuncha kam.",
     "Push to talk": "Tugmani bosib gapirish",
     "Interrupt by voice": "Ovoz bilan boʻlish",
-    "JARVIS falls silent when you speak while he is speaking.": "JARVIS gapirayotganda siz gapirsangiz, u jim boʻladi.",
+    "JARVIS falls silent when you speak while he is speaking. Works best with headphones: noise and other voices can stop him too.": "JARVIS gapirayotganda siz gapirsangiz, u jim boʻladi. Quloqchin bilan yaxshiroq ishlaydi: shovqin va boshqa ovozlar ham uni toʻxtatishi mumkin.",
     "I hear you well.": "Sizni yaxshi eshityapman.",
     "This microphone cannot be opened. Choose another one.": "Bu mikrofon ochilmayapti. Boshqasini tanlang.",
     "I hear nothing. Is the microphone switched on, and is it this one?": "Hech narsa eshitmayapman. Mikrofon yoqilganmi va aynan shumi?",
