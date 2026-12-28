@@ -2,6 +2,7 @@
 side's answer is waited for without the model."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image, ImageDraw
@@ -121,10 +122,12 @@ def board(*pieces):
 @pytest.fixture
 def watch(monkeypatch):
     now = [0.0]
-    monkeypatch.setattr(eyes.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(
-        eyes.time, "sleep", lambda s: now.__setitem__(0, now[0] + s)
+    # A clock of its own: in the shared module, any other thread that sleeps
+    # would move it too.
+    clock = SimpleNamespace(
+        monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)
     )
+    monkeypatch.setattr(eyes, "time", clock)
 
     def run(*scenes, seconds=20.0, stopped=lambda: False):
         """scenes: (from when, the pieces)"""
