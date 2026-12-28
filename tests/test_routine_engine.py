@@ -153,3 +153,48 @@ def test_quiet_hours_end_handles_midnight_and_full_day_windows(tmp_path):
         engine.quiet_hours_end(datetime(2026, 11, 20, 6, 0)).strftime("%Y-%m-%d %H:%M")
         == "2026-11-21 00:00"
     )
+
+
+def _once(tmp_path, kind="say"):
+    now, host = [1_800_000_000.0], Host()
+    engine = RoutineEngine(tmp_path / "r.json", host, clock=lambda: now[0])
+    at = {"type": "time", "rule": {"type": "once", "at_ts": now[0] + 60}}
+    engine.add("pills", kind, "take the pills", at)
+    host.idle = 100
+    return now, host, engine
+
+
+def test_a_single_reminder_waits_until_somebody_can_hear_it(tmp_path):
+    now, host, engine = _once(tmp_path)
+    host.available = False
+    for _ in range(5):
+        now[0] += 3600
+        engine.tick()
+    assert host.calls == [] and len(engine.list()) == 1
+    host.available = True
+    engine.tick()
+    [(how, text)] = host.calls
+    assert how == "say" and "take the pills" in text and "late" in text
+    assert engine.list() == []
+
+
+def test_missed_work_is_asked_about_and_not_begun(tmp_path):
+    now, host, engine = _once(tmp_path, "prompt")
+    now[0] += 86_400
+    engine.tick()
+    [(how, text)] = host.calls
+    assert how == "say" and "pills" in text and "Ask whether" in text
+
+
+def test_a_reminder_that_did_not_get_through_is_said_again(tmp_path):
+    now, host, engine = _once(tmp_path)
+    working, host.say = host.say, lambda _text: 1 / 0
+    now[0] += 61
+    engine.tick()
+    assert len(engine.list()) == 1
+    host.say = working
+    engine.tick()
+    assert host.calls == [], "not in the same moment"
+    now[0] += 61
+    engine.tick()
+    assert [how for how, _ in host.calls] == ["say"] and engine.list() == []

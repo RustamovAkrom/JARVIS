@@ -169,6 +169,8 @@ class RoutineEngine:
             if fields.get("deliver") not in {None, "voice", "panel", "silent"}:
                 fields["deliver"] = "voice"
             row.update(fields)
+            if "trigger" in fields:
+                row.pop("missed", None)
             if row["trigger"]["type"] == "time" and (
                 "trigger" in fields or fields.get("enabled")
             ):
@@ -257,6 +259,10 @@ class RoutineEngine:
         if row.get("quiet") and self.in_quiet_hours(dt):
             self._defer_until_quiet_end(row["id"], dt)
             return
+        rule = row["trigger"]["rule"]
+        if rule.get("type") == "once":
+            self._tick_once_only(row, dt, float(rule["at_ts"]), late, ready)
+            return
         if late > float(self.grace.get(row["kind"], 2700)):
             self._advance(row["id"], dt, f"missed by {late / 60:.0f} min")
             return
@@ -264,6 +270,42 @@ class RoutineEngine:
             return
         self._fire(row)
         self._advance(row["id"], dt)
+
+    def _tick_once_only(self, row, dt, at, late, ready):
+        """There is no next time, so it must not pass in silence: it waits until
+        somebody can hear it. Words are said late; work that is too late is not
+        begun, the person is told instead."""
+        if not ready:
+            return
+        planned = f"{datetime.fromtimestamp(at, dt.tzinfo):%Y-%m-%d %H:%M}"
+        missed = row.get("missed") or late > float(self.grace.get(row["kind"], 2700))
+        if row["kind"] == "say":
+            text = row["text"]
+            if missed:
+                text += f" (This was planned for {planned}; say that it is late.)"
+            told = self._fire({**row, "text": text})
+        elif missed:
+            told = self._fire(
+                {
+                    **row,
+                    "kind": "say",
+                    "text": f"'{row['name']}' was planned for {planned} and was not "
+                    "done, because JARVIS was not listening then. Ask whether to do "
+                    "it now.",
+                }
+            )
+        else:
+            told = self._fire(row)
+            # It may have begun, so it is asked about rather than repeated.
+            missed = told != "ran"
+        if told == "ran":
+            self._advance(row["id"], dt)
+            return
+        with self._lock:
+            live = self._find(row["id"])
+            if live is not None:
+                live.update(next_ts=dt.timestamp() + 60, missed=missed)
+                self._save()
 
     def _advance(self, rid, dt, note=""):
         with self._lock:

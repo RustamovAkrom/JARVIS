@@ -115,6 +115,12 @@ def test_monitors_do_not_cut_into_a_conversation(jarvis, name):
     assert jarvis.turn(name) == []
 
 
+def test_an_alert_nobody_could_hear_is_not_used_up(jarvis):
+    jarvis.awake = False
+    assert jarvis.turn("system") == []
+    jarvis.system.check.assert_not_called()
+
+
 def test_nothing_is_sent_without_a_session(jarvis):
     jarvis.session = None
     for name in ("system", "topics", "proactive", "presence"):

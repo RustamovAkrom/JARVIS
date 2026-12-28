@@ -306,6 +306,22 @@ def _read_reminder_index() -> list[dict]:
         return []
 
 
+def _worth_keeping(rows: list[dict], past: int = 100) -> list[dict]:
+    """Every reminder still to come, or it could not be cancelled any more, and
+    the newest of those that are over."""
+    now = time.time()
+
+    def due(row: dict) -> float:
+        try:
+            return float(row.get("due") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    over = [row for row in rows if due(row) <= now]
+    dropped = {id(row) for row in over[: max(0, len(over) - past)]}
+    return [row for row in rows if id(row) not in dropped]
+
+
 def list_reminders() -> list[dict]:
     """Return reminders newest first and opportunistically prune old stale jobs.
 
@@ -610,7 +626,8 @@ def reminder(
         config_dir.mkdir(parents=True, exist_ok=True)
         tmp = index.with_suffix(index.suffix + ".tmp")
         tmp.write_text(
-            json.dumps({"reminders": reminders[-100:]}, indent=2), encoding="utf-8"
+            json.dumps({"reminders": _worth_keeping(reminders)}, indent=2),
+            encoding="utf-8",
         )
         tmp.replace(index)
     except Exception:

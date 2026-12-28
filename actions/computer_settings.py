@@ -809,6 +809,12 @@ def _normalise(text: str) -> str:
     return (text or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
+# As whole words: "ses" is also in "processes", "sound" in "soundcloud".
+_VOLUME_WORD = re.compile(
+    r"\b(?:volume|ses|sesi|sesini|sound|lautst[aä]rke|громкост\w*)\b"
+)
+
+
 def _detect_action(description: str) -> dict:
     """Resolve a free-text description to an action name, locally.
 
@@ -830,9 +836,7 @@ def _detect_action(description: str) -> dict:
 
     # 2. "set volume to 30", "sesi 30 yap" — a number next to a volume word.
     num = re.search(r"(\d{1,3})\s*%?", low)
-    if num and any(
-        w in low for w in ("volume", "ses", "sound", "lautstark", "громкость")
-    ):
+    if num and _VOLUME_WORD.search(low):
         return {"action": "volume_set", "value": max(0, min(100, int(num.group(1))))}
 
     # 3. Alias phrases.
