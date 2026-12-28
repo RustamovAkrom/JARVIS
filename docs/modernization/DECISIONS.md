@@ -379,3 +379,11 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Decision.** `talk_over` is off unless it was switched on. The microphone is then closed while JARVIS speaks, as before ADR-044. The switch stays, and says that headphones are better. A failure of the listener no longer reaches the playback.
 **What is lost while it is off.** An answer is stopped with a click on the orb or the shortcut, not by voice. A screen task can still be changed by voice while JARVIS is silent.
 **To switch it on again for everybody** takes a measurement in real rooms; simulated ones were not enough.
+
+## ADR-047: JARVIS writes and points over all windows. Accepted
+
+**Question.** Asked to write "Salom" over all windows, the model opened the Holo Desk and wrote it there: it had no other tool. The owner asked for writing, outlines and pointers over everything.
+**Decision.** The tool `draw_on_screen` (write, outline, circle, underline, arrow, clear). The window draws in one layer over that screen; IPC 1.17 adds the event `screen.drawn`, which holds all that is drawn now.
+**It touches nothing.** Clicks and keys go through the layer to what is under it. It goes away by itself, 12 s unless told otherwise and never more than 10 minutes, with "clear", with "stop everything", and when JARVIS is locked. So it runs without a question.
+**Finding what is meant.** First in the list of controls of the program in front, on this computer; when JARVIS's own window is in front, of the one behind it. Only when it is not there, one picture of that screen goes to the model, with the permission that `screen_find` needs. What was not found is said, not guessed.
+**Limits.** Windows and the new window only: elsewhere a layer that lets clicks through is not written yet, and JARVIS says so. A drawing does not follow what it points at when that is scrolled or moved. Not tried: whether the real model always takes this tool, and its boxes on pictures.

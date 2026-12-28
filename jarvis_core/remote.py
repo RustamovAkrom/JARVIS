@@ -352,6 +352,22 @@ class RemoteUi(ConsoleUi):
     def arrange_windows(self, act: str) -> bool:
         return self._gateway.emit(m.WindowsAsked(act=act))
 
+    def draw_on_screen(self, screen: tuple, marks: list[dict], seconds: int) -> bool:
+        """Over all windows, see actions/draw_on_screen. False without a window."""
+        if self.auth_locked:
+            return False
+        left, top, right, bottom = screen
+        return self._gateway.emit(
+            m.ScreenDrawn(
+                left=left,
+                top=top,
+                right=right,
+                bottom=bottom,
+                marks=[m.ScreenMark(**mark) for mark in marks],
+                seconds=seconds,
+            )
+        )
+
     def _show_stage(self, open_: bool, x: int, y: int, radius: int) -> None:
         self._gateway.emit(m.StageShown(open=open_, x=x, y=y, radius=radius))
 

@@ -551,6 +551,28 @@
       }
     },
     {
+      "type": "screen.drawn",
+      "payload": {
+        "left": 1,
+        "top": 1,
+        "right": 1,
+        "bottom": 1,
+        "marks": [
+          {
+            "kind": "arrow",
+            "text": "Привет, o‘zbek",
+            "left": 1,
+            "top": 1,
+            "right": 1,
+            "bottom": 1,
+            "color": "white",
+            "size": "large"
+          }
+        ],
+        "seconds": 1
+      }
+    },
+    {
       "type": "records.told",
       "payload": {
         "ok": true,

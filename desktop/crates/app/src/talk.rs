@@ -180,6 +180,7 @@ impl Talk {
             | Event::RecordsAsked { .. }
             | Event::WindowsAsked { .. }
             | Event::StageShown { .. }
+            | Event::ScreenDrawn { .. }
             | Event::RecordTold { .. } => {}
             Event::Question {
                 id,

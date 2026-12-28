@@ -3068,8 +3068,30 @@ def front_window_rect() -> tuple[int, int, int, int]:
     return _foreground_rect(handle, pid, _physical_to_logical())
 
 
-def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
-    """Read the screen. Never raises.
+def _behind_our_own() -> tuple[str, str, int, Any] | None:
+    """What `_foreground` tells, of the program behind our window (Windows)."""
+    if _OS != "windows":
+        return None
+    try:
+        import ctypes
+
+        from core.system import target
+
+        handle, pid = target.behind_us()
+        if not handle:
+            return None
+        title = ctypes.create_unicode_buffer(512)
+        ctypes.WinDLL("user32").GetWindowTextW(ctypes.c_void_p(handle), title, 512)
+        return target.name_of(pid), title.value, pid, handle
+    except Exception:
+        return None
+
+
+def look(
+    *, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True, behind: bool = False
+) -> View:
+    """Read the screen. Never raises. With `behind`, while our own window is in
+    front, the one behind it is read: to show something there, not to act.
 
     The accessibility tree is tried first on every platform. If it is absent,
     forbidden, empty or too slow, and `allow_ocr` is set and an engine exists,
@@ -3083,6 +3105,8 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
     bounds = _logical_screen()
 
     app, title, pid, handle = _foreground()
+    if behind and _is_own_window(pid):
+        app, title, pid, handle = _behind_our_own() or (app, title, pid, handle)
     view = View(os_name=_OS, app=app, title=title, pid=pid, bounds=bounds)
     # Carried by every reading, including the ones that return early, because
     # "is the right thing open somewhere" has to stay answerable even when the

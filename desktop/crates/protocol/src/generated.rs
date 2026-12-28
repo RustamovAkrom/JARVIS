@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 16;
+pub const MINOR: i64 = 17;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -236,6 +236,46 @@ pub enum Playing {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkKind {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "outline")]
+    Outline,
+    #[serde(rename = "circle")]
+    Circle,
+    #[serde(rename = "underline")]
+    Underline,
+    #[serde(rename = "arrow")]
+    Arrow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkColor {
+    #[serde(rename = "red")]
+    Red,
+    #[serde(rename = "orange")]
+    Orange,
+    #[serde(rename = "yellow")]
+    Yellow,
+    #[serde(rename = "green")]
+    Green,
+    #[serde(rename = "blue")]
+    Blue,
+    #[serde(rename = "white")]
+    White,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkSize {
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "normal")]
+    Normal,
+    #[serde(rename = "large")]
+    Large,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LessonAct {
     #[serde(rename = "previous")]
     Previous,
@@ -385,6 +425,21 @@ pub struct Mark {
     pub top: i64,
     pub right: i64,
     pub bottom: i64,
+}
+
+/// Something drawn over the screen. For text the edges are the room it stands
+/// in the middle of; otherwise they are the edges of what is pointed at, and the
+/// text is a note beside it. In points, from the corner of that screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenMark {
+    pub kind: MarkKind,
+    pub text: String,
+    pub left: i64,
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+    pub color: MarkColor,
+    pub size: MarkSize,
 }
 
 /// Somebody else's picture. Author, licence and page are always shown.
@@ -873,6 +928,17 @@ pub enum Event {
         x: i64,
         y: i64,
         radius: i64,
+    },
+    /// All that is drawn over this screen now; it replaces what was there. Clicks
+    /// go through it. The window takes it away after so many seconds.
+    #[serde(rename = "screen.drawn")]
+    ScreenDrawn {
+        left: i64,
+        top: i64,
+        right: i64,
+        bottom: i64,
+        marks: Vec<ScreenMark>,
+        seconds: i64,
     },
     /// How the last button went. The new list came before this.
     #[serde(rename = "records.told")]

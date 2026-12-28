@@ -16,7 +16,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 MAJOR = 1
-MINOR = 16
+MINOR = 17
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -43,6 +43,9 @@ Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
 Surface = Literal["glass", "solid"]
 Corners = Literal["round", "soft", "square"]
 Tint = Literal["neutral", "accent", "warm", "cool"]
+MarkKind = Literal["text", "outline", "circle", "underline", "arrow"]
+MarkColor = Literal["red", "orange", "yellow", "green", "blue", "white"]
+MarkSize = Literal["small", "normal", "large"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
@@ -643,6 +646,35 @@ class StageShown(Message):
     radius: int
 
 
+class ScreenMark(BaseModel):
+    """Something drawn over the screen. For text the edges are the room it stands
+    in the middle of; otherwise they are the edges of what is pointed at, and the
+    text is a note beside it. In points, from the corner of that screen."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    kind: MarkKind
+    text: Text
+    left: int
+    top: int
+    right: int
+    bottom: int
+    color: MarkColor
+    size: MarkSize
+
+
+class ScreenDrawn(Message):
+    """All that is drawn over this screen now; it replaces what was there. Clicks
+    go through it. The window takes it away after so many seconds."""
+
+    type = "screen.drawn"
+    left: int
+    top: int
+    right: int
+    bottom: int
+    marks: Annotated[list[ScreenMark], Field(max_length=12)]
+    seconds: int
+
+
 class RecordTold(Message):
     """How the last button went. The new list came before this."""
 
@@ -865,6 +897,7 @@ EVENTS: tuple[type[Message], ...] = (
     RecordsAsked,
     WindowsAsked,
     StageShown,
+    ScreenDrawn,
     RecordTold,
     Question,
     QuestionClosed,

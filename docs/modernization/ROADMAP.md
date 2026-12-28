@@ -128,7 +128,7 @@ What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measur
 **Part 4. Live screen, switched on by the person**
 
 - [ ] A visible session in which the voice model sees the screen (Google takes one picture a second), with its limit shown
-- [ ] Drawing over the screen: outline a control, "show me where"
+- [x] Drawing over the screen: words, frame, ring, line, arrow; "show me where" (ADR-047), Windows only
 
 **Part 5. From other assistants**
 

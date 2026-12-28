@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 
 
-def _name(pid: int) -> str:
+def name_of(pid: int) -> str:
     import psutil
 
     try:
@@ -20,7 +20,7 @@ def _name(pid: int) -> str:
         return ""
 
 
-def _behind_us() -> tuple[int, int]:
+def behind_us() -> tuple[int, int]:
     """(window, process) of the first window in front that is not ours."""
     import ctypes
     from ctypes import wintypes
@@ -70,7 +70,7 @@ def program() -> str:
     """The program that the keyboard is meant for; "" when unknown."""
     try:
         if sys.platform == "win32":
-            return _name(_behind_us()[1])
+            return name_of(behind_us()[1])
         from core import appidentity
 
         name = appidentity.foreground_application()
@@ -86,7 +86,7 @@ def program_at(x: int, y: int) -> str:
 
     pid = screenview.window_pid_at(x, y)
     try:
-        return "" if pid in appidentity.interface_pids() else _name(pid)
+        return "" if pid in appidentity.interface_pids() else name_of(pid)
     except Exception as exc:  # noqa: BLE001
         print(f"[Target] {type(exc).__name__}: {exc}")
         return ""
@@ -121,7 +121,7 @@ def step_aside() -> str:
 
     if not ours():
         return ""
-    window, _pid = _behind_us()
+    window, _pid = behind_us()
     if window:
         user.SetForegroundWindow(wintypes.HWND(window))
         for _ in range(20):
@@ -129,3 +129,8 @@ def step_aside() -> str:
                 return ""
             time.sleep(0.02)
     return "JARVIS itself is in front. Open the program that is meant first."
+
+
+def can_be_drawn_over() -> bool:
+    """Whether the window of JARVIS has a layer that lets every click through."""
+    return sys.platform == "win32"

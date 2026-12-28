@@ -60,6 +60,10 @@ Speak or type. Under **Settings → Voice & Audio** you can switch on a wake wor
 - If JARVIS does not hear you, choose the sensitivity **High**; if it wakes by itself, **Low**.
 - You can also wake it by pressing the drop or by typing. You choose after how much silence it sleeps again.
 
+### On your screen
+
+Say “write *hello* over all windows”, “circle the Save button” or “show me with an arrow where to click”. JARVIS draws it over everything; you can go on clicking through it. It goes away by itself after 12 seconds, or say “keep it for five minutes” or “take it away”. On Windows.
+
 ### Panels
 
 Ask to see something, and a window with live figures, a map or a text comes out of the drop. Move it, stretch it, pin it above the others. Say “arrange the windows” or “close all windows” when there are too many.

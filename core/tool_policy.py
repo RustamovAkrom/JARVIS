@@ -126,6 +126,7 @@ RULES: dict[str, Rule] = {
     "weather_report": _PLAIN,
     "use_skill": _PLAIN,  # reads a text that the person has added
     "web_search": _PLAIN,
+    "draw_on_screen": _PLAIN,  # a picture over the screen; looking asks the setting
     "explain_visually": _PLAIN,  # draws, reads aloud, looks for pictures
     "desktop_control": Rule(
         actions={"organize": Risk.DESTRUCTIVE, "clean": Risk.DESTRUCTIVE},
@@ -272,6 +273,7 @@ QUIET = frozenset(
     {
         "cancel_pending_action",
         "close_camera",
+        "draw_on_screen",
         "manage_monitor",
         "open_app",
         "pomodoro",
