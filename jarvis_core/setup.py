@@ -353,7 +353,7 @@ class Setup:
             self._forget_gemini_key()
             return
         where = "offline" if chosen.local else "online"
-        speech, voice = _hearing(language), _voice(language)
+        (ears, speech), voice = hearing(language), voice_for(language)
         have = c.get_pipeline(where)
         creds = {
             LLM: {
@@ -365,7 +365,7 @@ class Setup:
         }
         # Whoever has chosen ears and a voice already keeps them.
         if not have.get("stt"):
-            creds["whisper"] = speech
+            creds[ears] = speech
         if not have.get("tts"):
             creds[voice[0]] = voice[1]
         c.save_providers(
@@ -376,7 +376,7 @@ class Setup:
             pipelines={
                 where: {
                     "llm": LLM,
-                    "stt": have.get("stt") or "whisper",
+                    "stt": have.get("stt") or ears,
                     "tts": have.get("tts") or voice[0],
                 }
             },
@@ -394,10 +394,10 @@ class Setup:
         gemini.api_key(refresh=True)
 
 
-def _hearing(language: str) -> dict[str, str]:
+def hearing(language: str) -> tuple[str, dict[str, str]]:
     """Speech is recognised on this computer, whatever the model is: free, and
     the sound of the voice is sent to nobody."""
-    return {
+    return "whisper", {
         "catalog": "local",
         "backend": "local",
         # The smallest that understands more than English well.
@@ -405,7 +405,7 @@ def _hearing(language: str) -> dict[str, str]:
     }
 
 
-def _voice(language: str) -> tuple[str, dict[str, str]]:
+def voice_for(language: str) -> tuple[str, dict[str, str]]:
     # The voices of the system often speak only its first language.
     if language == "ru":
         return "piper", {"catalog": "piper", "voice": "ru_RU-dmitri-medium"}

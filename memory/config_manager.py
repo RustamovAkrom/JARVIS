@@ -1447,6 +1447,9 @@ _LOCAL_CATALOG_IDS = frozenset(
 )
 
 
+GEMINI_TEXT_ADDRESS = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
 def get_providers() -> dict:
     """The whole providers block, or an empty dict."""
     val = load_api_keys().get("providers")
@@ -1579,6 +1582,14 @@ def _opened(provider_id: str, values: dict) -> dict:
     """A copy with the key usable. Whoever saves it back has it sealed again."""
     field = config_secrets.PROVIDER_FIELD
     if not values.get(field):
+        # One key serves Gemini by voice and as a text model. It goes to the
+        # address of Google only, whatever else is written there.
+        if (
+            values.get("catalog") == "gemini"
+            and str(values.get("base_url") or "").rstrip("/") == GEMINI_TEXT_ADDRESS
+            and (key := get_gemini_key())
+        ):
+            return {**values, field: key}
         return dict(values)
     key = config_secrets.open_value(
         config_secrets.provider_name(provider_id), values[field]

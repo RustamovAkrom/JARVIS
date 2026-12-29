@@ -37,6 +37,9 @@ import json
 from importlib.util import find_spec
 from typing import AsyncIterator
 
+from core import faults
+from core.i18n import t
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -175,24 +178,16 @@ class ElevenLabsTTS:
 
     def probe(self) -> tuple[bool, str]:
         if not self.key:
-            return False, "No API key set."
+            return False, t("No key is set.")
         try:
             vs = self.voices()
         except Exception as e:
-            msg = str(e)
-            if "401" in msg:
-                return False, "The key was refused."
-            return False, msg[:120]
+            return False, faults.of("tts", e, self).text
         if not self.voice_id:
             names = ", ".join(n for _, n in vs[:4])
-            return False, f"Key works. Choose a voice — {len(vs)} available: {names}"
+            return False, t("The key works. Choose a voice, for example: {names}.", names=names)
         name = next((n for i, n in vs if i == self.voice_id), self.voice_id)
-        note = (
-            ""
-            if find_spec("av")
-            else "  (MP3 fallback would need PyAV — only matters on a free tier)"
-        )
-        return True, f"Ready: {name}, {self.model}{note}"
+        return True, t("Ready: {name}.", name=f"{name}, {self.model}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

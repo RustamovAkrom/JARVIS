@@ -50,6 +50,10 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
+from core import faults
+from core.faults import Missing
+from core.i18n import t
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -307,7 +311,7 @@ class PiperTTS:
         if log:
             self._log = log
         if not self.voice:
-            return
+            raise Missing(t("Voice"))
         try:
             t0 = time.monotonic()
             await asyncio.to_thread(download, self.voice, self._log)
@@ -321,7 +325,9 @@ class PiperTTS:
                 f"({self.voice}, {rate} Hz)"
             )
         except Exception as e:
-            self._log(f"SYS: voice not ready - {type(e).__name__}: {str(e)[:100]}")
+            # Said by the engine, in words that help: see core/faults.py.
+            print(f"[TTS] not ready: {type(e).__name__}: {str(e)[:100]}")
+            raise
 
     # -- the contract -------------------------------------------------------
     async def speak(
@@ -334,7 +340,7 @@ class PiperTTS:
         is free, and it is what makes an interrupt land quickly."""
         chosen = voice or self._pick(language)
         if not chosen:
-            raise RuntimeError("no Piper voice is chosen")
+            raise Missing(t("Voice"))
         model = await asyncio.to_thread(self._load, chosen)
         self.last_voice = chosen
         rate = int(getattr(model.config, "sample_rate", 22050))
@@ -384,38 +390,27 @@ class PiperTTS:
 
     def probe(self) -> tuple[bool, str]:
         if find_spec("piper") is None:
-            return False, "Piper is not installed."
+            return False, t("Piper is not installed.")
         if not self.voice:
-            n = len(catalog())
-            return False, (
-                f"Choose a voice - {n} available in about "
-                f"{len({language_of(v) for v in catalog()})} languages."
-                if n
-                else "Choose a voice."
-            )
+            return False, t("Load the list and choose a voice.")
         try:
             path = download(self.voice)
             if not path.exists():
-                return False, f"Could not download {self.voice}."
+                raise RuntimeError(f"{self.voice} did not arrive")
             t0 = time.monotonic()
             model = self._load(self.voice)
             pcm = self._synth(model, "Test.")
             took = time.monotonic() - t0
         except Exception as e:
-            return False, f"{type(e).__name__}: {str(e)[:120]}"
-        rate = int(getattr(model.config, "sample_rate", 22050))
-        secs = len(pcm) / float(rate * 2)
-        extra = ""
-        if self.follow:
-            others = [v for v in installed() if v != self.voice]
-            extra = (
-                f"  |  also here: {', '.join(sorted(language_of(v) for v in others))}"
-                if others
-                else "  |  download more voices to follow other languages"
-            )
-        return True, (
-            f"Ready in {took:.1f}s, {secs:.1f}s of test audio, " f"{rate} Hz{extra}"
-        )
+            return False, faults.of("tts", e, self).text
+        if not pcm:
+            return False, t("The voice made no sound.")
+        said = t("The voice is ready in {seconds} s.", seconds=f"{took:.1f}")
+        others = [v for v in installed() if v != self.voice] if self.follow else []
+        if others:
+            languages = ", ".join(sorted({language_of(v) for v in others}))
+            said += " " + t("Also here: {languages}.", languages=languages)
+        return True, said
 
 
 def _num(value, default: float) -> float:
@@ -515,6 +510,11 @@ PROVIDER = {
     "caps": {"audio_out": True},
     "factory": _make,
 }
+
+
+def ready(cfg: dict) -> bool:
+    voice = str(cfg.get("voice") or "").strip()
+    return available() and bool(voice) and voice in installed()
 
 
 def available() -> bool:

@@ -118,8 +118,46 @@ def build(provider_id: str, cfg: dict):
         instance = decl["factory"](cfg)
         if not hasattr(instance, "caps"):
             instance.caps = caps_of(decl)
+        _name(instance, decl, cfg)
         _instances[key] = instance
         return instance
+
+
+def _name(instance: Any, decl: dict, cfg: dict) -> None:
+    """What it is called and whether it runs here, for messages about it."""
+    entry = entry_of(decl, cfg)
+    try:
+        instance.title = str((entry or decl).get("label") or "")
+        instance.here = entry is None or entry.get("local") is True
+    except AttributeError:
+        pass  # an object with slots; it is only named less well
+
+
+def entry_of(decl: dict, cfg: dict) -> Optional[dict]:
+    """The entry of the catalogue that this configuration belongs to."""
+    entries = decl.get("catalog") or ()
+    named = [one for one in entries if one["id"] == cfg.get("catalog")]
+    if named:
+        return named[0]
+    for one in entries:  # stored before the entry was: found by its address
+        values = one.get("values") or {}
+        told = [key for key in ("base_url", "backend") if values.get(key)]
+        if told and all(
+            str(cfg.get(key) or "").rstrip("/") == str(values[key]).rstrip("/")
+            for key in told
+        ):
+            return one
+    return next((one for one in entries if not one.get("values")), None)
+
+
+def ready(provider_id: str, cfg: dict) -> bool:
+    """Whether it can work now without the internet. Loads and fetches nothing."""
+    decl = get_declaration(provider_id)
+    if not decl or not decl.get("_available", True):
+        return False
+    module = importlib.import_module(f".{decl['_module']}", __package__)
+    check = getattr(module, "ready", None)
+    return bool(check(cfg)) if check else False
 
 
 def reset() -> None:

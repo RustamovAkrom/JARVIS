@@ -78,7 +78,11 @@ class Settings:
     def __init__(self, ui: Any) -> None:
         self._ui = ui  # its callbacks tell the running assistant
         self._once: dict[tuple[str, str], str] = {}
-        self._models = Models(self.engine_changed, getattr(ui, "show_setup", None))
+        self._models = Models(
+            self.engine_changed,
+            getattr(ui, "show_setup", None),
+            getattr(ui, "write_log", print),
+        )
         self._apps = Apps(lambda: self._tell("on_connected_apps_changed"))
         self._skills = Skills(lambda: self._tell("on_connected_apps_changed"))
         self._phone: tuple[float, tuple] = (0.0, ())  # until when, what to show

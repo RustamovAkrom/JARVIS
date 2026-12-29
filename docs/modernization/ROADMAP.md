@@ -72,6 +72,8 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] Texts JARVIS writes open in a window of their own
 - [x] The panel as an agent (no answers under it) or as a small chat (ADR-049)
 - [x] The voice as a wave in the line, a face that sleeps, wakes, works and has moods (ADR-051)
+- [x] Hearing, model and voice in any combination, a model of Ollama that suits the computer, one check of everything, faults explained without a model (ADR-052)
+- [ ] tinyasr as hearing without internet: tried on 2026-12-29 and better than Whisper, see ADR-052; it waits for the owner's word on one more package
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
 - [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults
 - [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, developer mode with diagnostics, the built-in editor

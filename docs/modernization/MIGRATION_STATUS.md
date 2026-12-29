@@ -144,6 +144,10 @@ Defects found and fixed in Phase 2:
 | B115 | "processes 5" set the volume to 5 | The volume words count only as whole words |
 | B116 | With more than 100 reminders the oldest left the list, also those still to come | Only past ones leave it |
 | B117 | In the new window the orb did not move with JARVIS's own voice but with its echo in the microphone, and not at all with headphones | His voice is sent ahead with the moment it is heard; the microphone is not shown while he speaks; `tests/test_face_reactions.py` |
+| B118 | "Choose automatically" never went to the model on this computer unless the voice was Piper, though the setup chooses the voice of the system | Each provider says itself whether it is ready; also whether the files of Whisper are here; `tests/test_faults.py` |
+| B119 | When hearing failed, only a technical line went to the log, and whoever spoke met silence | It is said once in plain words, by voice too; `tests/test_faults.py` |
+| B120 | With hearing on this computer and an online model that could not start, the microphone was streamed to Gemini Live | JARVIS waits and says what to change; `tests/test_faults.py` |
+| B121 | A local program could not be chosen as the model beside a voice or hearing from the internet | The own combination offers everything; `tests/test_settings_more.py` |
 
 **Which profiles take over older data**
 

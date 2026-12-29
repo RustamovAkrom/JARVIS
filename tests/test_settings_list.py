@@ -175,11 +175,14 @@ def assistant():
 
 
 @pytest.fixture
-def settings(assistant):
+def settings(assistant, monkeypatch):
+    # An Ollama of whoever runs the tests is not asked.
+    monkeypatch.setattr("core.local_models.installed", lambda *_: None)
+    monkeypatch.setattr("core.local_models.program", lambda: "")
     return Settings(assistant)
 
 
-def change(settings, id, value):
+def change(settings, id, value=""):
     return settings.find(id).write(value)
 
 

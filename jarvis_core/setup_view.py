@@ -175,11 +175,10 @@ def _control(t: Callable[..., str], one: tuple[str, str, str, str]) -> m.SetupCo
 
 
 def fitting_model() -> str:
-    """The largest everyday model that the memory of this computer holds."""
-    import psutil
+    """The best model that this computer answers with soon enough."""
+    from core import local_models
 
-    memory = psutil.virtual_memory().total / 2**30
-    return "qwen3:8b" if memory > 15 else "qwen3:4b" if memory > 7 else "qwen3:1.7b"
+    return local_models.advise(local_models.machine()).model.tag
 
 
 def offer(t: Callable[..., str], language: str, *, only_model: bool) -> m.SetupShown:

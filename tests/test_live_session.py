@@ -521,7 +521,7 @@ def test_an_incomplete_offline_setup_never_uses_the_cloud(world, core, monkeypat
     monkeypatch.setattr(config_manager, "get_pipeline", lambda: {})
     monkeypatch.setattr(config_manager, "get_provider_environment", lambda: "offline")
 
-    run(core, lambda: "Offline setup is incomplete" in core.ui.logged())
+    run(core, lambda: "I wait until it is changed" in core.ui.logged())
 
     assert world.connects == []
 

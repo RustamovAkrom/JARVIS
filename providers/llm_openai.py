@@ -38,6 +38,9 @@ from importlib.util import find_spec
 from typing import Any
 from urllib.parse import urlsplit
 
+from core import faults
+from core.i18n import t
+
 from .base import DEFAULT_CAPS, Field, FunctionCall
 from .dialects import Dialect, Stream, for_chat, message_of
 
@@ -57,6 +60,7 @@ PRESETS: dict[str, str] = {
     "llama.cpp server": "http://127.0.0.1:8080/v1",
     "vLLM": "http://127.0.0.1:8000/v1",
     "Jan": "http://127.0.0.1:1337/v1",
+    "Google Gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
     "OpenAI": "https://api.openai.com/v1",
     "Anthropic": "https://api.anthropic.com/v1",
     "Groq": "https://api.groq.com/openai/v1",
@@ -165,6 +169,14 @@ CATALOG = (
             "model": "",
             **_LOCAL_BUDGET,
         },
+    },
+    {
+        # As a model that only thinks. By voice, all in one, it is Gemini Live.
+        "id": "gemini",
+        "label": "Google Gemini",
+        "note": "cloud · free tier · uses the Gemini key you already have",
+        "local": False,
+        "values": {"base_url": PRESETS["Google Gemini"]},
     },
     {
         "id": "groq",
@@ -415,8 +427,17 @@ class _ToolCallBuffer:
 
     def feed(self, deltas: list) -> None:
         for d in deltas or []:
-            idx = d.get("index", 0)
-            slot = self._slots.setdefault(idx, {"id": "", "name": "", "args": ""})
+            idx = d.get("index") or 0
+            # Some number every call 0 and tell them apart only by the id.
+            have = self._slots.get(idx)
+            if have and have["id"] and d.get("id") and d["id"] != have["id"]:
+                same = [i for i, one in self._slots.items() if one["id"] == d["id"]]
+                idx = same[0] if same else max(self._slots) + 1
+            slot = self._slots.setdefault(
+                idx, {"id": "", "name": "", "args": "", "extra": {}}
+            )
+            if d.get("extra_content"):
+                slot["extra"] = d["extra_content"]
             if d.get("id"):
                 slot["id"] = d["id"]
             fn = d.get("function") or {}
@@ -449,7 +470,10 @@ class _ToolCallBuffer:
                 args = {"value": args}
             calls.append(
                 FunctionCall(
-                    id=slot["id"] or f"call_{idx}", name=slot["name"], args=args
+                    id=slot["id"] or f"call_{idx}",
+                    name=slot["name"],
+                    args=args,
+                    extra=slot["extra"],
                 )
             )
         self._slots.clear()
@@ -472,7 +496,9 @@ class OpenAICompatLLM:
         # An own computer may read a long request for minutes before it answers.
         own = _is_own_hardware(self.base)
         self.timeout = float(cfg.get("timeout") or (180.0 if own else 60.0))
-        self.dialect = Dialect(self.base, own)
+        self.dialect = Dialect(
+            self.base, own, thinks=str(cfg.get("think") or "") in ("1", "True", "true")
+        )
 
         # A budget on a model running on your own hardware, unless the user
         # chose one themselves.
@@ -777,9 +803,9 @@ class OpenAICompatLLM:
         person reading it is trying to get a model working, not debug HTTP.
         """
         if not self.base:
-            return False, "No address set."
+            return False, t("No address set.")
         if not self.model:
-            return False, "No model chosen."
+            return False, t("No model chosen.")
         import time
 
         t0 = time.monotonic()
@@ -789,24 +815,15 @@ class OpenAICompatLLM:
                 timeout=20.0,
             )
         except Exception as e:
-            msg = str(e)
-            if "401" in msg or "403" in msg:
-                return False, "The server refused the key."
-            if "404" in msg:
-                return False, f"No model called '{self.model}' at that address."
-            if "Connect" in msg or "connect" in msg or "timed out" in msg:
-                return False, (
-                    "Nothing answered at that address — is the server running?"
-                )
-            return False, _terse(msg, 90)
+            return False, faults.of("llm", e, self).text
 
         took = time.monotonic() - t0
         note = ""
         if check_vision:
             self._vision_known = ""  # TEST always re-measures
             seen = self.ensure_vision_known()
-            note = "  |  can see images" if seen else "  |  text only"
-        return True, f"Answered in {took:.2f}s{note}"
+            note = " " + (t("It sees pictures.") if seen else t("It reads text only."))
+        return True, t("Answered in {seconds} s.", seconds=f"{took:.1f}") + note
 
 
 def _unpaid(text: str) -> bool:
@@ -842,6 +859,8 @@ def _terse(text: str, limit: int = 160) -> str:
     text = " ".join((text or "").split())
     try:
         obj = json.loads(text)
+        if isinstance(obj, list) and obj:  # Google sends a list of one
+            obj = obj[0]
         if isinstance(obj, dict):
             err = obj.get("error", obj)
             if isinstance(err, dict):
@@ -907,6 +926,15 @@ PROVIDER = {
             required=False,
             advanced=True,
             hint="Set automatically when you press TEST",
+        ),
+        Field(
+            "think",
+            "Think before answering",
+            kind="bool",
+            default=False,
+            required=False,
+            advanced=True,
+            hint="Better for hard questions, but every answer comes later",
         ),
         Field(
             "max_tools",

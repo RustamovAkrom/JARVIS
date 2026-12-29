@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
-from core import gemini
+from core import faults, gemini
 from core.engine_choice import EngineChoice
 from core.i18n import t
 from core.lazyimport import LazyModule
@@ -333,13 +333,14 @@ class LiveSession:
                     raise
                 # Without a voice or ears it still answers in writing. Trying
                 # again and again would leave the person with nothing at all.
-                print(f"[Pipeline] no {slot}: {type(exc).__name__}: {exc}")
+                faults.note(slot, exc, name=pid)
                 text = (
                     "The voice could not be started, so I answer in writing: {reason}"
                     if slot == "tts"
                     else "I cannot hear for now, please write to me: {reason}"
                 )
-                self._ui.write_log("WARN: " + t(text, reason=exc))
+                reason = faults.explain(slot, exc).text
+                self._ui.write_log("WARN: " + t(text, reason=reason))
                 return None
 
         pipeline = PipelineEngine(
@@ -562,11 +563,7 @@ class LiveSession:
         return False
 
     async def _wait_for_setup(self) -> None:
-        message = (
-            "Offline setup is incomplete. Choose an AI model and fill "
-            "its required fields in AI Providers, then select Save & Apply. "
-            "JARVIS will wait here and will not switch to Cloud."
-        )
+        message = self.engine.setup_error + " " + t("I wait until it is changed.")
         print(f"[JARVIS] {message}")
         self._ui.write_log(f"ERR: {message}")
         self._ui.set_state("SLEEPING")

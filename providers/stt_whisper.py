@@ -46,6 +46,9 @@ import time
 from importlib.util import find_spec
 from typing import Optional
 
+from core import faults
+from core.i18n import t
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -305,22 +308,31 @@ class WhisperSTT:
                     f"({time.monotonic() - t0:.1f}s, paid once)"
                 )
         except Exception as e:
-            if log:
-                log(
-                    f"SYS: speech model not ready — {type(e).__name__}: "
-                    f"{str(e)[:100]}"
-                )
+            # Said by the engine, in words that help: see core/faults.py.
+            print(f"[STT] not ready: {type(e).__name__}: {str(e)[:100]}")
+            raise
 
     def probe(self) -> tuple[bool, str]:
         if self.backend == "api":
             if not self.base_url:
-                return False, "No address set."
-            return True, "Will be checked on first use."
+                return False, t("No address set.")
+            return True, t("It is checked when you speak for the first time.")
         if find_spec("faster_whisper") is None:
-            return False, "faster-whisper is not installed."
-        return True, (
-            f"{self.model_name} on {self.device} "
-            f"({self._compute_type()}, {_threads()} threads)"
+            return False, t("faster-whisper is not installed.")
+        # Really used once: a graphics card without its libraries is only
+        # noticed then. The first time this also fetches the files.
+        try:
+            if self._model is None:
+                self._model, _ = self._load_blocking()
+            started = time.monotonic()
+            self._transcribe_blocking(audio.to_float32(b"\x00" * 32000))
+            took = time.monotonic() - started
+        except Exception as e:
+            return False, faults.of("stt", e, self).text
+        return True, t(
+            "“{model}” is ready and hears in {seconds} s.",
+            model=self.model_name,
+            seconds=f"{took:.1f}",
         )
 
 
@@ -432,6 +444,28 @@ PROVIDER = {
     "caps": {},
     "factory": _make,
 }
+
+
+def ready(cfg: dict) -> bool:
+    if str(cfg.get("backend") or "local").strip().lower() != "local":
+        return False
+    return find_spec("faster_whisper") is not None and _downloaded(cfg)
+
+
+def _downloaded(cfg: dict) -> bool:
+    """Whether the files of the model are here. It loads nothing."""
+    from pathlib import Path
+
+    root = str(cfg.get("download_root") or "").strip()
+    if not root:
+        from huggingface_hub.constants import HF_HUB_CACHE
+
+        root = HF_HUB_CACHE
+    model = str(cfg.get("model") or DEFAULT_MODEL).strip()
+    if Path(model).is_dir():
+        return True
+    found = Path(root).glob(f"models--*--faster-whisper-{model}/snapshots/*/model.bin")
+    return any(found)
 
 
 def available() -> bool:

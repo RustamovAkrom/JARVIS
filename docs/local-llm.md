@@ -13,9 +13,17 @@ The first start asks which model should answer, shows the steps for it, and trie
 | Another service | Its address in the OpenAI format, and usually a key |
 | Ollama, LM Studio, another program | The program with a downloaded model. No key, no internet |
 
-**With Ollama:** install it from [ollama.com](https://ollama.com/download), get a model (the guide proposes one that fits the memory of the computer and copies the command), raise **Context length** in its settings to 16k or more, and press **Check**. **With LM Studio:** download a model in it, load it with a context of 16k or more, switch the server on in the Developer page, and press **Check**.
+**The quickest way to Ollama:** Settings → AI Providers → "AI without internet: recommended for this computer". It reads memory and graphics card, proposes a model and goes through three steps: get Ollama, choose, download and use. The context length is set by itself there.
+
+**With Ollama by hand:** install it from [ollama.com](https://ollama.com/download), get a model (the guide proposes one that fits the memory of the computer and copies the command), raise **Context length** in its settings to 16k or more, and press **Check**. **With LM Studio:** download a model in it, load it with a context of 16k or more, switch the server on in the Developer page, and press **Check**.
 
 With every model but Gemini, hearing is done by Whisper on this computer; its model is downloaded once, when it is first needed. Speaking uses a voice of the system, or Piper for Russian.
+
+## Your own combination
+
+Hearing, model and voice can be mixed freely, for example Whisper and Piper on this computer with Gemini as the model. Choose the three under **My own combination**, press **Test** at each, and choose it at **Online JARVIS uses**. Gemini needs no second key there. **Everything on this computer** offers only what is local, and never goes to the cloud instead.
+
+**Check everything** tries all three and names the one that does not work, with what to do. The same is said by voice and in the conversation when a part fails, without any model. Details are in `logs/jarvis.log` of the profile, in lines with `jarvis.faults`.
 
 Services differ in what they accept. JARVIS learns it from their answers (`providers/dialects.py`): the newest models of OpenAI are asked in their own format, a setting that a model refuses is left out, and a model that cannot use tools still talks, and JARVIS says that it cannot act.
 

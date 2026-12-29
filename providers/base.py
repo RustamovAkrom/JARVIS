@@ -156,6 +156,8 @@ class FunctionCall:
     id: str = ""
     name: str = ""
     args: dict = field(default_factory=dict)
+    # What a service wants back unchanged with the call: Gemini signs its own.
+    extra: dict = field(default_factory=dict)
 
 
 @dataclass
