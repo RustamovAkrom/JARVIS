@@ -956,8 +956,8 @@ class Settings:
         from memory import config_manager as c
 
         control = c.get_computer_control()
-        help = "JARVIS asks before it uses the mouse and keyboard. Whatever you choose, it asks before it deletes, sends or closes something."
-        if control["choice"] == "on":
+        help = "Ask first: a question before JARVIS uses the mouse and keyboard. Only what is dangerous: it asks before it deletes, sends, pays, runs code or turns the computer off."
+        if control["choice"] == "on" and not control["always"]:
             left = max(1, round(control["remaining_seconds"] / 60))
             shown = _t(
                 "On for about {minutes} more minutes. Ctrl+Alt+F9 stops everything.",
@@ -969,23 +969,32 @@ class Settings:
             "computer_control",
             "Computer control",
             control["choice"],
-            [("off", "Off"), ("ask", "Ask first"), ("on", "Allow everything")],
-            lambda choice: c.save_computer_control(choice),
+            [
+                ("off", "Off"),
+                ("ask", "Ask first"),
+                ("on", "Ask only about what is dangerous"),
+            ],
+            lambda choice: c.save_computer_control(choice, "always"),
             confirm=_t(
-                "JARVIS will use the mouse, the keyboard and the clipboard without "
-                "asking until the time is over. It still asks before it deletes, "
-                "sends or closes something. Continue?"
+                "JARVIS will use the mouse, the keyboard and the clipboard and close "
+                "programs without asking, until you change this. It still asks before "
+                "it deletes, sends, pays, runs code or turns the computer off. Continue?"
             ),
             confirm_value="on",
         )
         computer = replace(computer, help=shown)
         if control["choice"] == "on":
-            left = min((5, 15, 30, 60), key=lambda m: abs(m - left))
+            left = (
+                "always"
+                if control["always"]
+                else min((5, 15, 30, 60), key=lambda m: abs(m - left))
+            )
             minutes = _choice(
                 "computer_minutes",
                 "From now for",
                 left,
-                [(n, _t("{minutes} minutes", minutes=n)) for n in (5, 15, 30, 60)],
+                [("always", _t("Until I change it"))]
+                + [(n, _t("{minutes} minutes", minutes=n)) for n in (5, 15, 30, 60)],
                 self._computer_minutes,
                 translated=False,
             )
@@ -1201,7 +1210,7 @@ class Settings:
         # It may have ended while the list was on the screen.
         if c.get_computer_control()["choice"] != "on":
             raise Refused(_t("The time is over. JARVIS asks again."))
-        c.save_computer_control("on", int(minutes))
+        c.save_computer_control("on", minutes)
 
     def _memory(self) -> tuple[Group, ...]:
         from memory import config_manager as c

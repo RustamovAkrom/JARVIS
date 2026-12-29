@@ -463,21 +463,51 @@ def _app_volume(app: str, value) -> str:
 # ── closing all but what the user keeps ───────────────────────────────────────
 
 
+CLOSE_WAIT_S = 4.0
+
+
+def _close_windows(rows: list[dict]) -> str:
+    """Press the X of these windows and look which are gone. By the window: a
+    browser is called "Yandex with voice assistant Alice / Yandex" on the
+    taskbar, and no program was found by that name (2026-12-29)."""
+    from core import screenview
+
+    for row in rows:
+        _user32.PostMessageW(row["hwnd"], 0x0010, 0, 0)  # WM_CLOSE
+    ours = {row["hwnd"] for row in rows}
+    until = time.monotonic() + CLOSE_WAIT_S
+    while True:
+        left = [r for r in screenview.taskbar_windows() if r["hwnd"] in ours]
+        if not left or time.monotonic() > until:
+            break
+        time.sleep(0.2)
+    still = {row["hwnd"] for row in left}
+    names = ", ".join(sorted({_label(r) for r in rows if r["hwnd"] not in still}))
+    if not left:
+        return outcome.done("window_control", closed=names, verified=True)
+    return outcome.failed(
+        "window_control",
+        "still open, probably asking whether to save: "
+        + ", ".join(sorted({_label(r) for r in left})),
+        closed=names or "nothing",
+    )
+
+
 def _close_others(keep: list[str]) -> str:
     """Every open application except the ones named (and the assistant, and
-    the desktop): put on screen to confirm first - closing many programs at
-    once is not something to do on a misheard word - then closed politely one
-    by one (computer_control._close_app: their own close, so unsaved work asks
-    to be saved)."""
+    the desktop), closed politely: their own close, so unsaved work asks to be
+    saved. Put on screen to confirm first, unless the person has chosen to be
+    asked only about what is dangerous."""
     if _OS != "Windows":
         return outcome.failed(
             "window_control", "closing everything else is supported on Windows only"
         )
-    from core import appidentity, confirm, screenview
+    from core import appidentity, confirm, screenview, tool_policy
 
     folded = [appidentity.fold(k) for k in keep if str(k).strip()]
     own = appidentity.own_pids()
     apps: dict[str, str] = {}
+    rows = []
     for row in screenview.taskbar_windows():
         if row.get("pid") in own:
             continue  # the assistant, and what it runs in
@@ -486,16 +516,16 @@ def _close_others(keep: list[str]) -> str:
         if any(k and k in names for k in folded):
             continue
         apps.setdefault(appidentity.fold(name), name)
+        rows.append(row)
     if not apps:
         return outcome.done("window_control", closed="nothing - no other apps are open")
     listed = ", ".join(sorted(apps.values()))
 
     def run() -> str:
-        from actions.computer_control import _close_app
+        return _close_windows(rows)
 
-        results = [f"{n}: {_close_app(n)[:80]}" for n in sorted(apps.values())]
-        return "; ".join(results)
-
+    if not tool_policy.asks_to_close():
+        return run()
     return confirm.request(
         key="close_others",
         title=t("Close these programs: {count}?", count=len(apps)),
@@ -635,7 +665,7 @@ TOOL = {
         "list (what is open). Also volume: ONE app's own sound (value 0-100, 'mute', "
         "'unmute') - 'turn Spotify down', 'mute Discord'; the whole computer's volume is "
         "computer_settings. And close_others: close every open app except those in "
-        "'keep' ('close everything except Spotify') - it asks the user on screen first. "
+        "'keep' ('close everything except Spotify') - close all windows is this with an empty 'keep'. "
         "Put the app in 'app' as the user said it; leave it out for 'this window' (the "
         "frontmost that is not the assistant). Use this - not keyboard shortcuts - for "
         "any window request. Opening an app is open_app; closing ONE app is "

@@ -238,6 +238,7 @@ class ToolGateway:
             session=caller.session,
             privilege=decision.privilege,
             trust=decision.trust,
+            told=True,
         )
         _record("asked", tool, caller, args)
         return Answer(PENDING, text)

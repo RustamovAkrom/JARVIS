@@ -378,7 +378,10 @@ def _settings() -> tuple[dict, dict]:
         get_computer_permissions,
     )
 
-    return get_computer_access_settings(), get_computer_permissions()
+    policy = get_computer_access_settings()
+    if policy.get("always") and current_session() != DESKTOP:
+        policy = {**policy, "access_level": "approve"}
+    return policy, get_computer_permissions()
 
 
 def _clip(value: object, limit: int) -> str:
@@ -538,6 +541,12 @@ def asks_for_hands() -> bool:
     return _settings()[0]["access_level"] != "full"
 
 
+def asks_to_close() -> bool:
+    """Whether closing programs is put to the person first."""
+    policy = _settings()[0]
+    return not (policy["access_level"] == "full" and policy.get("always"))
+
+
 def _keys(args: Mapping) -> set[str]:
     raw = args.get("keys") or args.get("key") or args.get("value") or ""
     keys = raw if isinstance(raw, list) else re.split(r"[+\s]+", str(raw))
@@ -583,6 +592,36 @@ def _hands_scope(place: str, action: str, args: Mapping) -> Scope | None:
 
 def _program(place: str) -> str:
     return re.sub(r"\.(exe|app)$", "", _clip(place, 60), flags=re.IGNORECASE)
+
+
+# With ON these are asked about still: where a key can run code or gives away a
+# secret, and words that pay, send or delete.
+_RUNS_CODE = re.compile(
+    "term|console|conhost|cmd|powershell|pwsh|bash|zsh|mintty|putty|alacritty|kitty"
+    "|regedit|mmc|credential|keepass|1password|bitwarden|consent"
+)
+_SAID_DANGER = re.compile(
+    r"\b(pay|purchase|buy|order now|place order|checkout|transfer|subscribe|send|post"
+    r"|publish|delete|remove|erase|format|uninstall|empty|sign out|log ?out)\b"
+)
+_TOUCHES = {"click", "left_click", "double_click", "right_click", "screen_click"}
+
+
+def _dangerous(name: str, action: str, args: Mapping) -> bool:
+    if action in ("copy", "screenshot", "wait"):
+        return False
+    if action in ("hotkey", "press", "press_key") and _keys(args) >= {
+        "shift",
+        "delete",
+    }:
+        return True
+    if action == "open_run":
+        return True
+    if action in _TOUCHES and _SAID_DANGER.search(
+        str(args.get("description") or args.get("text") or "").casefold()
+    ):
+        return True
+    return bool(_RUNS_CODE.search(_place(name, action, args).casefold()))
 
 
 def _hands_decision(name: str, action: str, args: Mapping) -> Decision:
@@ -677,10 +716,18 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
         )
     if name == "computer_settings" and action in ("restart", "shutdown", "toggle_wifi"):
         return Decision(ALLOW)  # asks by itself
+    # A closed program asks about unsaved work itself, and a sorted desktop is
+    # put back with one word: not dangerous enough for a person who chose ON
+    # without an end. ON for a time was promised to ask (jarvis_core/setup_view).
+    on = policy["access_level"] == "full"
     high_impact = (
         name in ("send_message", "dev_agent")
-        or (name == "computer_control" and action == "close_app")
-        or (name == "file_controller" and action in ("delete", "organize_desktop"))
+        or (name == "file_controller" and action == "delete")
+        or not (on and policy.get("always"))
+        and (
+            (name == "computer_control" and action == "close_app")
+            or (name == "file_controller" and action == "organize_desktop")
+        )
     )
     asked_at_this_level = policy["access_level"] == "ask" and (
         name not in ("workspace_files", "send_message")
@@ -703,9 +750,11 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             place=_file_to_send(args) if name == "send_message" else "",
         )
     if (
-        policy["access_level"] == "approve"
-        and name in _NO_HANDS
+        name in _NO_HANDS
         and uses_hands(name, action)
+        and (
+            policy["access_level"] == "approve" or on and _dangerous(name, action, args)
+        )
     ):
         return _hands_decision(name, action, args)
     return Decision(ALLOW)
@@ -793,7 +842,9 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
                 + f"\n{_arguments(args)}",
                 risk=Risk.HIGH,
                 action=f"plugin.{_clip(name, 60)}",
-                trust=Scope(f"plugin:{name}", t("the plugin {name}", name=_clip(name, 60))),
+                trust=Scope(
+                    f"plugin:{name}", t("the plugin {name}", name=_clip(name, 60))
+                ),
             )
         action = _action(name, args, rule)
         denial = _capability_denial(name, action, args)
@@ -900,9 +951,14 @@ def connected_decision(
         detail=clip(repr(args), 2000),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
-        trust=None
-        if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
-        else Scope(f"connected:{connection}:{tool}", t("the tool {name}", name=_clip(tool, 80))),
+        trust=(
+            None
+            if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
+            else Scope(
+                f"connected:{connection}:{tool}",
+                t("the tool {name}", name=_clip(tool, 80)),
+            )
+        ),
     )
 
 

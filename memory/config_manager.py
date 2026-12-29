@@ -1000,7 +1000,7 @@ def get_computer_control() -> dict:
     return computer_control.read(load_api_keys())
 
 
-def save_computer_control(choice: str, minutes: int = 15) -> None:
+def save_computer_control(choice: str, minutes: int | str = 15) -> None:
     _patch_config(**computer_control.chosen(choice, minutes))
 
 
@@ -1011,6 +1011,7 @@ def get_computer_access_settings() -> dict[str, str | int | float]:
     return {
         "mode": "chat" if control["choice"] == "off" else "agent",
         "access_level": "ask" if control["every_action"] else level,
+        "always": control["always"],
         "expires_at": control["expires_at"],
         "remaining_seconds": control["remaining_seconds"],
     }

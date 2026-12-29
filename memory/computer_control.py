@@ -2,9 +2,11 @@
 
     OFF   JARVIS answers and reads. It changes nothing on the computer.
     ASK   it works, and asks before it uses the mouse and keyboard.
-    ON    it does not ask for those either, for an hour at most; then ASK.
+    ON    it asks only about what is dangerous: until the person changes it, or
+          for a time of an hour at most; then ASK.
 
-What core/tool_policy always asks about, it asks about in ON as well.
+What core/tool_policy always asks about, it asks about in ON as well. ON without
+an end is for the person at this computer: a phone is asked as with ASK.
 
 It replaces a mode, an access level and six switches. Their values stay in the
 settings file untouched, so that an older JARVIS finds them again, and until the
@@ -27,6 +29,7 @@ from pathlib import Path
 OFF, ASK, ON = "off", "ask", "on"
 CHOICES = (OFF, ASK, ON)
 MAX_MINUTES = 60
+ALWAYS = "always"  # a word on purpose: an older JARVIS reads it as "over"
 CAPABILITIES = (
     "observe_screen",
     "find_elements",
@@ -85,15 +88,17 @@ def read(settings: Mapping, now: float | None = None) -> dict:
     choice = settings.get("computer_control")
     choice = choice if choice in CHOICES else OFF
     until = _time(settings.get("computer_control_until"))
-    if choice == ON and not now < until <= now + MAX_MINUTES * 60:
+    always = choice == ON and settings.get("computer_control_until") == ALWAYS
+    if choice == ON and not always and not now < until <= now + MAX_MINUTES * 60:
         choice = ASK  # over, or a clock that was set back
     on = choice == ON
     return {
         "choice": choice,
         "every_action": choice == ASK
         and settings.get("computer_control_every_action") is True,
+        "always": always,
         "expires_at": until if on else 0.0,
-        "remaining_seconds": int(until - now) if on else 0,
+        "remaining_seconds": int(until - now) if on and not always else 0,
     }
 
 
@@ -104,15 +109,19 @@ def capabilities(settings: Mapping, now: float | None = None) -> dict[str, bool]
     return {**dict.fromkeys(CAPABILITIES, False), "observe_screen": _may_look(settings)}
 
 
-def chosen(choice: str, minutes: int = 15, now: float | None = None) -> dict:
+def chosen(choice: str, minutes: int | str = 15, now: float | None = None) -> dict:
     """The keys for what a person picked just now."""
     if choice not in CHOICES:
         raise ValueError("The choice is Off, Ask or On.")
     now = time.time() if now is None else now
-    minutes = max(1, min(MAX_MINUTES, int(minutes)))
+    until: float | str = 0.0
+    if choice == ON and minutes == ALWAYS:
+        until = ALWAYS
+    elif choice == ON:
+        until = now + max(1, min(MAX_MINUTES, int(minutes))) * 60
     return {
         "computer_control": choice,
-        "computer_control_until": now + minutes * 60 if choice == ON else 0.0,
+        "computer_control_until": until,
         "computer_control_every_action": False,
     }
 

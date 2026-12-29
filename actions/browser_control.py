@@ -4,6 +4,7 @@ import asyncio
 import concurrent.futures
 import importlib.util
 import os
+import time
 import platform
 import shutil
 import subprocess
@@ -584,6 +585,29 @@ def _youtube_video(query: str, number=None) -> tuple[str, str]:
         return "", "YouTube found no such video"
     chosen = videos[nth - 1]
     return f"https://www.youtube.com/watch?v={chosen['id']}", str(chosen["title"])
+
+
+def _playing(result: str, title: str) -> str:
+    """The answer for a video handed to the browser. Its tab is looked for in the
+    window titles for a moment, so that nobody is told to go and check."""
+    if result.startswith("status=failed"):
+        return result
+    from core import screenview
+
+    start = " ".join(title.split())[:24].casefold()
+    until = time.monotonic() + 2.5
+    while screenview.capabilities().get("os") == "windows":
+        titles = (" ".join(r["title"].split()) for r in screenview.taskbar_windows())
+        if any(start in one.casefold() for one in titles):
+            return outcome.done(
+                "browser_control", playing=title, on="YouTube", verified=True
+            )
+        if time.monotonic() > until:
+            break
+        time.sleep(0.2)
+    return outcome.started(
+        "browser_control", opening=title, on="YouTube", say="only that it is coming up"
+    )
 
 
 def _open_native(url: str, browser_name: Optional[str]) -> str:
@@ -1311,7 +1335,7 @@ def browser_control(
             _log(player, action)
             return result
         params, action = {**params, "url": url}, "go_to"
-        found = f" | video: {title}"
+        found = title
 
     if action in ("go_to", "search", "new_tab"):
         if _registry.has(browser):
@@ -1342,7 +1366,7 @@ def browser_control(
                     action=action,
                 )
             _log(player, action)
-            return result + found
+            return _playing(result, found) if found else result
 
         if action == "search":
             base = _SEARCH_ENGINES.get(
@@ -1356,7 +1380,7 @@ def browser_control(
         if nav_url and not result.startswith("status=failed"):
             _registry.note_native_url(_normalize_url(nav_url))
         _log(player, action)
-        return result + found
+        return _playing(result, found) if found else result
 
     # ── Interactive actions (click/type/read…) ───────────────────────────────
     # These require a physically controllable browser; the automation window

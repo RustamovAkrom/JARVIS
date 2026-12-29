@@ -154,6 +154,9 @@ Defects found and fixed in Phase 2:
 | B125 | Short Uzbek commands were taken for Hindi, Korean or Turkish, also with wrong numbers: nothing told the model which languages the person speaks | The likely languages are given with the transcription and in the instructions (`core/language.py`, ADR-054); `tests/test_talks_on.py` |
 | B126 | Ceremonious titles in every sentence, actions told twice, and 41 s on the screen to look for music on YouTube | Plain speech, one answer for a quick action, `play_youtube` in one step (ADR-055); `tests/test_play_youtube.py` |
 | B127 | Each decision on the screen took about 4 s, and longer when the model was overloaded | An open Live session decides in 0.9 s, with the old way behind it (ADR-056); `tests/test_screen_live.py` |
+| B128 | "Close all windows": after the confirmation nothing closed, and JARVIS was silent or said that it was done. A browser was looked up by its long name on the taskbar, and the outcome never reached the conversation | Windows are closed as windows, the outcome is always told (ADR-057); `tests/test_asks_only_about_danger.py` |
+| B129 | A video had opened, and JARVIS said the browser did not confirm it | The tab is looked for in the window titles; `tests/test_asks_only_about_danger.py` |
+| B130 | "Open the Bluetooth settings" opened only the main window of the settings | 26 pages open directly on Windows; `tests/test_asks_only_about_danger.py` |
 
 **Which profiles take over older data**
 

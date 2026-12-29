@@ -1,5 +1,6 @@
 # computer_settings.py
 import re
+import os
 import time
 import subprocess
 import platform
@@ -563,6 +564,46 @@ def take_screenshot():
         pyautogui.hotkey("ctrl", "print_screen")
 
 
+# Pages of the Windows settings that open by an address of their own.
+SETTINGS_PAGES = {
+    "bluetooth": "bluetooth",
+    "wifi": "network-wifi",
+    "network": "network-status",
+    "display": "display",
+    "sound": "sound",
+    "apps": "appsfeatures",
+    "default_apps": "defaultapps",
+    "startup_apps": "startupapps",
+    "update": "windowsupdate",
+    "power": "powersleep",
+    "battery": "batterysaver",
+    "storage": "storagesense",
+    "notifications": "notifications",
+    "language": "regionlanguage",
+    "time": "dateandtime",
+    "mouse": "mousetouchpad",
+    "keyboard": "typing",
+    "printers": "printers",
+    "background": "personalization-background",
+    "colors": "colors",
+    "taskbar": "taskbar",
+    "privacy": "privacy",
+    "microphone": "privacy-microphone",
+    "camera": "privacy-webcam",
+    "accounts": "yourinfo",
+    "about": "about",
+}
+
+
+def open_settings_page(page: str) -> bool:
+    """Open one page at once. False: no such page here."""
+    known = SETTINGS_PAGES.get(re.sub(r"[\s-]+", "_", page.strip().lower()))
+    if _OS != "Windows" or not known:
+        return False
+    os.startfile(f"ms-settings:{known}")
+    return True
+
+
 def open_system_settings():
     if _OS == "Windows":
         pyautogui.hotkey("win", "i")
@@ -974,6 +1015,9 @@ def computer_settings(
     from core import tool_policy
     from core.system import target as program
 
+    if action == "open_settings" and value and open_settings_page(str(value)):
+        return outcome.done("computer_settings", wanted=action, page=str(value))
+
     if action in ACTION_MAP or action in _VALUE_ACTIONS:
         if tool_policy.uses_hands("computer_settings", action):
             refused = program.step_aside()
@@ -1110,9 +1154,7 @@ def computer_settings(
                 else (
                     False
                     if action == "unmute"
-                    else (not old_value)
-                    if old_value is not None
-                    else None
+                    else (not old_value) if old_value is not None else None
                 )
             )
             if expected is not None and now is not expected:
@@ -1218,7 +1260,9 @@ TOOL = {
             },
             "value": {
                 "type": "STRING",
-                "description": "Optional value: volume level 0-100, text to type, key name, etc.",
+                "description": "Optional value: volume level 0-100, text to type, key "
+                "name. For open_settings the page, at once instead of the main "
+                "window: " + " | ".join(SETTINGS_PAGES),
             },
         },
         "required": [],

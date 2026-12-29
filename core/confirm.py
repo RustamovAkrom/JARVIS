@@ -137,6 +137,7 @@ class _Pending:
     report: Optional[Callable[[str], None]] = None
     trust: Optional[trust.Scope] = None
     covers_request: bool = False  # and the question said so
+    told: bool = False  # the caller tells the conversation what came of it
     wall: float = field(default_factory=time.time)
     misses: int = 0
     id: str = field(default_factory=lambda: secrets.token_hex(4).upper())
@@ -158,16 +159,19 @@ _lock = threading.Lock()
 _show_cb: Optional[Callable[[str, str, str], None]] = None
 _hide_cb: Optional[Callable[[], None]] = None
 _log_cb: Optional[Callable[[str], None]] = None
+_tell_cb: Optional[Callable[[str, str], None]] = None
 _local: Optional[LocalApprover] = None
 _session_probe: Optional[Callable[[], str]] = None
 
 
-def bind(show, hide, log=None) -> LocalApprover:
+def bind(show, hide, log=None, tell=None) -> LocalApprover:
     """Wire this module to the HUD. Called once from main.py at startup.
+    `tell(action, result)` brings what came of a "yes" to the conversation,
+    which has only heard that somebody was asked.
 
     Returns the token the window answers with; an older one stops working."""
-    global _show_cb, _hide_cb, _log_cb, _local
-    _show_cb, _hide_cb, _log_cb = show, hide, log
+    global _show_cb, _hide_cb, _log_cb, _tell_cb, _local
+    _show_cb, _hide_cb, _log_cb, _tell_cb = show, hide, log, tell
     _local = LocalApprover()
     return _local
 
@@ -240,13 +244,15 @@ def request(
     privilege: str = "",
     report: Optional[Callable[[str], None]] = None,
     trust: Optional[trust.Scope] = None,
+    told: bool = False,
 ) -> str:
     """Park an irreversible action behind the on-screen gate.
 
     `args` is what the approval is tied to: pass the object `run` will use, so
     a change to it before the answer is noticed. `privilege` names a right from
     core/os_privileges the action needs. `report` receives the result instead
-    of the activity log. `trust` names what the window may allow for longer; it
+    of the activity log and the conversation; `told` says that the caller tells
+    the conversation itself. `trust` names what the window may allow for longer; it
     is ignored for a risk above TRUST_LIMIT.
 
     Returns the sentence the tool should hand back to the model — phrased as an
@@ -292,12 +298,20 @@ def request(
         report=report,
         trust=trust,
         covers_request=covers_request,
+        told=told,
     )
     with _lock:
         if _pending is not None and not _pending.expired():
+            if (_pending.title, _pending.detail) == (title, detail):
+                return (
+                    "[CONFIRMATION_PENDING] This very question is still on the "
+                    "screen. Do not call the tool again; say in a few words that "
+                    "the button is waiting."
+                )
             return (
-                f"I cannot ask to confirm '{title}' yet because another action "
-                "is already waiting for confirmation."
+                f"I cannot ask to confirm '{title}' yet: '{_pending.title}' is "
+                "still waiting on the screen. Name it to the user in a few words: "
+                "they press its button, or say no and you cancel it."
             )
         expired, _pending = _pending, p
 
@@ -405,9 +419,7 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
     who = (
         approver.session
         if isinstance(approver, RemoteApprover)
-        else "gesture"
-        if isinstance(approver, GestureApprover)
-        else DESKTOP
+        else "gesture" if isinstance(approver, GestureApprover) else DESKTOP
     )
     label = approval_log.session_label(who)
     if p.expired():
@@ -444,12 +456,23 @@ def approve(request_id: str, approver: object, *, lasting: bool = False) -> Answ
                 p.report(result)
             else:
                 _log(f"SYS: Confirmed — {p.title}. {result}")
+                _tell(p, result)
         except Exception as e:
             _audit("failed", p, error=type(e).__name__)
             _log(f"ERR: {p.title} failed — {e}")
+            _tell(p, f"It failed: {type(e).__name__}")
 
     threading.Thread(target=_worker, daemon=True, name=f"confirm-{p.key}").start()
     return Answer(True)
+
+
+def _tell(p: _Pending, result: str) -> None:
+    if _tell_cb is None or p.told or p.report is not None or p.session != DESKTOP:
+        return
+    try:
+        _tell_cb(p.action, str(result))
+    except Exception as exc:  # noqa: BLE001 - it is done, telling it must not matter
+        print(f"[Confirm] could not be told: {type(exc).__name__}")
 
 
 def cancel(

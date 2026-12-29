@@ -14008,7 +14008,7 @@ class MainWindow(QMainWindow):
         if combo is not None:
             combo.setCurrentIndex(max(0, combo.findData(choice)))
             note = ""
-            if choice == "on":
+            if choice == "on" and not control["always"]:
                 note = self._tr(
                     "On for about {minutes} more minutes. Ctrl+Alt+F9 stops everything.",
                     minutes=max(1, round(control["remaining_seconds"] / 60)),
@@ -16248,7 +16248,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             "on": "JARVIS does not ask for the mouse and keyboard for a while.",
             "plan": "Prepare steps without running tools.",
         }[choice]
-        if control["choice"] == "on":  # show it when the time is over
+        if control["remaining_seconds"]:  # show it when the time is over
             QTimer.singleShot(
                 (control["remaining_seconds"] + 1) * 1000, self._computer_control_over
             )

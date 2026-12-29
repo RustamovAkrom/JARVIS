@@ -249,9 +249,11 @@ def test_log_line_never_contains_argument_values():
 
 
 @pytest.fixture
-def jarvis(settings, gate):
+def jarvis(settings, gate, monkeypatch):
     import main
 
+    monkeypatch.setattr(main.JarvisLive, "answering", False)
+    monkeypatch.setattr(main.JarvisLive, "last_user_speech", 0.0)
     ran, spoken = [], []
 
     class Registry:

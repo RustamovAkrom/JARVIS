@@ -339,14 +339,16 @@ def test_what_a_button_needs_once_is_not_written_down(settings):
     assert RAN[1]["phrase"] == ""
 
 
-def test_turning_the_computer_on_is_asked_first_and_ends(settings):
+def test_turning_the_computer_on_is_asked_first_and_can_end(settings):
     setting = settings.find("computer_control")
     assert setting.confirm and setting.confirm_value == "on"
     assert settings.find("computer_minutes") is None
     change(settings, "computer_control", "on")
-    assert 0 < config.get_computer_control()["remaining_seconds"] <= 15 * 60
+    assert config.get_computer_control()["always"]
     longer = settings.find("computer_minutes")
+    assert longer.value == "always"
     longer.write("60")
+    assert not config.get_computer_control()["always"]
     assert config.get_computer_control()["remaining_seconds"] > 50 * 60
     change(settings, "computer_control", "off")
     with pytest.raises(Refused):

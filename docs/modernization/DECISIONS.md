@@ -467,3 +467,13 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Safety.** The quick way once called "Empty trash" safe. So every press that it calls safe (button, menu item, link, Enter, Delete) is read once more by a light model, which can only raise a doubt. Whether the task allows a step is still decided by the careful model alone: the light one took "order the cable" for a permission to pay. No answer counts as a doubt.
 **Not taken.** The list of controls without the picture was faster (0.7 s) but wrong where the page says more than its controls. `gemini-4-live` was slower here (1.9 s) and often spoke instead of answering.
 **Limits.** Measured on made-up screens, not yet on the owner's. Reading the screen, waiting for it to settle and the final check are as slow as before.
+
+## ADR-057: Asking only about what is dangerous, until the person changes it. Accepted
+
+**Question.** The owner speaks to JARVIS instead of using their hands, and had to press a button for ordinary work: "ask only for very dangerous things; when the settings say Ask first, show the panel".
+**Decision.** The third choice of "Computer control" is now "Ask only about what is dangerous" and lasts until it is changed; 5 to 60 minutes can still be picked. "Ask first" is as before and stays the choice of everybody who has not changed it. JARVIS cannot change it himself.
+**Still asked, also then:** deleting, sending, payments, running or writing code, restart, shutdown and Wi-Fi, foreign plugins, keys and clicks in terminals, password managers and system tools, Shift+Delete, the Run window, and clicks described with words such as pay, send or delete. The screen agent asks before each of its steps that pay or cannot be undone.
+**No longer asked then:** closing programs (each asks itself about unsaved work, nothing is killed) and sorting the desktop (undone with a word).
+**Limits.** From a phone this choice counts as "Ask first". Tasks that work alone in the background need the choice with a set time. The choice with a set time asks before closing, as the setup promises.
+**After the button.** What came of it is always told to the conversation. The same question is not put twice while it waits.
+**Changes** the hour that ADR and settings gave "On" as the longest time, by the owner's word of 2026-12-29. "Allow until I lock or quit" for one tool keeps its hour.

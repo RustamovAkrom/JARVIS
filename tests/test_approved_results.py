@@ -71,10 +71,24 @@ def test_a_failure_after_the_button_is_told_too(github, gate):  # noqa: F811
     assert "It was not done" in spoken[0] and "401" in spoken[0]
 
 
-def test_what_is_seen_on_the_screen_is_told_only_when_it_failed(jarvis):  # noqa: F811
+def test_after_the_button_there_is_never_silence(jarvis):  # noqa: F811
     live, spoken = jarvis.live, jarvis.spoken
     name = next(iter(tool_policy.COMPUTER_TOOLS))
     live._tell_approved_result(name, "clicked")
-    assert spoken == []
+    assert len(spoken) == 1 and "do not call the tool again" in spoken[0]
     live._tell_approved_result(name, "It was not done: the window is gone")
-    assert len(spoken) == 1
+    assert len(spoken) == 2
+
+
+def test_it_waits_for_what_the_person_has_just_asked(jarvis, monkeypatch):  # noqa: F811
+    busy = iter([True, True, False])
+    seen = []
+
+    def answering(_self):
+        assert not jarvis.spoken, "it would cut the answer off"
+        seen.append(1)
+        return next(busy)
+
+    monkeypatch.setattr(type(jarvis.live), "answering", property(answering))
+    jarvis.live._tell_approved_result("window_control", "done")
+    assert len(seen) == 3 and len(jarvis.spoken) == 1

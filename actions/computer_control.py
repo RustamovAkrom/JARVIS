@@ -510,6 +510,9 @@ def _close_app(app_name: str, confirmed_index: int | None = None) -> str:
         )
 
     matches = appidentity.running(app_name)
+    for part in app_name.split(" / ") if not matches else ():
+        # "Yandex with voice assistant Alice / Yandex" is what Windows calls it.
+        matches = matches or appidentity.running(part)
 
     if not matches:
         # Nothing, or nothing that is not us. Telling those two apart matters:
