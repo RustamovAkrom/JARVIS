@@ -123,7 +123,8 @@ What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measur
 - [ ] The list of controls as text where the application names them; the picture where it does not, when the list is not enough, and for the final check. Chosen for each step; no application or site is left out
 - [ ] Gemini Decision 2 tried for "which control" and "is it done". Used only if it is faster than today's model and not less right
 - [x] A whole move on a board of even cells in one request, the answer awaited without one (ADR-048)
-- [ ] Only the changed part of the picture, a warm connection, a short form for actions
+- [x] A warm connection and a short form for actions: 0.9 s for a decision on made-up screens (ADR-056). Not tried yet: on the owner's screen
+- [ ] Only the changed part of the picture
 
 **Part 3. Without pauses**
 

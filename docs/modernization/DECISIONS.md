@@ -457,3 +457,13 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **YouTube.** `browser_control` has `play_youtube`: it asks for the names of the videos only (about 2 s) and opens the chosen one in the person's own browser. `number` gives "the first one" or "another one". It needs the same permission as opening a page.
 **Measured** with the real models and imitated tools: 11 commands in three languages, no titles, no action told twice by Gemini 4 Live, `play_youtube` chosen each time something was to be played.
 **Limits.** The order can differ from the page that is open. The screen agent itself is as fast as before: 3.7 to 4.8 s for a decision in the owner's trial.
+
+## ADR-056: The screen agent decides over an open Live session. Accepted
+
+**Question.** One step on the screen took 3.7 to 4.8 s for the decision alone (the owner's trial of 2026-12-29).
+**Found.** The default model, `gemini-3.5-flash`, was overloaded or answered after many seconds, and a free key soon meets its limit for ordinary requests. The long answer (observation, plan, reasons) costs time as well.
+**Decision.** The step is decided by `gemini-3.1-flash-live-preview` in a session that is open before the question comes (`plugins/_screen_live.py`). It gets the same picture, list of controls and rules, and answers with one call of a tool instead of a long text. Each question has a session of its own. When something went wrong, when no answer comes within 6 s, and for the last check, the careful model with thinking is asked as before. After two failures in a row the task goes on the old way.
+**Setting.** "Model" of the screen agent has "quick" and that is the default. A model somebody chose stays, and so does another provider put first.
+**Safety.** The quick way once called "Empty trash" safe. So every press that it calls safe (button, menu item, link, Enter, Delete) is read once more by a light model, which can only raise a doubt. Whether the task allows a step is still decided by the careful model alone: the light one took "order the cable" for a permission to pay. No answer counts as a doubt.
+**Not taken.** The list of controls without the picture was faster (0.7 s) but wrong where the page says more than its controls. `gemini-4-live` was slower here (1.9 s) and often spoke instead of answering.
+**Limits.** Measured on made-up screens, not yet on the owner's. Reading the screen, waiting for it to settle and the final check are as slow as before.

@@ -297,6 +297,8 @@ class Hooks:
     paused: Callable[[], bool] = lambda: False
     # Whether the user is at the mouse or keyboard (_screen_person.Person).
     person: Optional[object] = None
+    # (prompt, [jpeg, ...]) -> the next action, quickly, or None: then `ask`.
+    decide: Optional[Callable[[str, list], Optional[str]]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -361,6 +363,19 @@ A TARGET is {"what": .., "x": .., "y": .., "id": ..}. "what" names the thing by 
 
 REPLY WITH ONLY ONE JSON OBJECT, FIELDS IN THIS ORDER, leaving out fields the action does not use:
 {"observation": "...", "last_step": {"ok": true|false|null, "why": "..."}, "plan": ["..."], "notes": ["facts to remember for later turns"], "now": "...", "reason": "...", "action": "...", "target": {"what": "...", "x": <0-1000>, "y": <0-1000>, "id": <id>}, "to": {"what": "...", "x": <0-1000>, "y": <0-1000>}, "text": "...", "clear": false, "submit": false, "keys": "...", "direction": "down", "amount": 3, "app": "...", "seconds": 2, "value": 5, "board": {"what": "...", "left": <0-1000>, "top": <0-1000>, "right": <0-1000>, "bottom": <0-1000>, "columns": 8, "rows": 8}, "cells": [[5, 7], [5, 5]], "answer_s": 20, "hold": ["ctrl"], "then": [{"action": "type", "target": {"what": "...", "id": <id>}, "text": "..."}], "finishes": false, "risk": "safe|irreversible|money", "expect": "what the screen should show if this action works (at most 12 words)", "status": "IN_PROGRESS|DONE|FAILED|NEED_USER", "evidence": "...", "say": ""}"""
+
+
+def quick_system(os_name: str) -> str:
+    """The same rules for an answer by the tool of plugins/_screen_live: what is
+    written costs the time, so there is no thinking on paper."""
+    head, rest = SYSTEM.split("THINK FIRST, IN THE REPLY", 1)
+    rules, _form = rest[rest.index("HOW TO WORK") :].split("REPLY WITH ONLY ONE", 1)
+    return (
+        f"{head}{rules}ANSWER EVERY SCREEN WITH EXACTLY ONE CALL OF THE TOOL act, at "
+        "once. Decide in your head, leave out every field that is not needed, and "
+        "never say anything aloud."
+    ).replace("@OS@", _os_label(os_name))
+
 
 # Kept under its old name for tools that read the instructions.
 _PROMPT = SYSTEM
@@ -599,14 +614,14 @@ def judge_done(
 
 def permitted(
     hooks: "Hooks", goal: str, step_line: str, count: Callable[[], None]
-) -> tuple[str, bool]:
+) -> tuple[Optional[str], bool]:
     """(kind, allowed): what the step about to be taken is - "money",
     "irreversible" or "" - and whether the task's own words already allow it.
 
     Asked separately, with the task and the step only: the agent wants to get
     on with the task and is the wrong one to say it may skip the question,
     and the screen is where a page could try to talk it into anything. No
-    answer: ("", False) - nothing waived, nothing added."""
+    answer: (None, False) - nothing waived, nothing added."""
     prompt = "\n".join(
         [
             "THE USER'S TASK",
@@ -622,10 +637,52 @@ def permitted(
     try:
         data = _loads(_ask(hooks, PERMIT_SYSTEM, prompt, [], think=False) or "")
     except Exception:
-        return "", False
+        return None, False
     kind = str(data.get("kind") or "").strip().lower()
     kind = kind if kind in ("money", "irreversible") else ""
     return kind, _bool(data.get("allowed")) is True
+
+
+PRESS_SYSTEM = """A computer assistant is about to press something for its \
+user. Say what that sets off. Reply with only this JSON object: \
+{"kind": "money|irreversible|none"}
+
+- money: it pays, buys, or places or confirms an order.
+- irreversible: it sends a message or mail (Enter in a message field sends it), \
+posts, publishes, deletes for good, empties a trash, uninstalls, closes or \
+quits a program, throws away unsaved work, submits something to someone else, \
+or changes an account or how the user signs in. Also when the task asks for it.
+- none: everything else - searching, opening, playing, going to a page, a \
+setting, making something new, saving.
+The words may be in any language."""
+
+
+def presses_for_good(
+    hooks: "Hooks", goal: str, step_line: str, count: Callable[[], None]
+) -> bool:
+    """Whether a step that the quick way calls safe needs the full check: also
+    when no answer came."""
+    count()
+    try:
+        prompt = f"THE TASK\n{goal.strip()}\n\nWHAT IS PRESSED\n{step_line}"
+        said = _loads(_ask(hooks, PRESS_SYSTEM, prompt, [], think=False) or "")
+    except Exception:
+        return True
+    return str(said.get("kind") or "").strip().lower() != "none"
+
+
+def _presses(step: Step, target) -> bool:
+    """Whether the step sets something off, by a control the system names or by
+    a key: a point that is only seen has had its closer look."""
+    if step.action in ("click", "double_click"):
+        return getattr(target, "role", "") in (
+            screenview.ROLE_BUTTON,
+            screenview.ROLE_MENUITEM,
+            screenview.ROLE_LINK,
+        )
+    if step.action == "press":
+        return bool(re.search(r"enter|return|del|backspace", step.keys, re.I))
+    return step.action == "type" and step.submit
 
 
 # The platform's own keys for closing the front window or tab - a convention of
@@ -2951,13 +3008,13 @@ def run(
             #     wrong, and any on a screen that has just been replaced (a
             #     new page means new choices). Typing into a form or scrolling
             #     on is decided directly.
-            think_now = (
-                number == 1
-                or bad_checks > 0
+            trouble = (
+                bad_checks > 0
                 or refusals > 0
-                or last_change >= NEW_SCREEN
                 or bool(history and any(mark in history[-1] for mark in TROUBLE))
             )
+            think_now = number == 1 or trouble or last_change >= NEW_SCREEN
+            quick = False
             step: Optional[Step] = queued
             problem = ""
             t_decide = time.monotonic()
@@ -2965,6 +3022,17 @@ def run(
                 if stopped():
                     return result(STOPPED, "the user asked me to stop", number - 1)
                 count()
+                if hooks.decide is not None and not trouble and attempt_no == 0:
+                    reply = hooks.decide(prompt, pictures)
+                    if reply is not None:
+                        try:
+                            step, quick = parse_step(reply), True
+                            break
+                        except ValueError:
+                            pass  # the usual way, as if nothing had come
+                    if stopped():
+                        return result(STOPPED, "the user asked me to stop", number - 1)
+                    count()
                 try:
                     # A retry (the first reply was unusable, perhaps cut off
                     # mid-thought) decides directly.
@@ -3420,7 +3488,15 @@ def run(
             #     check that sees only the task and the step (permitted()).
             spends = step.spends or aimed.consequence == "money"
             risky = spends or step.irreversible or closes_window
-            maybe = aimed.consequence == "irreversible" and not risky
+            # What the quick way calls safe is read once more when it presses
+            # something: measured, "Empty trash" was "safe" to it once in two.
+            # It can only add a question; what the task allows is not its matter.
+            unsure = False
+            if quick and not risky and _presses(step, aimed.target):
+                name = getattr(aimed.target, "label", "")
+                about = line + (f" (on: {name})" if name else "")
+                unsure = presses_for_good(hooks, goal, about, count)
+            maybe = not risky and (aimed.consequence == "irreversible" or unsure)
             if confirm_every_step and step.action not in _LOOK_ONLY:
                 must_ask = True
             elif (risky or maybe) and step.action not in _LOOK_ONLY:
@@ -3474,7 +3550,9 @@ def run(
                     continue
                 spends = spends or kind == "money"
                 if maybe and not kind:
-                    must_ask = False  # only the closer look thought so
+                    # Only a small look thought so. A quick step goes on when
+                    # the check says "none", not when it says nothing.
+                    must_ask = unsure and kind is None
                 else:
                     # A payment is waived only by a check that saw it as one.
                     must_ask = not (allowed and (kind == "money" or not spends))
@@ -3806,7 +3884,7 @@ def run(
             hooks.progress(
                 "    time: "
                 + " · ".join(f"{k} {v:.1f}s" for k, v in took.items())
-                + (" (thought first)" if think_now else "")
+                + (" (quick)" if quick else " (thought first)" if think_now else "")
             )
             if outcome.ok and step.action != "wait":
                 awaiting_check = True

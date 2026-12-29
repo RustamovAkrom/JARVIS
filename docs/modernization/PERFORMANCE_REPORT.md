@@ -193,3 +193,19 @@ Later the same day, 12 spoken commands a round, half in a voice of each model, t
 | Languages not told | one missed, the volume 80 instead of 30 | the volume 50 instead of 30 |
 
 - **Limits:** one or two rounds each. The noise was mixed in, not recorded in a room.
+
+## A decision on the screen, 2026-12-29
+
+Six made-up screens (video results, a form, a switch, a list of stories, files, a finished task) with the real models and a free key.
+
+| Way | Median | Longest | Right |
+|---|---:|---:|---:|
+| Before, on the owner's screen, `gemini-3.5-flash` | 3.7 to 4.8 s | | |
+| Light model, thinking, long answer | 3.9 s | | 5 of 5 |
+| Light model, short answer | 1.4 s | | 5 of 5 |
+| `gemini-4-live`, open session | 1.9 s | 12 s | 17 of 18 |
+| `gemini-4-live`, only the list of controls | 0.7 s | 12 s | 8 of 12 |
+| `gemini-3.1-flash-live-preview`, open session | 0.95 s | 1.1 s | 18 of 18 |
+| The same through the finished code | **0.89 s** | 1.35 s | 12 of 12 |
+
+A press that is called safe costs a second reading of 0.7 s; it was right in 11 of 11. `gemini-3.5-flash` could not be measured beside them: it was overloaded or out of its limit.

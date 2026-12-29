@@ -167,10 +167,14 @@ PLUGIN = {
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
+# The open Live session decides (plugins/_screen_live), the light model answers
+# the small questions, and the one below thinks when something went wrong.
+_QUICK = "quick"
+_CAREFUL = "gemini-3.5-flash"
 _DEFAULTS = {
     # Every step sends a screenshot, so this is a vision model. Any choice is
     # only the first rung: core/gemini walks its whole ladder behind it.
-    "vision_model": "gemini-3.5-flash",
+    "vision_model": _QUICK,
     "confirm_mode": "irreversible",
     # Started from the phone, nobody sees the screen: every step is asked on
     # the phone by default (the user can narrow it to irreversible steps).
@@ -193,6 +197,7 @@ _DEFAULTS = {
 _HARD_MAX_STEPS = 80
 
 _MODEL_CHOICES = [
+    _QUICK,
     "gemini-3.5-flash",
     "gemini-3.6-flash",
     "gemini-flash-latest",
@@ -481,7 +486,17 @@ def _make_ask(model: str, thinking: bool = True):
         # system message.
         from core import gemini
         from google.genai import types as gtypes
+        from plugins import _screen_loop as loop
 
+        tier = model
+        if model == _QUICK:
+            small = (
+                loop.GATE_SYSTEM,
+                loop.LOCATE_SYSTEM,
+                loop.DESCRIBE_SYSTEM,
+                loop.PRESS_SYSTEM,
+            )
+            tier = gemini.VISION_FAST if system in small else _CAREFUL
         parts = [
             gtypes.Part.from_bytes(data=p, mime_type="image/jpeg") for p in pictures
         ] + [prompt]
@@ -501,7 +516,7 @@ def _make_ask(model: str, thinking: bool = True):
             )
             response = gemini.call(
                 parts,
-                tier=model,
+                tier=tier,
                 config=thought,
                 timeout_ms=THINK_LIGHT_TIMEOUT_MS if light else THINK_TIMEOUT_MS,
             )
@@ -510,7 +525,7 @@ def _make_ask(model: str, thinking: bool = True):
                 return text
             # Thought too long, or answered without the object: decide now.
         response = gemini.call(
-            parts, tier=model, config=config, timeout_ms=PLAIN_TIMEOUT_MS
+            parts, tier=tier, config=config, timeout_ms=PLAIN_TIMEOUT_MS
         )
         if response is None:
             return None
@@ -698,6 +713,7 @@ def _open_place(there, hooks) -> bool:
 def _worker(
     player, goal: str, cfg: dict, show_me: bool, task, errand: Optional[dict] = None
 ) -> None:
+    decider = None
     # The whole worker lifecycle is guarded. Imports, optional sensor hooks,
     # model setup and the actual loop can all fail; every failure must release
     # the running state and HUD busy indicator.
@@ -756,14 +772,18 @@ def _worker(
 
         from plugins._screen_person import Person
 
+        model = str(cfg.get("vision_model") or _DEFAULTS["vision_model"])
+        system_name = screenview.capabilities().get("os", "")
+        if model == _QUICK and _quick_allowed():
+            from plugins._screen_live import Decider
+
+            decider = Decider(loop.quick_system(system_name))
         hooks = loop.Hooks(
             news=news,
             paused=lambda: _state["paused"],
             person=Person(),
-            ask=_make_ask(
-                str(cfg.get("vision_model") or _DEFAULTS["vision_model"]),
-                thinking=_cfg_bool(cfg, "think"),
-            ),
+            ask=_make_ask(model, thinking=_cfg_bool(cfg, "think")),
+            decide=decider.ask if decider is not None else None,
             approve=approve,
             progress=progress,
             say=lambda text: _announce(player, text),
@@ -792,7 +812,7 @@ def _worker(
             stop=stop,
             max_steps=_cfg_int(cfg, "step_limit", 1, _HARD_MAX_STEPS),
             confirm_every_step=confirm_raw.startswith("every"),
-            os_name=screenview.capabilities().get("os", ""),
+            os_name=system_name,
             precise_aim=_cfg_bool(cfg, "precise_aim"),
             show_me=bool(show_me or narrate),
         )
@@ -807,11 +827,20 @@ def _worker(
         )
     finally:
         try:
+            if decider is not None:
+                decider.close()
             from core import screenact
 
             screenact.bring_back()
         finally:
             task.end()
+
+
+def _quick_allowed() -> bool:
+    """Not without a Gemini key, nor when the person put another model first."""
+    from core import gemini
+
+    return bool(gemini.api_key()) and not gemini._provider_first()
 
 
 def _log_timing(line: str, last: dict) -> None:

@@ -153,6 +153,7 @@ Defects found and fixed in Phase 2:
 | B124 | The window of a task on the screen was a long list in English: the model's thoughts, plans, cells and seconds | In the new window a small one: the task's name, what is done now, the step and the time, in the person's language; it closes by itself (`plugins/_screen_card.py`). The Qt window keeps the list, the seconds of each step stay in the log; `tests/test_screen_card.py` |
 | B125 | Short Uzbek commands were taken for Hindi, Korean or Turkish, also with wrong numbers: nothing told the model which languages the person speaks | The likely languages are given with the transcription and in the instructions (`core/language.py`, ADR-054); `tests/test_talks_on.py` |
 | B126 | Ceremonious titles in every sentence, actions told twice, and 41 s on the screen to look for music on YouTube | Plain speech, one answer for a quick action, `play_youtube` in one step (ADR-055); `tests/test_play_youtube.py` |
+| B127 | Each decision on the screen took about 4 s, and longer when the model was overloaded | An open Live session decides in 0.9 s, with the old way behind it (ADR-056); `tests/test_screen_live.py` |
 
 **Which profiles take over older data**
 
