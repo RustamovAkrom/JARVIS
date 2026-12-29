@@ -39,7 +39,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from core import stop, tool_gateway
+from core import gemini, stop, tool_gateway
 from core.runtime_paths import PATHS
 
 BASE_DIR = PATHS.resource_root
@@ -283,8 +283,7 @@ class _LiveEngine:
             pass
         model = (
             _config().get("chat_takeover_live_model")
-            or getattr(sys.modules.get("main"), "LIVE_MODEL", None)
-            or _LIVE_MODEL
+            or gemini.side_model()
         )
         self._cm = self._client.aio.live.connect(
             model=model, config=gtypes.LiveConnectConfig(**kwargs)

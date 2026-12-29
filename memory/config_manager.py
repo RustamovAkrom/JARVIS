@@ -931,6 +931,21 @@ def save_proactive_audio_enabled(enabled: bool) -> None:
 MEDIA_RESOLUTIONS = ("default", "low", "medium", "high")
 
 
+def get_live_model() -> str:
+    """Which of the Gemini Live models holds the conversation: a key of
+    core.gemini.LIVE_CHOICES."""
+    from core.gemini import LIVE_CHOICES
+
+    v = str(load_api_keys().get("live_model", "standard"))
+    return v if v in LIVE_CHOICES else "standard"
+
+
+def save_live_model(value: str) -> None:
+    from core.gemini import LIVE_CHOICES
+
+    _patch_config(live_model=value if value in LIVE_CHOICES else "standard")
+
+
 def get_media_resolution() -> str:
     """How finely the model tokenises the screenshots and camera frames it is
     sent. 'medium' keeps on-screen text readable at a fraction of the tokens a

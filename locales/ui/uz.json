@@ -1887,6 +1887,10 @@
     "The voice works. Voices on this computer: {count}.": "Ovoz ishlayapti. Bu kompyuterdagi ovozlar: {count}.",
     "No key is set.": "Kalit kiritilmagan.",
     "The key works. Choose a voice, for example: {names}.": "Kalit ishlayapti. Ovozni tanlang, masalan: {names}.",
-    "Ready: {name}.": "Tayyor: {name}."
+    "Ready: {name}.": "Tayyor: {name}.",
+    "Model of Gemini Live": "Gemini Live modeli",
+    "Standard": "Standart",
+    "Gemini 4 Live (trial)": "Gemini 4 Live (sinov)",
+    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live qidirayotganda yoki fayl o‘qiyotganda ham suhbatni davom ettiradi va ekrandagi ish qanday ketayotganini aytib turadi. Shu kalit bilan bepul. Google rad etsa, JARVIS standart modelda davom etadi. Model bilan suhbat yangidan boshlanadi."
   }
 }

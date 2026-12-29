@@ -57,7 +57,10 @@ class Models:
         changed: Callable[[], Any],
         guide: Callable[[], Any] | None = None,
         say: Callable[[str], Any] = print,
+        *,
+        anew: Callable[[], Any] = lambda: None,
     ) -> None:
+        self._anew = anew  # the conversation begins again, with another model
         self._say = say  # a line for the person while something takes long
         self._guide = guide  # opens the choice of a model step by step
         self._changed = changed  # the running conversation takes the new model
@@ -93,6 +96,17 @@ class Models:
                         [("gemini", "Gemini Live"), ("pipeline", "My own combination")],
                         self._online_mode,
                         "Gemini Live hears, thinks and speaks by itself and answers soonest. In your own combination you choose the hearing, the model and the voice below, each from the internet or on this computer.",
+                    ),
+                    _choice(
+                        "live_model",
+                        "Model of Gemini Live",
+                        c.get_live_model(),
+                        [
+                            ("standard", "Standard"),
+                            ("gemini-4-live", "Gemini 4 Live (trial)"),
+                        ],
+                        self._live_model,
+                        "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.",
                     ),
                     key,
                     Setting(
@@ -176,6 +190,13 @@ class Models:
             self._gemini_must_be_ready()
         c.save_provider_selection(choice)
         self._changed()
+
+    def _live_model(self, name: str) -> None:
+        from memory import config_manager as c
+
+        if name != c.get_live_model():
+            c.save_live_model(name)
+            self._anew()
 
     def _online_mode(self, mode: str) -> None:
         from memory import config_manager as c
@@ -348,20 +369,26 @@ class Models:
         yield Setting(
             "ollama_use",
             "action",
-            _t("Step 3: use {model}", model=tag)
-            if here
-            else _t("Step 3: download and use {model}", model=tag),
-            _t("Downloading: {percent}%.", percent=self._fetching)
-            if self._fetching
-            else _t(
-                "JARVIS then answers with it, also without internet. Hearing and voice are taken from this computer too."
+            (
+                _t("Step 3: use {model}", model=tag)
+                if here
+                else _t("Step 3: download and use {model}", model=tag)
             ),
-            confirm=""
-            if here
-            else _t(
-                "{model} ({size} GB) will be downloaded from ollama.com. Then JARVIS answers with it. Continue?",
-                model=tag,
-                size=f"{size:g}",
+            (
+                _t("Downloading: {percent}%.", percent=self._fetching)
+                if self._fetching
+                else _t(
+                    "JARVIS then answers with it, also without internet. Hearing and voice are taken from this computer too."
+                )
+            ),
+            confirm=(
+                ""
+                if here
+                else _t(
+                    "{model} ({size} GB) will be downloaded from ollama.com. Then JARVIS answers with it. Continue?",
+                    model=tag,
+                    size=f"{size:g}",
+                )
             ),
             write=lambda _: self._use_ollama(tag, size),
             slow=True,

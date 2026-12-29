@@ -1887,6 +1887,10 @@
     "The voice works. Voices on this computer: {count}.": "The voice works. Voices on this computer: {count}.",
     "No key is set.": "No key is set.",
     "The key works. Choose a voice, for example: {names}.": "The key works. Choose a voice, for example: {names}.",
-    "Ready: {name}.": "Ready: {name}."
+    "Ready: {name}.": "Ready: {name}.",
+    "Model of Gemini Live": "Model of Gemini Live",
+    "Standard": "Standard",
+    "Gemini 4 Live (trial)": "Gemini 4 Live (trial)",
+    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew."
   }
 }

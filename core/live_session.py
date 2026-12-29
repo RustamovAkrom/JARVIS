@@ -376,7 +376,8 @@ class LiveSession:
                     f"type={type(exc).__name__}: {exc}"
                 )
                 raise
-            self.message_sent()
+            if kwargs.get("turn_complete", True):  # a note asks for no answer
+                self.message_sent()
             return result
 
         session.send_client_content = send_and_wait

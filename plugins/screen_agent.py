@@ -29,6 +29,7 @@ import threading
 import time
 from typing import Optional
 
+from core import progress as conversation
 from core import stop, tool_gateway
 from memory.config_manager import get_assistant_name, get_plugin_config
 
@@ -706,8 +707,10 @@ def _worker(
             if line.startswith("["):
                 with _lock:
                     _state["step"] += 1
+                doing = re.sub(r"^\[[^\]]*\]\s*", "", line)[:160]
                 if narrate:
-                    _announce(player, re.sub(r"^\[[^\]]*\]\s*", "", line)[:160])
+                    _announce(player, doing)
+                conversation.tell(goal, doing, aloud=not (narrate or show_me))
             _log_timing(line, last_action)
             _panel(player, line)
 

@@ -82,6 +82,7 @@ class Settings:
             self.engine_changed,
             getattr(ui, "show_setup", None),
             getattr(ui, "write_log", print),
+            anew=lambda: self._tell("on_voice_change"),
         )
         self._apps = Apps(lambda: self._tell("on_connected_apps_changed"))
         self._skills = Skills(lambda: self._tell("on_connected_apps_changed"))
@@ -472,11 +473,13 @@ class Settings:
             Group(
                 _t("Updates"),
                 updates,
-                _t(
-                    "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself."
-                )
-                if source
-                else "",
+                (
+                    _t(
+                        "This copy runs from its source code: it tells you about a new version but cannot install it. An installed JARVIS updates itself."
+                    )
+                    if source
+                    else ""
+                ),
             ),
         )
 
@@ -904,9 +907,7 @@ class Settings:
 
         self._wake_models()
         try:
-            heard = wake_word.try_words(
-                c.get_wake_words(), c.get_wake_word_threshold()
-            )
+            heard = wake_word.try_words(c.get_wake_words(), c.get_wake_word_threshold())
         except wake_word.Problem as problem:
             raise Refused(_t(str(problem))) from None
         if heard != "heard":
