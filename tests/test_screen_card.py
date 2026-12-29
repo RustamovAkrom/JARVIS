@@ -20,7 +20,7 @@ LONG = "Play chess on chess.com as white. " * 6
 
 @pytest.fixture
 def window(monkeypatch):
-    monkeypatch.setattr(card, "STAYS", {"done": 0.05, "stopped": 0.05})
+    monkeypatch.setattr(card, "STAYS", {"done": 1.0, "stopped": 1.0})
     monkeypatch.setattr(card, "STAYS_ELSE", 0.05)
     monkeypatch.setattr(card, "EVERY", 0.01)
     window = Window()
