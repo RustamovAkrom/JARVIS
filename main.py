@@ -257,6 +257,7 @@ CHANNELS = 1
 _SAY_WAIT = 10.0  # s, how long a sentence that is being said is waited for
 _NOTE_EVERY = 3.0  # s between two notes about a long task
 _NOTE_AFTER_SPEECH = 2.0  # s after the person's last word
+_PHONE_ECHO = 5.0  # s after the phone's last sound that words are still its own
 _SAY_EVERY = 20.0  # s of silence before the task is spoken of
 SEND_SAMPLE_RATE = 16000
 
@@ -1093,11 +1094,15 @@ class JarvisLive:
     def _apply_wake_settings(self) -> None:
         """Other words, a new recording or another time until sleep."""
         self._wake_sleep_timeout = float(get_wake_sleep_seconds())
-        old, self._wake_detector = self._wake_detector, None
-        if old is not None:
-            old.stop()
-        if self._wake_enabled and not self._ensure_wake_detector():
-            self.wake("the wake word could not be loaded")
+        self._wake_arming = True  # there is none for a moment: it is not broken
+        try:
+            old, self._wake_detector = self._wake_detector, None
+            if old is not None:
+                old.stop()
+            if self._wake_enabled and not self._ensure_wake_detector():
+                self.wake("the wake word could not be loaded")
+        finally:
+            self._wake_arming = False
 
     def _arm_wake_word(self) -> None:
         """At the start: listen for the wake word, or stay awake when that cannot
@@ -1463,6 +1468,7 @@ class JarvisLive:
         self._stopped = False
         lessons.question()
         self._wrote = time.monotonic()
+        confirm_gate.asked_here()
         if confirm_gate.current_session() == confirm_gate.DESKTOP:
             trust.begin_request()
         # A new question may have the same answer as the last one.
@@ -3142,7 +3148,7 @@ class JarvisLive:
                                     words = next_in if self._interrupted else in_buf
                                     if not words:
                                         self._stopped = False
-                                        trust.begin_request()
+                                        self._note_who_speaks()
                                     words.append(txt)
                                     self._heard = " ".join(words)
                                     self.ui.overhear("you", self._heard)
@@ -3808,6 +3814,17 @@ class JarvisLive:
 
     #  Phone audio relay
 
+    _phone_heard = float("-inf")  # when the phone last sent sound
+
+    def _note_who_speaks(self) -> None:
+        """The first words of something said: at the phone or at the computer."""
+        # They are written down a little later than they were said.
+        if time.monotonic() - self._phone_heard < _PHONE_ECHO:
+            confirm_gate.serve("web")
+            return
+        confirm_gate.asked_here()
+        trust.begin_request()
+
     async def _relay_phone_audio(self) -> None:
         """Forward phone mic PCM chunks from dashboard queue into the Gemini Live session."""
         q = self._dashboard._phone_audio_queue
@@ -3819,6 +3836,7 @@ class JarvisLive:
                 self._phone_active = False
                 continue
             self._phone_active = True  # phone is streaming — silence PC mic
+            self._phone_heard = time.monotonic()
             with self._speaking_lock:
                 speaking = self._is_speaking
             if not speaking and not self.ui.muted and not self.ui.auth_locked:
@@ -3901,6 +3919,7 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
+                    confirm_gate.serve("web")
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]},
                         turn_complete=True,

@@ -91,8 +91,10 @@ def _restore_from_trash(original: Path) -> str:
     pretending it failed — the file is not lost either way."""
     if _OS == "Windows":
         try:
+            import pythoncom
             import win32com.client
 
+            pythoncom.CoInitialize()  # an answered question runs in a new thread
             shell = win32com.client.Dispatch("Shell.Application")
             bin_folder = shell.NameSpace(10)  # ssfBITBUCKET
             found = []
@@ -354,7 +356,9 @@ def _taken(src: Path, dst: Path) -> str:
     if src.is_dir() and dst.resolve().is_relative_to(src.resolve()):
         return f"'{src.name}' cannot be put into itself. Nothing was changed."
     if dst.exists() and (dst.is_dir() or src.is_dir()):
-        return f"'{dst.name}' already exists in {dst.parent.name}/. Nothing was changed."
+        return (
+            f"'{dst.name}' already exists in {dst.parent.name}/. Nothing was changed."
+        )
     return ""
 
 
@@ -370,7 +374,18 @@ def _ask_to_replace(dst: Path, action: str, source: Path, put) -> str:
             kept = _safe_trash(dst)
             if not kept.startswith("Moved to Trash"):
                 return f"Nothing was changed. {kept}"
-        return put()
+        try:
+            return put()
+        except Exception as e:
+            failed = f"Could not replace '{dst.name}': {e}."
+            try:
+                if dst.exists() and source.exists():
+                    dst.unlink()  # a part of a copy; the whole is still there
+            except OSError:
+                pass
+            if dst.exists():
+                return f"{failed} The old file is in the Recycle Bin."
+            return f"{failed} {_restore_from_trash(dst)}"
 
     return confirm.request(
         key=f"file_controller.replace:{dst}",

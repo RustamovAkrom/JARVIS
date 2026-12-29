@@ -64,7 +64,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from enum import IntEnum
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional
 
 from core import approval_log, trust
 from core.i18n import t
@@ -162,6 +163,9 @@ _log_cb: Optional[Callable[[str], None]] = None
 _tell_cb: Optional[Callable[[str, str], None]] = None
 _local: Optional[LocalApprover] = None
 _session_probe: Optional[Callable[[], str]] = None
+# The remote session whose request came last; "" once somebody is heard here.
+_served = ""
+_handing_over = threading.local()
 
 
 def bind(show, hide, log=None, tell=None) -> LocalApprover:
@@ -182,13 +186,39 @@ def bind_session_probe(probe: Optional[Callable[[], str]]) -> None:
     _session_probe = probe
 
 
+def serve(session: str) -> None:
+    """A request has come from a phone. It stays the phone's however long the
+    work takes, until somebody says or types something at this computer."""
+    global _served
+    _served = session
+
+
+@contextmanager
+def remote(session: str) -> Iterator[None]:
+    """The same while a request is handed over in this thread by the way that
+    the person at the computer uses as well."""
+    serve(session)
+    _handing_over.now = True
+    try:
+        yield
+    finally:
+        _handing_over.now = False
+
+
+def asked_here() -> None:
+    """Something was said or typed. Nothing changes while a phone's request is
+    being handed over."""
+    if not getattr(_handing_over, "now", False):
+        serve("")
+
+
 def current_session() -> str:
     """The session a question asked now belongs to; the desktop when unsure,
     which is the one that no remote chat can answer for."""
     try:
-        return (_session_probe() if _session_probe else "") or DESKTOP
+        return (_session_probe() if _session_probe else "") or _served or DESKTOP
     except Exception:
-        return DESKTOP
+        return _served or DESKTOP
 
 
 def clip(text: object, limit: int = 4000) -> str:

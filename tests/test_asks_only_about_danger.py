@@ -42,6 +42,12 @@ def test_it_stays_until_it_is_changed():
         ("computer_control", {"action": "type", "text": "hello"}),
         ("file_controller", {"action": "organize_desktop"}),
         ("screen_agent", {"goal": "open the settings"}),
+        ("computer_control", {"action": "click", "description": "Отправленные"}),
+        ("computer_control", {"action": "click", "description": "Удалённый доступ"}),
+        ("computer_control", {"action": "click", "description": "Yuborilganlar"}),
+        ("computer_control", {"action": "hotkey", "keys": "win+d"}),
+        ("browser_control", {"action": "click", "text": "Read more"}),
+        ("browser_control", {"action": "type", "text": "how to pay less"}),
     ],
 )
 def test_ordinary_work_is_not_asked_about(on, tool, args):
@@ -58,10 +64,65 @@ def test_ordinary_work_is_not_asked_about(on, tool, args):
         ("computer_control", {"action": "click", "description": "Delete account"}),
         ("computer_settings", {"action": "open_run"}),
         ("dev_agent", {}),
+        ("computer_control", {"action": "hotkey", "keys": "win+r"}),
+        ("computer_control", {"action": "hotkey", "keys": "winleft+x"}),
+        ("computer_settings", {"action": "press_key", "value": "win+r"}),
+        ("browser_control", {"action": "click", "text": "Buy now"}),
+        ("browser_control", {"action": "click", "selector": "#place-order"}),
+        ("browser_control", {"action": "smart_click", "description": "Оплатить"}),
     ],
 )
 def test_dangerous_work_still_is(on, tool, args):
     assert evaluate(tool, args).outcome == ASK
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["Оплатить", "кнопка Удалить", "Отправить", "Оформить заказ", "Yuborish tugmasi"]
+    + ["To'lash", "To‘lash", "Toʻlov qilish", "O’chirish", "Sotib olish", "Юбориш"],
+)
+def test_danger_is_known_in_every_language(on, said):
+    click = {"action": "screen_click", "description": said}
+    assert evaluate("computer_control", click).outcome == ASK
+
+
+def test_a_dangerous_click_in_the_browser_is_asked_about_with_ask_first(
+    settings,
+):  # noqa: F811
+    settings.access.update(access_level="approve")
+    asked = evaluate("browser_control", {"action": "click", "text": "Buy now"})
+    assert asked.outcome == ASK and "Buy now" in asked.detail
+    more = evaluate("browser_control", {"action": "click", "text": "Read more"})
+    assert more.outcome == ALLOW
+
+
+@pytest.mark.parametrize("place", ["explorer.exe", "SearchHost.exe"])
+def test_a_command_is_asked_about_where_windows_runs_it(on, place):
+    on.name = place
+
+    def typed(text):
+        return evaluate("computer_control", {"action": "type", "text": text}).outcome
+
+    for text in ("powershell -c calc", "cmd /c del x", "C:\\a\\b.exe", "\\\\host\\x"):
+        assert typed(text) == ASK, text
+    for text in ("holiday photos", "Telegram", "D:\\Music"):
+        assert typed(text) == ALLOW, text
+
+
+@pytest.mark.parametrize("place", ["Telegram.exe", "WhatsApp.exe", "olk.exe"])
+def test_enter_in_a_messenger_sends_and_is_asked_about(on, place):
+    on.name = place
+
+    def outcome(**args):
+        return evaluate("computer_control", args).outcome
+
+    assert outcome(action="type", text="hello") == ALLOW
+    assert outcome(action="press", key="enter") == ASK
+    assert outcome(action="hotkey", keys="ctrl+enter") == ASK
+    assert outcome(action="type", text="hello\n") == ASK
+    assert outcome(action="hotkey", keys="shift+enter") == ALLOW
+    typed = {"action": "type_text", "value": "hi", "press_enter": True}
+    assert evaluate("computer_settings", typed).outcome == ASK
 
 
 def test_typing_where_it_runs_code_is_asked_about(on):

@@ -52,6 +52,22 @@ def test_a_detector_that_stopped_wakes_jarvis(jarvis):
     assert jarvis._awake
 
 
+def test_changing_the_settings_does_not_wake_it(jarvis, monkeypatch):
+    monkeypatch.setattr(main, "get_wake_sleep_seconds", lambda: 60)
+    seen = []
+
+    def load():
+        watch(jarvis)  # it looks just while there is none
+        seen.append(jarvis._awake)
+        jarvis._wake_detector = Detector()
+        return True
+
+    jarvis._ensure_wake_detector = load
+    jarvis._apply_wake_settings()
+    watch(jarvis)
+    assert seen == [False] and not jarvis._awake and not jarvis._wake_arming
+
+
 def test_it_sleeps_after_the_chosen_silence_or_never(jarvis):
     jarvis._awake, jarvis._wake_sleep_timeout = True, 0.0
     watch(jarvis)

@@ -162,6 +162,11 @@ Defects found and fixed in Phase 2:
 | B133 | "Close all programs" went to the tool for one program and failed | Both tools say which is for all, and the failure names the right one; `tests/test_asks_only_about_danger.py` |
 | B134 | A program that runs as administrator did not close, and JARVIS said that it asked about saving | Windows does not pass the request on; this is noticed at once and told as it is; `tests/test_asks_only_about_danger.py` |
 | B135 | "Is Claude open?" was heard as "cloud" and answered about the cloud server; no tool could tell whether a program is open | `window_control` `list` with `app`: open, in the background, or not running; `tests/test_asks_only_about_danger.py` |
+| B136 | With "Ask only about what is dangerous", paying, sending and deleting buttons named in Russian or Uzbek, and all such buttons in the browser, were clicked without a question | The words are known in three languages and looked for in browser clicks at both levels; `tests/test_asks_only_about_danger.py` |
+| B137 | Win+R and a typed command, or text and Enter in a messenger, passed the promise to ask about code and sending | Both are asked about; `tests/test_asks_only_about_danger.py` |
+| B138 | A phone's request counted as made at the computer after 25 quiet seconds, and through the cloud or the local page from the start; the screen agent never knew a phone | `core/confirm` keeps whose request it is until somebody is heard at the computer; `tests/test_approval_policy.py` |
+| B139 | When replacing a file failed half way, the old one stayed in the Recycle Bin and nobody was told | It is brought back, or it is said where it is; `tests/test_file_replacing.py` |
+| B140 | Changing the wake settings could wake a sleeping JARVIS | The watch waits while the detector is exchanged; `tests/test_wake_state.py` |
 
 **Which profiles take over older data**
 

@@ -230,9 +230,9 @@ def test_on_does_not_ask_about_the_hands(hands, settings, name):  # noqa: F811
 def test_the_screen_agent_asks_once_at_the_start(hands, monkeypatch):
     assert "goal: tidy" in evaluate("screen_agent", {"goal": "tidy"}).detail
     assert evaluate("screen_agent", {"action": "stop"}).outcome == ALLOW
-    # The phone confirms each step instead, as before.
+    # For a phone too, however long ago it asked.
     monkeypatch.setattr(confirm, "_session_probe", lambda: "telegram:1")
-    assert evaluate("screen_agent", {"goal": "tidy"}).outcome == ALLOW
+    assert evaluate("screen_agent", {"goal": "tidy"}).outcome == ASK
 
 
 @pytest.mark.parametrize(
@@ -362,7 +362,9 @@ def test_nothing_is_typed_into_jarvis_itself(tool, monkeypatch):
     assert tool.done == []
 
 
-def test_a_found_button_in_another_program_is_not_clicked(tool, hands, settings):  # noqa: F811
+def test_a_found_button_in_another_program_is_not_clicked(
+    tool, hands, settings
+):  # noqa: F811
     click = {"action": "screen_click", "description": "OK"}
     assert "Clicked" in tool.run(click)
     tool.done.clear()

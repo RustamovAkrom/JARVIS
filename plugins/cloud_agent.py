@@ -2278,6 +2278,8 @@ def _run_command(player, client, cmd: dict) -> None:
     except Exception:
         pass
 
+    from core import confirm
+
     # A request from the phone: what the assistant does with it is judged, and
     # a risky step confirmed on the phone (core/phonegate).
     try:
@@ -2293,7 +2295,8 @@ def _run_command(player, client, cmd: dict) -> None:
             gate_started = True
         with _Tap(player) as tap:
             _log(player, f"[☁ Cloud]: {text}")
-            fn(text)
+            with confirm.remote(f"cloud:{chat or ''}"):
+                fn(text)
             started = time.monotonic()
             quiet_until = started + _CMD_FIRST
             while time.monotonic() < min(quiet_until, started + _CMD_MAX):

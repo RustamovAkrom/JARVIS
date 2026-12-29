@@ -162,6 +162,66 @@ def test_question_belongs_to_the_chat_being_served(gate, phone):
     assert confirm.current_session() == SESSION
 
 
+def test_a_slow_request_stays_the_chats_until_somebody_is_here(gate, monkeypatch):
+    confirm.bind_session_probe(telegram._current_session)
+    heard = []
+    player = SimpleNamespace(
+        on_text_command=lambda _text: (
+            confirm.asked_here(),
+            heard.append(confirm.current_session()),
+        )
+    )
+    monkeypatch.setattr(telegram, "_state", dict(telegram._state))
+    telegram._open_turn(CHAT)
+    telegram._deliver(player, "tidy up")
+    telegram._state["turn_quiet"] = 0  # nothing was said for a while
+    assert not telegram._turn_active()
+    assert heard == [SESSION] and confirm.current_session() == SESSION
+    gate.ask(Risk.HIGH, session="")
+    assert telegram._question_text(CHAT)
+    confirm.asked_here()
+    assert confirm.current_session() == confirm.DESKTOP
+
+
+def test_a_request_through_the_cloud_is_not_one_of_the_desktop(gate, monkeypatch):
+    from plugins import cloud_agent
+
+    confirm.bind_session_probe(lambda: "")
+    monkeypatch.setattr(cloud_agent, "_cfg", lambda: {"accept_commands": True})
+    monkeypatch.setattr(cloud_agent, "_post", lambda *_a, **_k: None)
+    monkeypatch.setattr(cloud_agent, "_CMD_FIRST", 0)
+    monkeypatch.setattr(cloud_agent._live, "wait", lambda _s: True)
+    player = SimpleNamespace(on_text_command=lambda _t: None, write_log=lambda _t: None)
+    command = {"kind": "text", "id": "1", "text": "hi", "chat": 7}
+    cloud_agent._run_command(player, None, command)
+    assert confirm.current_session() == "cloud:7"
+
+
+def test_words_from_the_phones_page_are_not_those_of_the_desktop(gate, monkeypatch):
+    import main
+
+    begun = []
+    monkeypatch.setattr(main.trust, "begin_request", lambda: begun.append(1))
+    confirm.bind_session_probe(lambda: "")
+    one = main.JarvisLive.__new__(main.JarvisLive)
+    one._phone_heard = time.monotonic()
+    one._note_who_speaks()
+    assert confirm.current_session() == "web" and not begun
+    one._phone_heard -= 60
+    one._note_who_speaks()
+    assert confirm.current_session() == confirm.DESKTOP and begun
+
+
+def test_a_screen_task_of_a_phone_is_known_as_such(gate):
+    from plugins import screen_agent
+
+    confirm.bind_session_probe(lambda: SESSION)
+    assert screen_agent._phone_chat() == SESSION
+    assert screen_agent.confirm_mode({}, True) == "every step"
+    confirm.bind_session_probe(lambda: "")
+    assert screen_agent._phone_chat() is None
+
+
 def test_model_is_not_offered_a_way_to_approve():
     offered = telegram.PLUGIN["parameters"]["properties"]["action"]["enum"]
     assert "approve" not in offered and "deny" not in offered

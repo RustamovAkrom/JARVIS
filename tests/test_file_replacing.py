@@ -49,6 +49,30 @@ def test_a_file_in_the_way_is_asked_about_and_comes_back(
     assert (a.read_text(), b.read_text()) == ("new", "old")
 
 
+@pytest.mark.parametrize("name", ["move_file", "copy_file"])
+def test_the_old_file_comes_back_when_replacing_fails(
+    home, gate, monkeypatch, name
+):  # noqa: F811
+    a, b = home / "a.txt", home / "b.txt"
+
+    def half(_from, to):
+        files.Path(to).write_text("ha")
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(files.shutil, "copy2", half)
+    monkeypatch.setattr(files.shutil, "move", half)
+    told = []
+    confirm._tell_cb = lambda _name, result: told.append(result)
+    getattr(files, name)(str(a), destination=str(b))
+    assert gate.local(gate.shown[-1][2]).ok
+    until = time.monotonic() + 5
+    while not told and time.monotonic() < until:
+        time.sleep(0.01)
+    assert "in use" in told[0] and "restored" in told[0]
+    assert (a.read_text(), b.read_text()) == ("new", "old")
+    assert not undo.can_undo()
+
+
 @pytest.mark.parametrize("change", [files.move_file, files.copy_file])
 def test_refused_nothing_changes(home, gate, change):  # noqa: F811
     change(str(home / "a.txt"), destination=str(home / "b.txt"))
