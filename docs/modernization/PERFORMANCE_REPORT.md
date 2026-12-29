@@ -171,3 +171,14 @@ Each entry records original behaviour, bottleneck, change, measured result and t
 
 - **Trade-off:** more than twice the pictures cost about twice the work while it moves. Following the mouse costs the same. On battery saver the toolkit allows 30 a second.
 - **Panel:** 147 units high before the change of the same day, 106 after it, with the same parts.
+
+## Gemini 4 Live beside the standard model (2026-12-29)
+
+- **Measured** with the real service through JARVIS's own core. Three times the same question, a sentence in Uzbek made by a synthetic voice, from its last sound to the first sound of the answer:
+
+| | Gemini 4 Live | Standard |
+| --- | --- | --- |
+| Each | 1.35, 1.33, 1.34 s | 1.69, 1.54, 1.52 s |
+| Sentence heard rightly | 3 of 3 | 1 of 3 |
+
+- **Limits:** three rounds on one connection. The voice was made by Gemini 4 Live itself, which may favour it. All six answers were right.
