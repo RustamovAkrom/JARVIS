@@ -158,6 +158,10 @@ Defects found and fixed in Phase 2:
 | B129 | A video had opened, and JARVIS said the browser did not confirm it | The tab is looked for in the window titles; `tests/test_asks_only_about_danger.py` |
 | B130 | "Open the Bluetooth settings" opened only the main window of the settings | 26 pages open directly on Windows; `tests/test_asks_only_about_danger.py` |
 | B131 | With a model of one's own, a request made while an answer was being written was put before that answer, looked answered, and was lost | It is kept until the answer is finished; `tests/test_pipeline_order.py` |
+| B132 | "Open the browser" was answered with "I could not confirm it", with the page in front of the person | A new window or title of the browser is looked for; otherwise it is said to be opening; `tests/test_asks_only_about_danger.py` |
+| B133 | "Close all programs" went to the tool for one program and failed | Both tools say which is for all, and the failure names the right one; `tests/test_asks_only_about_danger.py` |
+| B134 | A program that runs as administrator did not close, and JARVIS said that it asked about saving | Windows does not pass the request on; this is noticed at once and told as it is; `tests/test_asks_only_about_danger.py` |
+| B135 | "Is Claude open?" was heard as "cloud" and answered about the cloud server; no tool could tell whether a program is open | `window_control` `list` with `app`: open, in the background, or not running; `tests/test_asks_only_about_danger.py` |
 
 **Which profiles take over older data**
 

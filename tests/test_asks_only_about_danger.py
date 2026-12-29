@@ -95,12 +95,13 @@ def desk(monkeypatch):
     ]
     for row in rows:
         row["title"] = row["product"]
-    stubborn = set()
+    stubborn, refusing = set(), set()
 
     def close(hwnd, message, *_):
         assert message == 0x0010, "politely, never a kill"
-        if hwnd not in stubborn:
+        if hwnd not in stubborn | refusing:
             rows[:] = [row for row in rows if row["hwnd"] != hwnd]
+        return hwnd not in refusing
 
     monkeypatch.setattr(window_control, "_OS", "Windows")
     monkeypatch.setattr(window_control, "CLOSE_WAIT_S", 0.0)
@@ -109,7 +110,10 @@ def desk(monkeypatch):
     )
     monkeypatch.setattr(screenview, "taskbar_windows", lambda: list(rows))
     monkeypatch.setattr("core.appidentity.own_pids", set)
-    return NS(rows=rows, stubborn=stubborn)
+    monkeypatch.setattr(
+        window_control, "_asks_something", stubborn.__contains__, raising=False
+    )
+    return NS(rows=rows, stubborn=stubborn, refusing=refusing)
 
 
 def test_all_windows_close_at_once_whatever_they_are_called(on, desk):
@@ -121,7 +125,67 @@ def test_all_windows_close_at_once_whatever_they_are_called(on, desk):
 def test_a_window_that_stays_is_told(on, desk):
     desk.stubborn.add(2)
     said = window_control.window_control({"action": "close_others"})
-    assert said.startswith("status=failed") and "Notes" in said
+    assert said.startswith("status=failed")
+    assert "waiting_for_an_answer_in_their_own_window=Notes" in said
+
+
+def test_a_program_of_the_administrator_is_told_as_that(on, desk, monkeypatch):
+    desk.refusing.add(2)
+    monkeypatch.setattr(window_control, "CLOSE_WAIT_S", 60.0)  # not waited for
+    said = window_control.window_control({"action": "close_others"})
+    assert said.startswith("status=failed") and "Alice" in said
+    assert "only_the_person_can_close_them=Notes" in said and "answer" not in said
+
+
+def test_whether_a_program_is_open(monkeypatch):
+    from core import appidentity
+
+    class Found(NS):
+        label = property(lambda self: self.name)
+
+    found = [Found(name="Claude", titles=["Claude"]), Found(name="helper", titles=[])]
+    monkeypatch.setattr(appidentity, "running", lambda _app: found)
+    rows = [{"product": "Notes", "process": "notes.exe"}]
+    monkeypatch.setattr(screenview, "taskbar_windows", lambda: rows)
+
+    def ask():
+        return window_control.window_control({"action": "list", "app": "Claude"})
+
+    assert "state=open found=Claude" in ask()
+    found.pop(0)
+    assert "in the background" in ask()
+    found.clear()
+    assert "not running" in ask() and "open_now=Notes" in ask()
+    # JARVIS was started from it, so it is not among the running ones.
+    rows.append({"product": "Claude", "process": "claude.exe"})
+    assert "state=open found=Claude" in ask()
+
+
+def test_closing_everything_by_name_points_to_the_right_tool(monkeypatch):
+    from actions import computer_control
+
+    monkeypatch.setattr(computer_control.appidentity, "running", lambda *_a, **_k: [])
+    assert "close_others" in computer_control._close_app("barcha ilovalar")
+
+
+def test_an_opened_page_is_seen_in_the_window(monkeypatch):
+    monkeypatch.setattr(screenview, "capabilities", lambda: {"os": "windows"})
+    rows = [{"hwnd": 1, "title": "Old page", "process": "browser.exe"}]
+    monkeypatch.setattr(screenview, "taskbar_windows", lambda: rows)
+    before = browser_control._browser_windows()
+    rows[0] = {**rows[0], "title": "New page"}
+    said = browser_control._opened("status=unverified x", "https://a.b", before)
+    assert said.startswith("status=done")
+    ticks = iter(range(100))
+    monkeypatch.setattr(
+        browser_control,
+        "time",
+        NS(monotonic=lambda: next(ticks), sleep=lambda _s: None),
+    )
+    now = browser_control._browser_windows()
+    said = browser_control._opened("status=unverified x", "https://a.b", now)
+    assert said.startswith("status=started") and "confirm" not in said
+    assert browser_control._opened("status=failed x", "", now) == "status=failed x"
 
 
 def test_with_ask_it_is_asked_and_the_outcome_is_told(

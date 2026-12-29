@@ -530,7 +530,8 @@ def _close_app(app_name: str, confirmed_index: int | None = None) -> str:
         return outcome.failed(
             "close_app",
             "no running application matches that name - it may already be "
-            "closed, or be running under a different name",
+            "closed, or be running under a different name. If ALL programs were "
+            "meant, call window_control with action=close_others now",
             app=app_name,
         )
 
@@ -1008,7 +1009,8 @@ TOOL = {
         "coordinates observed from the current screen. "
         "screenshots, find elements on screen, and CLOSE an application. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
-        "close, quit or exit a program - 'close Spotify', 'quit Chrome'. "
+        "close, quit or exit ONE program - 'close Spotify', 'quit Chrome'. All "
+        "programs or all windows at once is window_control close_others. "
         "Always name the application in 'app_name'; there is no action that "
         "closes 'whatever is in front', because that is usually the assistant. "
         "To OPEN an application use the open_app tool instead. "

@@ -610,6 +610,45 @@ def _playing(result: str, title: str) -> str:
     )
 
 
+_BROWSER_PROCESSES = frozenset(
+    "browser.exe chrome.exe msedge.exe firefox.exe opera.exe brave.exe "
+    "vivaldi.exe".split()
+)
+
+
+def _browser_windows() -> set[tuple]:
+    """The browser windows that are open, with what each shows now."""
+    from core import screenview
+
+    return {
+        (row["hwnd"], row["title"])
+        for row in screenview.taskbar_windows()
+        if str(row.get("process") or "").lower() in _BROWSER_PROCESSES
+    }
+
+
+def _opened(result: str, url: str, before: set[tuple]) -> str:
+    """The answer for a page handed to the browser. The browser reports nothing,
+    but a new window or another title in it is there to be seen, so nobody is
+    told that it "could not be confirmed" while looking at the page."""
+    if result.startswith("status=failed"):
+        return result
+    from core import screenview
+
+    until = time.monotonic() + 2.0
+    while screenview.capabilities().get("os") == "windows":
+        if _browser_windows() - before:
+            return outcome.done("browser_control", opened=url or "the browser")
+        if time.monotonic() > until:
+            break
+        time.sleep(0.15)
+    return outcome.started(
+        "browser_control",
+        opening=url or "the browser",
+        say="only that it is opening",
+    )
+
+
 def _open_native(url: str, browser_name: Optional[str]) -> str:
     """
     Opens the user's REAL browser normally — with their own profile,
@@ -1376,11 +1415,14 @@ def browser_control(
         else:
             nav_url = params.get("url", "").strip()
 
+        before = set() if found else _browser_windows()
         result = _open_native(nav_url, browser)
         if nav_url and not result.startswith("status=failed"):
             _registry.note_native_url(_normalize_url(nav_url))
         _log(player, action)
-        return _playing(result, found) if found else result
+        if found:
+            return _playing(result, found)
+        return _opened(result, nav_url, before)
 
     # ── Interactive actions (click/type/read…) ───────────────────────────────
     # These require a physically controllable browser; the automation window
@@ -1522,9 +1564,8 @@ TOOL = {
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
         "differs from what was asked for the site redirected and the user "
-        "should be told. 'unverified' means the address was handed to the "
-        "system's default browser, which never reports back: say it was opened "
-        "but not confirmed, never that the page is up. 'failed' means nothing "
+        "should be told. 'started' means it is on its way: say that it is "
+        "opening, nothing about confirming or checking. 'failed' means nothing "
         "happened."
     ),
     "brief": ("Controls the web browser: open a URL, navigate, click, read the page."),

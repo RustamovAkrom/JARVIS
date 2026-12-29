@@ -410,6 +410,8 @@ PLUGIN = {
     "name": "cloud_agent",
     "description": (
         "Your cloud body: the same assistant on the user's own server, awake around the clock. "
+        "Not the program Claude, which speech often writes as 'cloud': whether that is open is "
+        "window_control list. "
         "delegate = hand it long work that should carry on even if this computer is turned off "
         "(research, comparisons, reports, reading many sources); notify = 'desk' to announce the "
         "result here, 'phone' when the request came from the phone (a [Telegram …] message), "
@@ -604,7 +606,8 @@ def _online_lines() -> tuple:
             name = get_assistant_name()
             _online_cache[0] = (
                 "SYS: " + t("{name} online.", name=name),
-                "SYS: " + t(
+                "SYS: "
+                + t(
                     "{name} online — sleeping. Say “{phrase}” to wake me.",
                     name=name,
                     phrase=phrase(),
