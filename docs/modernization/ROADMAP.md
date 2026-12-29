@@ -73,7 +73,7 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The panel as an agent (no answers under it) or as a small chat (ADR-049)
 - [x] The voice as a wave in the line, a face that sleeps, wakes, works and has moods (ADR-051)
 - [x] Hearing, model and voice in any combination, a model of Ollama that suits the computer, one check of everything, faults explained without a model (ADR-052)
-- [x] Gemini 4 Live as a free choice, on trial: it talks on beside slow tools and tells of a task on the screen (ADR-053). Still to do: the owner tries it with their key, in Uzbek
+- [x] Gemini 4 Live, free, now the default: it talks on beside slow tools, tells of a task on the screen (ADR-053) and knows which languages the person speaks (ADR-054)
 - [ ] tinyasr as hearing without internet: tried on 2026-12-29 and better than Whisper, see ADR-052; it waits for the owner's word on one more package
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
 - [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults

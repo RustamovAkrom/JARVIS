@@ -260,9 +260,35 @@ def test_the_choice_is_in_the_settings(monkeypatch):
     monkeypatch.setattr(config_manager, "_patch_config", lambda **kw: stored.update(kw))
     settings = Settings(SimpleNamespace(on_voice_change=lambda: told.append(1)))
     choice = settings.find("live_model")
-    assert choice.value == "standard"
-    choice.write("gemini-4-live")
-    choice.write("gemini-4-live")
-    assert stored == {"live_model": "gemini-4-live"} and told == [1]
+    assert choice.value == "gemini-4-live", "the default since 2026-12-29"
+    choice.write("standard")
+    choice.write("standard")
+    assert stored == {"live_model": "standard"} and told == [1]
+    assert config_manager.get_live_model() == "standard", "a choice is kept"
     config_manager.save_live_model("something else")
-    assert config_manager.get_live_model() == "standard"
+    assert config_manager.get_live_model() == "gemini-4-live"
+
+
+def test_the_person_s_languages_are_told_where_they_are_known(
+    core,  # noqa: F811
+    monkeypatch,
+):
+    from core import language, region
+
+    assert language.spoken("UZ", "ru") == ["uz", "ru", "en"]
+    assert language.spoken("UZ", "en", "Russian") == ["ru", "uz", "en"]
+    assert language.spoken("UZ", "en", "Korean") == [], "a wrong hint is worse"
+    assert language.spoken("DE", "en") == []
+
+    monkeypatch.setattr(config_manager, "get_country_code", lambda: "")
+    monkeypatch.setattr(main, "get_ui_language", lambda: "ru")
+    monkeypatch.setattr(main, "load_memory", lambda: {})
+    monkeypatch.setattr(region, "home_country", lambda: "UZ")
+    config = core._build_config("chat-1")
+    assert config.input_audio_transcription.language_codes == ["uz", "ru", "en"]
+    assert "speaks Uzbek, Russian or English" in config.system_instruction
+
+    monkeypatch.setattr(region, "home_country", lambda: "DE")
+    config = core._build_config("chat-1")
+    assert not config.input_audio_transcription.language_codes
+    assert "LANGUAGE OF THE PERSON" not in config.system_instruction

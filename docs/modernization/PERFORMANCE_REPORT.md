@@ -182,3 +182,14 @@ Each entry records original behaviour, bottleneck, change, measured result and t
 | Sentence heard rightly | 3 of 3 | 1 of 3 |
 
 - **Limits:** three rounds on one connection. The voice was made by Gemini 4 Live itself, which may favour it. All six answers were right.
+
+Later the same day, 12 spoken commands a round, half in a voice of each model, tools imitated:
+
+| | Gemini 4 Live | Previous (Gemini 3.1) |
+| --- | --- | --- |
+| Quiet, languages told: done rightly | 12 and 12 of 12 | 12 and 11 of 12 |
+| Quiet, median until the answer or the action | 1.18 and 1.21 s | 1.59 and 1.65 s |
+| A video in English behind: done rightly | 12 and 9 of 12 | 4 of 12 |
+| Languages not told | one missed, the volume 80 instead of 30 | the volume 50 instead of 30 |
+
+- **Limits:** one or two rounds each. The noise was mixed in, not recorded in a room.

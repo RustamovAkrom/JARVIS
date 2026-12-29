@@ -207,7 +207,16 @@ from memory.translations import translate
 from jarvis_core.own import OWN as OWN_SETTINGS
 from core import undo as undo_stack
 from core import confirm as confirm_gate
-from core import gemini, lessons, progress, stop, tool_gateway, tool_policy, trust
+from core import (
+    gemini,
+    language,
+    lessons,
+    progress,
+    stop,
+    tool_gateway,
+    tool_policy,
+    trust,
+)
 from core.tool_gateway import Caller, Tool, ToolGateway
 from core import audio_devices
 from core import system
@@ -1763,6 +1772,18 @@ class JarvisLive:
         self.ui.write_log(f"ERR: {tool_name} — {short}")
         self.speak(f"Sir, {tool_name} encountered an error. {short}")
 
+    def _spoken_languages(self, memory: dict) -> list[str]:
+        if self._engine_choice.caps is not None:
+            return []  # hearing of its own, with a setting for the language
+        from core.region import home_country
+        from memory.config_manager import get_country_code
+
+        entry = memory.get("identity", {}).get("language", {})
+        known = entry.get("value", "") if isinstance(entry, dict) else entry
+        return language.spoken(
+            get_country_code() or home_country(), get_ui_language(), str(known or "")
+        )
+
     def _build_config(
         self,
         chat_id: str | None = None,
@@ -2069,6 +2090,9 @@ class JarvisLive:
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)
+        spoken = self._spoken_languages(memory)
+        if spoken:
+            parts.append(language.spoken_instruction(spoken))
 
         # A valid Live handle restores the server context directly. If a chat
         # has no handle (first use, deleted turn, or expired handle), supply its
@@ -2100,7 +2124,7 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription={},
+            input_audio_transcription={"language_codes": spoken} if spoken else {},
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the

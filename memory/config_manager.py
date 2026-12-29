@@ -936,14 +936,14 @@ def get_live_model() -> str:
     core.gemini.LIVE_CHOICES."""
     from core.gemini import LIVE_CHOICES
 
-    v = str(load_api_keys().get("live_model", "standard"))
-    return v if v in LIVE_CHOICES else "standard"
+    v = str(load_api_keys().get("live_model", ""))
+    return v if v in LIVE_CHOICES else "gemini-4-live"
 
 
 def save_live_model(value: str) -> None:
     from core.gemini import LIVE_CHOICES
 
-    _patch_config(live_model=value if value in LIVE_CHOICES else "standard")
+    _patch_config(live_model=value if value in LIVE_CHOICES else "gemini-4-live")
 
 
 def get_media_resolution() -> str:

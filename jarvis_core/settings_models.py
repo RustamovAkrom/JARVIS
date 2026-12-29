@@ -102,11 +102,11 @@ class Models:
                         "Model of Gemini Live",
                         c.get_live_model(),
                         [
-                            ("standard", "Standard"),
-                            ("gemini-4-live", "Gemini 4 Live (trial)"),
+                            ("gemini-4-live", "Gemini 4 Live"),
+                            ("standard", "Previous (Gemini 3.1)"),
                         ],
                         self._live_model,
-                        "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.",
+                        "Gemini 4 Live answers sooner, hears better in noise, talks on while it searches, and tells how a task on the screen is going. Both are free with the same key. If Google refuses it, JARVIS goes on with the previous one. The conversation with the model starts anew.",
                     ),
                     key,
                     Setting(
