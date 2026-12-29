@@ -289,9 +289,13 @@ PROMISED = {
 }
 
 
-def test_the_setup_promises_what_the_rules_do(profile):
+def test_the_setup_promises_what_the_rules_do(profile, monkeypatch):
     from core import tool_policy
+    from core.system import target
 
+    # In a terminal typing runs code, which is asked about whatever was chosen.
+    monkeypatch.setattr(target, "program", lambda: "notepad.exe")
+    monkeypatch.setattr(target, "program_at", lambda *_: "notepad.exe")
     outcome = {"yes": "allow", "asks": "ask", "no": "deny"}
     assert list(PROMISED) == [title for _, title, _, _ in RIGHTS]
     for number, control in enumerate(("off", "ask", "on")):
