@@ -410,3 +410,12 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Decision.** The calls of one message run in a task of their own, one after another and after those of earlier messages. The loop goes on listening. A failure in a tool's answer still ends the session, as before.
 **Kept.** An end of the turn that arrives while a tool works does not end a stop: what the tool brings afterwards is not spoken. Calls the server has withdrawn are not begun and not answered.
 **Limits.** A tool that is already running on its thread is not killed; those that can be stopped register with `core/stop`. Checked with an imitated server; whether the real one sends words during a call of every model is not measured.
+
+## ADR-051: The face shows what happens, and costs no request. Accepted
+
+**Question.** The owner asked for livelier details: his own voice as a rhythm in the line to type in, a sleeper who wakes at the wake word, and a character whose movements fit the request and the answer of the model.
+**Decision.** Three things from the core, IPC 1.18. `voice` is JARVIS's own loudness in steps of 20 ms with the moment it will be heard. `doing` is the kind of work, from the name of the running tool. `felt` is a mood, from the words of the person and of the model, read by a list of word beginnings in English, Russian and Uzbek while they are said (`core/expression.py`). The window draws them: the bars of the person run towards the orb, those of JARVIS out of it.
+**Why not ask the model for the mood.** A tool or a second request would cost quota of the free plan and time before every answer.
+**Honesty.** The wave stands for a microphone that is listened to: not while asleep, muted, without the key to talk held, or while JARVIS speaks. Steady noise of a room is not a voice.
+**Cost.** At rest nothing is drawn, as before. A sleeper breathes in 15 pictures a second, and none are drawn while the window is off the screen. With reduced motion nothing of this moves.
+**Limits.** The mood comes from words, not from understanding: irony is missed. Nothing may be decided from it.

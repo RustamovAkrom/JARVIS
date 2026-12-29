@@ -27,6 +27,7 @@ def core(jarvis, monkeypatch):  # noqa: F811
     """The real methods of the assistant, with a session that only takes notes."""
     live, log = jarvis.live, []
     jarvis.ui.write_log = log.append
+    jarvis.ui.overhear = lambda _role, _words: None
     live._live = SimpleNamespace(
         awaiting_answer=False,
         pipeline=None,

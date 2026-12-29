@@ -2665,7 +2665,10 @@ class JarvisLive:
             # muted mode still suppresses it.
             if not self.ui.muted:
                 try:
-                    self.ui.set_audio_level(_pcm_level(indata))
+                    self.ui.set_audio_level(
+                        _pcm_level(indata),
+                        taken=not self._ptt_enabled or self._ptt_held,
+                    )
                 except Exception:
                     pass
 
@@ -2997,6 +3000,7 @@ class JarvisLive:
                                     # alone cannot show. Pure string work — it adds
                                     # nothing measurable to the response path.
                                     self._visemes.feed_text(txt)
+                                    self.ui.overhear("assistant", " ".join(out_buf))
 
                             if sc.input_transcription and sc.input_transcription.text:
                                 txt = _clean_transcript(sc.input_transcription.text)
@@ -3007,6 +3011,7 @@ class JarvisLive:
                                         trust.begin_request()
                                     words.append(txt)
                                     self._heard = " ".join(words)
+                                    self.ui.overhear("you", self._heard)
                                     if not self._stopped and stop.asked_for(self._heard):
                                         # The model has heard it too and will answer.
                                         self.stop_everything(answering=True)

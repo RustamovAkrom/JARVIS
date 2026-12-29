@@ -15,8 +15,10 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from core.expression import Doing, Mood
+
 MAJOR = 1
-MINOR = 17
+MINOR = 18
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -345,10 +347,34 @@ class StateChanged(Message):
 
 
 class Level(Message):
-    """Loudness of the voice, 0 to 1. Only the newest is sent."""
+    """Loudness of the person's voice, 0 to 1. Only the newest is sent."""
 
     type = "level"
     value: Annotated[float, Field(ge=0, le=1)]
+
+
+class Voice(Message):
+    """The next moment of JARVIS's own voice: how loud it is, step by step. It is
+    heard after so many milliseconds, for sound is made ready ahead."""
+
+    type = "voice"
+    levels: Annotated[list[float], Field(max_length=200)]
+    step: Annotated[int, Field(ge=1, le=1000)]
+    wait: Annotated[int, Field(ge=0, le=10_000)]
+
+
+class DoingChanged(Message):
+    """What kind of work is being done now, for the face."""
+
+    type = "doing"
+    doing: Doing
+
+
+class Felt(Message):
+    """How the last words or the last result feel, for the face."""
+
+    type = "felt"
+    mood: Mood
 
 
 class MutedChanged(Message):
@@ -879,6 +905,9 @@ EVENTS: tuple[type[Message], ...] = (
     Snapshot,
     StateChanged,
     Level,
+    Voice,
+    DoingChanged,
+    Felt,
     MutedChanged,
     Said,
     ChatOpened,

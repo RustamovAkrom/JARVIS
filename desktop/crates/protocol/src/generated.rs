@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 17;
+pub const MINOR: i64 = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -17,6 +17,46 @@ pub enum State {
     Speaking,
     #[serde(rename = "locked")]
     Locked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doing {
+    #[serde(rename = "nothing")]
+    Nothing,
+    #[serde(rename = "searching")]
+    Searching,
+    #[serde(rename = "reading")]
+    Reading,
+    #[serde(rename = "writing")]
+    Writing,
+    #[serde(rename = "remembering")]
+    Remembering,
+    #[serde(rename = "watching")]
+    Watching,
+    #[serde(rename = "working")]
+    Working,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mood {
+    #[serde(rename = "happy")]
+    Happy,
+    #[serde(rename = "laughing")]
+    Laughing,
+    #[serde(rename = "loving")]
+    Loving,
+    #[serde(rename = "sad")]
+    Sad,
+    #[serde(rename = "surprised")]
+    Surprised,
+    #[serde(rename = "curious")]
+    Curious,
+    #[serde(rename = "greeting")]
+    Greeting,
+    #[serde(rename = "nod")]
+    Nod,
+    #[serde(rename = "shake")]
+    Shake,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -800,10 +840,28 @@ pub enum Event {
     StateChanged {
         state: State,
     },
-    /// Loudness of the voice, 0 to 1. Only the newest is sent.
+    /// Loudness of the person's voice, 0 to 1. Only the newest is sent.
     #[serde(rename = "level")]
     Level {
         value: f64,
+    },
+    /// The next moment of JARVIS's own voice: how loud it is, step by step. It is
+    /// heard after so many milliseconds, for sound is made ready ahead.
+    #[serde(rename = "voice")]
+    Voice {
+        levels: Vec<f64>,
+        step: i64,
+        wait: i64,
+    },
+    /// What kind of work is being done now, for the face.
+    #[serde(rename = "doing")]
+    DoingChanged {
+        doing: Doing,
+    },
+    /// How the last words or the last result feel, for the face.
+    #[serde(rename = "felt")]
+    Felt {
+        mood: Mood,
     },
     #[serde(rename = "muted")]
     MutedChanged {

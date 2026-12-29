@@ -1,6 +1,6 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{Command, Danger, ErrorCode, Event, Line, Role, Severity, State};
+use jarvis_protocol::{Command, Danger, Doing, ErrorCode, Event, Line, Role, Severity, State};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -64,6 +64,8 @@ pub struct Talk {
     /// Something was approved; how it went is told in a remark.
     approved: bool,
     core: Core,
+    /// The kind of work, while a tool runs.
+    pub doing: Doing,
     chat: String,
     /// There is no model yet; the core waits for the setup.
     new: bool,
@@ -85,6 +87,7 @@ impl Talk {
             waiting: false,
             approved: false,
             core: Core::Starting,
+            doing: Doing::Nothing,
             chat: String::new(),
             new: false,
         }
@@ -96,6 +99,7 @@ impl Talk {
             Update::Left => {}                        // the window closes
             Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(reason) => {
+                self.doing = Doing::Nothing;
                 self.core = Core::Stopped(reason);
                 self.question = None;
                 self.trusted.clear();
@@ -131,6 +135,7 @@ impl Talk {
                 }
                 self.language = Language::from_code(&language);
                 self.core = Core::Running(state);
+                self.doing = Doing::Nothing;
                 self.muted = muted;
                 self.chat = chat_id;
                 self.turn_to(lines);
@@ -184,6 +189,9 @@ impl Talk {
                 }
                 self.keep(line);
             }
+            Event::DoingChanged { doing } => self.doing = doing,
+            // The face shows them, see assistant.rs.
+            Event::Voice { .. } | Event::Felt { .. } => {}
             Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
@@ -363,6 +371,21 @@ impl Talk {
         }
     }
 
+    /// The same, and what kind of work it is.
+    pub fn tells(&self) -> Word {
+        let status = self.status();
+        match self.doing {
+            _ if status != Word::Thinking => status,
+            Doing::Nothing => Word::Thinking,
+            Doing::Searching => Word::Searching,
+            Doing::Reading => Word::Reading,
+            Doing::Writing => Word::Writing,
+            Doing::Remembering => Word::Remembering,
+            Doing::Watching => Word::Watching,
+            Doing::Working => Word::Working,
+        }
+    }
+
     pub fn look(&self) -> Look {
         match self.doing() {
             Core::Starting | Core::Stopped(_) => Look::Away,
@@ -418,6 +441,23 @@ impl Talk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_tells_the_kind_of_work_while_it_lasts() {
+        let mut talk = Talk::new(Language::English);
+        let learn = |talk: &mut Talk, event| talk.learn(Update::Event(event));
+        let state = |state| Event::StateChanged { state };
+        let doing = |doing| Event::DoingChanged { doing };
+        learn(&mut talk, doing(Doing::Searching));
+        learn(&mut talk, state(State::Thinking));
+        assert_eq!(talk.tells(), Word::Searching);
+        assert_eq!(talk.status(), Word::Thinking);
+        learn(&mut talk, state(State::Speaking));
+        assert_eq!(talk.tells(), Word::Speaking);
+        learn(&mut talk, doing(Doing::Nothing));
+        learn(&mut talk, state(State::Thinking));
+        assert_eq!(talk.tells(), Word::Thinking);
+    }
     use jarvis_protocol::Problem;
 
     fn running(state: State) -> Talk {

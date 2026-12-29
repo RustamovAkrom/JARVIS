@@ -54,8 +54,15 @@ class UiStatus(Protocol):
         """False while the person still has to enter an API key."""
 
     def set_state(self, state: str) -> None: ...
-    def set_audio_level(self, level: float) -> None: ...
+    def set_audio_level(self, level: float, *, taken: bool = True) -> None:
+        """How loud the microphone is; `taken` is False while nothing of it is
+        listened to, though a meter may still show it."""
+
     def push_visemes(self, frames: Any, hop: float, at: float) -> None: ...
+    def overhear(self, role: str, words: str) -> None:
+        """What "you" or the "assistant" has said so far, while it is being said.
+        For a face that reacts at once; the finished line comes later."""
+
     def notify_phone_connected(self) -> None: ...
 
 

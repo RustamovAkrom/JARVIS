@@ -93,6 +93,18 @@ impl Canvas {
         self.keep(x, y, color.map(|part| (part * 255.0) as u8), cover);
     }
 
+    /// Lays a colour of the screen over what is there already.
+    pub fn lay(&mut self, x: usize, y: usize, color: Color, cover: f32) {
+        let at = (y * self.width + x) * 4;
+        let below = f32::from(self.points[at + 3]) / 255.0;
+        let all = cover + below * (1.0 - cover);
+        if all <= 0.001 {
+            return;
+        }
+        let was = [2, 1, 0].map(|i| f32::from(self.points[at + i]) / 255.0);
+        self.put_seen(x, y, mix(was, color, cover / all), all);
+    }
+
     fn keep(&mut self, x: usize, y: usize, [red, green, blue]: [u8; 3], cover: f32) {
         let at = (y * self.width + x) * 4;
         // The toolkit wants blue first.

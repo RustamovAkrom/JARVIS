@@ -28,12 +28,14 @@ mod prose;
 mod settings;
 mod sheet;
 mod shelves;
+mod sign;
 mod sound;
 mod style;
 mod talk;
 mod tour;
 mod tray;
 mod update;
+mod wave;
 mod words;
 
 use assistant::{Assistant, Escape};

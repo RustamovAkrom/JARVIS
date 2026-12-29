@@ -46,6 +46,12 @@ words! {
     Sleeping: "Asleep", "Сплю", "Uxlayapman";
     Listening: "Listening", "Слушаю", "Tinglayapman";
     Thinking: "Thinking", "Думаю", "Oʻylayapman";
+    Searching: "Searching", "Ищу", "Qidiryapman";
+    Reading: "Reading", "Читаю", "Oʻqiyapman";
+    Writing: "Writing", "Пишу", "Yozyapman";
+    Remembering: "Looking it up in memory", "Вспоминаю", "Eslayapman";
+    Watching: "Working with the screen", "Работаю с экраном", "Ekran bilan ishlayapman";
+    Working: "Working on it", "Выполняю", "Bajaryapman";
     Speaking: "Speaking", "Говорю", "Gapiryapman";
     Locked: "Locked", "Заблокирован", "Qulflangan";
     Muted: "Microphone off", "Микрофон выключен", "Mikrofon oʻchiq";

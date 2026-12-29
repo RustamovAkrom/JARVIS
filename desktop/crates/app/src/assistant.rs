@@ -1,5 +1,6 @@
 //! The compact assistant: the orb with one line to type in, above other windows.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,14 +12,14 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use jarvis_protocol::{Command, Event, Role as Speaker};
+use jarvis_protocol::{Command, Event, Role as Speaker, State};
 
 use crate::copied::Copied;
 use crate::desk::{Asked, Desk};
 use crate::intro;
 use crate::link::{Link, Update};
 use crate::look::{self, Colors, dp};
-use crate::orb::{self, Orb};
+use crate::orb::{self, Look, Orb};
 use crate::places::{ASSISTANT, Spot};
 use crate::platform::{self, Hold};
 use crate::prose::prose;
@@ -30,6 +31,7 @@ use crate::style::{
 use crate::talk::{Answer, Body, Talk};
 use crate::tray::{self, Choice, Light, Order, Shown, Tray};
 use crate::update::{self, News, Updater, Wish};
+use crate::wave::{Wave, Whose};
 use crate::words::{Language, Word};
 
 actions!(assistant, [Escape]);
@@ -76,6 +78,9 @@ pub fn first_size() -> Size<Pixels> {
     )
 }
 
+/// Ten seconds of his voice are never made ready ahead.
+const MOST_SOUNDS: usize = 500;
+
 /// As many files as the core takes at once.
 const MOST_FILES: usize = 20;
 
@@ -94,6 +99,8 @@ struct Eyes {
     pointer: Option<Spot>,
     moved: Instant,
     blink: Instant,
+    /// The next blink belongs to the one before.
+    twice: bool,
 }
 
 impl Eyes {
@@ -103,6 +110,7 @@ impl Eyes {
             pointer: None,
             moved: now,
             blink: now,
+            twice: false,
         }
     }
 
@@ -114,7 +122,14 @@ impl Eyes {
         // Nobody can tell that this is not quite by chance.
         let chance = std::time::UNIX_EPOCH.elapsed();
         let chance = chance.map_or(0, |since| since.subsec_micros() % 4000);
-        self.blink = now + Duration::from_millis(2000 + u64::from(chance));
+        // Now and then twice in a row.
+        let next = if chance.is_multiple_of(7) && !self.twice {
+            320
+        } else {
+            2000 + u64::from(chance)
+        };
+        self.twice = next < 2000;
+        self.blink = now + Duration::from_millis(next);
         true
     }
 }
@@ -123,6 +138,9 @@ pub struct Assistant {
     link: Link,
     pub talk: Talk,
     orb: Orb,
+    /// The voice in the line, and what of his own is still to be heard.
+    wave: Wave,
+    voice: VecDeque<(Instant, f32)>,
     /// The picture of the orb, its side and its colour.
     painted: Option<(Arc<RenderImage>, usize, Hsla)>,
     input: Entity<InputState>,
@@ -251,6 +269,8 @@ impl Assistant {
         let mut this = Assistant {
             talk: Talk::new(language),
             orb: Orb::new(),
+            wave: Wave::new(),
+            voice: VecDeque::new(),
             painted: None,
             input,
             hinted: None,
@@ -560,7 +580,7 @@ impl Assistant {
 
     /// The empty line says what JARVIS is doing; while he listens, what to do.
     fn hint(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let word = match self.talk.status() {
+        let word = match self.talk.tells() {
             Word::Listening => Word::Placeholder,
             word => word,
         };
@@ -598,15 +618,34 @@ impl Assistant {
             Update::Stopped(_) => self.wish(Wish::Rescue),
             _ => {}
         }
+        let speaks = Look::Core(State::Speaking);
         if let Update::Event(Event::Level { value }) = update {
             self.desk.update(cx, |desk, cx| desk.learn(&update, cx));
-            let rested = !self.orb.moves();
+            if self.still || !self.talk.hears() || self.talk.look() == speaks {
+                return;
+            }
+            let rested = !self.moves();
             self.orb.hear(value as f32);
+            self.wave.hear(Whose::Person, value as f32);
             // While it moves, the next picture is already on its way.
-            if rested && self.orb.moves() {
+            if rested && self.moves() {
                 cx.notify();
             }
             return;
+        }
+        if let Update::Event(Event::Voice { levels, step, wait }) = &update {
+            let first = Instant::now() + Duration::from_millis(*wait as u64);
+            let step = Duration::from_millis(*step as u64);
+            let sounds = levels.iter().zip(0..);
+            self.voice
+                .extend(sounds.map(|(level, i)| (first + step * i, *level as f32)));
+            let over = self.voice.len().saturating_sub(MOST_SOUNDS);
+            self.voice.drain(..over);
+            return;
+        }
+        if let Update::Event(Event::Felt { mood }) = &update {
+            self.orb.feel(*mood);
+            return cx.notify();
         }
         if let Update::Event(Event::WindowsAsked {
             act: jarvis_protocol::WindowsAct::Show,
@@ -665,9 +704,35 @@ impl Assistant {
             self.go(false, window, cx);
         }
         self.tell_beside();
-        self.orb.show(self.talk.look());
+        let look = self.talk.look();
+        self.orb.show(look);
+        self.orb.work(self.talk.doing);
+        if look != speaks {
+            self.voice.clear(); // stopped, so the rest is not heard
+        }
+        if !matches!(look, Look::Core(State::Listening | State::Speaking)) {
+            self.wave.end();
+        }
         self.used(window, cx);
         cx.notify();
+    }
+
+    fn moves(&self) -> bool {
+        self.orb.moves() || self.wave.moves()
+    }
+
+    /// His voice as loud as it is heard at this moment.
+    fn follow_voice(&mut self, now: Instant) {
+        let mut heard = None;
+        while let Some((_, level)) = self.voice.pop_front_if(|(at, _)| *at <= now) {
+            heard = Some(level);
+        }
+        if let Some(level) = heard
+            && self.talk.look() == Look::Core(State::Speaking)
+        {
+            self.orb.hear(level);
+            self.wave.hear(Whose::Jarvis, level);
+        }
     }
 
     fn wish(&self, wish: Wish) {
@@ -805,6 +870,7 @@ impl Assistant {
             text,
             chat_id: None,
         });
+        self.orb.hop();
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
     }
@@ -1001,12 +1067,26 @@ impl Assistant {
         // After a rest the time in between did not pass for the orb.
         let passed = self
             .drawn
-            .map_or(0.0, |before| (now - before).as_secs_f32().min(0.05));
+            .map_or(0.0, |before| (now - before).as_secs_f32().min(0.1));
+        self.follow_voice(now);
         let before = self.orb.moves();
         self.orb.advance(passed, self.still);
-        self.drawn = self.orb.moves().then_some(now);
-        if self.orb.moves() && !std::mem::replace(&mut self.painting, true) {
-            style::next_picture(now, window, cx, |this| this.painting = false);
+        self.wave.advance(passed);
+        self.drawn = self.moves().then_some(now);
+        // Off the screen nobody sees it; coming back draws it again.
+        if self.moves() && !self.away && !std::mem::replace(&mut self.painting, true) {
+            match self.orb.pace().filter(|_| !self.wave.moves()) {
+                None => style::next_picture(now, window, cx, |this| this.painting = false),
+                Some(wait) => cx
+                    .spawn(async move |this, cx| {
+                        cx.background_executor().timer(wait).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.painting = false;
+                            cx.notify();
+                        });
+                    })
+                    .detach(),
+            }
         }
         let points = (f32::from(dp(side)) * window.scale_factor()).round() as usize;
         let known = self.painted.as_ref();
@@ -1088,6 +1168,10 @@ impl Assistant {
             .px_0()
             .aria_label(Word::Placeholder.say(language));
         let (live, soft, rule) = (colors.live, colors.soft, colors.rule);
+        // What is being typed is never covered.
+        let empty = self.input.read(cx).value().is_empty();
+        let wave = if empty { self.wave.shown() } else { 0.0 };
+        let rule = rule.blend(live.opacity(self.wave.person() * 0.6));
         div()
             .id("status")
             .role(Role::Status)
@@ -1105,7 +1189,14 @@ impl Assistant {
             .border_1()
             .border_color(rule)
             .bg(live.opacity(0.06))
-            .child(div().flex_1().min_w_0().child(input))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().opacity(1.0 - wave).child(input))
+                    .when(wave > 0.0, |line| line.child(self.wave.picture(live))),
+            )
             .child(
                 tool("give", "icons/paperclip.svg", Word::GiveFile.say(language))
                     .small()
@@ -1146,9 +1237,18 @@ impl Assistant {
             .flex_shrink_0()
             .items_center()
             .child(
-                tool("microphone", microphone, word.say(language))
-                    .small()
-                    .on_click(cx.listener(move |this, _, _, _| this.link.send(command.clone()))),
+                // It glows as loud as it hears.
+                div()
+                    .rounded_full()
+                    .bg(live.opacity(self.wave.person() * 0.45))
+                    .child(
+                        tool("microphone", microphone, word.say(language))
+                            .small()
+                            .rounded_full()
+                            .on_click(
+                                cx.listener(move |this, _, _, _| this.link.send(command.clone())),
+                            ),
+                    ),
             )
             .when(!self.talk.trusted.is_empty(), |bar| {
                 let told = Word::AskAgain.say(language);
@@ -1220,7 +1320,7 @@ impl Assistant {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let status = self.talk.status().say(self.talk.language);
+        let status = self.talk.tells().say(self.talk.language);
         div()
             .flex()
             .items_center()
@@ -1580,7 +1680,7 @@ impl Render for Assistant {
                         .border_color(colors.rule)
                         .text_size(dp(11.0))
                         .whitespace_nowrap()
-                        .child(self.talk.status().say(self.talk.language)),
+                        .child(self.talk.tells().say(self.talk.language)),
                 )
         } else {
             let bar = if self.chat {
@@ -2113,6 +2213,46 @@ mod tests {
             (bench.sent)(),
             [Command::CancelQuestion { id }, Command::Interrupt {}]
         );
+    }
+
+    #[gpui_kit::test]
+    fn each_voice_is_seen_only_while_it_is_the_one_that_counts(cx: &mut TestAppContext) {
+        let mut bench = open(cx);
+        bench
+            .view
+            .update(bench.cx, |view, _| (view.still, view.away) = (false, true));
+        let state = |state| Event::StateChanged { state };
+        let heard = |bench: &mut Bench<_>| {
+            bench.view.update(bench.cx, |view, _| {
+                view.follow_voice(Instant::now() + Duration::from_secs(1));
+                view.wave.advance(0.05);
+                let seen = view.wave.shown() > 0.0;
+                view.wave = Wave::new();
+                seen
+            })
+        };
+        bench.tell(state(State::Listening));
+        bench.tell(Event::Level { value: 0.6 });
+        assert!(heard(&mut bench));
+        bench.tell(state(State::Speaking));
+        bench.tell(Event::Level { value: 0.6 });
+        assert!(!heard(&mut bench), "that is himself in the microphone");
+        let voice = || Event::Voice {
+            levels: vec![0.4, 0.6],
+            step: 20,
+            wait: 100,
+        };
+        bench.tell(voice());
+        assert!(heard(&mut bench));
+        bench.tell(voice());
+        bench.tell(state(State::Listening));
+        assert!(
+            !heard(&mut bench),
+            "he was stopped, so the rest is not heard"
+        );
+        bench.tell(Event::MutedChanged { muted: true });
+        bench.tell(Event::Level { value: 0.6 });
+        assert!(!heard(&mut bench));
     }
 
     #[gpui_kit::test]

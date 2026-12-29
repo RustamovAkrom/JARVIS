@@ -229,6 +229,28 @@
       }
     },
     {
+      "type": "voice",
+      "payload": {
+        "levels": [
+          0.5
+        ],
+        "step": 1,
+        "wait": 1
+      }
+    },
+    {
+      "type": "doing",
+      "payload": {
+        "doing": "working"
+      }
+    },
+    {
+      "type": "felt",
+      "payload": {
+        "mood": "shake"
+      }
+    },
+    {
       "type": "muted",
       "payload": {
         "muted": true

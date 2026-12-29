@@ -20104,7 +20104,7 @@ class JarvisUI:
     def wake_get_state(self, cb):
         self._win.wake_get_state = cb
 
-    def set_audio_level(self, level: float) -> None:
+    def set_audio_level(self, level: float, *, taken: bool = True) -> None:
         """Thread-safe: feed a 0.0–1.0 live audio level to the HUD waveform.
         Called from the audio threads; a plain float store is atomic under the
         GIL, so no signal/lock is needed for this cosmetic value."""
@@ -20112,6 +20112,9 @@ class JarvisUI:
             self._win.hud.set_audio_level(level)
         except Exception:
             pass
+
+    def overhear(self, role: str, words: str) -> None:
+        """This face follows the sound only."""
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""

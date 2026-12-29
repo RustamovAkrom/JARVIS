@@ -17,6 +17,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
+from core import expression
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
@@ -132,6 +133,8 @@ class RemoteUi(ConsoleUi):
         super().__init__(io.StringIO(), chat_file, ready, assistant_name=assistant_name)
         self._state: m.State = "sleeping"
         self._silent = False  # the window was told so last
+        self._doing: m.Doing = "nothing"
+        self._felt: tuple[str, m.Mood] | None = None
         # The core sets its callbacks one by one while it is being built, so
         # their presence does not mean that they can be called.
         self._started = False
@@ -699,14 +702,53 @@ class RemoteUi(ConsoleUi):
                 if not self.auth_locked:
                     self._gateway.emit(m.StateChanged(state=known))
 
-    def set_audio_level(self, level: float) -> None:
+    def set_audio_level(self, level: float, *, taken: bool = True) -> None:
         """Many times a second, so only what the window can show is sent: it
-        has no use for a voice while asleep, nor for silence after silence."""
+        has no use for silence after silence, and must not look as if it
+        listened while it does not. While JARVIS speaks the microphone hears
+        mostly him, see push_visemes."""
         level = min(1.0, max(0.0, float(level)))
-        silent = level < _SILENCE or self._state == "sleeping"
+        deaf = not taken or self._state in ("sleeping", "speaking")
+        silent = level < _SILENCE or deaf
         if not (silent and self._silent):
             self._silent = silent
             self._gateway.emit(m.Level(value=0.0 if silent else level))
+
+    def push_visemes(self, frames: Any, hop: float, at: float) -> None:
+        if self.auth_locked:
+            return
+        self._gateway.emit(
+            m.Voice(
+                levels=[
+                    round(min(1.0, max(0.0, float(frame[0]))), 3)
+                    for frame in frames[:200]
+                ],
+                step=min(1000, max(1, round(hop * 1000))),
+                wait=min(10_000, max(0, round((at - time.time()) * 1000))),
+            )
+        )
+
+    def write_log(self, text: str) -> None:
+        super().write_log(text)
+        face = expression.of_tool_line(str(text or ""))
+        if face is not None:
+            doing, mood = face
+            if doing != self._doing:
+                self._doing = doing
+                self._gateway.emit(m.DoingChanged(doing=doing))
+            self._feel(mood)
+
+    def overhear(self, role: str, words: str) -> None:
+        mine = role == "assistant"
+        mood = (expression.mood_of_answer if mine else expression.mood_of_request)(words)
+        # Words come piece by piece, and the face changes once.
+        if mood is not None and (role, mood) != self._felt:
+            self._felt = (role, mood)
+            self._feel(mood)
+
+    def _feel(self, mood: m.Mood | None) -> None:
+        if mood is not None and not self.auth_locked:
+            self._gateway.emit(m.Felt(mood=mood))
 
     # ── what the core shows ──────────────────────────────────────────────────
 
@@ -744,6 +786,8 @@ class RemoteUi(ConsoleUi):
                     line=m.Line(role=role, text=said.strip()[:100_000]),
                 )
             )
+        self.overhear(role, said)
+        self._felt = None
 
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(

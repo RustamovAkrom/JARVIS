@@ -143,6 +143,7 @@ Defects found and fixed in Phase 2:
 | B114 | A warning about the processor or memory was used up while JARVIS slept or spoke | It is looked at only when it can be said |
 | B115 | "processes 5" set the volume to 5 | The volume words count only as whole words |
 | B116 | With more than 100 reminders the oldest left the list, also those still to come | Only past ones leave it |
+| B117 | In the new window the orb did not move with JARVIS's own voice but with its echo in the microphone, and not at all with headphones | His voice is sent ahead with the moment it is heard; the microphone is not shown while he speaks; `tests/test_face_reactions.py` |
 
 **Which profiles take over older data**
 
