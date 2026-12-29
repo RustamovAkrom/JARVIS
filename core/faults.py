@@ -158,6 +158,30 @@ def explain(
     return Fault(part, kind, f"{who}: {said} {t(help)}")
 
 
+def _ours(value: str, *, models: bool = False) -> str:
+    """The same name out of our own lists, or that it is the person's own.
+
+    What was typed into a field never goes into the log itself: a key put into
+    the wrong field would stand there for anybody to read.
+    """
+    from core import local_models
+    from providers import registry
+
+    if not value:
+        return "-"
+    known: list[str] = []
+    if models:
+        tags = [one.tag for one in local_models.MODELS]
+        known = tags + [local_models.PREFIX + tag for tag in tags]
+    for decl in registry.discover():
+        entries = decl.get("catalog") or ()
+        if models:
+            known += [(one.get("values") or {}).get("model") or "" for one in entries]
+        else:
+            known += [decl["id"], *(one["label"] for one in entries)]
+    return next((one for one in known if one and value in (one, t(one))), "(own)")
+
+
 def note(part: str, exc: BaseException, *, name: str = "", model: str = "") -> None:
     """Into the log: where, which, and the way there."""
     frames = traceback.extract_tb(exc.__traceback__)
@@ -169,8 +193,8 @@ def note(part: str, exc: BaseException, *, name: str = "", model: str = "") -> N
     _LOGGER.error(
         "part=%s service=%s model=%s %s: %s [%s]",
         part,
-        name or "-",
-        model or "-",
+        _ours(name),
+        _ours(model, models=True),
         type(exc).__name__,
         text,
         way or "-",

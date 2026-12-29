@@ -63,6 +63,17 @@ def test_it_is_told_in_the_language_of_the_interface(monkeypatch):
     assert "internetga ulaning" in told.text
 
 
+def test_the_log_names_only_what_jarvis_knows_itself(caplog):
+    with caplog.at_level("ERROR", logger="jarvis.faults"):
+        faults.note("llm", OSError("x"), name="Ollama", model="qwen3.5:4b")
+        faults.note("llm", OSError("x"), name="my.host", model="typed-by-mistake")
+        faults.note("tts", OSError("x"), name="piper")
+    assert "service=Ollama model=qwen3.5:4b" in caplog.text
+    assert "service=(own) model=(own)" in caplog.text
+    assert "service=piper model=- " in caplog.text
+    assert "my.host" not in caplog.text and "by-mistake" not in caplog.text
+
+
 def test_a_key_is_neither_told_nor_logged(caplog):
     logger = logging.getLogger("jarvis")
     before, logger.propagate = logger.propagate, True

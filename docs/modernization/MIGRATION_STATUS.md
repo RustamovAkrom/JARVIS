@@ -148,6 +148,7 @@ Defects found and fixed in Phase 2:
 | B119 | When hearing failed, only a technical line went to the log, and whoever spoke met silence | It is said once in plain words, by voice too; `tests/test_faults.py` |
 | B120 | With hearing on this computer and an online model that could not start, the microphone was streamed to Gemini Live | JARVIS waits and says what to change; `tests/test_faults.py` |
 | B121 | A local program could not be chosen as the model beside a voice or hearing from the internet | The own combination offers everything; `tests/test_settings_more.py` |
+| B122 | A key typed into the model field by mistake would have been written into the log when that model failed | Only names out of JARVIS's own lists are logged, anything else as `(own)`; `tests/test_faults.py` |
 
 **Which profiles take over older data**
 
