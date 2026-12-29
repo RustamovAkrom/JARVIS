@@ -74,9 +74,9 @@ def test_a_failure_after_the_button_is_told_too(github, gate):  # noqa: F811
 def test_after_the_button_there_is_never_silence(jarvis):  # noqa: F811
     live, spoken = jarvis.live, jarvis.spoken
     name = next(iter(tool_policy.COMPUTER_TOOLS))
-    live._tell_approved_result(name, "clicked")
+    live._tell_when_quiet(name, "clicked")
     assert len(spoken) == 1 and "do not call the tool again" in spoken[0]
-    live._tell_approved_result(name, "It was not done: the window is gone")
+    live._tell_when_quiet(name, "It was not done: the window is gone")
     assert len(spoken) == 2
 
 
@@ -90,5 +90,5 @@ def test_it_waits_for_what_the_person_has_just_asked(jarvis, monkeypatch):  # no
         return next(busy)
 
     monkeypatch.setattr(type(jarvis.live), "answering", property(answering))
-    jarvis.live._tell_approved_result("window_control", "done")
+    jarvis.live._tell_when_quiet("window_control", "done")
     assert len(seen) == 3 and len(jarvis.spoken) == 1

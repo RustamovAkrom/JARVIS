@@ -2323,8 +2323,16 @@ class JarvisLive:
 
     def _tell_approved_result(self, name: str, result) -> None:
         """The model asked before the approval and got only "pending", so it has
-        to be told what came of it. On a thread of the confirmation, which may
-        wait: sent at once, it would cut off what the person has just asked."""
+        to be told what came of it. Sent at once, it would cut off what the person
+        has just asked, so it waits, and nothing else waits for it."""
+        threading.Thread(
+            target=self._tell_when_quiet,
+            args=(name, result),
+            name="approved-result",
+            daemon=True,
+        ).start()
+
+    def _tell_when_quiet(self, name: str, result) -> None:
         until = time.monotonic() + _SAY_WAIT
         while time.monotonic() < until and (
             self.answering

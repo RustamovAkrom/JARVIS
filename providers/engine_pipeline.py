@@ -186,6 +186,7 @@ class PipelineEngine:
         # or the second result arrives with no call to attach to and several
         # servers reject the whole request for it.
         self._awaiting: dict[str, str] = {}
+        self._held: list[dict] = []  # said while an answer was being made
         # What has already been run this turn: signature -> the result the tool
         # gave. Cleared when the user speaks again.
         self._done_calls: dict[str, str] = {}
@@ -381,7 +382,10 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
-        self._history.append({"role": "user", "content": content})
+        # Written before the answer that is being made, it would look answered
+        # already, and the request would be lost.
+        place = self._held if self.busy else self._history
+        place.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
         self._queue_generation()
@@ -519,6 +523,9 @@ class PipelineEngine:
         self._gen = asyncio.create_task(self._generate())
 
     async def _generate(self) -> None:
+        if self._held:
+            self._history += self._held
+            self._held, self._followup = [], False
         said: list[str] = []
         calls: list[FunctionCall] = []
         thoughts: dict[str, str] = {}  # handed back to services that ask for them

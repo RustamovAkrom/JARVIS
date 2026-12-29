@@ -173,6 +173,8 @@ def test_the_mouse_turns_the_model_and_only_the_title_moves_it(tmp_path):
     from PyQt6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
+    # Let go of, it would take the settings of the theme with it.
+    test_the_mouse_turns_the_model_and_only_the_title_moves_it.app = app
     desk = core.HoloDesk(
         tmp_path / "desk.json", on_close=lambda: None, sounds=False, teach=False
     )

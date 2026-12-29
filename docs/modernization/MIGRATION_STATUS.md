@@ -157,6 +157,7 @@ Defects found and fixed in Phase 2:
 | B128 | "Close all windows": after the confirmation nothing closed, and JARVIS was silent or said that it was done. A browser was looked up by its long name on the taskbar, and the outcome never reached the conversation | Windows are closed as windows, the outcome is always told (ADR-057); `tests/test_asks_only_about_danger.py` |
 | B129 | A video had opened, and JARVIS said the browser did not confirm it | The tab is looked for in the window titles; `tests/test_asks_only_about_danger.py` |
 | B130 | "Open the Bluetooth settings" opened only the main window of the settings | 26 pages open directly on Windows; `tests/test_asks_only_about_danger.py` |
+| B131 | With a model of one's own, a request made while an answer was being written was put before that answer, looked answered, and was lost | It is kept until the answer is finished; `tests/test_pipeline_order.py` |
 
 **Which profiles take over older data**
 
