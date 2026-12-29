@@ -1891,6 +1891,26 @@
     "Model of Gemini Live": "Model of Gemini Live",
     "Standard": "Standard",
     "Gemini 4 Live (trial)": "Gemini 4 Live (trial)",
-    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew."
+    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.",
+    "Looking at the screen": "Looking at the screen",
+    "Thinking what to do next": "Thinking what to do next",
+    "Clicking": "Clicking",
+    "Dragging": "Dragging",
+    "Typing": "Typing",
+    "Pressing keys": "Pressing keys",
+    "Scrolling": "Scrolling",
+    "Opening a program": "Opening a program",
+    "Going to another window": "Going to another window",
+    "Waiting for the screen": "Waiting for the screen",
+    "Waiting for the other side": "Waiting for the other side",
+    "Paused": "Paused",
+    "You have the mouse, I am waiting": "You have the mouse, I am waiting",
+    "Waiting for your answer": "Waiting for your answer",
+    "Stopped": "Stopped",
+    "This part needs you": "This part needs you",
+    "It did not work out": "It did not work out",
+    "Working": "Working",
+    "Task on the screen": "Task on the screen",
+    "Step {number}": "Step {number}"
   }
 }

@@ -1891,6 +1891,26 @@
     "Model of Gemini Live": "Gemini Live modeli",
     "Standard": "Standart",
     "Gemini 4 Live (trial)": "Gemini 4 Live (sinov)",
-    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live qidirayotganda yoki fayl o‘qiyotganda ham suhbatni davom ettiradi va ekrandagi ish qanday ketayotganini aytib turadi. Shu kalit bilan bepul. Google rad etsa, JARVIS standart modelda davom etadi. Model bilan suhbat yangidan boshlanadi."
+    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live qidirayotganda yoki fayl o‘qiyotganda ham suhbatni davom ettiradi va ekrandagi ish qanday ketayotganini aytib turadi. Shu kalit bilan bepul. Google rad etsa, JARVIS standart modelda davom etadi. Model bilan suhbat yangidan boshlanadi.",
+    "Looking at the screen": "Ekranga qarayapman",
+    "Thinking what to do next": "Keyingi qadamni o‘ylayapman",
+    "Clicking": "Bosyapman",
+    "Dragging": "Suryapman",
+    "Typing": "Yozyapman",
+    "Pressing keys": "Klavishlarni bosyapman",
+    "Scrolling": "Varaqlayapman",
+    "Opening a program": "Dasturni ochyapman",
+    "Going to another window": "Boshqa oynaga o‘tyapman",
+    "Waiting for the screen": "Ekranni kutyapman",
+    "Waiting for the other side": "Javob kutyapman",
+    "Paused": "To‘xtab turibman",
+    "You have the mouse, I am waiting": "Sichqoncha sizda, kutyapman",
+    "Waiting for your answer": "Javobingizni kutyapman",
+    "Stopped": "To‘xtatildi",
+    "This part needs you": "Bu yerda siz keraksiz",
+    "It did not work out": "Bajarib bo‘lmadi",
+    "Working": "Ishlayapman",
+    "Task on the screen": "Ekrandagi ish",
+    "Step {number}": "{number}-qadam"
   }
 }

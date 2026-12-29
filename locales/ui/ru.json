@@ -1891,6 +1891,26 @@
     "Model of Gemini Live": "Модель Gemini Live",
     "Standard": "Стандартная",
     "Gemini 4 Live (trial)": "Gemini 4 Live (проба)",
-    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live продолжает разговор, пока ищет или читает файл, и рассказывает, как идёт задача на экране. Она бесплатна с тем же ключом. Если Google откажет, JARVIS продолжит со стандартной. Разговор с моделью начнётся заново."
+    "Gemini 4 Live talks on while it searches or reads a file, and tells how a task on the screen is going. It is free with the same key. If Google refuses it, JARVIS goes on with the standard one. The conversation with the model starts anew.": "Gemini 4 Live продолжает разговор, пока ищет или читает файл, и рассказывает, как идёт задача на экране. Она бесплатна с тем же ключом. Если Google откажет, JARVIS продолжит со стандартной. Разговор с моделью начнётся заново.",
+    "Looking at the screen": "Смотрю на экран",
+    "Thinking what to do next": "Думаю, что дальше",
+    "Clicking": "Нажимаю",
+    "Dragging": "Перетаскиваю",
+    "Typing": "Печатаю",
+    "Pressing keys": "Нажимаю клавиши",
+    "Scrolling": "Листаю",
+    "Opening a program": "Открываю программу",
+    "Going to another window": "Перехожу в другое окно",
+    "Waiting for the screen": "Жду, пока экран ответит",
+    "Waiting for the other side": "Жду ответа",
+    "Paused": "На паузе",
+    "You have the mouse, I am waiting": "Мышь у вас, я жду",
+    "Waiting for your answer": "Жду вашего ответа",
+    "Stopped": "Остановлено",
+    "This part needs you": "Здесь нужны вы",
+    "It did not work out": "Не получилось",
+    "Working": "Работаю",
+    "Task on the screen": "Задача на экране",
+    "Step {number}": "Шаг {number}"
   }
 }

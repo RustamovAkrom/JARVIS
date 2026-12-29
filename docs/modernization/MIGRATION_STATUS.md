@@ -150,6 +150,7 @@ Defects found and fixed in Phase 2:
 | B121 | A local program could not be chosen as the model beside a voice or hearing from the internet | The own combination offers everything; `tests/test_settings_more.py` |
 | B122 | A key typed into the model field by mistake would have been written into the log when that model failed | Only names out of JARVIS's own lists are logged, anything else as `(own)`; `tests/test_faults.py` |
 | B123 | The result of a task on the screen or of a plugin cut off the sentence JARVIS was saying | It waits until that is said, 10 s at most; `tests/test_talks_on.py` |
+| B124 | The window of a task on the screen was a long list in English: the model's thoughts, plans, cells and seconds | In the new window a small one: the task's name, what is done now, the step and the time, in the person's language; it closes by itself (`plugins/_screen_card.py`). The Qt window keeps the list, the seconds of each step stay in the log; `tests/test_screen_card.py` |
 
 **Which profiles take over older data**
 

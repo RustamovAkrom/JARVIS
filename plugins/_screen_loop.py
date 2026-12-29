@@ -260,6 +260,12 @@ class Result:
         return self.status == DONE
 
 
+# Lines of `progress` that say why nothing moves.
+PAUSED = "    waiting: you asked me to"
+PERSON = "    waiting: you are using the mouse or keyboard"
+ANSWER = "    waiting for the other side"
+
+
 @dataclass
 class Hooks:
     """Everything the loop needs from outside. Stubbed in tests."""
@@ -2687,7 +2693,7 @@ def run(
         nonlocal goal, pending, finishing, may_finish, refused_done
         notes_for_model = []
         if hooks.paused():
-            hooks.progress("    waiting: you asked me to")
+            hooks.progress(PAUSED)
             until = time.monotonic() + MAX_PAUSE_S
             while hooks.paused() and not stopped():
                 if time.monotonic() > until and stop is not None:
@@ -2695,7 +2701,7 @@ def run(
                 time.sleep(0.1)
             notes_for_model.append("the user asked you to wait, and now to go on")
         if hooks.person is not None and hooks.person.used():
-            hooks.progress("    waiting: you are using the mouse or keyboard")
+            hooks.progress(PERSON)
             hooks.person.wait(stopped)
             notes_for_model.append(
                 "the user used the mouse or keyboard themselves: what they did is "
@@ -2705,8 +2711,7 @@ def run(
         if new:
             said.extend(new)
             goal = (
-                task
-                + "\n\nWHAT THE USER HAS SAID SINCE (it changes the task; newer "
+                task + "\n\nWHAT THE USER HAS SAID SINCE (it changes the task; newer "
                 "words win over older ones and over the task above):\n"
                 + "\n".join(f"- {words}" for words in said)
             )
@@ -3575,7 +3580,7 @@ def run(
             watch = bool(points and step.answer_s and pre_shot is not None)
             if outcome.ok and watch:
                 t_answer = time.monotonic()
-                hooks.progress("    waiting for the other side")
+                hooks.progress(ANSWER)
                 board = step.board
                 answered = eyes.wait_for_answer(
                     frame.monitor,
@@ -3613,9 +3618,11 @@ def run(
                         stop=stop,
                         max_s=SETTLE_SLOW_MAX_S if slow else SETTLE_MAX_S,
                         # A program being opened is not in front yet.
-                        window=None
-                        if step.action in ("open", "focus")
-                        else screenview.front_window_rect,
+                        window=(
+                            None
+                            if step.action in ("open", "focus")
+                            else screenview.front_window_rect
+                        ),
                     )
                 except Exception:
                     settled = None

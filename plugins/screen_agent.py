@@ -29,8 +29,10 @@ import threading
 import time
 from typing import Optional
 
+from core import panels
 from core import progress as conversation
 from core import stop, tool_gateway
+from plugins._screen_card import Card
 from memory.config_manager import get_assistant_name, get_plugin_config
 
 _NS = "screen_agent"
@@ -123,6 +125,13 @@ PLUGIN = {
                     "If the user said to go ahead without asking (to pay, send, "
                     "delete), keep that in the goal in their words; never add it "
                     "yourself."
+                ),
+            },
+            "title": {
+                "type": "STRING",
+                "description": (
+                    "The task in 2 to 5 words, in the user's own language: the "
+                    "heading of the small window that shows how it is going."
                 ),
             },
             "assistant": {
@@ -323,6 +332,7 @@ _state: dict = {
     "calls": 0,
     "paused": False,
     "news": [],
+    "card": None,
 }
 
 
@@ -378,6 +388,12 @@ def _announce(player, text: str) -> None:
         pass
 
 
+def _now(doing: str) -> None:
+    card = _state["card"]
+    if card is not None:
+        card.now(doing)
+
+
 def _panel(player, line: Optional[str] = None) -> None:
     with _lock:
         if line is not None:
@@ -387,8 +403,9 @@ def _panel(player, line: Optional[str] = None) -> None:
         if _state["calls"]:
             head += f"   {_state['calls']} request{'s' if _state['calls'] != 1 else ''}"
         body = "\n".join(_state["lines"])
-    if not player:
-        return
+        card = _state["card"]
+    if not player or card is not None:
+        return  # the small window shows the task (_screen_card)
     try:
         player.show_content("SCREEN AGENT", f"{head}\n\n{body}")
     except Exception:
@@ -585,6 +602,7 @@ def _await_approval(
     try:
         if not event.is_set():
             _panel(player, f"   ⏸️  waiting for you — {description}")
+            _now("question")
             _say(
                 player,
                 f"In one short sentence, tell the user what you are about to do "
@@ -700,13 +718,25 @@ def _worker(
         def spent() -> None:
             with _lock:
                 _state["calls"] += 1
+            _now("think")
+
+        def step(action: str):
+            _now(action)
+            return task.step(action)
+
+        waits = {loop.PAUSED: "paused", loop.PERSON: "person", loop.ANSWER: "answer"}
 
         last_action = {"name": ""}
 
         def progress(line: str) -> None:
+            if line in waits:
+                _now(waits[line])
             if line.startswith("["):
                 with _lock:
                     _state["step"] += 1
+                    card = _state["card"]
+                if card is not None:
+                    card.step()
                 doing = re.sub(r"^\[[^\]]*\]\s*", "", line)[:160]
                 if narrate:
                     _announce(player, doing)
@@ -737,7 +767,7 @@ def _worker(
             say=lambda text: _announce(player, text),
             open_app=_make_open_app(player),
             spent=spent,
-            step=task.step,
+            step=step,
         )
 
         screenview.forget_slow_windows()
@@ -767,7 +797,12 @@ def _worker(
         _report(player, result)
     except Exception as e:
         print(f"[ScreenAgent] {type(e).__name__}: {e}")
-        _finish(player, f"Tell the user the screen task could not run: {e}", f"❌ {e}")
+        _finish(
+            player,
+            f"Tell the user the screen task could not run: {e}",
+            f"❌ {e}",
+            "failed",
+        )
     finally:
         try:
             from core import screenact
@@ -817,6 +852,7 @@ def _report(player, result) -> None:
             player,
             f"Tell the user the task on screen is finished: {result.message}",
             f"✅ Done — {tail}",
+            "done",
         )
     if result.status == NEED_USER:
         return _finish(
@@ -825,9 +861,10 @@ def _report(player, result) -> None:
             f"{result.message}. Ask them to do it and then tell you "
             f"to carry on.",
             f"🙋 {result.message}",
+            "you",
         )
     if result.status == STOPPED:
-        return _finish(player, STOPPED_MSG, f"⏹️  {result.message}")
+        return _finish(player, STOPPED_MSG, f"⏹️  {result.message}", "stopped")
 
     # NEVER END BY ASKING THEM TO DO IT
     #     The assistant has the screen, the keyboard and the mouse; anything it
@@ -847,10 +884,11 @@ def _report(player, result) -> None:
         f"without claiming any part of it worked that you did not "
         f"see: {result.message}. {no_delegating}",
         f"❌ {result.message}  ({tail})",
+        "failed",
     )
 
 
-def _finish(player, spoken: str, line: str) -> None:
+def _finish(player, spoken: str, line: str, how: str) -> None:
     if _sensors is not None:
         try:
             _sensors.stop("screen_agent")
@@ -860,6 +898,8 @@ def _finish(player, spoken: str, line: str) -> None:
     _busy(player, "")
     _log(player, f"{get_assistant_name()}: {line.splitlines()[0]}")
     _panel(player, line)
+    if _state["card"] is not None:
+        _state["card"].end(how)
     _say(player, spoken)
     with _lock:
         _state["running"] = False
@@ -1092,12 +1132,16 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "calls": 0,
                 "paused": False,
                 "news": [],
+                "card": None,
                 "phone_chat": _phone_chat(),
             }
         )
 
+    title = " ".join(str(params.get("title") or "").split())[:80]
+    if panels.can_show(player):
+        _state["card"] = Card(player, title)
     _panel(player, "👀 Looking at the screen...")
-    _log(player, f"{get_assistant_name()}: Working on the screen — {goal}")
+    _log(player, f"{get_assistant_name()}: Working on the screen — {title or goal}")
 
     # The list of installed programs takes a couple of seconds to read the
     # first time; read it now, while the first look is being decided, so an
@@ -1127,6 +1171,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             player,
             f"Tell the user the screen task could not start: {e}",
             f"❌ Could not start screen agent: {e}",
+            "failed",
         )
         return f"Could not start screen agent: {type(e).__name__}: {e}"
 
