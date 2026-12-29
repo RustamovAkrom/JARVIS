@@ -555,6 +555,37 @@ _MAC_APP_NAMES: dict[str, str] = {
 _WIN_EXE_HINTS: dict[str, str] = {"chrome": "chrome", "edge": "msedge"}
 
 
+def _youtube_video(query: str, number=None) -> tuple[str, str]:
+    """(address, title) of the video YouTube finds first, or of the n-th one.
+    ("", why not) when there is none."""
+    query = " ".join(str(query or "").split())
+    if not query:
+        return "", "nothing to search for was given"
+    try:
+        nth = min(10, max(1, int(number or 1)))
+    except (TypeError, ValueError):
+        nth = 1
+    try:
+        import yt_dlp
+
+        only_names = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "extract_flat": True,
+            "socket_timeout": 10,
+        }
+        with yt_dlp.YoutubeDL(only_names) as ydl:
+            found = ydl.extract_info(f"ytsearch{nth}:{query}", download=False)
+    except Exception as exc:
+        return "", f"YouTube could not be searched: {type(exc).__name__}"
+    videos = [one for one in (found or {}).get("entries") or [] if one.get("id")]
+    if len(videos) < nth:
+        return "", "YouTube found no such video"
+    chosen = videos[nth - 1]
+    return f"https://www.youtube.com/watch?v={chosen['id']}", str(chosen["title"])
+
+
 def _open_native(url: str, browser_name: Optional[str]) -> str:
     """
     Opens the user's REAL browser normally — with their own profile,
@@ -1271,6 +1302,17 @@ def browser_control(
     # user had opened it themselves. A controlled window with about:blank never
     # opens here. The only exception: if an automation flow is already running,
     # navigation continues in that window (so multi-step tasks aren't split).
+    found = ""
+    if action == "play_youtube":
+        # In one step: on the screen this took 41 s (2026-12-29).
+        url, title = _youtube_video(params.get("query", ""), params.get("number"))
+        if not url:
+            result = outcome.failed("browser_control", title, action=action)
+            _log(player, action)
+            return result
+        params, action = {**params, "url": url}, "go_to"
+        found = f" | video: {title}"
+
     if action in ("go_to", "search", "new_tab"):
         if _registry.has(browser):
             sess = _registry.get(browser)
@@ -1300,7 +1342,7 @@ def browser_control(
                     action=action,
                 )
             _log(player, action)
-            return result
+            return result + found
 
         if action == "search":
             base = _SEARCH_ENGINES.get(
@@ -1314,7 +1356,7 @@ def browser_control(
         if nav_url and not result.startswith("status=failed"):
             _registry.note_native_url(_normalize_url(nav_url))
         _log(player, action)
-        return result
+        return result + found
 
     # ── Interactive actions (click/type/read…) ───────────────────────────────
     # These require a physically controllable browser; the automation window
@@ -1415,6 +1457,7 @@ def _log(player, text: str):
             "go_to",
             "search",
             "new_tab",
+            "play_youtube",
             "click",
             "type",
             "scroll",
@@ -1444,7 +1487,13 @@ TOOL = {
         "scroll, read the page, manage tabs, go back and forward. "
         "THIS TOOL OPENS THE BROWSER ITSELF. Never call open_app for the "
         "browser first - doing both launches it twice, the second copy on a "
-        "different profile with none of the user's sign-ins. 'Open Chrome and "
+        "different profile with none of the user's sign-ins. "
+        "To PLAY music or a video on YouTube in the browser ('put on lo-fi from "
+        "YouTube', 'the first one', 'another one'): 'play_youtube' with what to "
+        "look for, at once - it finds the video and starts it in one step. Never "
+        "the screen agent or a click for that. For 'the first one' after a "
+        "search give the same query, for another one the next number. "
+        "'Open Chrome and "
         "go to YouTube' is ONE call to this tool. "
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
@@ -1460,7 +1509,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all",
+                "description": "go_to | search | play_youtube | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all",
             },
             "browser": {
                 "type": "STRING",
@@ -1469,7 +1518,11 @@ TOOL = {
             "url": {"type": "STRING", "description": "URL for go_to / new_tab action"},
             "query": {
                 "type": "STRING",
-                "description": "Search query for search action",
+                "description": "What to look for, for search and play_youtube",
+            },
+            "number": {
+                "type": "INTEGER",
+                "description": "play_youtube: which of the videos found, from 1 (default)",
             },
             "engine": {
                 "type": "STRING",

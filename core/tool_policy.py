@@ -618,7 +618,7 @@ _LOW_RISK = {
 }
 _MEDIUM_RISK = {
     "browser_control": frozenset(
-        "go_to search scroll get_text get_url screenshot back forward reload "
+        "go_to search play_youtube scroll get_text get_url screenshot back forward reload "
         "new_tab switch list_browsers".split()
     ),
     "file_controller": frozenset(

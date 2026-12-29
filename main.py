@@ -1826,14 +1826,14 @@ class JarvisLive:
         # stated as a principle rather than a two-language lookup — the model
         # already knows the respectful register of whatever language it is in.
         _addr = (
-            f"ADDRESS: Always call the user '{_user_name}'."
-            if _user_name
-            else "ADDRESS: Address the user with the ordinary respectful form "
-            "for a superior in the language you are currently speaking — "
-            '"sir" in English, its everyday equivalent in any other '
-            "language. Never an archaic or aristocratic form, and never "
-            "the form from a different language than the one you are "
-            "speaking in this sentence."
+            (
+                f"ADDRESS: The user is called '{_user_name}'. Use the name now "
+                "and then, not in every reply. "
+                if _user_name
+                else "ADDRESS: Call the user nothing at all. "
+            )
+            + 'No title or form of respect in any language: no "sir", no "dear '
+            'user", nothing that means the same.'
         )
         _personality = str(_cfg.get("assistant_personality") or DEFAULT_PERSONALITY)
         _response_style = str(
@@ -1842,7 +1842,7 @@ class JarvisLive:
         _as_written = "Exactly as [VOICE] describes: warm, kind, clear."
         _personality_guidance = {
             "friendly": _as_written,
-            "professional": "[VOICE], but reserved like a brilliant butler: composed, formal, dry wit.",
+            "professional": "[VOICE], but reserved: composed, matter-of-fact, dry wit.",
             "technical": "[VOICE], with more engineering detail: causes, figures, trade-offs.",
             "minimal": "[VOICE], in as few words as will do; almost no humour.",
         }.get(_personality, _as_written)

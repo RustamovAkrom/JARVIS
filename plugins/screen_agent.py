@@ -82,7 +82,8 @@ PLUGIN = {
         "'send_message', not this. "
         "Not for anything another tool or feature does (inline or through "
         "use_feature), nor for a feature that is switched off. "
-        "Do NOT use it for: a question about what is on screen (use "
+        "Do NOT use it for: playing something from YouTube (use "
+        "'browser_control'), a question about what is on screen (use "
         "'screen_process'), a single keystroke or click (use "
         "'computer_control'), only launching a program (use 'open_app'), or "
         "only opening one web address (use 'browser_control'). "
@@ -216,7 +217,8 @@ if _product():
     # even one click or one key. Two tools for the same job made the model
     # pick the blind one (beta 2026-10-12).
     PLUGIN["description"] = PLUGIN["description"].replace(
-        "Do NOT use it for: a question about what is on screen (use "
+        "Do NOT use it for: playing something from YouTube (use "
+        "'browser_control'), a question about what is on screen (use "
         "'screen_process'), a single keystroke or click (use "
         "'computer_control'), only launching a program (use 'open_app'), or "
         "only opening one web address (use 'browser_control'). ",

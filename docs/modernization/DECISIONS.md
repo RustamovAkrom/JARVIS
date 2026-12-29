@@ -448,3 +448,12 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Decision.** Without a choice of the person Gemini 4 Live holds the conversation; a stored choice stays. When Google refuses it, the previous models take over as before.
 **The languages.** Without a hint both models took short Uzbek words for Hindi, Korean or Turkish, and set the volume to 80 or 50 instead of 30. The country, the language of the windows and the remembered language now give the likely languages: as `language_codes` of the transcription and as a sentence in the instructions. Only for countries in `core/language.py`; elsewhere, or with a remembered language it does not know, nothing is said, for a wrong hint is worse than none.
 **Limits.** Synthetic voices, no real room and no person's voice. In two of three tries Gemini 4 Live answered the video behind it once. Once it said it would stop the music and called no tool. In noise it sometimes misheard a command.
+
+## ADR-055: Plain speech, one answer for a quick action, and YouTube in one step. Accepted
+
+**Question.** The owner tried JARVIS with their voice: "hurmatli foydalanuvchi" in every sentence, the same thing said before and after an action, and 41 s to look for lo-fi music on YouTube.
+**Speech.** No title or form of respect in any language; a stored name is used now and then. This replaces the address "as for a superior". "Professional" stays as reserved, without the butler.
+**One answer.** A quick action is done first and told once. Only what takes long (a search, a file, a task on the screen) is announced. This replaces the rule that every action is announced.
+**YouTube.** `browser_control` has `play_youtube`: it asks for the names of the videos only (about 2 s) and opens the chosen one in the person's own browser. `number` gives "the first one" or "another one". It needs the same permission as opening a page.
+**Measured** with the real models and imitated tools: 11 commands in three languages, no titles, no action told twice by Gemini 4 Live, `play_youtube` chosen each time something was to be played.
+**Limits.** The order can differ from the page that is open. The screen agent itself is as fast as before: 3.7 to 4.8 s for a decision in the owner's trial.
