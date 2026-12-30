@@ -196,7 +196,8 @@ def test_open_socket_stops_accepting_commands_when_its_token_expires(dashboard, 
     trust = ssl._create_unverified_context()
     with _client(dashboard) as client:
         token = _login(client, dashboard)["Authorization"].removeprefix("Bearer ")
-    url = f"wss://127.0.0.1:{server.SECURE_PORT}/ws?token={token}"
+    # Use the interface actually selected by the dashboard on this platform.
+    url = f"wss://{dashboard._ip}:{server.SECURE_PORT}/ws?token={token}"
     with connect(url, ssl=trust, proxy=None) as socket_:
         dashboard._tokens[token] -= server._TOKEN_TTL_SECONDS + 1
         socket_.send(json.dumps({"type": "command", "text": "open calculator"}))
