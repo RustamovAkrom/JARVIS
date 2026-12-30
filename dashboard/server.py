@@ -702,6 +702,13 @@ def _local_ip() -> str:
     return "127.0.0.1"
 
 
+def _bind_host(ip: str) -> str:
+    """Bind loopback fallback to all interfaces, retaining TLS and token auth."""
+    # macOS may select a LAN address for the dashboard. If discovery falls back
+    # to loopback, wildcard binding keeps local clients reachable consistently.
+    return "0.0.0.0" if ip == "127.0.0.1" else ip
+
+
 def _cert_is_current(path: Path) -> bool:
     """Is the certificate in date and made for this computer's address?
 
@@ -1555,7 +1562,7 @@ class DashboardServer:
                 location += "?" + query
             return RedirectResponse(location, status_code=307)
 
-        cfg = uvicorn.Config(bounce, host=self._ip, port=PORT, log_level="warning")
+        cfg = uvicorn.Config(bounce, host=_bind_host(self._ip), port=PORT, log_level="warning")
         print(
             f"[Dashboard] Type by hand:  {self._ip}:{PORT}  "
             f"(sends you to the secure page)"
@@ -1643,7 +1650,7 @@ class DashboardServer:
 
         server = uvicorn.Server(
             uvicorn.Config(
-                self.app, host=self._ip, port=port, log_level="warning", **tls
+                self.app, host=_bind_host(self._ip), port=port, log_level="warning", **tls
             )
         )
         self._server = server
