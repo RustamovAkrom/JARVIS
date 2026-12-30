@@ -335,3 +335,145 @@ The user chose both from moving samples ("Стекло и «Капля»").
 **Skills.** Text only. A copied folder may hold programs; they are never started.
 **Removed.** Nine plugins; `docs/plugins.md` names what replaces each. Three things have no replacement: counting push-ups, counting drunk water, and the posture check by camera. Their stored data is left in the profile.
 **Limits.** The sign-in of the nine apps in the browser was not tried with real accounts.
+
+## ADR-042: The wake word runs on what is already there, and hears the person's own words. Accepted
+
+**Question.** People reported that the wake word does not work. The package `openwakeword` was never in the installer, and its model knows only "Hey Jarvis" in English: a Russian "Джарвис" scores 0.00.
+**Models.** `core/wake_word.py` runs the three models of openWakeWord itself on onnxruntime, about 40 lines instead of a package with scipy and scikit-learn. They are fetched from its release and checked against fixed SHA-256 sums. The model of the word may not be used commercially (CC BY-NC-SA 4.0), so it is not shipped with this program.
+**Own words.** Three recordings become rows of numbers; what is heard is compared with them, faster or slower. Measured with two synthetic voices: the same words were up to 0.087 away, other words of the same voice 0.099 and more; five minutes of other speech woke it not once; the limit is 0.095 to 0.11. No sound is kept, and the numbers stay in the profile (`wake_word/own_words.npz`).
+**Settings.** `wake_words` and `wake_sleep_seconds` are new and optional; older versions ignore them.
+**Limits.** Not tried with real people and rooms. Anybody who says the words wakes JARVIS: it is no protection.
+
+## ADR-043: The screen agent does several safe actions from one request. Accepted
+
+**Reopens.** A part of ADR-017, which ADR-020 had set aside; the owner asked for it on 2026-12-28 after a measurement. The agent and its loop stay the same.
+**Decision.** The model may send more actions along (`then`, at most six): typing into a field without Enter, setting a slider, clicking a checkbox or a radio button, each named by the id of a control the system lists. Everything else, buttons, links and keys above all, is decided from a new look at the screen.
+**Checks.** Each action is aimed again in a new list of controls and goes through every check of a single action: permission, secrets, card numbers, programs of the administrator. The rest is dropped, and the model told which, when the window changed or moved, the control is gone or not certain, the text could not be read back, a box did not change, or the screen is still moving.
+**The end.** With `finishes` the independent check of the screen follows at once. Only its clear yes ends the task; after a no the model has to say itself when it is done.
+**Step by step as before** when every step is asked about, and when the person wants to be shown how.
+
+## ADR-044: A person can speak over JARVIS, and change what he is doing. Accepted
+
+**Question.** The microphone was closed while JARVIS spoke. `core/echo.py`, written to tell his voice from a person's, was never switched on; measured now, on loudspeakers it noticed none of ten phrases (B99). It is removed.
+**Hearing.** `core/barge_in.py` subtracts what is being played, as programs for calls do, and asks the voice detector that comes with faster-whisper whether a voice is left. It runs on the computer, about 1 to 2 ms for 32 ms of sound, and knows no words, so the language does not matter. No new package.
+**Two steps.** After 160 ms of a voice the sound is held. If the voice goes on, or it clearly was one short word, the answer is cut and the person's words go to the model from their beginning. If it was the echo of a volume just changed, he goes on where he was.
+**Meaning.** What the words are for, the model decides: a new wish, a correction, or only "go on". There are no lists of words.
+**The screen agent** takes changes while it works (`change`, `pause`, `resume`). What was decided before the change is dropped, and an open question is withdrawn: nothing said by voice counts as a yes. Only the place that began a task, the computer or the phone, can change it. When the person uses the mouse or keyboard, it waits until they have been still for 2.5 s and looks again.
+**Settings.** "Interrupt by voice", on from the start; `talk_over` is new and optional, older versions ignore it. When the microphone is muted, or push to talk is not held, nobody is heard.
+**Limits.** Measured with synthetic voices in simulated rooms, not with a real microphone, speakers or person. The first second of an answer cannot be cut by voice. Somebody else in the room, a television, or singing from another program on this computer stops him as well. Whether the model really goes on after "go on" was not tried. Keys are noticed on Windows only, the mouse everywhere.
+
+## ADR-045: The panel at the upper edge, a longer first setup, and a kinder JARVIS. Accepted
+
+**Question.** The owner asked on 2026-12-28 for the orb in the middle of the panel, the panel at the upper edge of the desktop until it is moved, a setup that also asks for microphone, voice and abilities, first steps after it, short answers and a likeable character. The content of another assistant's setup was the example, not its look.
+**Panel.** One row: the orb, the field with the paperclip and the button to send in it, then the microphone, stop, more and fold. (First the orb stood in the middle above the field; the owner found this lower on the same day.) The empty field says what JARVIS is doing. It hangs from the upper edge without a gap. The place has a new name (`panel`), so everybody gets it once; the old place meant the middle of the lower edge.
+**Setup.** IPC 1.16: `setup.shown` lists microphones, voices and skills; `setup.microphone` and `setup.voice` try them; `setup.finish` keeps them. All new fields of the command are optional. The window names no model: the core says which voices there are, and the window leaves the step out for models other than Gemini. A trial runs beside the rest and never holds up the end of the setup. The sound of the microphone is only measured.
+**Voice.** Hearing one is one request, made only when pressed, and kept until the setup ends, because the free plan is small.
+**Abilities.** Only plugins that need no account. All are ticked, as before; what is unticked is switched off.
+**Character.** `[VOICE]` is now warm, short and honest; this replaces the dry butler of ADR-031, who remains as "Professional". Defaults are "Friendly" and "Concise". What a person has chosen before stays. "Never agree only to please" and the rule about confirmations are part of the text.
+**Limits.** Not tried: a real voice of Gemini in the setup, and how the real model speaks with the new text.
+
+## ADR-046: Interrupting by voice is off until it is switched on. Accepted
+
+**Question.** The owner tried ADR-044 in a real room on 2026-12-28: JARVIS stopped again and again while he spoke. They asked for it to be made exact, or for the former behaviour.
+**Found.** A piece of sound of a single sample made the listener fail; the program took that for a broken speaker and opened it anew in the middle of an answer (B100). Most of the interruptions in the log came after such a failure, but not all, so this is not shown to be the only cause.
+**Decision.** `talk_over` is off unless it was switched on. The microphone is then closed while JARVIS speaks, as before ADR-044. The switch stays, and says that headphones are better. A failure of the listener no longer reaches the playback.
+**What is lost while it is off.** An answer is stopped with a click on the orb or the shortcut, not by voice. A screen task can still be changed by voice while JARVIS is silent.
+**To switch it on again for everybody** takes a measurement in real rooms; simulated ones were not enough.
+
+## ADR-047: JARVIS writes and points over all windows. Accepted
+
+**Question.** Asked to write "Salom" over all windows, the model opened the Holo Desk and wrote it there: it had no other tool. The owner asked for writing, outlines and pointers over everything.
+**Decision.** The tool `draw_on_screen` (write, outline, circle, underline, arrow, clear). The window draws in one layer over that screen; IPC 1.17 adds the event `screen.drawn`, which holds all that is drawn now.
+**It touches nothing.** Clicks and keys go through the layer to what is under it. It goes away by itself, 12 s unless told otherwise and never more than 10 minutes, with "clear", with "stop everything", and when JARVIS is locked. So it runs without a question.
+**Finding what is meant.** First in the list of controls of the program in front, on this computer; when JARVIS's own window is in front, of the one behind it. Only when it is not there, one picture of that screen goes to the model, with the permission that `screen_find` needs. What was not found is said, not guessed.
+**Limits.** Windows and the new window only: elsewhere a layer that lets clicks through is not written yet, and JARVIS says so. A drawing does not follow what it points at when that is scrolled or moved. Not tried: whether the real model always takes this tool, and its boxes on pictures.
+**Look (changed on the owner's request).** The first version wrote in large bold red letters. Now the words stand on a small light card with dark text, and lines are thin and white with a soft dark edge, after what OpenAI shows of Skydive. The model chooses one of three sizes by how much there is to read; a color only when it is asked for.
+
+## ADR-048: A whole move on a board is one action. Accepted
+
+**Question.** Playing chess in the browser, every click cost two requests (what to do, and a closer look at the target), a move took two clicks, and waiting for the opponent took another request. The owner's game was lost on time.
+**Decision.** The screen agent has the action `cells`: the edges of an even board, its columns and rows, and up to six cells to click in order. Their places are computed here, so there is no closer look. With `answer_s` the board alone is watched, on this computer, until the other side has moved; a clock beside it does not count.
+**Kept.** Every click still goes through the permission, the refusal of the own window and of administrator windows, the question before risky steps and "stop". Cells smaller than 16 units, a cell outside the board and a board partly covered by another window are refused whole: half a move is worse than none.
+**Limits.** How well it plays is up to the model; there is no chess engine. An answer that comes within 0.4 s of the own move is taken for a part of it, and then the waiting ends at `answer_s`. Measured on the real screen with an imitated model that takes 4.2 s for a picture, as the real one did in the owner's game: three moves of three right, twice, about 7 s and one request for each, with an opponent who needs 1.2 s. In that game one click alone took 9 to 12 s and two requests.
+
+## ADR-049: The panel is an agent or a chat. Accepted
+
+**Question.** Every answer stood under the panel until it was hidden by hand. Long answers made the panel cover the work, though JARVIS had already said them aloud. The owner asked for two modes.
+**Decision.** *Agent*, the first one: the orb, the line and the buttons, whatever is said; not even the folded ball opens for an answer. *Chat*: the conversation between the buttons and the line, as high as what was said up to a limit and the screen, then scrolled, with the last 40 lines. One button turns between them and the choice is kept with the window places.
+**What the agent still shows.** Questions that need approval, failures, refusals, a missing setup, and how an approved action went, for nothing may fail silently. All but the question are at most 96 units high. An answer that was not spoken marks the button of the chat, because nobody would have heard it.
+**Kept.** All of the conversation stays in the records window. While JARVIS is locked the chat shows nothing. A refusal stays beside the model's own account of it.
+**Limits.** The width is fixed and cannot be pulled. The modes are a matter of the window: the core knows nothing of them, so JARVIS cannot be told by voice to change them.
+
+## ADR-050: Tools run beside the receiving loop. Accepted
+
+**Question.** The loop that receives from the model waited for each tool. Until a long one had ended nothing else from the server was looked at, so "stop everything" said by voice came too late.
+**Decision.** The calls of one message run in a task of their own, one after another and after those of earlier messages. The loop goes on listening. A failure in a tool's answer still ends the session, as before.
+**Kept.** An end of the turn that arrives while a tool works does not end a stop: what the tool brings afterwards is not spoken. Calls the server has withdrawn are not begun and not answered.
+**Limits.** A tool that is already running on its thread is not killed; those that can be stopped register with `core/stop`. Checked with an imitated server; whether the real one sends words during a call of every model is not measured.
+
+## ADR-051: The face shows what happens, and costs no request. Accepted
+
+**Question.** The owner asked for livelier details: his own voice as a rhythm in the line to type in, a sleeper who wakes at the wake word, and a character whose movements fit the request and the answer of the model.
+**Decision.** Three things from the core, IPC 1.18. `voice` is JARVIS's own loudness in steps of 20 ms with the moment it will be heard. `doing` is the kind of work, from the name of the running tool. `felt` is a mood, from the words of the person and of the model, read by a list of word beginnings in English, Russian and Uzbek while they are said (`core/expression.py`). The window draws them: the bars of the person run towards the orb, those of JARVIS out of it.
+**Why not ask the model for the mood.** A tool or a second request would cost quota of the free plan and time before every answer.
+**Honesty.** The wave stands for a microphone that is listened to: not while asleep, muted, without the key to talk held, or while JARVIS speaks. Steady noise of a room is not a voice.
+**Cost.** At rest nothing is drawn, as before. A sleeper breathes in 15 pictures a second, and none are drawn while the window is off the screen. With reduced motion nothing of this moves.
+**Limits.** The mood comes from words, not from understanding: irony is missed. Nothing may be decided from it.
+
+## ADR-052: Any combination of ears, model and voice, and faults that explain themselves. Accepted
+
+**Question.** The owner wants every part chosen on its own, from the internet or on the computer, in any mix. Where a part fails, JARVIS has to say where and what to do, in the language of the interface, without asking a model.
+**Decision.** The two profiles stay. "My own combination" (online) takes everything, also a model of this computer; "Everything on this computer" (offline) only what is local. Gemini can be the text model of a combination: it uses the key of Gemini Live, which is lent to Google's address only and never copied. `core/faults.py` knows the usual troubles and has fixed sentences for them. The log gets the part, the service, the kind of the error and the lines of code, without keys.
+**When it is said.** At the start, before the first question (the list of models is asked for, which costs nothing), and when a part fails. The same trouble is told at most once a minute, because noise in a room would repeat it.
+**Privacy.** Whoever is heard on this computer does not end up with the microphone streamed to Gemini Live because another part failed. JARVIS then waits and says what to change. Before, only the offline profile had this.
+**A model for the computer.** `core/local_models.py` reads memory, cores and an NVIDIA card and proposes one of five sizes of qwen3.5. Below 4b tools are often called wrongly, so a card that is a little too small still gets 4b. The person installs Ollama; JARVIS downloads a model after a question. It then makes `jarvis-…` from it with a context of 16384: Ollama gives 4096 on most computers, its OpenAI address cannot ask for more, and the beginning of the request would be lost. That copy takes no space.
+**Limits.** Checked with an imitated Ollama only; the speed of the proposed model on a real computer is not measured. AMD and Intel cards count as none. There is no good Uzbek voice that works without internet.
+**tinyasr.** Tried on 24 commands spoken by three voices of the computer, not by people. Wrong words in Russian: 7.9 % against 34.1 % (Whisper base) and 17.5 % (small); English 13.0 %, 10.4 % and 9.1 %. Numbers written as digits count as wrong for all three. Time for one sentence: 0.11 s built for the computer, 0.29 s as WebAssembly, 0.53 s and 1.77 s with Whisper. Uzbek could not be tried: there was no Uzbek voice. Its licence is GPL-3.0, so it would run as a separate process, downloaded by the person from its authors.
+
+## ADR-053: Gemini 4 Live can be chosen, and a long task is told of. Accepted as a trial
+
+**Question.** The owner wants what OpenAI's `gpt-live-1.2` and open-sky show: a voice that goes on while the work is done beside it. They have no money for it, and a ChatGPT Go plan contains no API. `gemini-4-live` is free with the key they have, speaks the protocol JARVIS uses, and Google sets no daily limit for it on the free plan (read 2026-12-29).
+**Decision.** "Model of Gemini Live" in the settings: Standard (`gemini-3.1-flash-live-preview`, as before) or Gemini 4 Live. When Google refuses the chosen one, the standard ones take over. A change starts the conversation with the model anew, for one model cannot resume what another remembers.
+**What it does beside the conversation.** This model waits for no tool unless told to. Each declaration therefore says it: only `web_search`, `file_processor` and tools that declare it themselves run beside; the others are waited for, because their answers are what the model speaks from. Each such call has a task of its own. What it brings after "stop everything" is handed over silently.
+**A task on the screen.** The agent already had a thread of its own, but was silent between its start and its end. It now reports each step to `core/progress.py`. The model gets it as a note that asks for no answer, at most every 3 s and only while nobody speaks. After 20 s of silence it is asked for one short sentence. The words come from the screen, so they are marked as data and count as something from outside (`core/trust.py`).
+**For every model.** A result of a plugin waits up to 10 s for the sentence JARVIS is saying, and no longer cuts it off.
+**Not chosen.** `gemini-live-1`: 20 requests a day on the free plan. `gemini-live-duplex-1`: 5 a day, best in English, another protocol.
+**Tried with the real model** (2026-12-29, the owner's free key, about 30 short questions in Uzbek, imitated tools and steps of the screen): it connected, answered in Uzbek, answered a sum while a search ran and gave the result afterwards, knew the step of the task when asked and told of it once by itself. Figures are in PERFORMANCE_REPORT.md. After one of seven refused tools it said nothing about the refusal.
+**Limits.** Not tried: a person's voice in a room, interrupting it, the real tools and screen, a long conversation. How its Uzbek sounds is for the owner to judge. Thinking is not passed to it. Side questions and the chat takeover stay with the standard model. The mouse is not faster than before.
+
+## ADR-054: Gemini 4 Live is the default, and the model is told which languages the person speaks. Accepted
+
+**Question.** ADR-053 left the choice to a trial. The owner asked for the trial to be made and for the better one to become the default.
+**Measured** with the real service, 12 spoken commands in Uzbek in two synthetic voices, imitated tools (PERFORMANCE_REPORT.md). In quiet both did what was asked, Gemini 4 Live sooner. With a video talking behind, Gemini 4 Live did 12 and 9 of 12, the previous model 4 of 12. After a cut connection both still knew the conversation. Gemini 4 Live told of 7 of 7 refused tools.
+**Decision.** Without a choice of the person Gemini 4 Live holds the conversation; a stored choice stays. When Google refuses it, the previous models take over as before.
+**The languages.** Without a hint both models took short Uzbek words for Hindi, Korean or Turkish, and set the volume to 80 or 50 instead of 30. The country, the language of the windows and the remembered language now give the likely languages: as `language_codes` of the transcription and as a sentence in the instructions. Only for countries in `core/language.py`; elsewhere, or with a remembered language it does not know, nothing is said, for a wrong hint is worse than none.
+**Limits.** Synthetic voices, no real room and no person's voice. In two of three tries Gemini 4 Live answered the video behind it once. Once it said it would stop the music and called no tool. In noise it sometimes misheard a command.
+
+## ADR-055: Plain speech, one answer for a quick action, and YouTube in one step. Accepted
+
+**Question.** The owner tried JARVIS with their voice: "hurmatli foydalanuvchi" in every sentence, the same thing said before and after an action, and 41 s to look for lo-fi music on YouTube.
+**Speech.** No title or form of respect in any language; a stored name is used now and then. This replaces the address "as for a superior". "Professional" stays as reserved, without the butler.
+**One answer.** A quick action is done first and told once. Only what takes long (a search, a file, a task on the screen) is announced. This replaces the rule that every action is announced.
+**YouTube.** `browser_control` has `play_youtube`: it asks for the names of the videos only (about 2 s) and opens the chosen one in the person's own browser. `number` gives "the first one" or "another one". It needs the same permission as opening a page.
+**Measured** with the real models and imitated tools: 11 commands in three languages, no titles, no action told twice by Gemini 4 Live, `play_youtube` chosen each time something was to be played.
+**Limits.** The order can differ from the page that is open. The screen agent itself is as fast as before: 3.7 to 4.8 s for a decision in the owner's trial.
+
+## ADR-056: The screen agent decides over an open Live session. Accepted
+
+**Question.** One step on the screen took 3.7 to 4.8 s for the decision alone (the owner's trial of 2026-12-29).
+**Found.** The default model, `gemini-3.5-flash`, was overloaded or answered after many seconds, and a free key soon meets its limit for ordinary requests. The long answer (observation, plan, reasons) costs time as well.
+**Decision.** The step is decided by `gemini-3.1-flash-live-preview` in a session that is open before the question comes (`plugins/_screen_live.py`). It gets the same picture, list of controls and rules, and answers with one call of a tool instead of a long text. Each question has a session of its own. When something went wrong, when no answer comes within 6 s, and for the last check, the careful model with thinking is asked as before. After two failures in a row the task goes on the old way.
+**Setting.** "Model" of the screen agent has "quick" and that is the default. A model somebody chose stays, and so does another provider put first.
+**Safety.** The quick way once called "Empty trash" safe. So every press that it calls safe (button, menu item, link, Enter, Delete) is read once more by a light model, which can only raise a doubt. Whether the task allows a step is still decided by the careful model alone: the light one took "order the cable" for a permission to pay. No answer counts as a doubt.
+**Not taken.** The list of controls without the picture was faster (0.7 s) but wrong where the page says more than its controls. `gemini-4-live` was slower here (1.9 s) and often spoke instead of answering.
+**Limits.** Measured on made-up screens, not yet on the owner's. Reading the screen, waiting for it to settle and the final check are as slow as before.
+
+## ADR-057: Asking only about what is dangerous, until the person changes it. Accepted
+
+**Question.** The owner speaks to JARVIS instead of using their hands, and had to press a button for ordinary work: "ask only for very dangerous things; when the settings say Ask first, show the panel".
+**Decision.** The third choice of "Computer control" is now "Ask only about what is dangerous" and lasts until it is changed; 5 to 60 minutes can still be picked. "Ask first" is as before and stays the choice of everybody who has not changed it. JARVIS cannot change it himself.
+**Still asked, also then:** deleting, sending, payments, running or writing code, restart, shutdown and Wi-Fi, foreign plugins, keys and clicks in terminals, password managers and system tools, Shift+Delete, the Run window (also by Win+R and Win+X), text that looks like a command in the Start search or a folder window, Enter in a messenger or mail program, and clicks described with words such as pay, send or delete, in English, Russian and Uzbek, in the browser as well and there with "Ask first" too. The screen agent asks before each of its steps that pay or cannot be undone.
+**No longer asked then:** closing programs (each asks itself about unsaved work, nothing is killed) and sorting the desktop (undone with a word).
+**Limits.** From a phone this choice counts as "Ask first": through Telegram, the cloud and the page in the local network. A request stays the phone's until somebody says or types something at the computer, however long the work takes. The screen agent is asked about before it starts for a phone too. Tasks that work alone in the background need the choice with a set time. The choice with a set time asks before closing, as the setup promises.
+**After the button.** What came of it is always told to the conversation. The same question is not put twice while it waits.
+**Changes** the hour that ADR and settings gave "On" as the longest time, by the owner's word of 2026-12-29. "Allow until I lock or quit" for one tool keeps its hour.

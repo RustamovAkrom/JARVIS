@@ -75,10 +75,12 @@ def authorize_task_tool(name: str, args: dict | None = None) -> Decision:
 
     if access.get("mode") != "agent":
         return Decision(False, "Computer control is Off in the JARVIS settings.")
-    if access.get("access_level") != "full":
+    # On without an end is for a person who is there; a task works alone.
+    if access.get("access_level") != "full" or access.get("always"):
         return Decision(
             False,
-            "A background task may do this only while computer control is On.",
+            "A background task may do this only while computer control is On for a "
+            "set time.",
         )
     missing = [cap for cap in required if not bool(grants.get(cap, False))]
     if missing:

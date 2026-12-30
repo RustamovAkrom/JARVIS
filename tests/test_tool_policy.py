@@ -216,9 +216,14 @@ def test_user_plugin_always_asks_and_cannot_borrow_a_shipped_name(settings):
         assert "text: hello" in decision.detail
 
 
-def test_nothing_drives_the_mouse_while_a_person_is_being_asked(settings, gate):
+def test_nothing_drives_the_mouse_while_a_person_is_being_asked(
+    settings, gate, monkeypatch
+):
     from core.computer_permissions import QUESTION_WAITING, computer_use_refusal
+    from core.system import target
 
+    # Not a terminal, wherever the tests are run: a click there is asked about.
+    monkeypatch.setattr(target, "program_at", lambda *_: "notepad.exe")
     settings.access["access_level"] = "full"
     click = {"action": "click", "x": 1, "y": 1}
     assert evaluate("computer_control", click).outcome == ALLOW
@@ -249,9 +254,11 @@ def test_log_line_never_contains_argument_values():
 
 
 @pytest.fixture
-def jarvis(settings, gate):
+def jarvis(settings, gate, monkeypatch):
     import main
 
+    monkeypatch.setattr(main.JarvisLive, "answering", False)
+    monkeypatch.setattr(main.JarvisLive, "last_user_speech", 0.0)
     ran, spoken = [], []
 
     class Registry:

@@ -8577,6 +8577,7 @@ class MainWindow(QMainWindow):
         self.on_connected_apps_changed = None  # callable: () -> None
         self.on_wake_toggle = None  # callable: (enable: bool) -> str, set by JarvisLive
         self.on_wake_threshold_changed = None  # callable: (threshold: float) -> float
+        self.on_wake_settings_changed = None  # callable: () -> None
         self.on_presence_settings_changed = None  # callable: (settings: dict) -> None
         self.on_wake_manual = None  # callable: () -> None — manual sleep/wake
         self.on_push_to_talk = None  # callable: (enable: bool) -> str scope
@@ -9734,11 +9735,11 @@ class MainWindow(QMainWindow):
         camera = None
         try:
             import cv2
-            from core.cameras import Camera
+            from core.cameras import Camera, chosen
 
             # Every webcam consumer leases the same managed capture. This
             # prevents the HUD preview from racing Gesture Control or vision.
-            camera = Camera()
+            camera = Camera(chosen())
             if not camera.open():
                 print(
                     f"[Camera] Stream unavailable: {camera.last_error or 'camera could not be opened'}"
@@ -9746,8 +9747,9 @@ class MainWindow(QMainWindow):
                 return
 
             while not self._cam_stop.is_set():
-                frame = camera.read(timeout=0.1)
+                frame = camera.read()
                 if frame is None:
+                    self._cam_stop.wait(0.1)
                     continue
                 ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
                 if ok:
@@ -13137,8 +13139,8 @@ class MainWindow(QMainWindow):
             user_name=config.get("user_name", "") or "",
             voice=config.get("voice_name", DEFAULT_VOICE) or DEFAULT_VOICE,
             voices=AVAILABLE_VOICES,
-            personality=config.get("assistant_personality", "professional"),
-            response_style=config.get("assistant_response_style", "balanced"),
+            personality=config.get("assistant_personality", "friendly"),
+            response_style=config.get("assistant_response_style", "concise"),
             custom_instructions=config.get("assistant_custom_instructions", ""),
             apply_changes=self._apply_identity_settings,
         )
@@ -14006,7 +14008,7 @@ class MainWindow(QMainWindow):
         if combo is not None:
             combo.setCurrentIndex(max(0, combo.findData(choice)))
             note = ""
-            if choice == "on":
+            if choice == "on" and not control["always"]:
                 note = self._tr(
                     "On for about {minutes} more minutes. Ctrl+Alt+F9 stops everything.",
                     minutes=max(1, round(control["remaining_seconds"] / 60)),
@@ -14511,8 +14513,8 @@ class MainWindow(QMainWindow):
         assistant_name: str,
         user_name: str,
         voice: str,
-        personality: str = "professional",
-        response_style: str = "balanced",
+        personality: str = "friendly",
+        response_style: str = "concise",
         custom_instructions: str = "",
     ) -> bool:
         from memory.config_manager import get_ui_opacity
@@ -16246,7 +16248,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
             "on": "JARVIS does not ask for the mouse and keyboard for a while.",
             "plan": "Prepare steps without running tools.",
         }[choice]
-        if control["choice"] == "on":  # show it when the time is over
+        if control["remaining_seconds"]:  # show it when the time is over
             QTimer.singleShot(
                 (control["remaining_seconds"] + 1) * 1000, self._computer_control_over
             )
@@ -17763,7 +17765,7 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
     def _toggle_wake_word(self):
         st = self._wake_state()
         if not st["ready"]:
-            # First time: download openwakeword + model in a worker thread.
+            # First time: download the models in a worker thread.
             self._wake_btn.setText("⬇  DOWNLOADING… (one-time)")
             self._wake_btn.setEnabled(False)
 
@@ -17790,7 +17792,8 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
         # Already downloaded → just flip enabled/disabled through JarvisLive.
         if self.on_wake_toggle:
             try:
-                self.on_wake_toggle(not st["enabled"])
+                if self.on_wake_toggle(not st["enabled"]) == "failed":
+                    self._log_sig.emit("SYS: The wake word could not be started.")
             except Exception:
                 pass
         self._refresh_wake_btns()
@@ -17915,18 +17918,18 @@ new QWebChannel(qt.webChannelTransport,channel=>{const bridge=channel.objects.br
                 }
                 allowed_styles = {"concise", "balanced", "detailed"}
                 personality = str(
-                    identity_preferences.get("assistant_personality", "professional")
+                    identity_preferences.get("assistant_personality", "friendly")
                 )
                 response_style = str(
-                    identity_preferences.get("assistant_response_style", "balanced")
+                    identity_preferences.get("assistant_response_style", "concise")
                 )
                 data["assistant_personality"] = (
                     personality
                     if personality in allowed_personalities
-                    else "professional"
+                    else "friendly"
                 )
                 data["assistant_response_style"] = (
-                    response_style if response_style in allowed_styles else "balanced"
+                    response_style if response_style in allowed_styles else "concise"
                 )
                 data["assistant_custom_instructions"] = str(
                     identity_preferences.get("assistant_custom_instructions", "")
@@ -20078,6 +20081,14 @@ class JarvisUI:
         self._win.on_wake_threshold_changed = cb
 
     @property
+    def on_wake_settings_changed(self):
+        return self._win.on_wake_settings_changed
+
+    @on_wake_settings_changed.setter
+    def on_wake_settings_changed(self, cb):
+        self._win.on_wake_settings_changed = cb
+
+    @property
     def on_wake_manual(self):
         return self._win.on_wake_manual
 
@@ -20093,7 +20104,7 @@ class JarvisUI:
     def wake_get_state(self, cb):
         self._win.wake_get_state = cb
 
-    def set_audio_level(self, level: float) -> None:
+    def set_audio_level(self, level: float, *, taken: bool = True) -> None:
         """Thread-safe: feed a 0.0–1.0 live audio level to the HUD waveform.
         Called from the audio threads; a plain float store is atomic under the
         GIL, so no signal/lock is needed for this cosmetic value."""
@@ -20101,6 +20112,9 @@ class JarvisUI:
             self._win.hud.set_audio_level(level)
         except Exception:
             pass
+
+    def overhear(self, role: str, words: str) -> None:
+        """This face follows the sound only."""
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""

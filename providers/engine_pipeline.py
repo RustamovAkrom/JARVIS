@@ -51,11 +51,11 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any
 
+from core import faults
 from core.i18n import t
 
 from . import schema
 from .base import DEFAULT_CAPS, FunctionCall, Msg
-from .llm_openai import _unpaid
 
 # How much conversation to carry. Gemini Live compresses its own context with a
 # sliding window server-side; a stateless chat API has no such thing, so the
@@ -106,6 +106,15 @@ _VAD_ABSOLUTE_MIN = 0.006  # ...and never below this, so a silent room's own
 # wandering, which is not harmful but is not converging either, so it is capped
 # and told to answer with what it has.
 _MAX_TOOL_ROUNDS = 4
+
+# The same trouble is explained once in this many seconds. Noise in the room
+# would otherwise have it repeated with every sound; the log has every one.
+_SAY_AGAIN = 60.0
+_PARTS = {
+    "the language model": "llm",
+    "speech recognition": "stt",
+    "the voice": "tts",
+}
 
 
 class PipelineEngine:
@@ -177,6 +186,7 @@ class PipelineEngine:
         # or the second result arrives with no call to attach to and several
         # servers reject the whole request for it.
         self._awaiting: dict[str, str] = {}
+        self._held: list[dict] = []  # said while an answer was being made
         # What has already been run this turn: signature -> the result the tool
         # gave. Cleared when the user speaks again.
         self._done_calls: dict[str, str] = {}
@@ -197,6 +207,7 @@ class PipelineEngine:
         self._vad_started = False
         # Per-turn stage timings, printed to the console when the turn ends.
         self._timing: dict = {}
+        self._explained: dict[tuple[str, str], float] = {}
 
     # ── configuration ────────────────────────────────────────────────────────
     def _read_config(self, config) -> None:
@@ -371,7 +382,10 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
-        self._history.append({"role": "user", "content": content})
+        # Written before the answer that is being made, it would look answered
+        # already, and the request would be lost.
+        place = self._held if self.busy else self._history
+        place.append({"role": "user", "content": content})
         self._done_calls.clear()
         self._rounds = 0
         self._queue_generation()
@@ -434,13 +448,37 @@ class PipelineEngine:
         """
         # Both ends, concurrently: the speech model and the voice each have a
         # one-off cost, and they do not need each other.
-        jobs = []
-        for part in (self._stt, self._tts):
+        jobs = {"the language model": self._look_for_model()}
+        for what, part in (("speech recognition", self._stt), ("the voice", self._tts)):
             warm = getattr(part, "warmup", None)
             if warm is not None:
-                jobs.append(warm(self._log))
-        if jobs:
-            await asyncio.gather(*jobs, return_exceptions=True)
+                jobs[what] = warm(self._log)
+        done = await asyncio.gather(*jobs.values(), return_exceptions=True)
+        parts = {"stt": self._stt, "tts": self._tts, "llm": self._llm}
+        for what, result in zip(jobs, done):
+            if isinstance(result, Exception) and not self._closed:
+                self._report(what, parts[_PARTS[what]], result)
+
+    async def _look_for_model(self) -> None:
+        """Notice before the first question that the model is not there.
+
+        Asks only for the list, which costs nothing and loads no model."""
+        ask, name = getattr(self._llm, "models", None), getattr(self._llm, "model", "")
+        if ask is None or not name:
+            return
+        try:
+            found = await asyncio.to_thread(ask)
+        except Exception as exc:
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            # Not every service has a list, and that is no fault.
+            if code in (400, 404, 405, 501) or isinstance(
+                exc, (ValueError, AttributeError, TypeError)
+            ):
+                return
+            raise
+        own = getattr(self._llm, "here", False)
+        if own and found and not {name, f"{name}:latest"} & set(found):
+            raise RuntimeError(f"404 the model {name} is not there")
 
     # ── interruption ─────────────────────────────────────────────────────────
     def interrupt(self) -> None:
@@ -485,6 +523,9 @@ class PipelineEngine:
         self._gen = asyncio.create_task(self._generate())
 
     async def _generate(self) -> None:
+        if self._held:
+            self._history += self._held
+            self._held, self._followup = [], False
         said: list[str] = []
         calls: list[FunctionCall] = []
         thoughts: dict[str, str] = {}  # handed back to services that ask for them
@@ -579,6 +620,7 @@ class PipelineEngine:
                                             "name": c.name,
                                             "arguments": json.dumps(c.args),
                                         },
+                                        **_extra(c),
                                     }
                                 ],
                             }
@@ -634,6 +676,7 @@ class PipelineEngine:
                                 "name": c.name,
                                 "arguments": json.dumps(c.args),
                             },
+                            **_extra(c),
                         }
                         for c in calls
                     ],
@@ -679,9 +722,8 @@ class PipelineEngine:
             # A failed generation must still end the turn. Without this the UI
             # sits in THINKING for ever and the stall watchdog reconnects an
             # engine whose only problem was one bad request.
-            self._report("the language model", self._llm, e)
-            await self._emit(Msg.said(_failure_line("the language model", e)))
-            await self._emit(Msg.turn_end())
+            told = self._report("the language model", self._llm, e, always=True)
+            await self._tell(told)
 
     async def _speak(self, text: str) -> None:
         if self._tts is None:
@@ -716,7 +758,7 @@ class PipelineEngine:
             # reported "I could not reach the model", which sent the search to
             # the language model — the one part that was working.
             self._report("the voice", self._tts, e)
-            return
+            return  # the answer itself is written
 
         # Accumulated rather than assigned: a turn that calls a tool speaks
         # twice, and the report should show what the voice cost for the whole
@@ -808,7 +850,16 @@ class PipelineEngine:
         _console("\n".join(lines))
 
     # ── saying what actually broke ───────────────────────────────────────────
-    def _report(self, what: str, provider, exc: Exception) -> None:
+    async def _tell(self, text: str) -> None:
+        """Say it instead of an answer, by voice too while there is one."""
+        if text:
+            await self._emit(Msg.said(text))
+            await self._speak(text)
+        await self._emit(Msg.turn_end())
+
+    def _report(
+        self, what: str, provider, exc: Exception, *, always: bool = False
+    ) -> str:
         """Name the part, name the address, and put the traceback on the console.
 
         Two faults are being fixed here at once, both found by trying to debug a
@@ -825,20 +876,18 @@ class PipelineEngine:
         actually looks, and where main.py prints every other failure with a
         traceback — stayed empty.
         """
-        import traceback
-
         where = _target_of(provider)
-        detail = " ".join(str(exc).split())[:160] or exc.__class__.__name__
-        self._log(
-            f"SYS: {what} failed{f' ({where})' if where else ''} - "
-            f"{type(exc).__name__}: {detail}"
-        )
+        fault = faults.of(_PARTS[what], exc, provider)  # and into the log
         _console(
             f"[Pipeline] {what} failed"
-            f"{f' at {where}' if where else ''}: "
-            f"{type(exc).__name__}: {detail}"
+            f"{f' at {where}' if where else ''}: {fault.kind} ({type(exc).__name__})"
         )
-        traceback.print_exception(type(exc), exc, exc.__traceback__)
+        now, key = time.monotonic(), (fault.part, fault.kind)
+        if not always and now - self._explained.get(key, -_SAY_AGAIN) < _SAY_AGAIN:
+            return ""
+        self._explained[key] = now
+        self._log(f"ERR: {fault.text}")
+        return fault.text
 
     async def _emit(self, msg: Msg) -> None:
         if not self._closed:
@@ -884,7 +933,9 @@ class PipelineEngine:
         try:
             text = (await self._stt.transcribe(pcm, sample_rate)).strip()
         except Exception as e:
-            self._report("speech recognition", self._stt, e)
+            # Otherwise whoever spoke would only meet silence.
+            if told := self._report("speech recognition", self._stt, e):
+                await self._tell(told)
             return ""
         self._timing["stt"] = time.monotonic() - t0
         if text:
@@ -1153,6 +1204,10 @@ def _name_of(provider) -> str:
     return str(engine) if engine else provider.__class__.__name__
 
 
+def _extra(call: FunctionCall) -> dict:
+    return {"extra_content": call.extra} if call.extra else {}
+
+
 def _target_of(provider) -> str:
     """Where a provider was pointed, for an error message that can be acted on.
 
@@ -1169,40 +1224,6 @@ def _target_of(provider) -> str:
         if value:
             return str(value)
     return provider.__class__.__name__ if provider is not None else ""
-
-
-def _failure_line(what: str, exc: Exception) -> str:
-    """What the assistant SAYS when a part of itself is broken.
-
-    Spoken out loud, so it is a sentence rather than a stack trace — but it says
-    which part, because "please try again" on a server that is not running is
-    advice that cannot work and wastes the listener's time."""
-    name, said = type(exc).__name__.lower(), str(exc)
-    if "connect" in name or "timeout" in name:
-        return (
-            t(
-                "I could not reach my model. Either its program is not running or there is no connection. The details are in the log."
-            )
-            if what == "the language model"
-            else (
-                f"I could not reach {what}. It looks like the server is not "
-                f"running or the address is wrong — the details are in the log."
-            )
-        )
-    if what == "the language model":
-        if said.startswith(("401", "403")):
-            return t(
-                "My model did not accept the key. Please check it in the settings."
-            )
-        if said.startswith("402") or _unpaid(said):
-            return t(
-                "The account of my model has no credit left, or its limit is reached."
-            )
-        if said.startswith("429"):
-            return t(
-                "My model has too many requests right now. Please try again in a minute."
-            )
-    return f"Something went wrong with {what}. The details are in the log."
 
 
 def _pcm_of(audio: Any) -> bytes:

@@ -9,6 +9,8 @@ from core.ipc import messages as m
 from core.region import home_country
 from jarvis_core.model_guides import GUIDES, Guide
 from jarvis_core.setup import SYSTEMS, running, this_system
+from jarvis_core.shelf import SHELF
+from memory.config_manager import get_input_device, get_plugin_enabled, get_voice
 from memory.translations import LANGUAGES
 
 # What each choice means, row by row. tests/test_first_setup.py holds every row
@@ -62,6 +64,95 @@ _CONTROLS = (
     ("off", "Off", "JARVIS answers and reads, and changes nothing.", ""),
 )
 _ORDER = ("off", "ask", "on")
+# How the voices of Gemini sound.
+VOICES = {
+    "Charon": "Calm and clear",
+    "Puck": "Cheerful",
+    "Kore": "Firm",
+    "Fenrir": "Lively",
+    "Aoede": "Light and soft",
+}
+# What can be switched off in the setup: title, text and names of plugins. Those
+# that need an account or a device of their own wait in the settings.
+SKILLS = (
+    (
+        "Good to begin with",
+        "Try these first.",
+        ("screen_agent", "live_panels", "document_review", "video_summarizer"),
+    ),
+    (
+        "For the computer",
+        "Files, network and what is on the screen.",
+        (
+            "disk_map",
+            "media_downloader",
+            "youtube_controller",
+            "gesture_control",
+            "auto_pause_eyes",
+            "network_radar",
+            "pc_electricity_cost",
+            "game_updater",
+            "holo_desk",
+        ),
+    ),
+    (
+        "For the day",
+        "Lists, dates, shopping and messages.",
+        (
+            "notification_reader",
+            "chat_takeover",
+            "event_countdown",
+            "pomodoro",
+            "shopping_list",
+            "shop_assistant",
+            "flight_finder",
+        ),
+    ),
+    (
+        "For learning and work",
+        "Tables, code, questions and answers.",
+        (
+            "excel_writer",
+            "code_helper",
+            "github_sentinel",
+            "build_guide",
+            "quiz",
+            "spaced_repetition",
+            "planet_watch",
+            "trading_agent",
+        ),
+    ),
+)
+
+
+def _skills(t: Callable[..., str]) -> list[m.SetupSkills]:
+    return [
+        m.SetupSkills(
+            title=t(title),
+            text=t(text),
+            skills=[
+                m.SetupSkill(
+                    id=one,
+                    title=t(SHELF[one].label),
+                    text=t(SHELF[one].about),
+                    icon=SHELF[one].icon,
+                    on=get_plugin_enabled(one),
+                )
+                for one in names
+            ],
+        )
+        for title, text, names in SKILLS
+    ]
+
+
+def microphones(t: Callable[..., str]) -> list[m.Choice]:
+    from core.audio_devices import DEFAULT_LABEL, list_devices
+
+    names = [name for name in list_devices("input") if len(name) <= 200]
+    return [
+        m.Choice(value="", label=t(DEFAULT_LABEL)),
+        *(m.Choice(value=name, label=name) for name in names),
+    ]
 
 
 def _control(t: Callable[..., str], one: tuple[str, str, str, str]) -> m.SetupControl:
@@ -84,11 +175,10 @@ def _control(t: Callable[..., str], one: tuple[str, str, str, str]) -> m.SetupCo
 
 
 def fitting_model() -> str:
-    """The largest everyday model that the memory of this computer holds."""
-    import psutil
+    """The best model that this computer answers with soon enough."""
+    from core import local_models
 
-    memory = psutil.virtual_memory().total / 2**30
-    return "qwen3:8b" if memory > 15 else "qwen3:4b" if memory > 7 else "qwen3:1.7b"
+    return local_models.advise(local_models.machine()).model.tag
 
 
 def offer(t: Callable[..., str], language: str, *, only_model: bool) -> m.SetupShown:
@@ -107,6 +197,12 @@ def offer(t: Callable[..., str], language: str, *, only_model: bool) -> m.SetupS
         ],
         agree=t("I have read and agree to these terms."),
         controls=[_control(t, one) for one in _CONTROLS],
+        # Only the first start asks for the rest.
+        microphones=[],  # see `microphones`: finding them may take seconds
+        microphone=get_input_device(),
+        voices=[m.Choice(value=v, label=t(label)) for v, label in VOICES.items()],
+        voice=get_voice(),
+        skills=[] if only_model else _skills(t),
     )
 
 

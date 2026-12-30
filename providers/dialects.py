@@ -13,16 +13,19 @@ from typing import Any
 from urllib.parse import urlsplit
 
 # Fields that some model refuses and none needs.
-_SPARE = ("temperature", "tool_choice", "thinking")
+_SPARE = ("temperature", "tool_choice", "thinking", "reasoning_effort")
+_GEMINI = "generativelanguage.googleapis.com"
 _NOT_CHAT = re.compile(
     r"embed|whisper|tts|audio|realtime|transcri|speech|moderation|dall-e|image"
     r"|imagine|sora|video|rerank|guard|babbage|davinci|-instruct-0914|computer-use"
-    r"|deep-research|search-api|search-preview|ocr|codex|multi-agent",
+    r"|deep-research|search-api|search-preview|ocr|codex|multi-agent"
+    r"|\blive\b|\bveo\b|lyria|robotics|\baqa\b|nano-banana",
     re.IGNORECASE,
 )
 # The first pattern that fits decides, and in it the newest version. Everyday
 # models: a voice assistant is judged by how soon it answers.
 _PREFERRED = {
+    _GEMINI: (r"gemini-[\d.]+-flash$", r"gemini-flash-latest$", r"gemini-.*flash"),
     "api.openai.com": (r"^gpt-[\d.]+-terra$", r"^gpt-[\d.]+-luna$", r"^gpt-.*-mini$"),
     "api.anthropic.com": (r"^claude-sonnet-", r"^claude-haiku-"),
     "api.x.ai": (r"^grok-[\d.]+$", r"^grok-.*non-reasoning", r"^grok-"),
@@ -55,7 +58,10 @@ def for_chat(models: list[str]) -> list[str]:
 
 def _newest(name: str) -> tuple:
     # 4.20 is older than 4.7, and 4-20 is not a fraction.
-    return tuple(float(n) for n in re.findall(r"\d+(?:\.\d+)?", name)), -len(name)
+    # Of two alike the one that JARVIS gave more room, see core/local_models.py.
+    mine = name.startswith("jarvis-")
+    numbers = tuple(float(n) for n in re.findall(r"\d+(?:\.\d+)?", name))
+    return numbers, mine, -len(name)
 
 
 def recommended(base: str, models: list[str]) -> str:
@@ -68,8 +74,10 @@ def recommended(base: str, models: list[str]) -> str:
 
 
 class Dialect:
-    def __init__(self, base: str, own_hardware: bool) -> None:
+    def __init__(self, base: str, own_hardware: bool, thinks: bool = False) -> None:
         self.host = host_of(base)
+        self._thinks = thinks
+        self._ollama = own_hardware and ":11434" in base
         self.responses = False  # tools only through /responses
         self.no_tools = False
         self._refused: set[str] = set()
@@ -89,8 +97,14 @@ class Dialect:
 
     def shape(self, body: dict) -> dict:
         # It thinks before every answer, unless it is told not to.
-        if self.host == "api.deepseek.com":
+        if self.host == "api.deepseek.com" and not self._thinks:
             body["thinking"] = {"type": "disabled"}
+        # The models of Ollama think for half a minute before a greeting, and
+        # those of Google cannot be told to leave it, only to keep it short.
+        if self._ollama and not self._thinks:
+            body["reasoning_effort"] = "none"
+        if self.host == _GEMINI and not self._thinks:
+            body["reasoning_effort"] = "low"
         if self.no_tools:
             body.pop("tools", None)
             body.pop("tool_choice", None)
@@ -114,7 +128,8 @@ class Dialect:
             self.responses = True
             return True
         for name in _SPARE:
-            if name in body and re.search(rf"\b{name}\b", said):
+            words = "reasoning|think" if name == "reasoning_effort" else rf"\b{name}\b"
+            if name in body and re.search(words, said):
                 self._refused.add(name)
                 return True
         if (

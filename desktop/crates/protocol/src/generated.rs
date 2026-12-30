@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAJOR: i64 = 1;
-pub const MINOR: i64 = 15;
+pub const MINOR: i64 = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -17,6 +17,46 @@ pub enum State {
     Speaking,
     #[serde(rename = "locked")]
     Locked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doing {
+    #[serde(rename = "nothing")]
+    Nothing,
+    #[serde(rename = "searching")]
+    Searching,
+    #[serde(rename = "reading")]
+    Reading,
+    #[serde(rename = "writing")]
+    Writing,
+    #[serde(rename = "remembering")]
+    Remembering,
+    #[serde(rename = "watching")]
+    Watching,
+    #[serde(rename = "working")]
+    Working,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mood {
+    #[serde(rename = "happy")]
+    Happy,
+    #[serde(rename = "laughing")]
+    Laughing,
+    #[serde(rename = "loving")]
+    Loving,
+    #[serde(rename = "sad")]
+    Sad,
+    #[serde(rename = "surprised")]
+    Surprised,
+    #[serde(rename = "curious")]
+    Curious,
+    #[serde(rename = "greeting")]
+    Greeting,
+    #[serde(rename = "nod")]
+    Nod,
+    #[serde(rename = "shake")]
+    Shake,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +83,14 @@ pub enum CopiedAct {
     Explain,
     #[serde(rename = "reply")]
     Reply,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Trial {
+    #[serde(rename = "microphone")]
+    Microphone,
+    #[serde(rename = "voice")]
+    Voice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +276,46 @@ pub enum Playing {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkKind {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "outline")]
+    Outline,
+    #[serde(rename = "circle")]
+    Circle,
+    #[serde(rename = "underline")]
+    Underline,
+    #[serde(rename = "arrow")]
+    Arrow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkColor {
+    #[serde(rename = "red")]
+    Red,
+    #[serde(rename = "orange")]
+    Orange,
+    #[serde(rename = "yellow")]
+    Yellow,
+    #[serde(rename = "green")]
+    Green,
+    #[serde(rename = "blue")]
+    Blue,
+    #[serde(rename = "white")]
+    White,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MarkSize {
+    #[serde(rename = "small")]
+    Small,
+    #[serde(rename = "normal")]
+    Normal,
+    #[serde(rename = "large")]
+    Large,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LessonAct {
     #[serde(rename = "previous")]
     Previous,
@@ -379,6 +467,21 @@ pub struct Mark {
     pub bottom: i64,
 }
 
+/// Something drawn over the screen. For text the edges are the room it stands
+/// in the middle of; otherwise they are the edges of what is pointed at, and the
+/// text is a note beside it. In points, from the corner of that screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenMark {
+    pub kind: MarkKind,
+    pub text: String,
+    pub left: i64,
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+    pub color: MarkColor,
+    pub size: MarkSize,
+}
+
 /// Somebody else's picture. Author, licence and page are always shown.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Picture {
@@ -505,6 +608,23 @@ pub struct SetupModel {
 pub struct SetupTerm {
     pub title: String,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupSkill {
+    pub id: String,
+    pub title: String,
+    pub text: String,
+    pub icon: String,
+    pub on: bool,
+}
+
+/// Skills that belong together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetupSkills {
+    pub title: String,
+    pub text: String,
+    pub skills: Vec<SetupSkill>,
 }
 
 /// One thing JARVIS could do, and whether it may with this choice.
@@ -683,6 +803,20 @@ pub enum Command {
         agreed: bool,
         consent: bool,
         confirmed: bool,
+        microphone: String,
+        voice: String,
+        skills: Option<Vec<String>>,
+    },
+    /// Listen to it for some seconds: `level` tells how loud it is meanwhile, and
+    /// `setup.told` how it was. Nothing is kept or sent.
+    #[serde(rename = "setup.microphone")]
+    TryMicrophone {
+        name: String,
+    },
+    /// Say a sentence with this voice. The answer is `setup.told`.
+    #[serde(rename = "setup.voice")]
+    HearVoice {
+        voice: String,
     },
 }
 
@@ -706,10 +840,28 @@ pub enum Event {
     StateChanged {
         state: State,
     },
-    /// Loudness of the voice, 0 to 1. Only the newest is sent.
+    /// Loudness of the person's voice, 0 to 1. Only the newest is sent.
     #[serde(rename = "level")]
     Level {
         value: f64,
+    },
+    /// The next moment of JARVIS's own voice: how loud it is, step by step. It is
+    /// heard after so many milliseconds, for sound is made ready ahead.
+    #[serde(rename = "voice")]
+    Voice {
+        levels: Vec<f64>,
+        step: i64,
+        wait: i64,
+    },
+    /// What kind of work is being done now, for the face.
+    #[serde(rename = "doing")]
+    DoingChanged {
+        doing: Doing,
+    },
+    /// How the last words or the last result feel, for the face.
+    #[serde(rename = "felt")]
+    Felt {
+        mood: Mood,
     },
     #[serde(rename = "muted")]
     MutedChanged {
@@ -835,6 +987,17 @@ pub enum Event {
         y: i64,
         radius: i64,
     },
+    /// All that is drawn over this screen now; it replaces what was there. Clicks
+    /// go through it. The window takes it away after so many seconds.
+    #[serde(rename = "screen.drawn")]
+    ScreenDrawn {
+        left: i64,
+        top: i64,
+        right: i64,
+        bottom: i64,
+        marks: Vec<ScreenMark>,
+        seconds: i64,
+    },
     /// How the last button went. The new list came before this.
     #[serde(rename = "records.told")]
     RecordTold {
@@ -884,6 +1047,11 @@ pub enum Event {
         terms: Vec<SetupTerm>,
         agree: String,
         controls: Vec<SetupControl>,
+        microphones: Vec<Choice>,
+        microphone: String,
+        voices: Vec<Choice>,
+        voice: String,
+        skills: Vec<SetupSkills>,
     },
     #[serde(rename = "setup.checked")]
     SetupChecked {
@@ -892,6 +1060,13 @@ pub enum Event {
         models: Vec<String>,
         name: String,
         warning: String,
+    },
+    /// How a microphone or a voice was that was tried.
+    #[serde(rename = "setup.told")]
+    SetupTold {
+        what: Trial,
+        ok: bool,
+        text: String,
     },
     /// With `ok` JARVIS starts; the next `snapshot` says that it is there.
     #[serde(rename = "setup.kept")]

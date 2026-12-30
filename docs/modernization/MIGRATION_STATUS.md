@@ -60,7 +60,7 @@ Defects found and fixed in Phase 2:
 | B31 | With the new window Holo Desk, the boards of plugins, video, pictures and the quiz did not appear; the video was even reported as playing | `test_stage.py`, `test_ipc_gateway.py` |
 | B32 | Stock prices: "previous close" was a month old, and the 50-day average was made of one month | `test_trading_numbers.py` |
 | B33 | Interrupting JARVIS when only the last sound was left swallowed the next answer | `test_stop.py` |
-| B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once | `test_stop.py` |
+| B34 | Speech from the room could end JARVIS: a spoken goodbye is now asked about once. Told to switch off, he does it without a question, by the owner's wish of 2026-12-28 | `test_stop.py` |
 | B35 | Holo Desk claimed to show another 3D model but has only one without a file | `test_lessons.py` |
 | B36 | A thin line stood above every floating card on Windows | By hand on a hidden desktop |
 | B37 | Tasks started by the `background_tasks` tool are kept by a second engine that no window showed, so they could not be seen or stopped there. The new window shows both; the Qt window still shows one | `test_tasks_of_both_engines_are_shown_and_steered` |
@@ -120,6 +120,53 @@ Defects found and fixed in Phase 2:
 | B91 | A setting of the type "boolean" of Network Intelligence was a text field | A switch; `settings.py` `_form` |
 | B92 | The 3D model of Holo Desk was always the same sphere of lines, whatever was asked for | JARVIS builds models of simple shapes and changes them; `_shapes.py`, `test_shapes.py`. Drawn and timed with made-up models (3 to 11 ms a picture); not yet built by a real model |
 | B93 | The new window lay over Holo Desk, beside the orb that is on it | It goes into that orb and comes back out of it (IPC 1.15 `stage`); tried with the real window |
+| B94 | The wake word could not be switched on in any installed JARVIS: its package was not in the installer, and only a hint to "install an updated release" appeared. Where a folder of the old package was left, it counted as installed and failed later | The models run on onnxruntime, which was always included; they are fetched and checked when it is switched on; `test_wake_word.py`. Tried with synthetic voices, not yet with a real microphone |
+| B95 | A failed wake word left JARVIS asleep and deaf without a word | It stays awake and says why; `test_wake_state.py` |
+| B96 | Every new connection to the model put JARVIS back to sleep in the middle of a talk, and typing to it asleep was refused | Only the start puts it to sleep; typing wakes it |
+| B97 | After scrolling a list of plain rows the screen agent tells the model that "the view did not move" and not to scroll there again, although it moved: too few of the coarse cells change | A column of changes taller than a few rows counts as moved; `test_screen_settle.py`, and three runs of `tools/benchmarks/screen_agent.py` |
+| B98 | A list row scrolled half out of view hides the control it overlaps from the list of controls: a slider above the list was gone. Seen in a Qt window | What is in a list is cut to the part the list shows, on Windows; `test_screen_settle.py` and the same runs. macOS and Linux not looked at |
+| B99 | The guard that was to tell a person's voice from the echo of JARVIS noticed none of ten phrases on loudspeakers, and it had no tests. It was used for the moment after an answer, so a quick reply could be lost | Replaced by `core/barge_in.py` (ADR-044); `test_barge_in.py` |
+| B100 | A piece of sound of one sample stopped the playback and opened the speaker anew, in the middle of an answer | Such a piece is left out, and a failure of the listener stays with it; `test_barge_in.py` |
+| B101 | The build guide, and the live camera in the Qt window and on the stage, asked the camera in a way it no longer knows, and failed every time | They use `Camera.read()` and the chosen camera; `test_camera_users.py` runs all three with the real `Camera` |
+| B102 | After a call of a connected app was confirmed, JARVIS fell silent: it ran, but its result went only to the activity log | The result, or why nothing was done, is told to the model that asked, for every tool that asks from within another one; `tests/test_approved_results.py` |
+| B103 | A message for Signal went through Instagram: "ig" is in "signal" | Short names of messengers count only as whole words; `tests/test_small_words.py` |
+| B104 | "Stop everything" left research asked for in the conversation running and said that all was stopped | Both task engines are stopped; `tests/test_stop.py` |
+| B105 | Moving or copying onto a file replaced it without a word, and undo did not bring it back | JARVIS asks, the old file goes to the Recycle Bin and undo returns it; the newest of several files of one name is taken from there; `tests/test_file_replacing.py` |
+| B106 | Every reconnect summarised the old conversation again, one request each | Only when something was said since; `tests/test_live_session.py` |
+| B107 | With a refused key, and when the server kept aborting, JARVIS reconnected in a loop without a pause | It waits until the stored key is another one, and pauses after the second abort within a minute; an error 1007 about something else no longer asks for a key |
+| B108 | A single reminder of a routine vanished unsaid when JARVIS slept too long or the message did not get through | It waits until it can be heard. Work that is too late is asked about, not begun; `tests/test_routine_engine.py` |
+| B109 | What was said while a tool worked, "stop everything" too, was heard only after the tool had ended | Tools run beside the receiving loop, see ADR-050 |
+| B110 | A damaged memory file was written over with an empty memory | It is kept as `long_term.damaged-<time>.json` and said; a file that is only busy is not written at all; `tests/test_damaged_memory.py` |
+| B111 | Undo wrote back a damaged file when it was not UTF-8 text | The bytes are kept |
+| B112 | `organize_desktop` of the file tool sorted the desktop without the question the other tool asks | The same question |
+| B113 | The file search stopped after 500 folders and said "not found"; "pdf" without a dot never matched | Ten seconds, near folders first and program folders last, and it says when it did not finish |
+| B114 | A warning about the processor or memory was used up while JARVIS slept or spoke | It is looked at only when it can be said |
+| B115 | "processes 5" set the volume to 5 | The volume words count only as whole words |
+| B116 | With more than 100 reminders the oldest left the list, also those still to come | Only past ones leave it |
+| B117 | In the new window the orb did not move with JARVIS's own voice but with its echo in the microphone, and not at all with headphones | His voice is sent ahead with the moment it is heard; the microphone is not shown while he speaks; `tests/test_face_reactions.py` |
+| B118 | "Choose automatically" never went to the model on this computer unless the voice was Piper, though the setup chooses the voice of the system | Each provider says itself whether it is ready; also whether the files of Whisper are here; `tests/test_faults.py` |
+| B119 | When hearing failed, only a technical line went to the log, and whoever spoke met silence | It is said once in plain words, by voice too; `tests/test_faults.py` |
+| B120 | With hearing on this computer and an online model that could not start, the microphone was streamed to Gemini Live | JARVIS waits and says what to change; `tests/test_faults.py` |
+| B121 | A local program could not be chosen as the model beside a voice or hearing from the internet | The own combination offers everything; `tests/test_settings_more.py` |
+| B122 | A key typed into the model field by mistake would have been written into the log when that model failed | Only names out of JARVIS's own lists are logged, anything else as `(own)`; `tests/test_faults.py` |
+| B123 | The result of a task on the screen or of a plugin cut off the sentence JARVIS was saying | It waits until that is said, 10 s at most; `tests/test_talks_on.py` |
+| B124 | The window of a task on the screen was a long list in English: the model's thoughts, plans, cells and seconds | In the new window a small one: the task's name, what is done now, the step and the time, in the person's language; it closes by itself (`plugins/_screen_card.py`). The Qt window keeps the list, the seconds of each step stay in the log; `tests/test_screen_card.py` |
+| B125 | Short Uzbek commands were taken for Hindi, Korean or Turkish, also with wrong numbers: nothing told the model which languages the person speaks | The likely languages are given with the transcription and in the instructions (`core/language.py`, ADR-054); `tests/test_talks_on.py` |
+| B126 | Ceremonious titles in every sentence, actions told twice, and 41 s on the screen to look for music on YouTube | Plain speech, one answer for a quick action, `play_youtube` in one step (ADR-055); `tests/test_play_youtube.py` |
+| B127 | Each decision on the screen took about 4 s, and longer when the model was overloaded | An open Live session decides in 0.9 s, with the old way behind it (ADR-056); `tests/test_screen_live.py` |
+| B128 | "Close all windows": after the confirmation nothing closed, and JARVIS was silent or said that it was done. A browser was looked up by its long name on the taskbar, and the outcome never reached the conversation | Windows are closed as windows, the outcome is always told (ADR-057); `tests/test_asks_only_about_danger.py` |
+| B129 | A video had opened, and JARVIS said the browser did not confirm it | The tab is looked for in the window titles; `tests/test_asks_only_about_danger.py` |
+| B130 | "Open the Bluetooth settings" opened only the main window of the settings | 26 pages open directly on Windows; `tests/test_asks_only_about_danger.py` |
+| B131 | With a model of one's own, a request made while an answer was being written was put before that answer, looked answered, and was lost | It is kept until the answer is finished; `tests/test_pipeline_order.py` |
+| B132 | "Open the browser" was answered with "I could not confirm it", with the page in front of the person | A new window or title of the browser is looked for; otherwise it is said to be opening; `tests/test_asks_only_about_danger.py` |
+| B133 | "Close all programs" went to the tool for one program and failed | Both tools say which is for all, and the failure names the right one; `tests/test_asks_only_about_danger.py` |
+| B134 | A program that runs as administrator did not close, and JARVIS said that it asked about saving | Windows does not pass the request on; this is noticed at once and told as it is; `tests/test_asks_only_about_danger.py` |
+| B135 | "Is Claude open?" was heard as "cloud" and answered about the cloud server; no tool could tell whether a program is open | `window_control` `list` with `app`: open, in the background, or not running; `tests/test_asks_only_about_danger.py` |
+| B136 | With "Ask only about what is dangerous", paying, sending and deleting buttons named in Russian or Uzbek, and all such buttons in the browser, were clicked without a question | The words are known in three languages and looked for in browser clicks at both levels; `tests/test_asks_only_about_danger.py` |
+| B137 | Win+R and a typed command, or text and Enter in a messenger, passed the promise to ask about code and sending | Both are asked about; `tests/test_asks_only_about_danger.py` |
+| B138 | A phone's request counted as made at the computer after 25 quiet seconds, and through the cloud or the local page from the start; the screen agent never knew a phone | `core/confirm` keeps whose request it is until somebody is heard at the computer; `tests/test_approval_policy.py` |
+| B139 | When replacing a file failed half way, the old one stayed in the Recycle Bin and nobody was told | It is brought back, or it is said where it is; `tests/test_file_replacing.py` |
+| B140 | Changing the wake settings could wake a sleeping JARVIS | The watch waits while the detector is exchanged; `tests/test_wake_state.py` |
 
 **Which profiles take over older data**
 

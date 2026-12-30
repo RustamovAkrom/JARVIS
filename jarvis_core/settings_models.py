@@ -9,12 +9,14 @@ from __future__ import annotations
 import inspect
 import subprocess
 import sys
+import webbrowser
 from collections.abc import Callable
 from dataclasses import replace
 from importlib import import_module
 from importlib.util import find_spec
 from typing import Any
 
+from core import faults, local_models
 from jarvis_core.setting import (
     Group,
     Option,
@@ -51,12 +53,22 @@ def _install(package: str) -> None:
 
 class Models:
     def __init__(
-        self, changed: Callable[[], Any], guide: Callable[[], Any] | None = None
+        self,
+        changed: Callable[[], Any],
+        guide: Callable[[], Any] | None = None,
+        say: Callable[[str], Any] = print,
+        *,
+        anew: Callable[[], Any] = lambda: None,
     ) -> None:
+        self._anew = anew  # the conversation begins again, with another model
+        self._say = say  # a line for the person while something takes long
         self._guide = guide  # opens the choice of a model step by step
         self._changed = changed  # the running conversation takes the new model
         # What a provider said it has, by the place it was asked at.
         self._lists: dict[tuple[str, str], list[Option]] = {}
+        self._wanted = ""  # the model of Ollama that is picked, not yet taken
+        self._fetching = 0  # percent, while a model is downloaded
+        self._ollama: tuple[float, list[str] | None] = (0.0, None)
 
     def groups(self, key: Setting) -> tuple[Group, ...]:
         from memory import config_manager as c
@@ -81,11 +93,32 @@ class Models:
                         "online_mode",
                         "Online JARVIS uses",
                         c.get_online_provider_mode(),
-                        [("gemini", "Gemini Live"), ("pipeline", "Separate services")],
+                        [("gemini", "Gemini Live"), ("pipeline", "My own combination")],
                         self._online_mode,
-                        "Gemini hears and speaks by itself and answers sooner.",
+                        "Gemini Live hears, thinks and speaks by itself and answers soonest. In your own combination you choose the hearing, the model and the voice below, each from the internet or on this computer.",
+                    ),
+                    _choice(
+                        "live_model",
+                        "Model of Gemini Live",
+                        c.get_live_model(),
+                        [
+                            ("gemini-4-live", "Gemini 4 Live"),
+                            ("standard", "Previous (Gemini 3.1)"),
+                        ],
+                        self._live_model,
+                        "Gemini 4 Live answers sooner, hears better in noise, talks on while it searches, and tells how a task on the screen is going. Both are free with the same key. If Google refuses it, JARVIS goes on with the previous one. The conversation with the model starts anew.",
                     ),
                     key,
+                    Setting(
+                        "model_check",
+                        "action",
+                        _t("Check everything"),
+                        _t(
+                            "Tries the hearing, the model and the voice that are in use, and says what to do if something does not work."
+                        ),
+                        write=lambda _: self._check(),
+                        slow=True,
+                    ),
                     *self._guided(),
                     _toggle(
                         "auto_repair",
@@ -97,13 +130,18 @@ class Models:
                 ),
             )
         ]
+        groups.append(self._advice())
         for env, title, note in (
             (
                 "offline",
-                "Model on this computer",
-                "Start the program with the model, for example Ollama, and choose it here.",
+                "Everything on this computer",
+                "Works without internet, and nothing leaves the computer. 1. Choose what hears you. 2. Choose the program with the model, for example Ollama. 3. Choose a voice. 4. Press Test at each. 5. Above, at “Where the model runs”, choose “On this computer”.",
             ),
-            ("online", "Separate online services", ""),
+            (
+                "online",
+                "My own combination",
+                "For example hearing and voice on this computer and Gemini as the model, or the other way round. 1. Choose all three and press Test at each. 2. Above, at “Online JARVIS uses”, choose “My own combination”.",
+            ),
         ):
             settings: list[Setting] = []
             fine: list[Setting] = []
@@ -153,6 +191,13 @@ class Models:
         c.save_provider_selection(choice)
         self._changed()
 
+    def _live_model(self, name: str) -> None:
+        from memory import config_manager as c
+
+        if name != c.get_live_model():
+            c.save_live_model(name)
+            self._anew()
+
     def _online_mode(self, mode: str) -> None:
         from memory import config_manager as c
 
@@ -189,9 +234,9 @@ class Models:
     def _must_be_ready(self, env: str) -> None:
         if missing := self._missing(env):
             title = (
-                "Model on this computer"
+                "Everything on this computer"
                 if env == "offline"
-                else "Separate online services"
+                else "My own combination"
             )
             raise Refused(
                 _t(
@@ -200,6 +245,240 @@ class Models:
                     fields=", ".join(missing),
                 )
             )
+
+    # ── does it all work? ────────────────────────────────────────────────────
+
+    def _check(self) -> str:
+        from memory import config_manager as c
+
+        if c.get_provider_mode() != "pipeline":
+            from jarvis_core.settings import check_gemini_key
+
+            if wrong := check_gemini_key(c.get_gemini_key() or ""):
+                raise Refused(f"Gemini Live: {wrong}")
+            return "Gemini Live: " + _t("Google accepted the key.")
+        env = c.get_provider_environment()
+        lines, failed = [], False
+        for slot, label in _SLOTS:
+            pid = str(c.get_pipeline(env).get(slot) or "")
+            try:
+                if not pid:
+                    raise Refused(_t("Not chosen") + ".")
+                lines.append(f"✓ {_t(label)}: {self._test(pid, env)}")
+            except Refused as exc:
+                failed = True
+                said = str(exc)
+                # An explained fault begins with the name of its part.
+                lines.append(
+                    f"✗ {said if said.startswith(_t(label)) else f'{_t(label)}: {said}'}"
+                )
+        text = "\n".join(lines)
+        if failed:
+            raise Refused(text)
+        return text
+
+    # ── what suits this computer ─────────────────────────────────────────────
+
+    def _ollama_has(self) -> list[str] | None:
+        """Asked again after a few seconds: a page is drawn after every change."""
+        import time
+
+        asked, found = self._ollama
+        if not asked or time.monotonic() - asked > 5:
+            found = local_models.installed()
+            self._ollama = time.monotonic(), found
+        return found
+
+    def _advice(self) -> Group:
+        one = local_models.machine()
+        best = local_models.advise(one)
+        card = (
+            f", {one.graphics} {one.graphics_memory:.0f} GB"
+            if one.graphics and not one.shared
+            else ""
+        )
+        pace = {
+            "fast": "It fits the graphics card and answers quickly.",
+            "medium": "It uses the graphics card and the processor and answers in a few seconds.",
+            "slow": "It runs on the processor, so answers take several seconds. For quicker ones choose Gemini Live.",
+        }[best.pace]
+        note = " ".join(
+            (
+                _t(
+                    "This computer: {cores} cores, {memory} GB of memory{card}.",
+                    cores=one.cores,
+                    memory=f"{one.memory:.0f}",
+                    card=card,
+                ),
+                _t("Recommended: {model}.", model=best.model.tag),
+                _t(pace),
+            )
+        )
+        return Group(
+            _t("AI without internet: recommended for this computer"),
+            tuple(self._ollama_steps(best.model)),
+            note,
+        )
+
+    def _ollama_steps(self, best: local_models.Model):
+        have = self._ollama_has()
+        if have is None and not local_models.program():
+            yield Setting(
+                "ollama_page",
+                "action",
+                _t("Step 1: get Ollama"),
+                _t(
+                    "A free program that runs AI models on this computer. The button opens its page. Install it, then press the button below."
+                ),
+                write=lambda _: webbrowser.open(local_models.PAGE) and None,
+            )
+            yield self._again("I have installed it")
+            return
+        if have is None:
+            yield Setting(
+                "ollama_start",
+                "action",
+                _t("Start Ollama"),
+                _t("It is installed, but it does not run now."),
+                write=lambda _: self._start_ollama(),
+                slow=True,
+            )
+            yield self._again("Look again")
+            return
+        tag = self._wanted or best.tag
+        labels = [
+            (
+                m.tag,
+                f"{m.tag} · {m.size:g} GB"
+                + (f" · {_t('recommended')}" if m == best else "")
+                + (f" · {_t('is here')}" if m.tag in have else ""),
+            )
+            for m in local_models.MODELS
+        ]
+        yield _choice(
+            "ollama_model",
+            "Step 2: choose a model",
+            tag,
+            labels,
+            self._want,
+            _t("A larger one is cleverer and slower."),
+            translated=False,
+        )
+        size = next(m.size for m in local_models.MODELS if m.tag == tag)
+        here = tag in have
+        yield Setting(
+            "ollama_use",
+            "action",
+            (
+                _t("Step 3: use {model}", model=tag)
+                if here
+                else _t("Step 3: download and use {model}", model=tag)
+            ),
+            (
+                _t("Downloading: {percent}%.", percent=self._fetching)
+                if self._fetching
+                else _t(
+                    "JARVIS then answers with it, also without internet. Hearing and voice are taken from this computer too."
+                )
+            ),
+            confirm=(
+                ""
+                if here
+                else _t(
+                    "{model} ({size} GB) will be downloaded from ollama.com. Then JARVIS answers with it. Continue?",
+                    model=tag,
+                    size=f"{size:g}",
+                )
+            ),
+            write=lambda _: self._use_ollama(tag, size),
+            slow=True,
+        )
+        yield self._again("Look again")
+
+    def _again(self, label: str) -> Setting:
+        # At every step: it is pressed on a page drawn before Ollama was there.
+        return Setting(
+            "ollama_again",
+            "action",
+            _t(label),
+            _t("Looks for Ollama again and shows the next step."),
+            write=lambda _: self._look_again(),
+            slow=True,
+        )
+
+    def _look_again(self) -> str:
+        self._ollama = (0.0, None)
+        if self._ollama_has() is None and not local_models.program():
+            raise Refused(_t("Ollama was not found. Install and open it first."))
+        return _t("Ollama was found. The next step is shown now.")
+
+    def _want(self, tag: str) -> None:
+        self._wanted = tag
+
+    def _start_ollama(self) -> str:
+        self._ollama = (0.0, None)
+        if not local_models.start():
+            raise Refused(_t("Ollama did not start. Open it yourself, then try again."))
+        return _t("Ollama is running.")
+
+    def _use_ollama(self, tag: str, size: float) -> str:
+        import shutil
+        from pathlib import Path
+
+        self._ollama = (0.0, None)
+        have = local_models.installed(3.0) or []
+        if tag not in have and shutil.disk_usage(Path.home()).free < (size + 2) * 1e9:
+            raise Refused(
+                _t(
+                    "There is not enough free space: {size} GB are needed.",
+                    size=f"{size + 2:.0f}",
+                )
+            )
+
+        def progress(percent: int) -> None:
+            self._fetching = percent
+            self._say(f"SYS: {tag}: " + _t("Downloading: {percent}%.", percent=percent))
+
+        try:
+            name = local_models.fetch(tag, progress)
+        except Exception as exc:
+            faults.note("llm", exc, name="Ollama", model=tag)
+            told = faults.explain("llm", exc, name="Ollama", model=tag, local=True)
+            raise Refused(told.text) from None
+        finally:
+            self._fetching = 0
+            self._ollama = (0.0, None)
+        self._take(name)
+        return _t("Ready. JARVIS now answers with {model}.", model=tag)
+
+    def _take(self, model: str) -> None:
+        """Offline with this model; ears and a voice stay if there are any."""
+        from jarvis_core.setup import LLM, hearing, voice_for
+        from memory import config_manager as c
+        from providers import registry
+        from providers.llm_openai import CATALOG
+
+        entry = next(one for one in CATALOG if one["id"] == "ollama")
+        have = c.get_pipeline("offline")
+        language = c.get_ui_language()
+        ears, voice = hearing(language), voice_for(language)
+        values = {"api_key": "", "vision": "", "vision_model": ""}
+        c.save_provider_config(
+            LLM,
+            {**entry["values"], **values, "catalog": "ollama", "model": model},
+            environment="offline",
+        )
+        for slot, (pid, fields) in (("stt", ears), ("tts", voice)):
+            if not have.get(slot):
+                c.save_provider_config(pid, fields, environment="offline")
+                have[slot] = pid
+        c.save_providers(
+            environment="offline",
+            selection="offline",
+            pipelines={"offline": {**have, "llm": LLM}},
+        )
+        registry.reset()
+        self._changed()
 
     # ── one service ──────────────────────────────────────────────────────────
 
@@ -212,8 +491,13 @@ class Models:
         for provider in registry.discover("llm" if slot == "sidecar" else slot):
             for entry in provider.get("catalog") or ():
                 here = entry.get("local") is True
-                # Ears and a voice of this computer go with a cloud model too.
-                if here == (env == "offline") or (here and slot in ("stt", "tts")):
+                # The own combination takes everything; offline only what is here.
+                # Background requests have Gemini already.
+                if slot == "sidecar":
+                    fits = not here and entry["id"] != "gemini"
+                else:
+                    fits = here or env == "online"
+                if fits:
                     found[f"{provider['id']}/{entry['id']}"] = (entry, provider)
         return found
 
@@ -495,10 +779,18 @@ class Models:
         return self._clean(str(text), pid, env)
 
     def _problem(self, exc: Exception, pid: str, env: str) -> str:
-        code = getattr(getattr(exc, "response", None), "status_code", None)
-        if code in (401, 403):
-            return _t("The key was not accepted (HTTP {code}).", code=code)
-        return self._clean(f"{type(exc).__name__}: {exc}", pid, env)
+        from memory import config_manager as c
+        from providers import registry
+
+        decl = registry.get_declaration(pid) or {}
+        cfg = c.get_provider_config(pid, env)
+        entry = registry.entry_of(decl, cfg) or {}
+        part = decl.get("kind") if decl.get("kind") in faults.PARTS else "llm"
+        name, model = _t(str(entry.get("label") or "")), str(cfg.get("model") or "")
+        faults.note(part, exc, name=name, model=model)
+        here = entry.get("local") is True
+        told = faults.explain(part, exc, name=name, model=model, local=here)
+        return self._clean(told.text, pid, env)
 
     @staticmethod
     def _clean(text: str, pid: str, env: str) -> str:
@@ -508,12 +800,15 @@ class Models:
         text = " ".join(text.split())
         return (text.replace(key, "…") if key else text)[:300]
 
-    @staticmethod
-    def _installed(pid: str, package: str) -> str:
+    def _installed(self, pid: str, package: str) -> str:
+        from memory import config_manager as c
         from providers import registry
 
         _install(package)
         registry.refresh(pid)
+        # A conversation that waits for it can begin now.
+        if c.get_provider_mode() == "pipeline" and pid in c.get_pipeline().values():
+            self._changed()
         return _t("Installed.")
 
     # ── background requests ──────────────────────────────────────────────────

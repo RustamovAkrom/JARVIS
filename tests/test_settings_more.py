@@ -161,6 +161,108 @@ def test_background_requests_use_the_one_model_of_the_services(settings):
     assert config.get_sidecar_first()
 
 
+@pytest.mark.parametrize("ears", ["whisper/local", "whisper/groq"])
+@pytest.mark.parametrize("model", [OLLAMA, GROQ, "openai_compat/gemini"])
+@pytest.mark.parametrize("voice", ["piper/piper", "system_tts/system", "elevenlabs/"])
+def test_any_combination_is_taken(settings, monkeypatch, ears, model, voice):
+    from core.engine_choice import EngineChoice
+    from providers.llm_openai import OpenAICompatLLM
+
+    monkeypatch.setattr(OpenAICompatLLM, "can_see", lambda self: False)
+    known = settings._models._entries("online", "tts")
+    voice = next(name for name in known if name.startswith(voice))
+    for slot, name in (("stt", ears), ("llm", model), ("tts", voice)):
+        change(settings, f"model:online:{slot}", name)
+    change(settings, "model:online:llm:model", "m")
+    change(settings, "online_mode", "pipeline")
+    log = []
+    choice = EngineChoice(log.append)
+    assert choice.resolve() is not None and not choice.setup_error, log
+    chosen = config.get_pipeline("online")
+    assert list(map(chosen.get, ("stt", "llm", "tts"))) == [
+        name.partition("/")[0] for name in (ears, model, voice)
+    ]
+    entry = registry.build("whisper", config.get_provider_config("whisper"))
+    assert entry.here == (ears == "whisper/local")
+
+
+def test_offline_offers_only_what_is_here(settings):
+    for slot in ("stt", "llm", "tts"):
+        offered = settings._models._entries("offline", slot).values()
+        assert offered and all(entry["local"] for entry, _ in offered)
+
+
+def test_the_key_of_gemini_serves_the_text_model_at_google_only(settings):
+    config.save_gemini_key(KEY)
+    change(settings, "model:online:llm", "openai_compat/gemini")
+    stored = config.get_providers()["creds_online"]["openai_compat"]
+    assert not stored["api_key"], "it is not copied"
+    assert config.get_provider_config("openai_compat", "online")["api_key"] == KEY
+    config.save_provider_config(
+        "openai_compat", {"base_url": "https://example.com/v1"}, "online"
+    )
+    assert not config.get_provider_config("openai_compat", "online")["api_key"]
+
+
+def test_a_model_for_this_computer_step_by_step(settings, assistant, monkeypatch):
+    from core import local_models
+
+    page = "AI without internet"
+    asked = []
+    monkeypatch.setattr(
+        local_models, "machine", lambda: local_models.Machine(15.3, 8, "RTX", 4)
+    )
+    monkeypatch.setattr(settings_models.webbrowser, "open", asked.append)
+    change(settings, "ollama_page")
+    assert asked == ["https://ollama.com/download"]
+    assert "not found" in refused(settings, "ollama_again")
+    monkeypatch.setattr(local_models, "program", lambda: "ollama")
+    assert "found" in change(settings, "ollama_again")
+    assert settings.find("ollama_start")
+    monkeypatch.setattr(local_models, "installed", lambda *_: [])
+    settings._models._ollama = (0.0, None)
+    group = next(
+        g for p in settings.pages() for g in p.groups if g.title.startswith(page)
+    )
+    assert "8 cores" in group.note and "qwen3.5:4b" in group.note
+    assert "recommended" in dict(settings.find("ollama_model").options)["qwen3.5:4b"]
+    use = settings.find("ollama_use")
+    assert "4 GB" in use.confirm and use.slow
+    change(settings, "ollama_model", "qwen3.5:2b")
+    monkeypatch.setattr(local_models, "fetch", lambda tag, _: f"jarvis-{tag}")
+    assert "qwen3.5:2b" in change(settings, "ollama_use")
+    assert config.get_provider_selection() == "offline"
+    assert set(config.get_pipeline("offline")) == {"llm", "stt", "tts"}
+    llm = config.get_provider_config("openai_compat", "offline")
+    assert llm["model"] == "jarvis-qwen3.5:2b" and "11434" in llm["base_url"]
+    assert assistant.told
+
+    def full(tag, _):
+        raise OSError(28, "No space left")
+
+    monkeypatch.setattr(local_models, "fetch", full)
+    assert "no free space" in refused(settings, "ollama_use")
+
+
+def test_everything_is_checked_and_each_part_named(settings, monkeypatch):
+    change(settings, "model:offline:llm", OLLAMA)
+    change(settings, "model:offline:llm:model", "m")
+    change(settings, "model:offline:tts", "system_tts/system")
+    change(settings, "engine", "offline")
+
+    class Part:
+        def __init__(self, ok):
+            self.probe = lambda: (ok, "It works." if ok else "AI model: broken.")
+
+    monkeypatch.setattr(registry, "build", lambda pid, _: Part(pid == "system_tts"))
+    told = refused(settings, "model_check").splitlines()
+    assert told == [
+        "✗ Speech recognition: Not chosen.",
+        "✗ AI model: broken.",
+        "✓ Spoken voice: It works.",
+    ]
+
+
 @pytest.mark.parametrize("language", ["ru", "uz"])
 def test_every_provider_is_translated(settings, monkeypatch, language):
     known, missing = translations._TRANSLATIONS[language], set()
@@ -407,7 +509,11 @@ def test_an_installed_window_looks_itself(settings, monkeypatch, tmp_path):
     asked = []
     settings._ui.look_for_updates = lambda: asked.append(True)
     here = SimpleNamespace(
-        mode="installed", logs_dir=tmp_path, plugins_dir=tmp_path / "plugins"
+        mode="installed",
+        logs_dir=tmp_path,
+        plugins_dir=tmp_path / "plugins",
+        user_data_root=tmp_path,
+        isolated=True,
     )
     monkeypatch.setattr(runtime_paths, "PATHS", here)
     change(settings, "updates", "")

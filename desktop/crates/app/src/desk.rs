@@ -4,13 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::*;
 use jarvis_protocol::{
-    Command, Curve, Event, LessonAct, Meter, RecordPage, Row, State, WindowsAct,
+    Command, Curve, Event, LessonAct, Meter, RecordPage, Row, ScreenMark, State, WindowsAct,
 };
 
+use crate::arrange::Area;
 use crate::book::{self, Book};
 use crate::first::{self, Answer, First, Offer};
 use crate::lesson::{self, Lesson};
 use crate::link::{Link, Update};
+use crate::marks::{self, Marks};
 use crate::settings::{self, Settings};
 use crate::sheet::{self, Sheet};
 use crate::style::{SharedPlaces, floating};
@@ -62,6 +64,8 @@ pub struct Desk {
     settings: Option<Office<Settings>>,
     settings_page: Option<&'static str>,
     book: Option<Office<Book>>,
+    /// What is drawn over all windows, and over which screen.
+    marks: Option<(Entity<Marks>, Area)>,
     lesson: Option<Class>,
     /// Closed by the person; older steps may still arrive until the core agrees.
     lesson_closing: bool,
@@ -114,6 +118,7 @@ impl Desk {
             settings: None,
             settings_page: None,
             book: None,
+            marks: None,
             lesson: None,
             lesson_closing: false,
             tour: None,
@@ -135,6 +140,7 @@ impl Desk {
                 self.tell_tour(cx);
                 self.end_panels(cx);
                 self.end_lesson(cx);
+                self.end_marks(cx);
                 self.close_settings(cx);
                 self.close_book(cx);
                 self.close_first(cx);
@@ -144,7 +150,13 @@ impl Desk {
                     self.open_tour(cx);
                 }
             }
-            Update::Refused(Command::CheckModel { .. } | Command::FinishSetup { .. }, problem) => {
+            Update::Refused(
+                Command::CheckModel { .. }
+                | Command::FinishSetup { .. }
+                | Command::TryMicrophone { .. }
+                | Command::HearVoice { .. },
+                problem,
+            ) => {
                 let text = problem.message.clone();
                 self.with_first(cx, |view, cx| view.failed(text, cx));
             }
@@ -184,6 +196,24 @@ impl Desk {
                 self.close_settings(cx);
                 self.close_book(cx);
                 self.end_lesson(cx);
+                self.end_marks(cx);
+            }
+            Event::ScreenDrawn {
+                left,
+                top,
+                right,
+                bottom,
+                marks,
+                seconds,
+            } => {
+                let [left, top, right, bottom] = [left, top, right, bottom].map(|edge| edge as i32);
+                let area = Area {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                };
+                self.draw(area, marks, seconds.max(1) as u64, cx);
             }
             Event::WindowsAsked { act } => match act {
                 WindowsAct::Arrange => self.arrange(cx),
@@ -225,6 +255,11 @@ impl Desk {
                 terms,
                 agree,
                 controls,
+                microphones,
+                microphone,
+                voices,
+                voice,
+                skills,
             } => {
                 self.language = Language::from_code(&language);
                 let offer = Offer {
@@ -238,8 +273,19 @@ impl Desk {
                     terms,
                     agree,
                     controls,
+                    microphones,
+                    microphone,
+                    voices,
+                    voice,
+                    skills,
                 };
                 self.open_first(offer, cx);
+            }
+            Event::SetupTold { what, ok, text } => {
+                self.with_first(cx, |view, cx| view.heard(what, ok, text, cx));
+            }
+            Event::Level { value } => {
+                self.with_first(cx, |view, cx| view.level(value as f32, cx));
             }
             Event::SetupChecked {
                 ok,
@@ -778,6 +824,8 @@ impl Desk {
             }),
             Act::Write => cx.emit(Asked::Write(text)),
             Act::Settings => self.open_settings(cx),
+            Act::Phone => self.open_settings_at("control", cx),
+            Act::Plugins => self.open_settings_at("plugins", cx),
         }
     }
 
@@ -847,6 +895,35 @@ impl Desk {
             self.lesson_closing = true;
             let act = LessonAct::Close;
             self.link.send(Command::ControlLesson { act });
+        }
+    }
+
+    /// Over all windows. No marks: what was drawn goes away.
+    fn draw(&mut self, area: Area, marks: Vec<ScreenMark>, seconds: u64, cx: &mut Context<Self>) {
+        if marks.is_empty() {
+            return self.end_marks(cx);
+        }
+        // Elsewhere the layer would catch the clicks meant for what is under it.
+        if !cfg!(any(windows, test)) {
+            return;
+        }
+        let known = self.marks.take();
+        let view = match known {
+            Some((view, over)) if over == area && !view.read(cx).ended() => view,
+            old => {
+                if let Some((view, _)) = old {
+                    view.update(cx, |view, cx| view.end(cx));
+                }
+                marks::open(area, cx)
+            }
+        };
+        view.update(cx, |view, cx| view.show(marks, seconds, cx));
+        self.marks = Some((view, area));
+    }
+
+    fn end_marks(&mut self, cx: &mut Context<Self>) {
+        if let Some((view, _)) = self.marks.take() {
+            view.update(cx, |view, cx| view.end(cx));
         }
     }
 

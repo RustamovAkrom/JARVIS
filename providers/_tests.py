@@ -628,7 +628,7 @@ async def test_failures_name_the_part():
     )
     check(
         "a broken voice is reported as the VOICE",
-        any("the voice failed" in l for l in logs),
+        any("Spoken voice" in l for l in logs),
         str(logs),
     )
     check(
@@ -643,7 +643,7 @@ async def test_failures_name_the_part():
     said2 = await run(PipelineEngine(dead, config=Cfg(), log=logs2.append))
     check(
         "an unreachable model is reported as the MODEL",
-        any("the language model failed" in l for l in logs2),
+        any("AI model" in l for l in logs2),
         str(logs2),
     )
     check(
@@ -653,7 +653,7 @@ async def test_failures_name_the_part():
     )
     check(
         "what it says out loud names the part too",
-        "language model" in said2,
+        "AI model" in said2,
         repr(said2),
     )
 

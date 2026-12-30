@@ -212,6 +212,14 @@ LIVE_MODELS = (
     "models/gemini-2.5-flash-native-audio-preview-12-2025",
 )
 
+# Can be chosen in the settings. It keeps talking while a tool works and takes
+# notes that ask for no answer; the ones above wait for every tool.
+TALKS_ON = "models/gemini-4-live"
+LIVE_CHOICES = {"standard": "", "gemini-4-live": TALKS_ON}
+
+# Only read, and take long: the conversation need not wait for these.
+_SLOW_TOOLS = frozenset({"web_search", "file_processor"})
+
 # The Live model to use for one-shot calls. main.py owns the real one; this is
 # only the fallback for when this module is imported without it (tests).
 _LIVE_FALLBACK = "models/gemini-3.1-flash-live-preview"
@@ -342,10 +350,35 @@ def live_model() -> str:
     """The Live model to open the conversation with: the first rung that is not
     resting. If every one is resting the ladder is used from the top anyway —
     refusing to connect at all is never the better answer."""
-    for m in LIVE_MODELS:
+    from memory.config_manager import get_live_model
+
+    chosen = LIVE_CHOICES.get(get_live_model())
+    ladder = (chosen, *LIVE_MODELS) if chosen else LIVE_MODELS
+    for m in ladder:
         if not _cooling(m):
             return m
-    return LIVE_MODELS[0]
+    return ladder[0]
+
+
+def tools_for(model: str, declarations: list[dict]) -> list[dict]:
+    """The declarations as this model needs them.
+
+    `TALKS_ON` waits for no tool unless told to. Said for each one, because
+    most answers of ours are what it has to speak from.
+    """
+    if model != TALKS_ON:
+        return declarations
+    return [
+        {
+            **one,
+            "behavior": (
+                "NON_BLOCKING"
+                if one["name"] in _SLOW_TOOLS
+                else one.get("behavior") or "BLOCKING"
+            ),
+        }
+        for one in declarations
+    ]
 
 
 def note_live_failure(model: str, err: str) -> bool:
@@ -441,9 +474,11 @@ class _Reply:
         self.text = text
 
 
-def _live_model() -> str:
-    """Whatever main.py is running, so upgrading the assistant upgrades this."""
-    return getattr(sys.modules.get("main"), "LIVE_MODEL", None) or _LIVE_FALLBACK
+def side_model() -> str:
+    """Whatever main.py is running, so upgrading the assistant upgrades this.
+    `TALKS_ON` may decide not to answer at all, and here an answer is needed."""
+    running = getattr(sys.modules.get("main"), "LIVE_MODEL", None)
+    return running if running and running != TALKS_ON else _LIVE_FALLBACK
 
 
 def _to_live_parts(contents) -> list:
@@ -542,7 +577,7 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
     }
 
     cm = cl.aio.live.connect(
-        model=_live_model(), config=gtypes.LiveConnectConfig(**kwargs)
+        model=side_model(), config=gtypes.LiveConnectConfig(**kwargs)
     )
     session = await asyncio.wait_for(cm.__aenter__(), 30)
     try:
@@ -571,6 +606,37 @@ async def _live_turn(parts: list, system: str, key: str, timeout_s: float) -> st
             await cm.__aexit__(None, None, None)
         except Exception:
             pass
+
+
+async def _say(text: str, voice: str, key: str) -> bytes:
+    from google import genai
+    from google.genai import types as gtypes
+
+    cl = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
+    config = gtypes.LiveConnectConfig(
+        response_modalities=["AUDIO"],
+        speech_config=gtypes.SpeechConfig(
+            voice_config=gtypes.VoiceConfig(
+                prebuilt_voice_config=gtypes.PrebuiltVoiceConfig(voice_name=voice)
+            )
+        ),
+        system_instruction="You read out what you are given, warmly, word for "
+        "word, in its own language. You add nothing.",
+    )
+    sound = bytearray()
+    async with cl.aio.live.connect(model=side_model(), config=config) as session:
+        await session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
+        )
+        async for answer in session.receive():
+            sound.extend(answer.data or b"")
+    return bytes(sound)
+
+
+def say(text: str, voice: str, key: str, timeout: float = 20.0) -> bytes:
+    """`text` spoken by one of the voices: 16 bits, 24 kHz, one channel. Not to be
+    called from a thread that has a loop."""
+    return asyncio.run(asyncio.wait_for(_say(text, voice, key), timeout))
 
 
 def _live_call(contents, config, timeout_ms: int, key: str):

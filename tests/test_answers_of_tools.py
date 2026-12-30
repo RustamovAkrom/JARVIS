@@ -140,9 +140,10 @@ def test_a_page_opened_by_the_system_is_the_one_read_next(monkeypatch):
     from actions import browser_control as browser
 
     monkeypatch.setattr(browser, "open_target", lambda url: None)
+    monkeypatch.setattr(browser, "_browser_windows", set)
     browser._registry.pop_native_url()
     said = browser.browser_control({"action": "go_to", "url": "example.com"})
-    assert said.startswith("status=unverified")
+    assert said.startswith("status=started") and "confirm" not in said
     assert browser._registry.pop_native_url() == "https://example.com"
 
 

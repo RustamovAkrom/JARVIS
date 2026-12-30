@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
-from core import gemini
+from core import faults, gemini
 from core.engine_choice import EngineChoice
 from core.i18n import t
 from core.lazyimport import LazyModule
@@ -37,6 +37,7 @@ _CHECK_EVERY = 2
 _GOODBYE_LIMIT = 20
 _ANSWER_FIRST_LIMIT = 15  # s, for the words and again for their sound
 _QUEUE_LIMIT = 20
+_ABORTED_AGAIN = 60  # s; a second abort within it waits before the next try
 
 _NETWORK_ERRORS = (
     "TimeoutError",
@@ -128,6 +129,7 @@ class LiveSession:
         self._queued: list[tuple[str, str]] = []
         self._queued_lock = threading.Lock()
         self._backoff = 3
+        self._aborted_at = float("-inf")
         self._resumed = False  # this connection was opened with a handle
         self.proactive = True  # needs the preview API; dropped if refused
         self.tuned = True  # turn-taking, media and thinking; dropped if refused
@@ -331,13 +333,14 @@ class LiveSession:
                     raise
                 # Without a voice or ears it still answers in writing. Trying
                 # again and again would leave the person with nothing at all.
-                print(f"[Pipeline] no {slot}: {type(exc).__name__}: {exc}")
+                faults.note(slot, exc, name=pid)
                 text = (
                     "The voice could not be started, so I answer in writing: {reason}"
                     if slot == "tts"
                     else "I cannot hear for now, please write to me: {reason}"
                 )
-                self._ui.write_log("WARN: " + t(text, reason=exc))
+                reason = faults.explain(slot, exc).text
+                self._ui.write_log("WARN: " + t(text, reason=reason))
                 return None
 
         pipeline = PipelineEngine(
@@ -373,7 +376,8 @@ class LiveSession:
                     f"type={type(exc).__name__}: {exc}"
                 )
                 raise
-            self.message_sent()
+            if kwargs.get("turn_complete", True):  # a note asks for no answer
+                self.message_sent()
             return result
 
         session.send_client_content = send_and_wait
@@ -487,7 +491,9 @@ class LiveSession:
             )
             self._forget_handle(chat_id)
             self._backoff = 3
-            return True
+            # Once is a hiccup. Again so soon, and it would go on without a pause.
+            before, self._aborted_at = self._aborted_at, time.monotonic()
+            return self._aborted_at - before > _ABORTED_AGAIN
 
         text = str(error)
         lower = text.lower()
@@ -542,7 +548,7 @@ class LiveSession:
                 "SYS: Proactive audio unavailable — reconnecting without it."
             )
             return True
-        if "API key not valid" in text or "1007" in text:
+        if "API key not valid" in text or "API_KEY_INVALID" in text:
             await self._wait_for_key()
             return True
         if no_network:
@@ -558,11 +564,7 @@ class LiveSession:
         return False
 
     async def _wait_for_setup(self) -> None:
-        message = (
-            "Offline setup is incomplete. Choose an AI model and fill "
-            "its required fields in AI Providers, then select Save & Apply. "
-            "JARVIS will wait here and will not switch to Cloud."
-        )
+        message = self.engine.setup_error + " " + t("I wait until it is changed.")
         print(f"[JARVIS] {message}")
         self._ui.write_log(f"ERR: {message}")
         self._ui.set_state("SLEEPING")
@@ -593,12 +595,29 @@ class LiveSession:
             await asyncio.sleep(0.5)
         self._backoff = 0
 
+    def _key(self) -> str:
+        try:
+            return str(self._api_key() or "")
+        except Exception:
+            return ""  # none is stored, or the settings are being written
+
     async def _wait_for_key(self) -> None:
         self._ui.write_log("ERR: API key invalid — please re-enter your key.")
         self._ui.set_state("SLEEPING")
+        refused, had_one = self._key(), self._ui.configured
+        assert self._reconnect_event is not None
+        self._reconnect_event.clear()
         self._ui.prompt_reconfig()
-        while not self._ui.configured and not self.shutdown_requested:
+        # The refused key is still stored, so "configured" alone says nothing.
+        while not self.shutdown_requested and not self._reconnect_event.is_set():
+            if not self._ui.configured:
+                had_one = False
+            elif not had_one or self._key() != refused:
+                break
             await asyncio.sleep(1)
+        self._reconnect_event.clear()
+        if self.shutdown_requested:
+            return
         print("[JARVIS] New API key saved — reconnecting...")
 
     async def _use_next_model(self, model: str) -> None:

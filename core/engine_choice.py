@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from core import faults
+from core.i18n import t
+
 
 class EngineChoice:
     def __init__(self, log: Callable[[str], None]) -> None:
@@ -16,7 +19,8 @@ class EngineChoice:
         # What the chosen engine can do; None means Gemini Live, the default,
         # and every reader treats None as "everything is available".
         self.caps: dict | None = None
-        # Why the chosen profile cannot start, when only the person can fix it.
+        # Why the chosen profile cannot start, in words for the person, who is
+        # the only one that can fix it.
         self.setup_error = ""
         # The environment the open session really uses.
         self.environment = "online"
@@ -114,21 +118,8 @@ class EngineChoice:
                     selected_model = str(cfg.get("model") or "").strip()
                     if not selected_model or selected_model not in available_models:
                         return False
-                elif slot == "stt":
-                    if str(cfg.get("backend") or "local").strip().lower() != "local":
-                        return False
-                    from importlib.util import find_spec
-
-                    if find_spec("faster_whisper") is None:
-                        return False
-                elif slot == "tts":
-                    from providers import tts_piper
-
-                    if not tts_piper.available():
-                        return False
-                    voice = str(cfg.get("voice") or "").strip()
-                    if not voice or voice not in tts_piper.installed():
-                        return False
+                elif not registry.ready(pid, cfg):
+                    return False
             return True
         except Exception as exc:
             print(f"[JARVIS] Offline readiness check failed: {exc}")
@@ -187,12 +178,10 @@ class EngineChoice:
             pipe = get_pipeline()
             llm_id = str(pipe.get("llm") or "").strip()
             if not llm_id:
-                self.setup_error = "no language model is chosen"
-                raise RuntimeError(self.setup_error)
+                raise faults.Missing(t("AI model"))
             missing = registry.missing_fields(llm_id, get_provider_config(llm_id))
             if missing:
-                self.setup_error = f"{llm_id} needs: {', '.join(missing)}"
-                raise RuntimeError(self.setup_error)
+                raise faults.Missing(", ".join(t(name) for name in missing))
             llm = registry.build(llm_id, get_provider_config(llm_id))
 
             # Ask the model whether it can see, once, and remember the answer.
@@ -223,16 +212,45 @@ class EngineChoice:
             # An explicit Offline choice is a privacy boundary: never send its
             # conversation to Gemini when local configuration or connectivity
             # fails. Auto can resolve to Online before reaching here.
-            from memory.config_manager import get_provider_environment
+            from memory.config_manager import (
+                get_gemini_key,
+                get_provider_environment,
+            )
 
-            if get_provider_environment() == "offline":
-                message = f"Offline provider could not start: {e}"
-                self._log(f"ERR: {message}. No cloud fallback was used.")
-                print(f"[JARVIS] {message}; refusing cloud fallback")
-                raise RuntimeError(message) from e
+            faults.note("llm", e)
+            fault = faults.explain("llm", e)
+            if get_provider_environment() == "offline" or self._ears_stay_here():
+                self.setup_error = f"{fault.text} " + t(
+                    "Nothing was sent to the cloud instead."
+                )
+            elif not get_gemini_key():
+                self.setup_error = fault.text
+            if self.setup_error:
+                raise RuntimeError(self.setup_error) from e
 
-            # For Online/Auto, preserve the existing safety net and report the
-            # selected pipeline failure in the visible log.
-            self._log(f"SYS: local engine unavailable ({e}) — using Gemini Live.")
-            print(f"[JARVIS] Pipeline engine unavailable: {e}")
+            # For Online/Auto, preserve the existing safety net and say so.
+            self._log(
+                "WARN: "
+                + fault.text
+                + " "
+                + t("Until then I answer with Gemini Live.")
+            )
             return None
+
+    @staticmethod
+    def _ears_stay_here() -> bool:
+        """Whoever chose to be heard on this computer must not find the
+        microphone streamed to a service because another part failed."""
+        try:
+            from memory.config_manager import get_pipeline, get_provider_config
+            from providers import registry
+
+            pid = str(get_pipeline("online").get("stt") or "").strip()
+            decl = registry.get_declaration(pid) if pid else None
+            if decl is None:
+                return False
+            entry = registry.entry_of(decl, get_provider_config(pid, "online"))
+            return entry is not None and entry.get("local") is True
+        except Exception as exc:
+            print(f"[JARVIS] ears: {type(exc).__name__}: {exc}")
+            return True

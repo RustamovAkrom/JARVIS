@@ -63,6 +63,58 @@ def written(text: str) -> str:
     )
 
 
+# Where people often speak another language than their windows are in. Elsewhere
+# nothing is said: a wrong hint is worse than none.
+_SPOKEN_IN = {
+    "UZ": ("uz", "ru"),
+    "KZ": ("kk", "ru"),
+    "KG": ("ky", "ru"),
+    "TJ": ("tg", "ru"),
+    "RU": ("ru",),
+    "TR": ("tr",),
+}
+_NAMES = {
+    "uz": "Uzbek",
+    "ru": "Russian",
+    "en": "English",
+    "kk": "Kazakh",
+    "ky": "Kyrgyz",
+    "tg": "Tajik",
+    "tr": "Turkish",
+}
+
+
+def spoken(country: str, interface: str, remembered: str = "") -> list[str]:
+    """Codes of the languages the person probably speaks, the likeliest first.
+    [] when that is not known well enough to say it."""
+    here = _SPOKEN_IN.get(country)
+    if not here or interface not in _NAMES:
+        return []
+    codes = [*here, interface, "en"]
+    if known := remembered.strip().casefold():
+        said = [code for code, name in _NAMES.items() if name.casefold() in known]
+        if not said:
+            return []  # a language these do not cover
+        codes = said + codes
+    return list(dict.fromkeys(codes))
+
+
+def spoken_instruction(codes: list[str]) -> str:
+    """Said to a model that hears by itself: without it, short words in Uzbek
+    were taken for Hindi and Korean (2026-12-29)."""
+    if not codes:
+        return ""
+    names = [_NAMES[code] for code in codes]
+    listed = " or ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+    return (
+        "[LANGUAGE OF THE PERSON]\n"
+        f"The person speaks {listed}. Take short or unclear speech for one of "
+        "these, not for another language that sounds alike. Answer in the one "
+        f"they spoke; when unsure, in {names[0]}. Another language only when they "
+        "clearly speak it or ask for it."
+    )
+
+
 def instruction(text: str) -> str:
     """A concise language hint for a typed user turn, if detection is confident."""
     code = written(text)

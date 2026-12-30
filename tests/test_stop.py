@@ -27,6 +27,7 @@ def core(jarvis, monkeypatch):  # noqa: F811
     """The real methods of the assistant, with a session that only takes notes."""
     live, log = jarvis.live, []
     jarvis.ui.write_log = log.append
+    jarvis.ui.overhear = lambda _role, _words: None
     live._live = SimpleNamespace(
         awaiting_answer=False,
         pipeline=None,
@@ -71,6 +72,19 @@ def test_it_ends_the_question_the_trust_and_the_tasks(core, gate, monkeypatch): 
     assert core.interrupted == [1]
 
 
+def test_it_ends_what_was_asked_for_in_the_conversation(core, monkeypatch):
+    from core.tasks import desktop
+
+    cancelled = []
+    engine = SimpleNamespace(
+        store=SimpleNamespace(all=lambda: [{"id": "research", "status": "running"}]),
+        cancel=cancelled.append,
+    )
+    monkeypatch.setattr(desktop, "_engine", engine)
+    core.live.stop_everything()
+    assert cancelled == ["research"] and core.cancelled
+
+
 def test_one_that_fails_does_not_keep_the_others_running(core, stoppers):
     def broken():
         raise RuntimeError("no")
@@ -108,6 +122,8 @@ def hear(core, *responses):
         async def receive(self):
             for response in responses:
                 yield response
+            while live._open_calls:  # the server waits for the tools
+                await asyncio.sleep(0.01)
             raise asyncio.CancelledError
 
         async def send_tool_response(self, function_responses):
@@ -129,17 +145,18 @@ def hear(core, *responses):
         asyncio.run(live._receive_audio())
 
 
-def response(said="", tool="", complete=False):
+def response(said="", tool="", complete=False, interrupted=False, sound=None):
     call = SimpleNamespace(id="1", name=tool, args={"action": "start"})
     content = SimpleNamespace(
         output_transcription=None,
         input_transcription=SimpleNamespace(text=said) if said else None,
         turn_complete=complete,
+        interrupted=interrupted,
     )
     return SimpleNamespace(
         session_resumption_update=None,
-        data=None,
-        server_content=content if said or complete else None,
+        data=sound,
+        server_content=content if said or complete or interrupted else None,
         tool_call=SimpleNamespace(function_calls=[call]) if tool else None,
     )
 
@@ -280,6 +297,14 @@ def test_goodbye_heard_in_the_room_is_asked_about(core):
     assert ended == [True]
 
 
+def test_told_to_switch_off_he_does_it_without_a_question(core):
+    live, ended = core.live, []
+    live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
+    live._last_user_speech, live._heard = time.monotonic(), "выключись"
+    assert "goodbye" in live._tool_shutdown({"told_to": True})
+    assert ended == [True]
+
+
 def test_a_goodbye_by_name_is_not_asked_about(core):
     live, ended = core.live, []
     live._live.request_shutdown = lambda after_goodbye: ended.append(after_goodbye)
@@ -312,3 +337,29 @@ def test_a_written_goodbye_needs_no_second_word(core):
     core.live._wrote = time.monotonic()
     core.live._tool_shutdown({})
     assert ended == [1]
+
+
+@pytest.mark.parametrize("announced", [True, False])
+def test_words_said_over_an_answer_are_the_next_question(core, monkeypatch, announced):
+    live, chat = core.live, []
+    monkeypatch.setattr(live.ui, "write_chat_log", lambda t, *_: chat.append(t), raising=False)
+    monkeypatch.setattr(live, "interrupt", lambda: setattr(live, "_interrupted", True))
+    live._is_speaking = True
+    live.audio_in_queue = asyncio.Queue()
+    live._session_log = []
+    live._live.turn_ended = lambda: None
+    live._live.shutdown_requested = False
+    end = [response(complete=True)] if announced else []
+    hear(
+        core,
+        response("how high is it"),
+        response(interrupted=True),
+        response("no, how old"),
+        *end,
+        response(sound=b"\0\0"),
+        response(complete=True),
+    )
+    text = "\n".join(chat + core.log)
+    assert text.index("how high is it") < text.index("no, how old")
+    assert not live._interrupted
+    assert live.audio_in_queue.qsize() == 1, "the new answer is heard"

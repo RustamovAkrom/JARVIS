@@ -135,7 +135,11 @@ class CursorAssistantUiTests(unittest.TestCase):
             self.assertEqual(gauge._text, "76%")
             self.assertLess(gauge._display_value, 76)
 
-            QTest.qWait(600)
+            # A busy computer draws it later, but it has to get there.
+            for _ in range(100):
+                if abs(gauge._display_value - 76) < 0.05:
+                    break
+                QTest.qWait(50)
             self.assertAlmostEqual(gauge._display_value, 76, places=1)
         finally:
             gauge.close()

@@ -17,6 +17,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
+from core import expression
 from core.ipc import messages as m
 from core.ipc.gateway import CommandError, Gateway
 from core.lessons.model import Picture, View
@@ -132,6 +133,8 @@ class RemoteUi(ConsoleUi):
         super().__init__(io.StringIO(), chat_file, ready, assistant_name=assistant_name)
         self._state: m.State = "sleeping"
         self._silent = False  # the window was told so last
+        self._doing: m.Doing = "nothing"
+        self._felt: tuple[str, m.Mood] | None = None
         # The core sets its callbacks one by one while it is being built, so
         # their presence does not mean that they can be called.
         self._started = False
@@ -146,6 +149,7 @@ class RemoteUi(ConsoleUi):
         self._setup: Any = None
         self._new = not ready()  # the window begins with the first start
         self._checking = threading.Lock()
+        self._trying = threading.Lock()
         self._records = Records(self)
         self._copied = Copied(self.show_content, lambda: self.auth_locked)
         self._watch = Watch(
@@ -186,7 +190,14 @@ class RemoteUi(ConsoleUi):
     # ── commands ─────────────────────────────────────────────────────────────
 
     def command(self, message: m.Message) -> None:
-        before = (m.Shutdown, m.OpenSetup, m.CheckModel, m.FinishSetup)
+        before = (
+            m.Shutdown,
+            m.OpenSetup,
+            m.CheckModel,
+            m.FinishSetup,
+            m.TryMicrophone,
+            m.HearVoice,
+        )
         if not self._started and not isinstance(message, before):
             raise CommandError("not_ready", "JARVIS is still starting.")
         match message:
@@ -256,6 +267,12 @@ class RemoteUi(ConsoleUi):
             case m.FinishSetup():
                 self._not_locked()
                 self._beside(self._finish_setup, message)
+            case m.TryMicrophone(name=name):
+                self._not_locked()
+                self._beside(self._try_in_setup, ("microphone", name), self._trying)
+            case m.HearVoice(voice=voice):
+                self._not_locked()
+                self._beside(self._try_in_setup, ("voice", voice), self._trying)
             case m.OpenRecords(page=page, id=record):
                 self._not_locked()
                 self._watch.open(page, record)
@@ -338,6 +355,22 @@ class RemoteUi(ConsoleUi):
     def arrange_windows(self, act: str) -> bool:
         return self._gateway.emit(m.WindowsAsked(act=act))
 
+    def draw_on_screen(self, screen: tuple, marks: list[dict], seconds: int) -> bool:
+        """Over all windows, see actions/draw_on_screen. False without a window."""
+        if self.auth_locked:
+            return False
+        left, top, right, bottom = screen
+        return self._gateway.emit(
+            m.ScreenDrawn(
+                left=left,
+                top=top,
+                right=right,
+                bottom=bottom,
+                marks=[m.ScreenMark(**mark) for mark in marks],
+                seconds=seconds,
+            )
+        )
+
     def _show_stage(self, open_: bool, x: int, y: int, radius: int) -> None:
         self._gateway.emit(m.StageShown(open=open_, x=x, y=y, radius=radius))
 
@@ -378,17 +411,25 @@ class RemoteUi(ConsoleUi):
 
     # ── the first start ──────────────────────────────────────────────────────
 
-    def _beside(self, work: Callable[[Any], None], message: m.Message) -> None:
-        """A model on this computer may need minutes for its first answer."""
+    def _beside(
+        self,
+        work: Callable[[Any], None],
+        message: Any,
+        only: threading.Lock | None = None,
+    ) -> None:
+        """A model on this computer may need minutes for its first answer. A
+        microphone or a voice that is tried does not hold up the rest."""
+        one = only or self._checking
+        t = self._setup.t if self._setup else _t
 
         def run() -> None:
             try:
                 work(message)
             finally:
-                self._checking.release()
+                one.release()
 
-        if not self._checking.acquire(blocking=False):
-            raise CommandError("failed", _t("A model is being checked."))
+        if not one.acquire(blocking=False):
+            raise CommandError("failed", t("One moment, something is still being checked."))
         threading.Thread(target=run, daemon=True, name="setup").start()
 
     def _in(self, language: str) -> Callable[..., str]:
@@ -399,7 +440,7 @@ class RemoteUi(ConsoleUi):
 
     def _show_setup(self, language: str) -> None:
         from jarvis_core import setup
-        from jarvis_core.setup_view import offer
+        from jarvis_core.setup_view import microphones, offer
         from memory.config_manager import get_ui_language
         from memory.translations import LANGUAGES
 
@@ -410,7 +451,11 @@ class RemoteUi(ConsoleUi):
         if self._setup is None:
             self._setup = setup.Setup(t, check_gemini_key)
         self._setup.speak(t)
-        self._gateway.emit(offer(t, language, only_model=self._started))
+        shown = offer(t, language, only_model=self._started)
+        self._gateway.emit(shown)
+        if not shown.only_model:
+            found = microphones(t)
+            self._gateway.emit(shown.model_copy(update={"microphones": found}))
         print(f"[Setup] shown after {time.monotonic() - began:.1f} s", flush=True)
 
     def show_setup(self) -> None:
@@ -440,6 +485,28 @@ class RemoteUi(ConsoleUi):
             )
         )
 
+    def _try_in_setup(self, asked: tuple[m.Trial, str]) -> None:
+        what, name = asked
+        ok, text = True, ""
+        try:
+            if self._setup is None or self._started:
+                raise CommandError("not_ready", "The setup is not open.")
+            if what == "voice":
+                text = self._setup.hear_voice(name)
+            else:
+                ok, text = self._setup.try_microphone(
+                    name, lambda level: self._gateway.emit(m.Level(value=level))
+                )
+        except Refused as exc:
+            ok, text = False, str(exc)
+        except Exception as exc:
+            print(f"[Setup] {what} not tried: {type(exc).__name__}")
+            t = self._setup.t if self._setup else _t
+            ok, text = False, t("The check failed. See the log.")
+        if what == "microphone":
+            self._gateway.emit(m.Level(value=0.0))
+        self._gateway.emit(m.SetupTold(what=what, ok=ok, text=text))
+
     def _finish_setup(self, asked: m.FinishSetup) -> None:
         from jarvis_core.setup import Choice
 
@@ -461,6 +528,9 @@ class RemoteUi(ConsoleUi):
                     agreed=asked.agreed,
                     consent=asked.consent,
                     confirmed=asked.confirmed,
+                    microphone=asked.microphone,
+                    voice=asked.voice,
+                    skills=asked.skills,
                 )
             self._setup = None  # it held the key
         except Refused as exc:
@@ -632,14 +702,53 @@ class RemoteUi(ConsoleUi):
                 if not self.auth_locked:
                     self._gateway.emit(m.StateChanged(state=known))
 
-    def set_audio_level(self, level: float) -> None:
+    def set_audio_level(self, level: float, *, taken: bool = True) -> None:
         """Many times a second, so only what the window can show is sent: it
-        has no use for a voice while asleep, nor for silence after silence."""
+        has no use for silence after silence, and must not look as if it
+        listened while it does not. While JARVIS speaks the microphone hears
+        mostly him, see push_visemes."""
         level = min(1.0, max(0.0, float(level)))
-        silent = level < _SILENCE or self._state == "sleeping"
+        deaf = not taken or self._state in ("sleeping", "speaking")
+        silent = level < _SILENCE or deaf
         if not (silent and self._silent):
             self._silent = silent
             self._gateway.emit(m.Level(value=0.0 if silent else level))
+
+    def push_visemes(self, frames: Any, hop: float, at: float) -> None:
+        if self.auth_locked:
+            return
+        self._gateway.emit(
+            m.Voice(
+                levels=[
+                    round(min(1.0, max(0.0, float(frame[0]))), 3)
+                    for frame in frames[:200]
+                ],
+                step=min(1000, max(1, round(hop * 1000))),
+                wait=min(10_000, max(0, round((at - time.time()) * 1000))),
+            )
+        )
+
+    def write_log(self, text: str) -> None:
+        super().write_log(text)
+        face = expression.of_tool_line(str(text or ""))
+        if face is not None:
+            doing, mood = face
+            if doing != self._doing:
+                self._doing = doing
+                self._gateway.emit(m.DoingChanged(doing=doing))
+            self._feel(mood)
+
+    def overhear(self, role: str, words: str) -> None:
+        mine = role == "assistant"
+        mood = (expression.mood_of_answer if mine else expression.mood_of_request)(words)
+        # Words come piece by piece, and the face changes once.
+        if mood is not None and (role, mood) != self._felt:
+            self._felt = (role, mood)
+            self._feel(mood)
+
+    def _feel(self, mood: m.Mood | None) -> None:
+        if mood is not None and not self.auth_locked:
+            self._gateway.emit(m.Felt(mood=mood))
 
     # ── what the core shows ──────────────────────────────────────────────────
 
@@ -677,6 +786,8 @@ class RemoteUi(ConsoleUi):
                     line=m.Line(role=role, text=said.strip()[:100_000]),
                 )
             )
+        self.overhear(role, said)
+        self._felt = None
 
     def show_content(self, title: str, text: str, key: str = "") -> None:
         self._gateway.emit(

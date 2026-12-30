@@ -19,8 +19,11 @@ JARVIS greets you and leads through a few steps:
 
 1. **Who answers.** Gemini is recommended. For every choice you see how to get a key or start a program on your computer. JARVIS tries the model for real and keeps it only when it answered.
 2. **Terms and language.** English, Russian or Uzbek.
-3. **What JARVIS may do on the computer.** A table shows for each choice what is allowed, asked about and refused.
-4. **What I can do.** A short tour with examples that work when you press them. You can open it again from the icon beside the clock.
+3. **Microphone.** Choose it, press **Test** and say a few words. You can also go on without a test.
+4. **Voice.** Press ▶ to hear one. This step comes with Gemini only; other models speak with a voice of your computer. The first time you hear a voice, it is one small request to Google.
+5. **What JARVIS may do on the computer.** A table shows for each choice what is allowed, asked about and refused.
+6. **What JARVIS shall do for you.** Untick what you do not need. Accounts such as mail and calendar are connected later under **Settings → Plugins**.
+7. **First steps.** Four parts with two examples each. Press one and its part is marked as done. More pages follow. You can open them again from the icon beside the clock.
 
 Nothing is final: all of it can be changed in the settings.
 
@@ -40,13 +43,33 @@ Its face shows what it is doing.
 
 - **Press it** once to turn the microphone off and on, or to wake it. **Press it twice** to open the window.
 - **Drop a file on it**, or press the paper clip in the window. Then say what to do with the file.
-- **Pull it** to any place on the screen. It stays there.
-- **`Esc`** stops an answer, then clears it, then folds the window into the drop.
+- **Pull it** to any place on the screen. It stays there. At first the panel hangs in the middle of the upper edge; near that edge it takes hold again.
+- **`Esc`** stops an answer, then hides a message, then folds the window into the drop.
 - **The icon beside the clock** calls JARVIS back, silences it, stops everything, opens the settings or the tour, and closes it.
+
+### Agent or chat
+
+The button with the speech bubble in the panel turns between two looks. JARVIS remembers your choice.
+
+- **Agent**, at first: only the drop, the line to type in and the buttons. Answers are spoken, not shown. Questions that need your approval and failures still appear. When an answer could not be spoken, the speech bubble gets a dot.
+- **Chat**: the conversation as a small window that grows with what is said and then scrolls. All conversations are under **More → Chats and tasks**.
 
 ### Ways to talk
 
-Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word (“Hey JARVIS”) or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
+Speak or type. Under **Settings → Voice & Audio** you can switch on a wake word or a key for push to talk. Under **Settings → General** JARVIS can also open with a double clap, even while it is closed; [more about the clap](CLI.md#double-clap-listener-lifecycle).
+
+**Speak while JARVIS speaks.** Off at first: switch on **Interrupt by voice** in **Voice & Audio**, best with headphones, because noise and other voices can stop him too. He then falls silent and listens. Correct him, ask something else, or say that he should go on. This also works while he does something on the screen: say what should be different, or tell him to wait. If you take the mouse, he waits until you have finished. Other voices in the room can stop him too; switch it off with **Interrupt by voice** in **Settings → Voice & Audio**.
+
+**The wake word.** While it is on, JARVIS sleeps and nothing you say leaves the computer until it hears the word.
+
+- “Hey Jarvis” works at once, but it is heard as it is said in English. For another language or another name press **Record my own words** and say them three times. Two or three words work better than one short one.
+- **Try the wake word** tells what went wrong: no sound, no speech, or speech without the word.
+- If JARVIS does not hear you, choose the sensitivity **High**; if it wakes by itself, **Low**.
+- You can also wake it by pressing the drop or by typing. You choose after how much silence it sleeps again.
+
+### On your screen
+
+Say “write *hello* over all windows”, “circle the Save button” or “show me with an arrow where to click”. JARVIS draws it over everything; you can go on clicking through it. It goes away by itself after 12 seconds, or say “keep it for five minutes” or “take it away”. On Windows.
 
 ### Panels
 
@@ -77,7 +100,7 @@ Copy a text in any program, and buttons appear beside the pointer: fix, shorten,
 | **General** | Language, country, theme, accent colour, glass, size, sounds, morning brief, double clap, start at sign-in |
 | **Assistant** | Names, voice, character, length of answers, your own instructions, camera |
 | **AI Providers** | The model, its key, and **Choose another model step by step** |
-| **Voice & Audio** | Microphone, speaker, wake word, push to talk |
+| **Voice & Audio** | Microphone, speaker, wake word, push to talk, interrupting by voice |
 | **Security & Permissions** | Computer control, connecting a phone, rules for single programs |
 | **Schedules** | What repeats, and quiet hours |
 | **Memory** | Saved facts and stored conversations; look at them and delete them |

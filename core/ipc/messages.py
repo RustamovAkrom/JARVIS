@@ -15,8 +15,10 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from core.expression import Doing, Mood
+
 MAJOR = 1
-MINOR = 15
+MINOR = 18
 
 Short = Annotated[str, StringConstraints(max_length=200)]
 Text = Annotated[str, StringConstraints(max_length=100_000)]
@@ -43,12 +45,16 @@ Accent = Literal["cyan", "blue", "violet", "green", "orange", "pink"]
 Surface = Literal["glass", "solid"]
 Corners = Literal["round", "soft", "square"]
 Tint = Literal["neutral", "accent", "warm", "cool"]
+MarkKind = Literal["text", "outline", "circle", "underline", "arrow"]
+MarkColor = Literal["red", "orange", "yellow", "green", "blue", "white"]
+MarkSize = Literal["small", "normal", "large"]
 Playing = Literal["preparing", "playing", "paused", "finished"]
 LessonAct = Literal[
     "previous", "next", "pause", "resume", "repeat", "simpler", "deeper", "close"
 ]
 RecordPage = Literal["chats", "tasks", "reminders", "activity"]
 WindowsAct = Literal["arrange", "close", "show", "tour"]
+Trial = Literal["microphone", "voice"]
 CopiedAct = Literal["fix", "shorten", "translate", "explain", "reply"]
 GroupMark = Literal["none", "on", "off", "problem"]
 RecordMark = Literal["none", "running", "waiting", "done", "warning", "failed"]
@@ -221,6 +227,24 @@ class FinishSetup(Message):
     agreed: bool
     consent: bool
     confirmed: bool = False  # what `SetupControl.confirm` says, when it says something
+    microphone: Short = ""  # "" is the one of the system
+    voice: Short = ""  # "" leaves it as it is
+    skills: list[Short] | None = None  # the ones that are on; None leaves all as they are
+
+
+class TryMicrophone(Message):
+    """Listen to it for some seconds: `level` tells how loud it is meanwhile, and
+    `setup.told` how it was. Nothing is kept or sent."""
+
+    type = "setup.microphone"
+    name: Short
+
+
+class HearVoice(Message):
+    """Say a sentence with this voice. The answer is `setup.told`."""
+
+    type = "setup.voice"
+    voice: Short
 
 
 class OpenRecords(Message):
@@ -323,10 +347,34 @@ class StateChanged(Message):
 
 
 class Level(Message):
-    """Loudness of the voice, 0 to 1. Only the newest is sent."""
+    """Loudness of the person's voice, 0 to 1. Only the newest is sent."""
 
     type = "level"
     value: Annotated[float, Field(ge=0, le=1)]
+
+
+class Voice(Message):
+    """The next moment of JARVIS's own voice: how loud it is, step by step. It is
+    heard after so many milliseconds, for sound is made ready ahead."""
+
+    type = "voice"
+    levels: Annotated[list[float], Field(max_length=200)]
+    step: Annotated[int, Field(ge=1, le=1000)]
+    wait: Annotated[int, Field(ge=0, le=10_000)]
+
+
+class DoingChanged(Message):
+    """What kind of work is being done now, for the face."""
+
+    type = "doing"
+    doing: Doing
+
+
+class Felt(Message):
+    """How the last words or the last result feel, for the face."""
+
+    type = "felt"
+    mood: Mood
 
 
 class MutedChanged(Message):
@@ -624,6 +672,35 @@ class StageShown(Message):
     radius: int
 
 
+class ScreenMark(BaseModel):
+    """Something drawn over the screen. For text the edges are the room it stands
+    in the middle of; otherwise they are the edges of what is pointed at, and the
+    text is a note beside it. In points, from the corner of that screen."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    kind: MarkKind
+    text: Text
+    left: int
+    top: int
+    right: int
+    bottom: int
+    color: MarkColor
+    size: MarkSize
+
+
+class ScreenDrawn(Message):
+    """All that is drawn over this screen now; it replaces what was there. Clicks
+    go through it. The window takes it away after so many seconds."""
+
+    type = "screen.drawn"
+    left: int
+    top: int
+    right: int
+    bottom: int
+    marks: Annotated[list[ScreenMark], Field(max_length=12)]
+    seconds: int
+
+
 class RecordTold(Message):
     """How the last button went. The new list came before this."""
 
@@ -726,6 +803,24 @@ class SetupControl(BaseModel):
     confirm: Text
 
 
+class SetupSkill(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    id: Short
+    title: Text
+    text: Text
+    icon: Short
+    on: bool
+
+
+class SetupSkills(BaseModel):
+    """Skills that belong together."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    title: Text
+    text: Text
+    skills: list[SetupSkill]
+
+
 class SetupShown(Message):
     """All of the first start, in one language. What was found out about this
     computer is chosen already."""
@@ -741,6 +836,20 @@ class SetupShown(Message):
     terms: list[SetupTerm]
     agree: Text
     controls: list[SetupControl]
+    microphones: list[Choice]
+    microphone: Short
+    voices: list[Choice]  # the label says what it sounds like; for Gemini only
+    voice: Short
+    skills: list[SetupSkills]
+
+
+class SetupTold(Message):
+    """How a microphone or a voice was that was tried."""
+
+    type = "setup.told"
+    what: Trial
+    ok: bool
+    text: Text
 
 
 class SetupChecked(Message):
@@ -789,11 +898,16 @@ COMMANDS: tuple[type[Message], ...] = (
     OpenSetup,
     CheckModel,
     FinishSetup,
+    TryMicrophone,
+    HearVoice,
 )
 EVENTS: tuple[type[Message], ...] = (
     Snapshot,
     StateChanged,
     Level,
+    Voice,
+    DoingChanged,
+    Felt,
     MutedChanged,
     Said,
     ChatOpened,
@@ -812,6 +926,7 @@ EVENTS: tuple[type[Message], ...] = (
     RecordsAsked,
     WindowsAsked,
     StageShown,
+    ScreenDrawn,
     RecordTold,
     Question,
     QuestionClosed,
@@ -820,6 +935,7 @@ EVENTS: tuple[type[Message], ...] = (
     SetupNeeded,
     SetupShown,
     SetupChecked,
+    SetupTold,
     SetupKept,
     Closing,
 )

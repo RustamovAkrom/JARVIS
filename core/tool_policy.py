@@ -126,6 +126,7 @@ RULES: dict[str, Rule] = {
     "weather_report": _PLAIN,
     "use_skill": _PLAIN,  # reads a text that the person has added
     "web_search": _PLAIN,
+    "draw_on_screen": _PLAIN,  # a picture over the screen; looking asks the setting
     "explain_visually": _PLAIN,  # draws, reads aloud, looks for pictures
     "desktop_control": Rule(
         actions={"organize": Risk.DESTRUCTIVE, "clean": Risk.DESTRUCTIVE},
@@ -272,6 +273,7 @@ QUIET = frozenset(
     {
         "cancel_pending_action",
         "close_camera",
+        "draw_on_screen",
         "manage_monitor",
         "open_app",
         "pomodoro",
@@ -338,6 +340,8 @@ _HARMLESS: dict[str, frozenset[str]] = {
     "screen_agent": frozenset(
         [
             "stop",
+            "pause",
+            "resume",
             "cancel",
             "abort",
             "decline",
@@ -374,7 +378,10 @@ def _settings() -> tuple[dict, dict]:
         get_computer_permissions,
     )
 
-    return get_computer_access_settings(), get_computer_permissions()
+    policy = get_computer_access_settings()
+    if policy.get("always") and current_session() != DESKTOP:
+        policy = {**policy, "access_level": "approve"}
+    return policy, get_computer_permissions()
 
 
 def _clip(value: object, limit: int) -> str:
@@ -448,6 +455,11 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
             t("Move {target} to Trash?", target=target),
             t("JARVIS asks this every time, also with full access."),
         )
+    if name == "file_controller" and action == "organize_desktop":
+        return (
+            t("Sort the files on the desktop into folders") + "?",
+            t("They can be put back by asking JARVIS to undo it."),
+        )
     if name == "send_message":
         recipient = _clip(args.get("receiver") or "the selected recipient", 80)
         platform = _clip(args.get("platform") or "messaging app", 40)
@@ -479,7 +491,9 @@ def _computer_question(name: str, action: str, args: Mapping) -> tuple[str, str]
         )
     if name == "browser_control":
         target = _clip(args.get("action") or "browser action", 60).replace("_", " ")
-        address = _clip(args.get("url") or args.get("query"), 100)
+        address = _clip(args.get("url") or args.get("query"), 100) or _clip(
+            args.get("description") or args.get("text") or args.get("selector"), 100
+        )
         return (
             t("Allow in the browser: {target}?", target=target),
             address or t("JARVIS will control the browser for this request."),
@@ -529,6 +543,12 @@ def asks_for_hands() -> bool:
     return _settings()[0]["access_level"] != "full"
 
 
+def asks_to_close() -> bool:
+    """Whether closing programs is put to the person first."""
+    policy = _settings()[0]
+    return not (policy["access_level"] == "full" and policy.get("always"))
+
+
 def _keys(args: Mapping) -> set[str]:
     raw = args.get("keys") or args.get("key") or args.get("value") or ""
     keys = raw if isinstance(raw, list) else re.split(r"[+\s]+", str(raw))
@@ -565,6 +585,8 @@ def _hands_scope(place: str, action: str, args: Mapping) -> Scope | None:
             return None
     if _ALWAYS_ASKS.search(str(args.get("description") or "").casefold()):
         return None
+    if action in _TOUCHES and _says_danger(args):
+        return None
     return Scope(
         f"hands:{place.casefold()}",
         t("the mouse and keyboard in {program}", program=_program(place)),
@@ -574,6 +596,90 @@ def _hands_scope(place: str, action: str, args: Mapping) -> Scope | None:
 
 def _program(place: str) -> str:
     return re.sub(r"\.(exe|app)$", "", _clip(place, 60), flags=re.IGNORECASE)
+
+
+# With ON these are asked about still: where a key can run code or gives away a
+# secret, and words that pay, send or delete.
+_RUNS_CODE = re.compile(
+    "term|console|conhost|cmd|powershell|pwsh|bash|zsh|mintty|putty|alacritty|kitty"
+    "|regedit|mmc|credential|keepass|1password|bitwarden|consent"
+)
+_SAID_DANGER = re.compile(
+    r"\b(?:(?:pay|payment|purchase|buy|order now|place (?:\w+ )?order|checkout|transfer"
+    r"|subscribe|send|post|publish|delete|remove|erase|format|uninstall|empty|sign out"
+    r"|log ?out)\b"
+    # Beginnings of words: Russian and Uzbek change the ends of them.
+    r"|оплат|заплат|плат[её]ж|купить|купи\b|покупк|приобрести|заказать|оформить заказ"
+    r"|перевести деньги|перечислить|подписаться|отправ(?:[ьия]|ка|ляй)|послать|пошли\b|переслать"
+    r"|опубликовать|выложить|удал(?:[ия]|ени)|стереть|сотри|очистить|форматир|деинсталл"
+    r"|выйти из (?:аккаунт|уч[её]тн|систем)"
+    r"|to'?la(?:sh|ng|y)|to'?lov|sotib ol|xarid qil|buyurtma ber|pul o'?tkaz"
+    r"|obuna bo'?l|yubor(?!ilgan)|jo'?nat|e'?lon qil|chop et|o'?chir|uchir|olib tashla|tozala"
+    r"|formatla|hisobdan chiq"
+    r"|тўла(?:ш|нг|й)|тўлов|сотиб ол|буюртма бер|юбор(?!илган)|жўнат|эълон қил|ўчир"
+    r"|олиб ташла|тозала)"
+)
+_TOUCHES = {"click", "left_click", "double_click", "right_click", "screen_click"}
+_BROWSER_TOUCHES = {"click", "smart_click"}
+# Where Windows runs what is typed: the Run window, the Start search and the
+# address line of a folder. A name of a file or a program is typed there as well.
+_RUNS_TYPED = re.compile("^(explorer|search|startmenu|shellexperience)")
+_COMMAND = re.compile(
+    r"\b(?:cmd|powershell|pwsh|[wc]script|mshta|rundll32|regsvr32|msiexec|regedit"
+    r"|schtasks|bash|wsl|curl|certutil|bitsadmin|wmic|python\w*|javascript)\b"
+    r"|\b(?:reg|net|sc|node|start|shutdown|format|del|rd|rmdir) +\S"
+    r"|\.(?:exe|bat|cmd|ps1|vbs|js|msi|hta|scr|lnk)\b|^\W*\\\\"
+)
+_MESSENGERS = re.compile(
+    "telegram|unigram|whatsapp|signal|discord|viber|skype|slack|teams|messenger"
+    "|wechat|outlook|olk|thunderbird|hxmail|mailspring|^mail"
+)
+
+
+def _says_danger(args: Mapping) -> bool:
+    """Whether what is to be clicked is described as paying, sending, deleting."""
+    said = " ".join(
+        str(args.get(key) or "") for key in ("description", "text", "selector")
+    )
+    return bool(
+        _SAID_DANGER.search(
+            re.sub("[ʻʼ‘’`´]", "'", re.sub("[-_]", " ", said)).casefold()
+        )
+    )
+
+
+def _sends(action: str, args: Mapping, typed: str) -> bool:
+    """Whether this presses what sends a message off in a messenger."""
+    if action == "enter" or str(args.get("press_enter")).casefold() in ("true", "1"):
+        return True
+    if action in ("hotkey", "press", "press_key"):
+        keys = _keys(args)
+        return (bool(keys & {"enter", "return"}) and "shift" not in keys) or keys >= {
+            "alt",
+            "s",
+        }
+    return "\n" in typed.strip(" ")
+
+
+def _dangerous(name: str, action: str, args: Mapping) -> bool:
+    if action in ("copy", "screenshot", "wait"):
+        return False
+    if action in ("hotkey", "press", "press_key"):
+        keys = _keys(args)
+        # Win+R and Win+X lead to where every command can be run.
+        if keys >= {"shift", "delete"} or keys & _SYSTEM_KEYS and keys & {"r", "x"}:
+            return True
+    if action == "open_run":
+        return True
+    if action in _TOUCHES and _says_danger(args):
+        return True
+    place = _place(name, action, args).casefold()
+    if _RUNS_CODE.search(place):
+        return True
+    typed = str(args.get("text") or args.get("value") or "")
+    if action not in _TOUCHES and _RUNS_TYPED.search(place):
+        return bool(_COMMAND.search(typed.casefold()))
+    return bool(_MESSENGERS.search(place)) and _sends(action, args, typed)
 
 
 def _hands_decision(name: str, action: str, args: Mapping) -> Decision:
@@ -609,7 +715,7 @@ _LOW_RISK = {
 }
 _MEDIUM_RISK = {
     "browser_control": frozenset(
-        "go_to search scroll get_text get_url screenshot back forward reload "
+        "go_to search play_youtube scroll get_text get_url screenshot back forward reload "
         "new_tab switch list_browsers".split()
     ),
     "file_controller": frozenset(
@@ -668,16 +774,27 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
         )
     if name == "computer_settings" and action in ("restart", "shutdown", "toggle_wifi"):
         return Decision(ALLOW)  # asks by itself
+    # A closed program asks about unsaved work itself, and a sorted desktop is
+    # put back with one word: not dangerous enough for a person who chose ON
+    # without an end. ON for a time was promised to ask (jarvis_core/setup_view).
+    on = policy["access_level"] == "full"
     high_impact = (
         name in ("send_message", "dev_agent")
-        or (name == "computer_control" and action == "close_app")
         or (name == "file_controller" and action == "delete")
+        or not (on and policy.get("always"))
+        and (
+            (name == "computer_control" and action == "close_app")
+            or (name == "file_controller" and action == "organize_desktop")
+        )
     )
     asked_at_this_level = policy["access_level"] == "ask" and (
         name not in ("workspace_files", "send_message")
         or (name == "workspace_files" and action == "open")
     )
-    if high_impact or asked_at_this_level:
+    asked_in_browser = (
+        name == "browser_control" and action in _BROWSER_TOUCHES and _says_danger(args)
+    )
+    if high_impact or asked_at_this_level or asked_in_browser:
         title, detail = _computer_question(name, action, args)
         return Decision(
             ASK,
@@ -694,9 +811,11 @@ def _computer_decision(name: str, args: Mapping) -> Decision:
             place=_file_to_send(args) if name == "send_message" else "",
         )
     if (
-        policy["access_level"] == "approve"
-        and name in _NO_HANDS
+        name in _NO_HANDS
         and uses_hands(name, action)
+        and (
+            policy["access_level"] == "approve" or on and _dangerous(name, action, args)
+        )
     ):
         return _hands_decision(name, action, args)
     return Decision(ALLOW)
@@ -732,13 +851,12 @@ def _capability_denial(name: str, action: str, args: Mapping) -> str:
 
 
 def _asks_to_start(name: str, action: str) -> bool:
-    """With "Ask", the screen agent is asked about once for the whole task. From
-    the phone, and with a question before every action, it asks at each step."""
+    """With "Ask", the screen agent is asked about once for the whole task, and
+    for a phone always. With a question before every action it asks at each step."""
     return (
         name == "screen_agent"
         and action not in _HARMLESS[name]
         and _settings()[0]["access_level"] == "approve"
-        and current_session() == DESKTOP
     )
 
 
@@ -784,7 +902,9 @@ def evaluate(name: str, args: Mapping | None, *, external: bool = False) -> Deci
                 + f"\n{_arguments(args)}",
                 risk=Risk.HIGH,
                 action=f"plugin.{_clip(name, 60)}",
-                trust=Scope(f"plugin:{name}", t("the plugin {name}", name=_clip(name, 60))),
+                trust=Scope(
+                    f"plugin:{name}", t("the plugin {name}", name=_clip(name, 60))
+                ),
             )
         action = _action(name, args, rule)
         denial = _capability_denial(name, action, args)
@@ -891,9 +1011,14 @@ def connected_decision(
         detail=clip(repr(args), 2000),
         risk=Risk.DESTRUCTIVE if destructive else risk,
         action=f"connected_apps.{tool}",
-        trust=None
-        if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
-        else Scope(f"connected:{connection}:{tool}", t("the tool {name}", name=_clip(tool, 80))),
+        trust=(
+            None
+            if not connection or destructive or _ALWAYS_ASKS.search(tool.casefold())
+            else Scope(
+                f"connected:{connection}:{tool}",
+                t("the tool {name}", name=_clip(tool, 80)),
+            )
+        ),
     )
 
 

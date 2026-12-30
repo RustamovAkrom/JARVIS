@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from providers.dialects import for_chat, recommended
-from providers.engine_pipeline import PipelineEngine, _failure_line
+from providers.engine_pipeline import PipelineEngine
 from providers.llm_openai import OpenAICompatLLM
 
 CALL = {"name": "open_app", "arguments": '{"app_name":"calculator"}'}
@@ -177,6 +177,30 @@ def test_deepseek_is_asked_to_answer_at_once():
     assert all(b["thinking"] == {"type": "disabled"} for _, b in service.asked)
 
 
+def test_gemini_gets_its_signature_back_with_each_of_two_calls():
+    signed = {"google": {"thought_signature": "abc"}}
+
+    class Google(Service):
+        def frames(self, path, body):
+            assert body["reasoning_effort"] == "low"
+            if any(one["role"] == "tool" for one in body["messages"]):
+                sent = next(m for m in body["messages"] if m.get("tool_calls"))
+                assert sent["tool_calls"][0]["extra_content"] == signed
+                assert "extra_content" not in sent["tool_calls"][1]
+                return [{"choices": [{"delta": {"content": "Opened."}}]}]
+            other = {"name": "open_app", "arguments": '{"app_name": "notepad"}'}
+            # Both carry the number 0.
+            calls = [
+                {"index": 0, "id": "c1", "function": CALL, "extra_content": signed},
+                {"index": 0, "id": "c2", "function": other},
+            ]
+            return [{"choices": [{"delta": {"tool_calls": [one]}}]} for one in calls]
+
+    said, done, _ = talk(Google(), "generativelanguage.googleapis.com")
+    assert said == ["Opened."]
+    assert [args["app_name"] for _, args in done] == ["calculator", "notepad"]
+
+
 def test_an_own_model_is_not_filled_with_its_thoughts():
     service = Service()
     talk(service)
@@ -204,8 +228,7 @@ def test_no_credit_is_not_asked_again():
 
     service = Unpaid()
     said, _, _ = talk(service)
-    assert len(service.asked) == 1 and "credit" in said[0]
-    assert "key" in _failure_line("the language model", RuntimeError("401 no"))
+    assert len(service.asked) == 1 and "balance" in said[0]
 
 
 def test_an_error_in_the_middle_of_an_answer_is_not_silence():
@@ -217,7 +240,7 @@ def test_an_error_in_the_middle_of_an_answer_is_not_silence():
             ]
 
     said, _, log = talk(Breaks())
-    assert "went wrong" in said[-1]
+    assert "does not work" in said[-1]
     assert any("upstream went away" in line for line in log)
 
 

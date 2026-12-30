@@ -7,12 +7,13 @@ use std::{env, fs, io};
 
 use crate::arrange::Area;
 
-/// Screen pixels: the middle of the lower edge of the assistant, the upper
+/// Screen pixels: the middle of the upper edge of the assistant, the upper
 /// left corner of every other window.
 pub type Spot = (i32, i32);
 
-/// The name of the assistant's own place.
-pub const ASSISTANT: &str = "assistant";
+/// The name of the assistant's own place. "assistant" was the middle of its
+/// lower edge in versions before 2.1.
+pub const ASSISTANT: &str = "panel";
 
 /// One small file: a pair of numbers and a name in every line.
 #[derive(Debug, Default)]
@@ -131,6 +132,10 @@ impl Places {
         let first = self.pinned(&name).is_none();
         self.pin(&name, true);
         first
+    }
+
+    pub fn was_told(&self, what: &str) -> bool {
+        self.pinned(&format!("told {what}")).is_some()
     }
 
     /// The orb is seen in this window: its middle, counted from the upper left

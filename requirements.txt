@@ -139,10 +139,9 @@ sherlock-project>=0.14.4     # osint_toolkit — username lookup CLI
 # source setup and release builds. Model weights and voice files download only
 # when selected; they are not embedded in the application.
 
-# ── Optional: local wake word ("Hey Jarvis") ──────────────────────────────────
-# Deliberately NOT installed by default — it's opt-in. Enable it (and download
-# the tiny model) with one click from ⚙ → WAKE WORD in the app, or install it
-# yourself with:  pip install openwakeword
+# ── Local wake word ───────────────────────────────────────────────────────────
+# Runs on onnxruntime, which faster-whisper and piper-tts bring along. Its models
+# (3.7 MB) are fetched when it is switched on under Settings → Voice & Audio.
 #
 # macOS / Linux OS actions (volume, brightness, reminders) shell out to native
 # tools (pactl / brightnessctl / osascript / systemd), so no extra Python

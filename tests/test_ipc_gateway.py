@@ -203,6 +203,8 @@ def test_the_list_of_commands_is_closed():
         "setup.open",
         "setup.check",
         "setup.finish",
+        "setup.microphone",  # listens for four seconds, keeps nothing
+        "setup.voice",
         "assistant.interrupt",
         "assistant.stop_everything",
         "assistant.wake",
@@ -457,6 +459,19 @@ def test_the_lists_are_closed_to_a_locked_jarvis(ui, endpoint):
     assert peer.event("windows.asked")["payload"] == {"act": "arrange"}
     assert ui.arrange_windows("tour")
     assert peer.event("windows.asked")["payload"] == {"act": "tour"}
+
+
+def test_nothing_is_drawn_over_a_locked_screen(ui, endpoint):
+    mark = {"kind": "text", "text": "Salom", "left": 1, "top": 2, "right": 3}
+    mark |= {"bottom": 4, "color": "red", "size": "large"}
+    ui.core_started()
+    peer = Peer(endpoint)
+    peer.event("snapshot")
+    assert ui.draw_on_screen((0, 0, 1920, 1080), [mark], 12)
+    shown = peer.event("screen.drawn")["payload"]
+    assert shown["marks"] == [mark] and shown["seconds"] == 12
+    ui.show_auth_lock(None)
+    assert not ui.draw_on_screen((0, 0, 1920, 1080), [mark], 12)
 
 
 def test_a_level_is_sent_only_when_the_window_can_show_it(ui, monkeypatch):

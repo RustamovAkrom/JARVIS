@@ -53,7 +53,7 @@ After that JARVIS **updates itself**: it downloads new versions in the backgroun
 
 Copy a text in any program, and small buttons appear beside the pointer: fix, shorten, translate, explain, reply. The text goes nowhere until you press one.
 
-There is more in the [user guide](docs/user-guide.md), and 49 optional [plugins](docs/plugins.md), from a disk map to a printer control.
+There is more in the [user guide](docs/user-guide.md), and 40 optional [plugins](docs/plugins.md), from a disk map to a printer control.
 
 ## You are in charge
 
@@ -94,7 +94,7 @@ Open a new terminal and run `jarvis`. For Windows and for the new window in Rust
 | [User guide](docs/user-guide.md) | The first start, everyday use, settings, updates, your data, privacy, when something does not work |
 | [Gemini](docs/gemini.md) | The key, limits, common errors |
 | [Other and local models](docs/local-llm.md) | ChatGPT, Claude, Ollama, LM Studio and more; hearing and speaking without Gemini |
-| [Plugins](docs/plugins.md) | All 49, how to switch them on, how to write one |
+| [Plugins](docs/plugins.md) | All 40, how to switch them on, how to write one |
 | [Connected Apps](docs/connected_apps.md) | GitHub, Google Calendar, Telegram and MCP servers |
 | [Command line](docs/CLI.md) | `jarvis doctor`, the double clap, start at sign-in |
 | [Architecture](docs/ARCHITECTURE.md) | The window, the core, and how a tool is run |

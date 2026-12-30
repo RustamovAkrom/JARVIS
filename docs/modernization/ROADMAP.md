@@ -65,11 +65,16 @@ Exit, on real Windows, macOS and Linux desktops:
 
 ## Now: the old functions in the new window
 
-The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control wait.
+The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust window gets what the Qt window can do, on Windows. The parts of Phase 5 about fast control waited until 2026-12-28; see "Fast control" below.
 
 - [x] The orb and every panel can be moved and come back to their place. On Windows this was marked done too early: pulling did nothing until B30 was repaired
 - [x] Live panels opened and closed by voice: system, weather, battery
 - [x] Texts JARVIS writes open in a window of their own
+- [x] The panel as an agent (no answers under it) or as a small chat (ADR-049)
+- [x] The voice as a wave in the line, a face that sleeps, wakes, works and has moods (ADR-051)
+- [x] Hearing, model and voice in any combination, a model of Ollama that suits the computer, one check of everything, faults explained without a model (ADR-052)
+- [x] Gemini 4 Live, free, now the default: it talks on beside slow tools, tells of a task on the screen (ADR-053) and knows which languages the person speaks (ADR-054)
+- [ ] tinyasr as hearing without internet: tried on 2026-12-29 and better than Whisper, see ADR-052; it waits for the owner's word on one more package
 - [x] One Settings window, by its button or by voice: general, assistant, voice, computer control, memory, plugins with their own settings
 - [x] The remaining settings: connected apps, the local model and other providers, schedules and quiet hours, project folder, pairing a phone, camera, start with the system, looking for updates, safeguards, restoring all defaults
 - [ ] Settings that come together with their function, which only the Qt window has: cursor assistant, developer mode with diagnostics, the built-in editor
@@ -95,7 +100,49 @@ The owner's order of 2026-12-24: no Skydive-like mode for now. First the Rust wi
 - [x] The orb is a drop of glass, and windows come out of it (ADR-038)
 - [x] A character in the spirit of the film's JARVIS, in our own words (ADR-031). Not tried yet: with the real voice
 - [x] Work handed to another assistant, in its program or on its page (ADR-032). Not tried yet: on a real page
+- [x] Panel at the upper edge with the orb in the middle; setup asks for microphone, voice and abilities; first steps; kinder and shorter answers; twice the pictures a second (ADR-045). Not tried yet: a voice of Gemini in the setup, the character with the real model
 - [x] Icon beside the clock and working in the background, on Windows (ADR-033)
+
+## Fast control and talking over JARVIS. Next
+
+The owner's order of 2026-12-28, which replaces "no Skydive-like mode for now". Sources read that day: OpenAI's announcement of Skydive, FlashCUA (Carnegie Mellon), Google's documentation of the Live and Decisions APIs. Speed is described only with our own measurements.
+
+What it is held against: Skydive about 0.5 s for one reaction (FlashCUA's measurement); JARVIS 1.08 s for one decision from a picture and 0.65 s from a list of controls, plus what is around it.
+
+**Part 1. Talking over JARVIS**
+
+- [x] The microphone listens while JARVIS speaks; a person's voice stops him, his own voice from the speakers does not; can be switched off (ADR-044)
+- [ ] Reliable in a real room. The owner tried it on 2026-12-28: he stopped again and again without a reason, so it is off until switched on (ADR-046). Next: measure in the owner's room, with their consent
+- [x] A cough, keys or a knock do not stop him, in the simulation
+- [ ] After a short "yes, go on" he goes on: the model is told to, not tried with the real one
+- [x] New words change the running screen task: carry on, change, wait or stop. What was typed into a confirmation is never changed by voice
+- [x] Mouse or keyboard used by the person pauses the task (keys on Windows only)
+
+**Part 2. A faster decision**
+
+- [ ] The list of controls as text where the application names them; the picture where it does not, when the list is not enough, and for the final check. Chosen for each step; no application or site is left out
+- [ ] Gemini Decision 2 tried for "which control" and "is it done". Used only if it is faster than today's model and not less right
+- [x] A whole move on a board of even cells in one request, the answer awaited without one (ADR-048)
+- [x] A warm connection and a short form for actions: 0.9 s for a decision on made-up screens (ADR-056). Not tried yet: on the owner's screen
+- [ ] Only the changed part of the picture
+
+**Part 3. Without pauses**
+
+- [ ] The next picture is taken and sent while the action before it runs
+- [ ] Text is typed while the model is still writing it
+- [ ] The first safe step begins while the person is still speaking
+
+**Part 4. Live screen, switched on by the person**
+
+- [ ] A visible session in which the voice model sees the screen (Google takes one picture a second), with its limit shown
+- [x] Drawing over the screen: words, frame, ring, line, arrow; "show me where" (ADR-047), Windows only
+
+**Part 5. From other assistants**
+
+- [ ] A sequence shown once becomes a skill, offered by JARVIS and kept only after the person agrees
+- [ ] Morning summary and watching what the person asked to watch, silent in quiet hours
+
+To be discussed first, not started: simple commands without a model.
 
 ## Phase 4: Redesigned interface
 
@@ -118,7 +165,7 @@ The Qt interface is removed only after equal function and real tests on the thre
 - [ ] Pause on mouse or keyboard until the person resumes; emergency stop outside the model and the interface
 - [ ] History of tasks with undo where possible
 - [ ] Hints over the screen: outline a control, point at it, explain it
-- [ ] Interrupt JARVIS by voice, on speakers as well as headphones
+- [ ] Interrupt JARVIS by voice, on speakers as well as headphones (written and measured in simulated rooms, ADR-044)
 - [ ] Memory search measured, then ADR-013 reviewed
 
 Exit: a task set on real desktops of the three systems, with results published beside today's agent. Speed is described only with those numbers.

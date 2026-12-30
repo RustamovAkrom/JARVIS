@@ -652,6 +652,16 @@ def play_tone(name: str, seconds: float = 0.6) -> dict:
 # _win_endpoint_volume there). One implementation, not two.
 
 
+def play_sound(name: str, pcm: bytes, rate: int) -> None:
+    """Play 16-bit sound of one channel to its end."""
+    import sounddevice as sd
+
+    with sd.RawOutputStream(
+        samplerate=rate, channels=1, dtype="int16", device=resolve(name, "output")
+    ) as stream:
+        stream.write(pcm)
+
+
 def _endpoint_for(name: str):
     """The Windows volume interface for ONE named output, or None.
 

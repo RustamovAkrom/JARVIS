@@ -333,6 +333,136 @@ def test_an_aborted_session_starts_fresh(world, core):
     assert [c.handle for c in world.connects] == ["handle-1", None]
 
 
+def test_a_session_aborted_again_and_again_is_not_reopened_in_a_loop(
+    world, core, monkeypatch
+):
+    waits = []
+
+    async def pause(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(core._live, "_pause", pause)
+    abort = dies_with(RuntimeError("1008 policy: operation was aborted"))
+    world.script = [abort] * 4
+
+    run(core, lambda: len(world.sessions) == 5 and core.session)
+
+    assert waits == [3, 3, 3], "only the first time at once"
+
+
+def test_a_refused_key_that_is_still_stored_is_not_tried_again(
+    world, core, monkeypatch
+):
+    stored = ["refused"]
+    monkeypatch.setattr(main, "_get_api_key", lambda: stored[0])
+    world.script = [RuntimeError("1007 API key not valid. Please pass a valid one.")]
+    asked = []
+
+    def prompt():
+        asked.append(1)
+        asyncio.get_running_loop().call_later(
+            1.5, lambda: (asked.append(len(world.connects)), stored.insert(0, "new"))
+        )
+
+    core.ui.prompt_reconfig = prompt
+    run(core, lambda: core.session is not None)
+
+    assert asked == [1, 1], "one attempt until the key was another one"
+    assert len(world.connects) == 2
+
+
+def test_a_quiet_reconnect_costs_no_summary(world, core):
+    saved = []
+
+    async def save():
+        saved.append(1)
+
+    core._save_session_summary = save
+    old = [{"role": "user", "text": f"line {n}"} for n in range(6)]
+    core.ui.get_chat_context = lambda *_a, **_k: old
+    world.script = [dies_with(RuntimeError("1008 policy: aborted")), quiet]
+    core._restore_chat_session_log()
+
+    run(core, lambda: len(world.sessions) == 2 and core.session)
+
+    assert saved == []
+
+
+def test_a_word_is_heard_while_a_tool_works(world, core):
+    order, let_go = [], asyncio.Event()
+
+    async def slow(call):
+        order.append("began")
+        await let_go.wait()
+        order.append("ended")
+        return SimpleNamespace(id=call.id, name=call.name)
+
+    def answer(**more):
+        blank = dict.fromkeys(
+            ("tool_call", "server_content", "data", "session_resumption_update")
+        )
+        return SimpleNamespace(**(blank | more))
+
+    async def receive():
+        call = SimpleNamespace(id="7", name="slow", args={})
+        yield answer(tool_call=SimpleNamespace(function_calls=[call]))
+        await asyncio.sleep(0.05)
+        yield answer(
+            server_content=SimpleNamespace(
+                interrupted=False,
+                turn_complete=False,
+                output_transcription=None,
+                input_transcription=SimpleNamespace(text="stop everything"),
+            )
+        )
+        await asyncio.sleep(0.05)
+        let_go.set()
+        await forever()
+
+    core._execute_tool = slow
+    core.stop_everything = lambda **_: order.append("stop")
+    told = []
+
+    def act():
+        session = world.sessions[-1]
+        session.receive = receive
+
+        async def note(function_responses):
+            told.extend(one.id for one in function_responses)
+
+        session.send_tool_response = note
+
+    async def handed(session):
+        while session.receive is not receive:
+            await asyncio.sleep(0.005)
+
+    world.script = [handed]
+    run(core, lambda: bool(told), act)
+
+    assert order == ["began", "stop", "ended"]
+    assert told == ["7"]
+
+
+def test_a_tool_the_server_no_longer_waits_for_is_not_answered(core):
+    sent = []
+
+    async def run_it(call):
+        core._withdraw_calls(["1"])
+        return SimpleNamespace(id=call.id)
+
+    async def send(**answer):
+        sent.append(answer)
+
+    core._execute_tool = run_it
+    core._live.current = SimpleNamespace(send_tool_response=send)
+    core._open_calls, core._ended_early = {"1"}, True
+    core._interrupted = True
+    call = SimpleNamespace(id="1", name="slow")
+    asyncio.run(core._answer_calls([call], asyncio.Lock()))
+
+    assert sent == [] and not core._interrupted, "the next answer is heard"
+
+
 @pytest.mark.parametrize("muted", [False, True])
 def test_an_idle_session_comes_back_when_someone_can_speak(world, core, muted):
     world.script = [dies_with(RuntimeError("1008 closed for inactivity"))]
@@ -391,7 +521,7 @@ def test_an_incomplete_offline_setup_never_uses_the_cloud(world, core, monkeypat
     monkeypatch.setattr(config_manager, "get_pipeline", lambda: {})
     monkeypatch.setattr(config_manager, "get_provider_environment", lambda: "offline")
 
-    run(core, lambda: "Offline setup is incomplete" in core.ui.logged())
+    run(core, lambda: "I wait until it is changed" in core.ui.logged())
 
     assert world.connects == []
 

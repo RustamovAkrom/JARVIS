@@ -52,12 +52,29 @@ def _empty_memory() -> dict:
     }
 
 
+# The file could not be read just now, so what is in memory is not all of it.
+_unread = False
+
+
 def load_memory() -> dict:
+    global _unread
     if not MEMORY_PATH.exists():
+        _unread = False
         return _empty_memory()
     with _lock:
         try:
-            data = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
+            text = MEMORY_PATH.read_text(encoding="utf-8")
+            _unread = False
+        except UnicodeDecodeError as e:
+            _unread = False  # damaged, see _set_damaged_aside
+            print(f"[Memory] ⚠️ Load error: {type(e).__name__}")
+            return _empty_memory()
+        except OSError as e:
+            _unread = True
+            print(f"[Memory] ⚠️ Load error: {type(e).__name__}")
+            return _empty_memory()
+        try:
+            data = json.loads(text)
             if isinstance(data, dict):
                 base = _empty_memory()
                 for key in base:
@@ -123,7 +140,36 @@ def save_memory(memory: dict) -> None:
         _write_memory_unlocked(memory)
 
 
+def _set_damaged_aside() -> None:
+    """Keep a file that cannot be understood instead of writing over it."""
+    if _unread:
+        raise OSError("The memory could not be read just now, so nothing was saved.")
+    if not MEMORY_PATH.exists():
+        return
+    try:
+        if isinstance(json.loads(MEMORY_PATH.read_text(encoding="utf-8")), dict):
+            return
+    except ValueError:  # also what is not text at all
+        pass
+    if MEMORY_PATH.stat().st_size == 0:
+        return
+    kept = MEMORY_PATH.with_name(
+        f"{MEMORY_PATH.stem}.damaged-{datetime.now():%Y%m%d-%H%M%S}.json"
+    )
+    MEMORY_PATH.replace(kept)
+    print(f"[Memory] ⚠️ The memory file was damaged; kept as {kept.name}")
+    if _trim_notifier:
+        try:
+            _trim_notifier(
+                "WARN: The memory file was damaged and could not be read. It is "
+                f"kept as {kept.name}, and a new memory was started."
+            )
+        except Exception:
+            pass
+
+
 def _write_memory_unlocked(memory: dict) -> None:
+    _set_damaged_aside()
     atomic_write_text(MEMORY_PATH, json.dumps(memory, indent=2, ensure_ascii=False))
 
 

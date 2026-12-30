@@ -690,6 +690,9 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
     )
 
 
+# What he is like until the person chooses otherwise.
+DEFAULT_PERSONALITY = "friendly"
+DEFAULT_RESPONSE_STYLE = "concise"
 ASSISTANT_STYLE = {
     "assistant_personality": ("professional", "friendly", "technical", "minimal"),
     "assistant_response_style": ("concise", "balanced", "detailed"),
@@ -784,9 +787,46 @@ def save_wake_word_enabled(enabled: bool) -> None:
     _patch_config(wake_word_enabled=bool(enabled))
 
 
+def get_wake_words() -> str:
+    """What wakes JARVIS: "hey" (Hey Jarvis), "own" (recorded words) or "both"."""
+    words = load_api_keys().get("wake_words", "hey")
+    return words if words in ("hey", "own", "both") else "hey"
+
+
+def save_wake_words(words: str) -> None:
+    if words not in ("hey", "own", "both"):
+        raise ValueError("Unknown wake words")
+    _patch_config(wake_words=words)
+
+
+def get_wake_sleep_seconds() -> int:
+    """How long JARVIS stays awake without speech; 0 means until told to sleep."""
+    value = load_api_keys().get("wake_sleep_seconds", 120)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 120
+    return value if value == 0 or 15 <= value <= 3600 else 120
+
+
+def save_wake_sleep_seconds(seconds: int) -> None:
+    if seconds != 0 and not 15 <= seconds <= 3600:
+        raise ValueError("Between 15 seconds and an hour, or 0")
+    _patch_config(wake_sleep_seconds=int(seconds))
+
+
 def get_push_to_talk_enabled() -> bool:
     """Hold-a-key-to-speak. When on, the mic is closed unless the chord is held."""
     return load_api_keys().get("push_to_talk_enabled", False)
+
+
+def get_talk_over() -> bool:
+    """Whether JARVIS gives way when somebody speaks while he does.
+
+    Off until switched on: in a real room noise stopped him again and again."""
+    return load_api_keys().get("talk_over") is True
+
+
+def save_talk_over(enabled: bool) -> None:
+    _save_flag("talk_over", enabled)
 
 
 def save_push_to_talk_enabled(enabled: bool) -> None:
@@ -891,6 +931,21 @@ def save_proactive_audio_enabled(enabled: bool) -> None:
 MEDIA_RESOLUTIONS = ("default", "low", "medium", "high")
 
 
+def get_live_model() -> str:
+    """Which of the Gemini Live models holds the conversation: a key of
+    core.gemini.LIVE_CHOICES."""
+    from core.gemini import LIVE_CHOICES
+
+    v = str(load_api_keys().get("live_model", ""))
+    return v if v in LIVE_CHOICES else "gemini-4-live"
+
+
+def save_live_model(value: str) -> None:
+    from core.gemini import LIVE_CHOICES
+
+    _patch_config(live_model=value if value in LIVE_CHOICES else "gemini-4-live")
+
+
 def get_media_resolution() -> str:
     """How finely the model tokenises the screenshots and camera frames it is
     sent. 'medium' keeps on-screen text readable at a fraction of the tokens a
@@ -945,7 +1000,7 @@ def get_computer_control() -> dict:
     return computer_control.read(load_api_keys())
 
 
-def save_computer_control(choice: str, minutes: int = 15) -> None:
+def save_computer_control(choice: str, minutes: int | str = 15) -> None:
     _patch_config(**computer_control.chosen(choice, minutes))
 
 
@@ -956,6 +1011,7 @@ def get_computer_access_settings() -> dict[str, str | int | float]:
     return {
         "mode": "chat" if control["choice"] == "off" else "agent",
         "access_level": "ask" if control["every_action"] else level,
+        "always": control["always"],
         "expires_at": control["expires_at"],
         "remaining_seconds": control["remaining_seconds"],
     }
@@ -1407,6 +1463,9 @@ _LOCAL_CATALOG_IDS = frozenset(
 )
 
 
+GEMINI_TEXT_ADDRESS = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
 def get_providers() -> dict:
     """The whole providers block, or an empty dict."""
     val = load_api_keys().get("providers")
@@ -1539,6 +1598,14 @@ def _opened(provider_id: str, values: dict) -> dict:
     """A copy with the key usable. Whoever saves it back has it sealed again."""
     field = config_secrets.PROVIDER_FIELD
     if not values.get(field):
+        # One key serves Gemini by voice and as a text model. It goes to the
+        # address of Google only, whatever else is written there.
+        if (
+            values.get("catalog") == "gemini"
+            and str(values.get("base_url") or "").rstrip("/") == GEMINI_TEXT_ADDRESS
+            and (key := get_gemini_key())
+        ):
+            return {**values, field: key}
         return dict(values)
     key = config_secrets.open_value(
         config_secrets.provider_name(provider_id), values[field]

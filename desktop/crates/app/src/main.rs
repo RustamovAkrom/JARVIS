@@ -19,6 +19,7 @@ mod intro;
 mod lesson;
 mod link;
 mod look;
+mod marks;
 mod once;
 mod orb;
 mod places;
@@ -27,12 +28,14 @@ mod prose;
 mod settings;
 mod sheet;
 mod shelves;
+mod sign;
 mod sound;
 mod style;
 mod talk;
 mod tour;
 mod tray;
 mod update;
+mod wave;
 mod words;
 
 use assistant::{Assistant, Escape};
@@ -115,6 +118,8 @@ gpui_kit::assets::icon_assets!(
         Magnet,
         Mail,
         MapPin,
+        MessageSquare,
+        MessageSquareDot,
         MessagesSquare,
         MicOff,
         Microscope,
@@ -127,6 +132,7 @@ gpui_kit::assets::icon_assets!(
         Network,
         NotebookPen,
         OctagonX,
+        PanelTop,
         Paperclip,
         Pause,
         PenLine,
@@ -194,6 +200,29 @@ impl AssetSource for Icons {
     }
 }
 
+/// Also those that nobody added to the list below: a button without its icon
+/// cannot be seen.
+#[cfg(test)]
+#[core::prelude::v1::test]
+fn every_icon_in_the_source_exists() {
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut seen = 0;
+    for file in std::fs::read_dir(source).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        for rest in text.split("\"icons/").skip(1) {
+            let Some((name, _)) = rest.split_once(".svg\"") else {
+                continue;
+            };
+            if name.len() < 40 && !name.contains(['{', '"']) {
+                let path = format!("icons/{name}.svg");
+                assert!(Icons.load(&path).unwrap().is_some(), "{path}");
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}
+
 #[cfg(test)]
 #[core::prelude::v1::test]
 fn every_icon_exists() {
@@ -205,11 +234,13 @@ fn every_icon_exists() {
         "messages-square",
         "mic-off",
         "octagon-x",
+        "arrow-up",
         "pen-line",
         "settings",
         "chevron-right",
         "shield-check",
         "chevron-down",
+        "chevron-up",
         "close",
         "copy",
         "arrow-left",
@@ -422,13 +453,13 @@ fn main() {
     });
 }
 
-/// At the bottom in the middle, above other windows, without taking the focus.
+/// At the top in the middle, above other windows, without taking the focus.
 fn options(cx: &App) -> WindowOptions {
     let size = assistant::first_size();
     let bounds = cx.primary_display().map(|display| {
         let screen = display.visible_bounds();
         let left = screen.center().x - size.width / 2.0;
-        Bounds::new(point(left, screen.bottom() - size.height), size)
+        Bounds::new(point(left, screen.top()), size)
     });
     style::floating(bounds)
 }

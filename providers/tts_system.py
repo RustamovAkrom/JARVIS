@@ -64,6 +64,9 @@ import tempfile
 import threading
 from typing import AsyncIterator, Optional
 
+from core import faults
+from core.i18n import t
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -368,20 +371,17 @@ class SystemTTS:
     def probe(self) -> tuple[bool, str]:
         if not self._engine:
             if _SYS == "Linux":
-                return False, "No speech engine — install espeak-ng."
-            return False, "No speech engine was found on this system."
+                return False, t("No speech engine. Install espeak-ng.")
+            return False, t("No speech engine was found on this system.")
         try:
             wav = self._synth_blocking("ok")
             pcm = audio.wav_to_pcm(wav, audio.SPEAKER_RATE)
         except Exception as e:
-            return False, str(e)[:120]
+            return False, faults.of("tts", e, self).text
         if not pcm:
-            return False, f"{self._engine} produced no audio."
+            return False, t("The voice made no sound.")
         n = len(list_voices())
-        return True, (
-            f"{self._engine}, {n} voice{'s' if n != 1 else ''} installed "
-            f"({audio.duration_s(pcm, audio.SPEAKER_RATE):.2f}s of test audio)"
-        )
+        return True, t("The voice works. Voices on this computer: {count}.", count=n)
 
 
 def _split(text: str, max_chars: int = 240) -> list[str]:
@@ -453,6 +453,10 @@ PROVIDER = {
     "caps": {"audio_out": True},
     "factory": _make,
 }
+
+
+def ready(cfg: dict) -> bool:
+    return available()
 
 
 def available() -> bool:

@@ -326,12 +326,11 @@ def _open_camera():
     Gesture Control, vision capture and Build Guide must not open independent
     VideoCapture handles for the same physical webcam.
     """
-    index = int(_config().get("camera_index", 0) or 0)
-    camera = cameras.Camera(index)
+    camera = cameras.Camera(cameras.chosen())
     if not camera.open():
         error = camera.last_error or "camera is unavailable"
         camera.close()
-        _print(f"camera {index} could not be opened: {error}")
+        _print(f"the camera could not be opened: {error}")
         return None
     return camera
 
@@ -500,7 +499,7 @@ def _grab_camera(player, view: _CameraView) -> tuple[Optional[np.ndarray], str]:
         t0 = time.time()
         end = t0 + seconds
         while time.time() < end:
-            frame = cap.read(timeout=0.1)
+            frame = cap.read()
             if frame is not None:
                 view.frame(frame)
                 if time.time() >= end - 1.2:
@@ -519,9 +518,7 @@ def _grab_camera(player, view: _CameraView) -> tuple[Optional[np.ndarray], str]:
                 extended = True
             time.sleep(1.0 / _FPS)
         if best is None:
-            best = cap.read(timeout=0.5)
-            if best is None:
-                best = cap.read_latest()
+            best = cap.read()
     finally:
         try:
             cap.close()

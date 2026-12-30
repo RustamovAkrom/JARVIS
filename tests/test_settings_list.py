@@ -175,11 +175,14 @@ def assistant():
 
 
 @pytest.fixture
-def settings(assistant):
+def settings(assistant, monkeypatch):
+    # An Ollama of whoever runs the tests is not asked.
+    monkeypatch.setattr("core.local_models.installed", lambda *_: None)
+    monkeypatch.setattr("core.local_models.program", lambda: "")
     return Settings(assistant)
 
 
-def change(settings, id, value):
+def change(settings, id, value=""):
     return settings.find(id).write(value)
 
 
@@ -336,14 +339,16 @@ def test_what_a_button_needs_once_is_not_written_down(settings):
     assert RAN[1]["phrase"] == ""
 
 
-def test_turning_the_computer_on_is_asked_first_and_ends(settings):
+def test_turning_the_computer_on_is_asked_first_and_can_end(settings):
     setting = settings.find("computer_control")
     assert setting.confirm and setting.confirm_value == "on"
     assert settings.find("computer_minutes") is None
     change(settings, "computer_control", "on")
-    assert 0 < config.get_computer_control()["remaining_seconds"] <= 15 * 60
+    assert config.get_computer_control()["always"]
     longer = settings.find("computer_minutes")
+    assert longer.value == "always"
     longer.write("60")
+    assert not config.get_computer_control()["always"]
     assert config.get_computer_control()["remaining_seconds"] > 50 * 60
     change(settings, "computer_control", "off")
     with pytest.raises(Refused):
@@ -596,3 +601,41 @@ def test_the_windows_follow_at_once(endpoint, ui):  # noqa: F811
     ui.auth_locked = True
     assert "locked" in ui.change_own_setting("theme", "light")
     assert config.get_look()["theme"] == "dark"
+
+
+def test_own_wake_words_are_recorded_tried_and_forgotten(
+    settings, assistant, monkeypatch, tmp_path
+):
+    from core import wake_word
+    from memory import config_manager as c
+
+    told = []
+    assistant.on_wake_settings_changed = lambda: told.append(1)
+    monkeypatch.setattr(wake_word, "_folder", lambda: tmp_path)
+    monkeypatch.setattr(wake_word, "install_and_download", lambda: (True, ""))
+    with pytest.raises(Refused):  # nothing is recorded yet
+        change(settings, "wake_words", "own")
+
+    def record():
+        (tmp_path / "own_words.npz").write_bytes(b"recorded")
+
+    monkeypatch.setattr(wake_word, "record_own_words", record)
+    assert settings.find("wake_record").confirm
+    change(settings, "wake_record", "")
+    assert c.get_wake_words() == "both" and told
+
+    answers = iter(["heard", "missed"])
+    monkeypatch.setattr(wake_word, "try_words", lambda *_: next(answers))
+    assert "works" in change(settings, "wake_try", "")
+    with pytest.raises(Refused):
+        change(settings, "wake_try", "")
+
+    change(settings, "wake_forget", "")
+    assert not wake_word.OwnWords.recorded() and c.get_wake_words() == "hey"
+    assert settings.find("wake_forget") is None
+
+
+def test_a_wake_word_that_does_not_start_is_refused(settings, assistant):
+    assistant.on_wake_toggle = lambda on: "failed"
+    with pytest.raises(Refused):
+        change(settings, "wake_word", "on")

@@ -151,14 +151,16 @@ class Monitors:
 
     async def system(self) -> None:
         """Say when the processor, memory or disk is past its limit."""
-        alert = await asyncio.to_thread(self._system.check)
-        if not alert or not self._listening():
+        # Before the check: what it reports once counts as told.
+        if not self._listening():
             return
         # Don't interrupt an active conversation
         quiet_for = time.monotonic() - self._host.last_user_speech
         if self._host.speaking or quiet_for < 10:
             return
-        await self._alert("system_monitor", alert, alert)
+        alert = await asyncio.to_thread(self._system.check)
+        if alert:
+            await self._alert("system_monitor", alert, alert)
 
     async def topics(self) -> Step | None:
         """Tell about new headlines. Each topic is looked up once a day."""

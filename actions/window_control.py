@@ -463,21 +463,102 @@ def _app_volume(app: str, value) -> str:
 # ── closing all but what the user keeps ───────────────────────────────────────
 
 
+CLOSE_WAIT_S = 4.0
+
+
+def _close_windows(rows: list[dict]) -> str:
+    """Press the X of these windows and look which are gone. By the window: a
+    browser is called "Yandex with voice assistant Alice / Yandex" on the
+    taskbar, and no program was found by that name (2026-12-29)."""
+    from core import screenview
+
+    refused = set()
+    for row in rows:
+        # WM_CLOSE. Windows does not pass it on to a program that runs as
+        # administrator (Mem Reduct, in the owner's trial of 2026-12-29).
+        if not _user32.PostMessageW(row["hwnd"], 0x0010, 0, 0):
+            refused.add(row["hwnd"])
+    ours = {row["hwnd"] for row in rows}
+    until = time.monotonic() + CLOSE_WAIT_S
+    while True:
+        left = [r for r in screenview.taskbar_windows() if r["hwnd"] in ours]
+        if {r["hwnd"] for r in left} <= refused or time.monotonic() > until:
+            break
+        time.sleep(0.2)
+    still = {row["hwnd"] for row in left}
+    names = ", ".join(sorted({_label(r) for r in rows if r["hwnd"] not in still}))
+    if not left:
+        return outcome.done("window_control", closed=names, verified=True)
+
+    def named(rows: list[dict]) -> str | None:
+        return ", ".join(sorted({_label(r) for r in rows})) or None
+
+    others = [r for r in left if r["hwnd"] not in refused]
+    asking = [r for r in others if _asks_something(r["hwnd"])]
+    return outcome.failed(
+        "window_control",
+        "not every window closed",
+        closed=names or "nothing",
+        run_as_administrator_so_only_the_person_can_close_them=named(
+            [r for r in left if r["hwnd"] in refused]
+        ),
+        waiting_for_an_answer_in_their_own_window=named(asking),
+        still_open=named([r for r in others if r not in asking]),
+    )
+
+
+def _asks_something(hwnd: int) -> bool:
+    """Whether the window waits behind a question of its own ("Save?")."""
+    return not _user32.IsWindowEnabled(hwnd)
+
+
+def _is_open(app: str) -> str:
+    """Whether a program is open: with a window, only in the background, or not."""
+    from core import appidentity, screenview
+
+    rows = screenview.taskbar_windows()
+    asked = appidentity.fold(app)
+    # The taskbar first: a program that JARVIS was started from counts as his
+    # own among the running ones, and an open window was called closed.
+    seen = {
+        _label(r)
+        for r in rows
+        if asked
+        and asked in appidentity.fold(f"{r.get('product', '')} {r.get('process', '')}")
+    }
+    found = [] if seen else appidentity.running(app)
+    shown = sorted(seen | {m.label for m in found if m.titles})
+    hidden = sorted({m.label for m in found if not m.titles})
+    if shown or hidden:
+        return outcome.done(
+            "window_control",
+            app=app,
+            state="open" if shown else "running in the background, no window",
+            found=", ".join((shown or hidden)[:5]),
+        )
+    return outcome.done(
+        "window_control",
+        app=app,
+        state="not running under that name",
+        open_now=", ".join(sorted({_label(r) for r in rows})[:20]) or "nothing",
+    )
+
+
 def _close_others(keep: list[str]) -> str:
     """Every open application except the ones named (and the assistant, and
-    the desktop): put on screen to confirm first - closing many programs at
-    once is not something to do on a misheard word - then closed politely one
-    by one (computer_control._close_app: their own close, so unsaved work asks
-    to be saved)."""
+    the desktop), closed politely: their own close, so unsaved work asks to be
+    saved. Put on screen to confirm first, unless the person has chosen to be
+    asked only about what is dangerous."""
     if _OS != "Windows":
         return outcome.failed(
             "window_control", "closing everything else is supported on Windows only"
         )
-    from core import appidentity, confirm, screenview
+    from core import appidentity, confirm, screenview, tool_policy
 
     folded = [appidentity.fold(k) for k in keep if str(k).strip()]
     own = appidentity.own_pids()
     apps: dict[str, str] = {}
+    rows = []
     for row in screenview.taskbar_windows():
         if row.get("pid") in own:
             continue  # the assistant, and what it runs in
@@ -486,16 +567,16 @@ def _close_others(keep: list[str]) -> str:
         if any(k and k in names for k in folded):
             continue
         apps.setdefault(appidentity.fold(name), name)
+        rows.append(row)
     if not apps:
         return outcome.done("window_control", closed="nothing - no other apps are open")
     listed = ", ".join(sorted(apps.values()))
 
     def run() -> str:
-        from actions.computer_control import _close_app
+        return _close_windows(rows)
 
-        results = [f"{n}: {_close_app(n)[:80]}" for n in sorted(apps.values())]
-        return "; ".join(results)
-
+    if not tool_policy.asks_to_close():
+        return run()
     return confirm.request(
         key="close_others",
         title=t("Close these programs: {count}?", count=len(apps)),
@@ -528,6 +609,8 @@ def window_control(parameters: dict, player=None, **_ignored) -> str:
             if isinstance(keep, str):
                 keep = [k.strip() for k in keep.replace(" and ", ",").split(",")]
             return _close_others(list(keep))
+        if action == "list" and app:
+            return _is_open(app)
         if action == "list":
             if _OS != "Windows":
                 return outcome.failed(
@@ -632,10 +715,12 @@ TOOL = {
         "An application's WINDOWS, by the app's name: minimize, maximize, restore, "
         "snap_left / snap_right (half the screen), focus (bring to the front), "
         "move_to_monitor (monitor: 'next', 'previous' or a number, left to right), "
-        "list (what is open). Also volume: ONE app's own sound (value 0-100, 'mute', "
+        "list (what is open; with 'app': whether that program is open - 'is "
+        "Claude open?'). Also volume: ONE app's own sound (value 0-100, 'mute', "
         "'unmute') - 'turn Spotify down', 'mute Discord'; the whole computer's volume is "
         "computer_settings. And close_others: close every open app except those in "
-        "'keep' ('close everything except Spotify') - it asks the user on screen first. "
+        "'keep' ('close everything except Spotify') - close all windows, all programs or "
+        "all apps is this with an empty 'keep'. "
         "Put the app in 'app' as the user said it; leave it out for 'this window' (the "
         "frontmost that is not the assistant). Use this - not keyboard shortcuts - for "
         "any window request. Opening an app is open_app; closing ONE app is "

@@ -1,6 +1,6 @@
 //! What the window knows. No drawing here, so it can be tested on its own.
 
-use jarvis_protocol::{Command, Danger, ErrorCode, Event, Role, Severity, State};
+use jarvis_protocol::{Command, Danger, Doing, ErrorCode, Event, Line, Role, Severity, State};
 
 use crate::link::{Reason, Update};
 use crate::orb::Look;
@@ -13,10 +13,12 @@ enum Core {
     Stopped(Reason),
 }
 
-/// The one thing shown under the input.
+/// So much of the conversation is kept here; all of it is in the records.
+const MOST_LINES: usize = 40;
+
+/// What must be seen besides the conversation, in either look of the panel.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
-    Answer(String),
     Problem(String),
     /// Fixed text, and what it is about.
     Told(Word, String),
@@ -45,8 +47,14 @@ pub struct Talk {
     pub language: Language,
     pub muted: bool,
     pub body: Option<Body>,
-    /// The person's last words, typed or spoken.
-    pub heard: String,
+    /// The conversation, the newest last.
+    lines: Vec<Line>,
+    /// How many lines there have been, so that each has a number of its own.
+    pub told: usize,
+    /// The last answer was only written, and nobody has seen it yet.
+    pub unread: bool,
+    /// The voice was heard since the person's last words.
+    spoke: bool,
     /// The core's own remark while an answer is awaited.
     pub note: String,
     pub question: Option<Question>,
@@ -56,6 +64,8 @@ pub struct Talk {
     /// Something was approved; how it went is told in a remark.
     approved: bool,
     core: Core,
+    /// The kind of work, while a tool runs.
+    pub doing: Doing,
     chat: String,
     /// There is no model yet; the core waits for the setup.
     new: bool,
@@ -67,13 +77,17 @@ impl Talk {
             language,
             muted: false,
             body: None,
-            heard: String::new(),
+            lines: vec![],
+            told: 0,
+            unread: false,
+            spoke: false,
             note: String::new(),
             question: None,
             trusted: vec![],
             waiting: false,
             approved: false,
             core: Core::Starting,
+            doing: Doing::Nothing,
             chat: String::new(),
             new: false,
         }
@@ -85,6 +99,7 @@ impl Talk {
             Update::Left => {}                        // the window closes
             Update::Version(_) | Update::Called => {} // see assistant.rs
             Update::Stopped(reason) => {
+                self.doing = Doing::Nothing;
                 self.core = Core::Stopped(reason);
                 self.question = None;
                 self.trusted.clear();
@@ -112,6 +127,7 @@ impl Talk {
                 muted,
                 chat_id,
                 configured,
+                lines,
                 ..
             } => {
                 if matches!(self.core, Core::Stopped(_)) {
@@ -119,8 +135,10 @@ impl Talk {
                 }
                 self.language = Language::from_code(&language);
                 self.core = Core::Running(state);
+                self.doing = Doing::Nothing;
                 self.muted = muted;
                 self.chat = chat_id;
+                self.turn_to(lines);
                 if !configured {
                     self.body = Some(Body::Told(Word::NotSetUp, String::new()));
                 } else if self.new {
@@ -138,21 +156,42 @@ impl Talk {
                 {
                     self.waiting = false;
                 }
+                if state == State::Speaking {
+                    self.spoke = true;
+                    self.unread = false;
+                }
                 self.core = Core::Running(state);
             }
             Event::MutedChanged { muted } => self.muted = muted,
-            Event::ChatOpened { chat_id, .. } => {
+            Event::ChatOpened { chat_id, lines, .. } => {
                 self.chat = chat_id;
                 self.clear();
+                self.turn_to(lines);
             }
-            Event::Said { chat_id, line } if chat_id == self.chat => match line.role {
-                Role::You => {
-                    self.clear();
-                    self.heard = line.text;
-                    self.waiting = true;
+            Event::Said { chat_id, line } if chat_id == self.chat => {
+                match line.role {
+                    Role::You => {
+                        self.clear();
+                        self.waiting = true;
+                        self.spoke = false;
+                        self.unread = false;
+                    }
+                    Role::Assistant => {
+                        // What was refused stays visible beside the model's
+                        // own account.
+                        if !matches!(self.body, Some(Body::Told(Word::NeedsApproval, _))) {
+                            self.body = None;
+                        }
+                        self.waiting = false;
+                        self.note.clear();
+                        self.unread = !self.spoke;
+                    }
                 }
-                Role::Assistant => self.answered(Body::Answer(line.text)),
-            },
+                self.keep(line);
+            }
+            Event::DoingChanged { doing } => self.doing = doing,
+            // The face shows them, see assistant.rs.
+            Event::Voice { .. } | Event::Felt { .. } => {}
             Event::Said { .. } | Event::Level { .. } | Event::Closing {} => {}
             Event::Notice { severity, text } => match severity {
                 Severity::Error => self.answered(Body::Problem(text)),
@@ -180,6 +219,7 @@ impl Talk {
             | Event::RecordsAsked { .. }
             | Event::WindowsAsked { .. }
             | Event::StageShown { .. }
+            | Event::ScreenDrawn { .. }
             | Event::RecordTold { .. } => {}
             Event::Question {
                 id,
@@ -212,7 +252,10 @@ impl Talk {
             }
             Event::Refused { title } => self.body = Some(Body::Told(Word::NeedsApproval, title)),
             // The windows beside the assistant show them.
-            Event::SetupShown { .. } | Event::SetupChecked { .. } | Event::SetupKept { .. } => {}
+            Event::SetupShown { .. }
+            | Event::SetupChecked { .. }
+            | Event::SetupTold { .. }
+            | Event::SetupKept { .. } => {}
             Event::SetupNeeded {} => {
                 self.answered(Body::Told(Word::KeyNeeded, String::new()));
             }
@@ -220,17 +263,38 @@ impl Talk {
     }
 
     fn answered(&mut self, body: Body) {
-        // What was refused must stay visible beside the model's own account.
-        if let (Some(Body::Told(Word::NeedsApproval, what)), Body::Answer(answer)) =
-            (&self.body, &body)
-        {
-            let both = format!("{what}\n\n{answer}");
-            self.body = Some(Body::Told(Word::NeedsApproval, both));
-        } else {
-            self.body = Some(body);
-        }
+        self.body = Some(body);
         self.waiting = false;
         self.note.clear();
+    }
+
+    fn keep(&mut self, line: Line) {
+        self.told += 1;
+        self.lines.push(line);
+        let over = self.lines.len().saturating_sub(MOST_LINES);
+        self.lines.drain(..over);
+    }
+
+    fn turn_to(&mut self, lines: Vec<Line>) {
+        self.lines.clear();
+        self.unread = false;
+        let over = lines.len().saturating_sub(MOST_LINES);
+        lines
+            .into_iter()
+            .skip(over)
+            .for_each(|line| self.keep(line));
+    }
+
+    /// The conversation, each line with its number. Nobody reads it while
+    /// JARVIS is locked.
+    pub fn lines(&self) -> impl Iterator<Item = (usize, &Line)> {
+        let locked = self.core == Core::Running(State::Locked);
+        let lines = if locked { &[][..] } else { &self.lines[..] };
+        let first = self.told - self.lines.len();
+        lines
+            .iter()
+            .enumerate()
+            .map(move |(i, line)| (first + i, line))
     }
 
     /// The person's answer to the question on the screen.
@@ -247,17 +311,25 @@ impl Talk {
 
     pub fn clear(&mut self) {
         self.body = None;
-        self.heard.clear();
         self.note.clear();
         self.waiting = false;
         self.approved = false;
     }
 
+    /// Something has to be seen, whether the conversation is shown or not.
     pub fn has_body(&self) -> bool {
-        self.question.is_some()
-            || self.body.is_some()
-            || !self.heard.is_empty()
-            || !self.note.is_empty()
+        self.question.is_some() || self.body.is_some() || self.remark().is_some()
+    }
+
+    /// The core's remark, where it says more than the state does: how an
+    /// approved action went, or why nobody answers.
+    pub fn remark(&self) -> Option<&str> {
+        let answers = matches!(
+            self.core,
+            Core::Running(State::Listening | State::Thinking | State::Speaking)
+        );
+        let tells = self.approved || !answers;
+        (tells && !self.note.is_empty()).then_some(self.note.as_str())
     }
 
     pub fn stopped(&self) -> bool {
@@ -296,6 +368,21 @@ impl Talk {
             Core::Stopped(_) => Word::Stopped,
             Core::Running(State::Listening) if self.muted => Word::Muted,
             Core::Running(state) => words::of_state(state),
+        }
+    }
+
+    /// The same, and what kind of work it is.
+    pub fn tells(&self) -> Word {
+        let status = self.status();
+        match self.doing {
+            _ if status != Word::Thinking => status,
+            Doing::Nothing => Word::Thinking,
+            Doing::Searching => Word::Searching,
+            Doing::Reading => Word::Reading,
+            Doing::Writing => Word::Writing,
+            Doing::Remembering => Word::Remembering,
+            Doing::Watching => Word::Watching,
+            Doing::Working => Word::Working,
         }
     }
 
@@ -354,7 +441,24 @@ impl Talk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_protocol::{Line, Problem};
+
+    #[test]
+    fn it_tells_the_kind_of_work_while_it_lasts() {
+        let mut talk = Talk::new(Language::English);
+        let learn = |talk: &mut Talk, event| talk.learn(Update::Event(event));
+        let state = |state| Event::StateChanged { state };
+        let doing = |doing| Event::DoingChanged { doing };
+        learn(&mut talk, doing(Doing::Searching));
+        learn(&mut talk, state(State::Thinking));
+        assert_eq!(talk.tells(), Word::Searching);
+        assert_eq!(talk.status(), Word::Thinking);
+        learn(&mut talk, state(State::Speaking));
+        assert_eq!(talk.tells(), Word::Speaking);
+        learn(&mut talk, doing(Doing::Nothing));
+        learn(&mut talk, state(State::Thinking));
+        assert_eq!(talk.tells(), Word::Thinking);
+    }
+    use jarvis_protocol::Problem;
 
     fn running(state: State) -> Talk {
         let mut talk = Talk::new(Language::English);
@@ -392,22 +496,54 @@ mod tests {
         let mut talk = running(State::Listening);
         assert_eq!(talk.language, Language::Russian);
         said(&mut talk, "a", Role::You, "сколько времени");
-        assert_eq!(
-            (talk.heard.as_str(), &talk.body),
-            ("сколько времени", &None)
-        );
+        assert_eq!(talk.status(), Word::Thinking);
         said(&mut talk, "a", Role::Assistant, "полдень");
-        assert_eq!(talk.body, Some(Body::Answer("полдень".into())));
         assert_eq!(talk.status(), Word::Listening);
-        said(&mut talk, "a", Role::You, "спасибо");
-        assert_eq!(talk.body, None);
+        let lines: Vec<_> = talk.lines().map(|(n, line)| (n, &*line.text)).collect();
+        assert_eq!(lines, [(0, "сколько времени"), (1, "полдень")]);
+        assert!(!talk.has_body(), "an answer is no reason to grow");
+    }
+
+    #[test]
+    fn an_answer_without_a_voice_is_marked() {
+        let mut talk = running(State::Listening);
+        let state = |state| Update::Event(Event::StateChanged { state });
+        said(&mut talk, "a", Role::You, "hello");
+        said(&mut talk, "a", Role::Assistant, "good evening");
+        assert!(talk.unread);
+        talk.learn(state(State::Speaking));
+        assert!(!talk.unread, "it is being said");
+        said(&mut talk, "a", Role::Assistant, "and welcome");
+        assert!(!talk.unread);
+    }
+
+    #[test]
+    fn the_newest_lines_are_kept_and_none_is_shown_when_locked() {
+        let mut talk = running(State::Listening);
+        for i in 0..MOST_LINES + 5 {
+            said(&mut talk, "a", Role::You, &i.to_string());
+        }
+        assert_eq!(talk.lines().count(), MOST_LINES);
+        assert!(talk.lines().all(|(n, line)| line.text == n.to_string()));
+        let state = State::Locked;
+        talk.learn(Update::Event(Event::StateChanged { state }));
+        assert_eq!(talk.lines().count(), 0);
+        talk.learn(Update::Event(Event::ChatOpened {
+            chat_id: "b".into(),
+            lines: vec![],
+            chats: vec![],
+        }));
+        talk.learn(Update::Event(Event::StateChanged {
+            state: State::Listening,
+        }));
+        assert_eq!(talk.lines().count(), 0);
     }
 
     #[test]
     fn another_conversation_does_not_appear_here() {
         let mut talk = running(State::Listening);
         said(&mut talk, "b", Role::Assistant, "from Telegram");
-        assert!(!talk.has_body());
+        assert_eq!(talk.lines().count(), 0);
     }
 
     #[test]
@@ -424,7 +560,7 @@ mod tests {
         let mut talk = running(State::Sleeping);
         said(&mut talk, "a", Role::You, "hello");
         notice(&mut talk, Severity::Info, "I'm asleep");
-        assert_eq!(talk.note, "I'm asleep");
+        assert_eq!(talk.remark(), Some("I'm asleep"));
     }
 
     #[test]
@@ -436,7 +572,8 @@ mod tests {
         let Some(Body::Told(Word::NeedsApproval, text)) = &talk.body else {
             panic!("{:?}", talk.body);
         };
-        assert!(text.contains("Delete the file") && text.contains("could not"));
+        assert_eq!(text, "Delete the file");
+        assert_eq!(talk.lines().count(), 1);
     }
 
     fn ask(talk: &mut Talk, id: &str, danger: Danger) {
@@ -463,7 +600,7 @@ mod tests {
         assert_eq!(talk.decide(Answer::Once), Some(approval));
         assert_eq!(talk.decide(Answer::Once), None, "one press, one answer");
         notice(&mut talk, Severity::Info, "Confirmed");
-        assert_eq!(talk.note, "Confirmed");
+        assert_eq!(talk.remark(), Some("Confirmed"));
         assert!(!talk.busy());
         ask(&mut talk, "2", Danger::High);
         let id = "2".to_owned();

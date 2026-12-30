@@ -104,3 +104,11 @@ def _own_audit_log(monkeypatch, tmp_path_factory):
 
     folder = tmp_path_factory.mktemp("audit", numbered=True)
     monkeypatch.setattr(approval_log, "path", lambda: folder / "approvals.jsonl")
+
+
+@pytest.fixture(autouse=True)
+def _nobody_asked_from_a_phone(monkeypatch):
+    """A request of one test does not make the next one a phone's."""
+    from core import confirm
+
+    monkeypatch.setattr(confirm, "_served", "")

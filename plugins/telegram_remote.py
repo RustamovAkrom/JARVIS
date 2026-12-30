@@ -1394,7 +1394,10 @@ def _deliver(player, text: str) -> bool:
                 time.sleep(0.3)
     except Exception:
         pass
-    fn(text)
+    from core import confirm
+
+    with confirm.remote(_chat_session(_state.get("turn_chat") or "")):
+        fn(text)
     return True
 
 
@@ -1698,6 +1701,8 @@ def _desk_idle() -> bool:
 
 def _watcher(player, stop: threading.Event) -> None:
     """Looks at two pieces of state a Telegram poll can never learn about."""
+    from core import confirm
+
     while not stop.wait(_WATCH_TICK):
         try:
             cfg = _cfg()
@@ -1720,7 +1725,11 @@ def _watcher(player, stop: threading.Event) -> None:
                 # anything that goes wrong while the banner waits still gets
                 # through after the turn has gone quiet.
                 chat = _state.get("turn_chat")
-                if chat and (_turn_active() or _lease_active()):
+                if chat and (
+                    _turn_active()
+                    or _lease_active()
+                    or confirm.current_session() == _chat_session(chat)
+                ):
                     _open_lease(chat)
                     question = _question_text(chat)
                     if question:

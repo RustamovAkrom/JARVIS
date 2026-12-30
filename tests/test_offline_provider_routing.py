@@ -41,10 +41,10 @@ def test_explicit_offline_pipeline_failure_raises_without_cloud_fallback():
         try:
             runtime.resolve()
         except RuntimeError as exc:
-            assert "Offline provider could not start" in str(exc)
+            assert "Nothing was sent to the cloud" in str(exc)
         else:
             raise AssertionError("Offline failure silently selected Gemini")
-    assert any("No cloud fallback was used" in line for line in runtime.ui.messages)
+    assert runtime.setup_error, "it waits for the person"
 
 
 def test_auto_resolved_offline_failure_does_not_switch_to_cloud():
@@ -62,12 +62,12 @@ def test_auto_resolved_offline_failure_does_not_switch_to_cloud():
         try:
             runtime.resolve()
         except RuntimeError as exc:
-            assert "Offline provider could not start" in str(exc)
+            assert "Nothing was sent to the cloud" in str(exc)
         else:
             raise AssertionError(
                 "Auto silently switched a failed Offline profile to Gemini"
             )
-    assert any("No cloud fallback was used" in line for line in runtime.ui.messages)
+    assert runtime.setup_error, "it waits for the person"
 
 
 def test_missing_offline_model_is_marked_as_setup_error():
@@ -80,15 +80,16 @@ def test_missing_offline_model_is_marked_as_setup_error():
         try:
             runtime.resolve()
         except RuntimeError as exc:
-            assert "no language model is chosen" in str(exc)
+            assert "AI model" in str(exc)
         else:
             raise AssertionError("An empty Offline profile should not start")
-    assert runtime.setup_error == "no language model is chosen"
+    assert "AI model" in runtime.setup_error
 
 
 def test_online_pipeline_failure_keeps_existing_gemini_fallback():
     runtime = _unconfigured_runtime()
     with (
+        patch("memory.config_manager.get_gemini_key", return_value="dummy"),
         patch("memory.config_manager.get_pipeline", return_value={"llm": "openai"}),
         patch("memory.config_manager.get_provider_config", return_value={}),
         patch("memory.config_manager.get_provider_selection", return_value="online"),
@@ -98,7 +99,7 @@ def test_online_pipeline_failure_keeps_existing_gemini_fallback():
         ),
     ):
         assert runtime.resolve() is None
-    assert any("using Gemini Live" in line for line in runtime.ui.messages)
+    assert any("Until then I answer with Gemini Live" in line for line in runtime.ui.messages)
 
 
 def test_desktop_background_task_engine_attaches_once_across_reconnects():

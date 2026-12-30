@@ -45,6 +45,9 @@ pub enum Act {
     /// It is written into the line, for the person to change and send.
     Write,
     Settings,
+    /// The page of the settings where a phone is connected.
+    Phone,
+    Plugins,
 }
 
 struct Page {
@@ -57,7 +60,25 @@ struct Page {
 
 /// Only what really exists may be promised here. The tools behind a page stand
 /// after "needs:", and tests/test_docs_and_tour.py looks each of them up.
-const PAGES: [Page; 8] = [
+const PAGES: [Page; 9] = [
+    // The examples belong to `STEPS`, two to each.
+    // needs: open_app, window_control, computer_settings, routines, reminder, screen_process
+    Page {
+        icon: "icons/rocket.svg",
+        title: Word::StepsTitle,
+        text: Word::StepsText,
+        tip: Some(Word::StepsTip),
+        examples: &[
+            (Word::StepsWindow, Act::Say),
+            (Word::TourQuieter, Act::Say),
+            (Word::StepsHome, Act::Say),
+            (Word::TourRemind, Act::Say),
+            (Word::TourOnScreen, Act::Say),
+            (Word::StepsTable, Act::Say),
+            (Word::StepsPhone, Act::Phone),
+            (Word::StepsTelegram, Act::Plugins),
+        ],
+    },
     // needs:
     Page {
         icon: "icons/mic.svg",
@@ -141,6 +162,23 @@ const PAGES: [Page; 8] = [
     },
 ];
 
+/// The first page: what there is to begin with, and whether it was tried.
+const STEPS: [(&str, Word, Word); 4] = [
+    (
+        "icons/monitor.svg",
+        Word::TourComputer,
+        Word::StepsComputerText,
+    ),
+    ("icons/sun.svg", Word::StepsDay, Word::StepsDayText),
+    ("icons/eye.svg", Word::StepsSees, Word::StepsSeesText),
+    ("icons/phone.svg", Word::StepsReach, Word::StepsReachText),
+];
+
+/// Remembered under this name once an example of it was pressed.
+fn step_name(step: usize) -> String {
+    format!("step {step}")
+}
+
 /// The faces of the orb, each with what it means.
 const FACES: [(Look, Word); 4] = [
     (Look::Core(State::Listening), Word::Listening),
@@ -161,6 +199,7 @@ pub struct Tour {
     ready: bool,
     /// Page and example.
     tried: BTreeSet<(usize, usize)>,
+    places: SharedPlaces,
     /// Painted once for this size and colour.
     faces: Option<(Vec<Arc<RenderImage>>, usize, Hsla)>,
     desk: WeakEntity<Desk>,
@@ -182,7 +221,7 @@ impl Tour {
         cx: &mut Context<Self>,
     ) -> Tour {
         follow_theme(window, cx);
-        let mut placement = Placement::new("tour", Hold::Corner, places);
+        let mut placement = Placement::new("tour", Hold::Corner, places.clone());
         if let Some(whole) = platform::whole_screen(window) {
             let wide = f32::from(first_size().width) * window.scale_factor();
             let left = (whole.left + whole.right - wide as i32) / 2;
@@ -219,6 +258,7 @@ impl Tour {
             language,
             ready,
             tried: BTreeSet::new(),
+            places,
             faces: None,
             desk,
             placement,
@@ -282,6 +322,9 @@ impl Tour {
         }
         let text = word.say(self.language).to_owned();
         self.tried.insert((self.page, example));
+        if self.page == 0 {
+            self.places.borrow_mut().first_time(&step_name(example / 2));
+        }
         let _ = self
             .desk
             .update(cx, |desk, cx| desk.try_example(act, text, cx));
@@ -355,6 +398,8 @@ impl Tour {
             Act::Say => "icons/play.svg",
             Act::Write => "icons/pen-line.svg",
             Act::Settings => "icons/settings.svg",
+            Act::Phone => "icons/phone.svg",
+            Act::Plugins => "icons/send.svg",
         };
         let (live, rule, ready) = (colors.live, colors.rule, self.ready);
         let text = word.say(self.language);
@@ -380,6 +425,65 @@ impl Tour {
             .when(!ready, |one| one.opacity(0.5))
             .child(Icon::empty().path(icon).size(dp(16.0)).text_color(live))
             .child(div().flex_1().min_w_0().child(text))
+    }
+
+    fn done(&self, step: usize) -> bool {
+        self.places.borrow().was_told(&step_name(step))
+    }
+
+    /// What to begin with: four cards, each done once one of its two examples
+    /// was tried.
+    fn steps(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (language, good) = (self.language, colors.live);
+        let all = STEPS.iter().enumerate().map(|(i, (icon, title, text))| {
+            let done = self.done(i);
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(dp(10.0))
+                .child(Icon::empty().path(*icon).size(dp(20.0)).text_color(good))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title.say(language)),
+                )
+                .when(done, |head| {
+                    head.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(dp(4.0))
+                            .text_size(dp(13.0))
+                            .text_color(good)
+                            .child(Icon::empty().path("icons/check.svg").size(dp(14.0)))
+                            .child(Word::StepsDone.say(language)),
+                    )
+                });
+            let two = [i * 2, i * 2 + 1].map(|k| {
+                let one = PAGES[0].examples[k];
+                self.example(k, one, colors, cx).into_any_element()
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap(dp(8.0))
+                .p(dp(12.0))
+                .rounded(dp(14.0))
+                .border_1()
+                .border_color(if done { good } else { colors.rule })
+                .child(head)
+                .child(
+                    div()
+                        .text_size(dp(13.0))
+                        .text_color(colors.soft)
+                        .child(text.say(language)),
+                )
+                .children(two)
+                .into_any_element()
+        });
+        all.collect()
     }
 
     fn body(
@@ -423,7 +527,15 @@ impl Tour {
                     .text_size(dp(20.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(page.title.say(language)),
-            );
+            )
+            .when(self.page == 0, |title| {
+                let done = (0..STEPS.len()).filter(|i| self.done(*i)).count();
+                title.child(
+                    div()
+                        .text_color(colors.soft)
+                        .child(format!("{done} / {}", STEPS.len())),
+                )
+            });
         let mut parts = vec![
             title.into_any_element(),
             div()
@@ -435,6 +547,13 @@ impl Tour {
             parts.insert(0, small(Word::TourWelcome.say(language)).into_any_element());
         }
         if self.page == 0 {
+            if !self.ready {
+                let told = Word::TourNotReady.say(language);
+                parts.push(small(told).into_any_element());
+            }
+            parts.extend(self.steps(colors, cx));
+        }
+        if self.page == 1 {
             let faces = self.faces(colors, window);
             let faces = faces.into_iter().zip(FACES).map(|(picture, (_, word))| {
                 div()
@@ -453,7 +572,7 @@ impl Tour {
             });
             parts.push(div().flex().w_full().children(faces).into_any_element());
         }
-        if !page.examples.is_empty() {
+        if self.page > 0 && !page.examples.is_empty() {
             let told = if self.ready {
                 Word::TourTry
             } else {

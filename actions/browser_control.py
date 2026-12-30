@@ -4,6 +4,7 @@ import asyncio
 import concurrent.futures
 import importlib.util
 import os
+import time
 import platform
 import shutil
 import subprocess
@@ -553,6 +554,99 @@ _MAC_APP_NAMES: dict[str, str] = {
 
 # Windows registry lookup names for browsers whose spec has no explicit binary
 _WIN_EXE_HINTS: dict[str, str] = {"chrome": "chrome", "edge": "msedge"}
+
+
+def _youtube_video(query: str, number=None) -> tuple[str, str]:
+    """(address, title) of the video YouTube finds first, or of the n-th one.
+    ("", why not) when there is none."""
+    query = " ".join(str(query or "").split())
+    if not query:
+        return "", "nothing to search for was given"
+    try:
+        nth = min(10, max(1, int(number or 1)))
+    except (TypeError, ValueError):
+        nth = 1
+    try:
+        import yt_dlp
+
+        only_names = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "extract_flat": True,
+            "socket_timeout": 10,
+        }
+        with yt_dlp.YoutubeDL(only_names) as ydl:
+            found = ydl.extract_info(f"ytsearch{nth}:{query}", download=False)
+    except Exception as exc:
+        return "", f"YouTube could not be searched: {type(exc).__name__}"
+    videos = [one for one in (found or {}).get("entries") or [] if one.get("id")]
+    if len(videos) < nth:
+        return "", "YouTube found no such video"
+    chosen = videos[nth - 1]
+    return f"https://www.youtube.com/watch?v={chosen['id']}", str(chosen["title"])
+
+
+def _playing(result: str, title: str) -> str:
+    """The answer for a video handed to the browser. Its tab is looked for in the
+    window titles for a moment, so that nobody is told to go and check."""
+    if result.startswith("status=failed"):
+        return result
+    from core import screenview
+
+    start = " ".join(title.split())[:24].casefold()
+    until = time.monotonic() + 2.5
+    while screenview.capabilities().get("os") == "windows":
+        titles = (" ".join(r["title"].split()) for r in screenview.taskbar_windows())
+        if any(start in one.casefold() for one in titles):
+            return outcome.done(
+                "browser_control", playing=title, on="YouTube", verified=True
+            )
+        if time.monotonic() > until:
+            break
+        time.sleep(0.2)
+    return outcome.started(
+        "browser_control", opening=title, on="YouTube", say="only that it is coming up"
+    )
+
+
+_BROWSER_PROCESSES = frozenset(
+    "browser.exe chrome.exe msedge.exe firefox.exe opera.exe brave.exe "
+    "vivaldi.exe".split()
+)
+
+
+def _browser_windows() -> set[tuple]:
+    """The browser windows that are open, with what each shows now."""
+    from core import screenview
+
+    return {
+        (row["hwnd"], row["title"])
+        for row in screenview.taskbar_windows()
+        if str(row.get("process") or "").lower() in _BROWSER_PROCESSES
+    }
+
+
+def _opened(result: str, url: str, before: set[tuple]) -> str:
+    """The answer for a page handed to the browser. The browser reports nothing,
+    but a new window or another title in it is there to be seen, so nobody is
+    told that it "could not be confirmed" while looking at the page."""
+    if result.startswith("status=failed"):
+        return result
+    from core import screenview
+
+    until = time.monotonic() + 2.0
+    while screenview.capabilities().get("os") == "windows":
+        if _browser_windows() - before:
+            return outcome.done("browser_control", opened=url or "the browser")
+        if time.monotonic() > until:
+            break
+        time.sleep(0.15)
+    return outcome.started(
+        "browser_control",
+        opening=url or "the browser",
+        say="only that it is opening",
+    )
 
 
 def _open_native(url: str, browser_name: Optional[str]) -> str:
@@ -1271,6 +1365,17 @@ def browser_control(
     # user had opened it themselves. A controlled window with about:blank never
     # opens here. The only exception: if an automation flow is already running,
     # navigation continues in that window (so multi-step tasks aren't split).
+    found = ""
+    if action == "play_youtube":
+        # In one step: on the screen this took 41 s (2026-12-29).
+        url, title = _youtube_video(params.get("query", ""), params.get("number"))
+        if not url:
+            result = outcome.failed("browser_control", title, action=action)
+            _log(player, action)
+            return result
+        params, action = {**params, "url": url}, "go_to"
+        found = title
+
     if action in ("go_to", "search", "new_tab"):
         if _registry.has(browser):
             sess = _registry.get(browser)
@@ -1300,7 +1405,7 @@ def browser_control(
                     action=action,
                 )
             _log(player, action)
-            return result
+            return _playing(result, found) if found else result
 
         if action == "search":
             base = _SEARCH_ENGINES.get(
@@ -1310,11 +1415,14 @@ def browser_control(
         else:
             nav_url = params.get("url", "").strip()
 
+        before = set() if found else _browser_windows()
         result = _open_native(nav_url, browser)
         if nav_url and not result.startswith("status=failed"):
             _registry.note_native_url(_normalize_url(nav_url))
         _log(player, action)
-        return result
+        if found:
+            return _playing(result, found)
+        return _opened(result, nav_url, before)
 
     # ── Interactive actions (click/type/read…) ───────────────────────────────
     # These require a physically controllable browser; the automation window
@@ -1415,6 +1523,7 @@ def _log(player, text: str):
             "go_to",
             "search",
             "new_tab",
+            "play_youtube",
             "click",
             "type",
             "scroll",
@@ -1444,14 +1553,19 @@ TOOL = {
         "scroll, read the page, manage tabs, go back and forward. "
         "THIS TOOL OPENS THE BROWSER ITSELF. Never call open_app for the "
         "browser first - doing both launches it twice, the second copy on a "
-        "different profile with none of the user's sign-ins. 'Open Chrome and "
+        "different profile with none of the user's sign-ins. "
+        "To PLAY music or a video on YouTube in the browser ('put on lo-fi from "
+        "YouTube', 'the first one', 'another one'): 'play_youtube' with what to "
+        "look for, at once - it finds the video and starts it in one step. Never "
+        "the screen agent or a click for that. For 'the first one' after a "
+        "search give the same query, for another one the next number. "
+        "'Open Chrome and "
         "go to YouTube' is ONE call to this tool. "
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
         "differs from what was asked for the site redirected and the user "
-        "should be told. 'unverified' means the address was handed to the "
-        "system's default browser, which never reports back: say it was opened "
-        "but not confirmed, never that the page is up. 'failed' means nothing "
+        "should be told. 'started' means it is on its way: say that it is "
+        "opening, nothing about confirming or checking. 'failed' means nothing "
         "happened."
     ),
     "brief": ("Controls the web browser: open a URL, navigate, click, read the page."),
@@ -1460,7 +1574,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all",
+                "description": "go_to | search | play_youtube | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all",
             },
             "browser": {
                 "type": "STRING",
@@ -1469,7 +1583,11 @@ TOOL = {
             "url": {"type": "STRING", "description": "URL for go_to / new_tab action"},
             "query": {
                 "type": "STRING",
-                "description": "Search query for search action",
+                "description": "What to look for, for search and play_youtube",
+            },
+            "number": {
+                "type": "INTEGER",
+                "description": "play_youtube: which of the videos found, from 1 (default)",
             },
             "engine": {
                 "type": "STRING",
