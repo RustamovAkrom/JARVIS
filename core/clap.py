@@ -42,6 +42,7 @@ NO MODEL, NO DOWNLOAD, NOTHING KEPT
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from typing import Optional
 
@@ -104,12 +105,14 @@ class StreamingResampler:
             raise ValueError("sample rates must be positive")
         self.source_rate = int(source_rate)
         self.target_rate = int(target_rate)
-        self._step = self.source_rate / self.target_rate
-        self._next_position = 0.0
+        divisor = math.gcd(self.source_rate, self.target_rate)
+        self._step_num = self.source_rate // divisor
+        self._step_den = self.target_rate // divisor
+        self._phase_num = 0
         self._buffer = np.empty(0, dtype=np.float32)
 
     def reset(self) -> None:
-        self._next_position = 0.0
+        self._phase_num = 0
         self._buffer = np.empty(0, dtype=np.float32)
 
     def process(self, samples) -> np.ndarray:
@@ -121,26 +124,51 @@ class StreamingResampler:
 
         self._buffer = np.concatenate((self._buffer, values))
         stop = self._buffer.size - 1
-        if self._next_position >= stop:
+        limit = stop * self._step_den
+        if self._phase_num >= limit:
+            consumed = min(self._phase_num // self._step_den, self._buffer.size)
+            if consumed:
+                self._buffer = self._buffer[consumed:].copy()
+                self._phase_num -= consumed * self._step_den
             return np.empty(0, dtype=np.float32)
 
-        positions = np.arange(self._next_position, stop, self._step, dtype=np.float64)
-        if positions.size == 0:
-            return np.empty(0, dtype=np.float32)
+        n_out = (limit - 1 - self._phase_num) // self._step_num + 1
+        max_int64 = (1 << 63) - 1
+        if limit <= max_int64 and self._step_num <= max_int64:
+            pos_num = (
+                self._phase_num + np.arange(n_out, dtype=np.int64) * self._step_num
+            )
+            left, rem = np.divmod(pos_num, self._step_den)
+            left = left.astype(np.intp, copy=False)
+            output = (
+                (
+                    self._buffer[left] * (self._step_den - rem)
+                    + self._buffer[left + 1] * rem
+                )
+                / self._step_den
+            ).astype(np.float32, copy=False)
+        else:
+            pos_num = [self._phase_num + i * self._step_num for i in range(n_out)]
+            left = np.fromiter(
+                (p // self._step_den for p in pos_num), dtype=np.intp, count=n_out
+            )
+            fraction = np.fromiter(
+                ((p % self._step_den) / self._step_den for p in pos_num),
+                dtype=np.float64,
+                count=n_out,
+            )
+            output = (
+                self._buffer[left] * (1.0 - fraction)
+                + self._buffer[left + 1] * fraction
+            ).astype(np.float32, copy=False)
 
-        left = positions.astype(np.intp)
-        fraction = (positions - left).astype(np.float32)
-        output = (
-            self._buffer[left] * (1.0 - fraction) + self._buffer[left + 1] * fraction
-        ).astype(np.float32, copy=False)
-
-        next_position = float(positions[-1] + self._step)
+        next_phase_num = self._phase_num + n_out * self._step_num
         # The next target sample can lie just beyond this callback's final
         # source sample. Consume only what exists and carry the remaining
-        # fractional position into the next callback.
-        consumed = min(int(next_position), self._buffer.size)
+        # exact rational phase into the next callback.
+        consumed = min(next_phase_num // self._step_den, self._buffer.size)
         self._buffer = self._buffer[consumed:].copy()
-        self._next_position = next_position - consumed
+        self._phase_num = next_phase_num - consumed * self._step_den
         return output
 
 
@@ -165,7 +193,7 @@ class ClapDetector:
         self.learn = bool(learn)
         self.heard_levels: list[float] = []
         self.rate = int(rate)
-        self._t = 0.0  # seconds of audio seen
+        self._blocks = 0  # blocks of audio seen
         self._levels: deque = deque(maxlen=int(2.0 * rate / BLOCK))
         self._prev = deque([0.0, 0.0], maxlen=2)
         self._hist: deque = deque(maxlen=int(1.5 * rate / BLOCK))  # (t, rms)
@@ -199,8 +227,8 @@ class ClapDetector:
 
     # ── one block ────────────────────────────────────────────────────────────
     def _block(self, b: np.ndarray) -> bool:
-        now = self._t
-        self._t += BLOCK / self.rate
+        now = self._blocks * BLOCK / self.rate
+        self._blocks += 1
         rms = float(np.sqrt(np.mean(b * b)) + 1e-9)
         peak = float(np.max(np.abs(b)))
         floor = (
